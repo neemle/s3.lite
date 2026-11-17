@@ -12,18 +12,18 @@ use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
 use super::*;
 
-pub fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str) -> Result<()> {
+pub fn renameAllBucketMetacache(host: RootXlStorageHost, epPath: &str, sys: &SysDirs) -> Result<()> {
     // Rename all previous `.minio.sys/buckets/<bucketname>/.metacache` to
     // to `.minio.sys/tmp/` for deletion.
-    readDirFn(&host, &pathJoin(&[epPath, sysMetaBucket, bucketMetaPrefix]), |name: String, typ: FileMode| -> Result<()> {
+    readDirFn(&host, &pathJoin(&[epPath, sys.meta(), bucketMetaPrefix]), |name: String, typ: FileMode| -> Result<()> {
         let name = name.as_str();
         if typ == FileMode::DIR {
-            let tmpMetacacheOld = pathx::join(&[epPath, sysMetaTmpDeletedBucket, &mustGetUUID()]);
-            if let Err(err) = renameAll(&host, &pathJoin(&[epPath, sysMetaBucket, &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
+            let tmpMetacacheOld = pathx::join(&[epPath, sys.trash(), &mustGetUUID()]);
+            if let Err(err) = renameAll(&host, &pathJoin(&[epPath, sys.meta(), &metacachePrefixForID(name, slashSeparator)]), &tmpMetacacheOld, epPath) {
                 if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
                     return Err(anyhow!(
                         "unable to rename ({} -> {}) {}",
-                        pathJoin(&[epPath, &(sysMetaBucket.to_string() + &metacachePrefixForID(sysMetaBucket, slashSeparator))]),
+                        pathJoin(&[epPath, &(sys.meta().to_string() + &metacachePrefixForID(sys.meta(), slashSeparator))]),
                         tmpMetacacheOld,
                         osErrToFileErr(err).map(|e| e.to_string()).unwrap_or_else(|| "<nil>".to_string())
                     ));
@@ -48,7 +48,7 @@ impl erasureServerPools {
         let z = self;
         let mut entries = metaCacheEntriesSorted::default();
         let mut err: Option<Error>;
-        if let Err(e) = checkListObjsArgs(ctx, &o.Bucket, &o.Prefix, &o.Marker) {
+        if let Err(e) = checkListObjsArgs(ctx, z.sys(), &o.Bucket, &o.Prefix, &o.Marker) {
             return (entries, Some(e));
         }
 
@@ -94,7 +94,7 @@ impl erasureServerPools {
         if o.BaseDir == "" {
             o.BaseDir = baseDirFromPrefix(&o.Prefix);
         }
-        o.Transient = o.Transient || isReservedOrInvalidBucket(&o.Bucket, false);
+        o.Transient = o.Transient || isReservedOrInvalidBucket(&o.Bucket, false, z.sys());
         o.SetFilter();
         if o.Transient {
             o.Create = false;

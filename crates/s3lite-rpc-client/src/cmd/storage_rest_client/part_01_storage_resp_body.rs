@@ -139,16 +139,34 @@ fn restoreForeignSentinel(s: &str) -> Option<anyhow::Error> {
     PeerError::from_wire(s).map(anyhow::Error::from).or_else(|| AuthTokenError::from_wire(s).map(anyhow::Error::from))
 }
 
-// io.EOF / io.ErrUnexpectedEOF and the grid transport errors of a drive that went away.
+// io.EOF / io.ErrUnexpectedEOF and the grid transport errors of a drive that went away. The mapping covers every
+// text the grid layer itself answers with (`MuxProtoError`, `GridCtxError`, `StreamError`, the "Invalid Handler" answer
+// of a peer that has no handler for the call) and the end-of-stream texts of the Rust readers; the wire texts are
+// untouched, only the typed form on the receiving side is new.
 fn restoreTransport(s: &str) -> Option<anyhow::Error> {
-    if s == "EOF" || s == "unexpected EOF" {
+    if matches!(s, "EOF" | "unexpected EOF" | "unexpected end of file" | "failed to fill whole buffer") {
         return Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
     }
-    if s == grid::MuxProtoError::UnknownHandler.to_string() {
+    // a peer that does not serve this handler (whole connection or a drive's sub-route) is an inconsistent drive
+    if s == grid::MuxProtoError::UnknownHandler.to_string() || s.starts_with(INVALID_HANDLER) {
         return Some(StorageError::InconsistentDisk.into());
     }
-    (s == grid::ErrDisconnected.to_string()).then(|| StorageError::DiskNotFound.into())
+    if s == grid::ErrDisconnected.to_string() {
+        return Some(StorageError::DiskNotFound.into());
+    }
+    restoreGridSentinel(s)
 }
+
+// The grid answers a peer does not turn into a drive state keep their typed form.
+fn restoreGridSentinel(s: &str) -> Option<anyhow::Error> {
+    grid::MuxProtoError::from_wire(s)
+        .map(anyhow::Error::from)
+        .or_else(|| grid::GridCtxError::from_wire(s).map(anyhow::Error::from))
+        .or_else(|| grid::StreamError::from_wire(s).map(anyhow::Error::from))
+}
+
+// Prefix of the answer of a grid server that has no handler for the request ("Invalid Handler for type: <id>").
+const INVALID_HANDLER: &str = "Invalid Handler";
 
 // Abstracts a remote disk.
 pub struct storageRESTClient {

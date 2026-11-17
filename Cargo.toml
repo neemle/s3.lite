@@ -6,7 +6,7 @@ resolver = "2"
 license = "AGPL-3.0-or-later"
 version = "0.0.1"
 edition = "2021"
-rust-version = "1.87"
+rust-version = "1.100"
 
 [workspace.dependencies]
 tokio = "1"
@@ -65,19 +65,12 @@ flate2 = "1"
 lz4_flex = "0.11"
 tar = "=0.4.45"
 zip = { version = "=7.3.0", default-features = false, features = ["deflate-flate2"] }
-bitflags = "2"
-bitvec = "1"
 libc = "0.2"
-itertools = "0.13"
 indexmap = "2"
 glob = "0.3"
 ipnet = "2"
 governor = "0.8"
-sqlparser = "0.52"
-csv = "1"
 parquet = { version = "53", default-features = false }
-dyn-clone = "1"
-lru = "0.12"
 scopeguard = "1"
 const_format = "0.2"
 rmp = "0.8"
@@ -125,7 +118,6 @@ unftp-core = "=0.1.0"
 object_store = { version = "=0.14.2", default-features = false, features = ["azure", "gcp"] }
 etcd-client = { version = "=0.21.1", default-features = false, features = ["tls-aws-lc"] }
 rskafka = { version = "=0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
-nix = "0.29"
 procfs = "0.17"
 minisign-verify = "=0.3.0"
 self-replace = "=1.5.1"

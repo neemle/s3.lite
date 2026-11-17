@@ -53,7 +53,7 @@ impl xlStorage {
             Ok(f) => f,
             Err(err) => {
                 if osIsNotExist(&err) {
-                    if !skipAccessChecks(volume) {
+                    if !s.skipAccessChecks(volume) {
                         if let Err(err) = Access(&*s.host, &volumeDir) {
                             if osIsNotExist(&err) {
                                 return Err(StorageError::VolumeNotFound.into());
@@ -107,7 +107,7 @@ impl xlStorage {
         if origvolume != "" {
             let origvolumeDir = s.getVolDir(origvolume)?;
 
-            if !skipAccessChecks(origvolume) {
+            if !s.skipAccessChecks(origvolume) {
                 // Stat a volume entry.
                 if let Err(err) = Access(&*s.host, &origvolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
@@ -124,9 +124,9 @@ impl xlStorage {
         let err = s.writeAllDirect(ctx, &filePath, fileSize, r, oflag::CREATE | oflag::WRONLY | oflag::EXCL, &volumeDir, false);
         // defer func() { if err != nil { if volume == sysMetaTmpBucket { removeAll(parentFilePath) } } }()
         if err.is_err() {
-            if volume == sysMetaTmpBucket {
+            if volume == s.sys.tmp() {
                 // only cleanup parent path if the
-                // parent volume name is sysMetaTmpBucket
+                // parent volume name is the tmp volume
                 let _ = removeAll(&*s.host, &parentFilePath);
             }
         }
@@ -219,7 +219,7 @@ impl xlStorage {
         let filePath = pathJoin(&[&volumeDir, path]);
         checkPathLength(&filePath)?;
 
-        let tmpVolumeDir = s.getVolDir(sysMetaTmpBucket)?;
+        let tmpVolumeDir = s.getVolDir(s.sys.tmp())?;
 
         let tmpFilePath = pathJoin(&[&tmpVolumeDir, &mustGetUUID()]);
         let err: Result<()> = (|| {
@@ -289,7 +289,7 @@ impl xlStorage {
         let s = self;
         // Specific optimization to avoid re-read from the drives for `format.json`
         // in-case the caller is a network operation.
-        if volume == sysMetaBucket && path == formatConfigFile {
+        if volume == s.sys.meta() && path == formatConfigFile {
             let mut g = s.Lock();
             g.formatData = b.clone();
         }
@@ -305,7 +305,7 @@ impl xlStorage {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        if !skipAccessChecks(volume) {
+        if !s.skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));

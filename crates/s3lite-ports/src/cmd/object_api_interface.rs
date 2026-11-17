@@ -347,6 +347,9 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     fn as_any(&self) -> &dyn std::any::Any {
         (**self).as_any()
     }
+    fn sys_dirs(&self) -> &s3lite_kernel::domain::kernel::sysdirs::SysDirs {
+        (**self).sys_dirs()
+    }
     fn NewNSLock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
         (**self).NewNSLock(bucket, objects)
     }
@@ -497,6 +500,9 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
 impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     fn as_any(&self) -> &dyn std::any::Any {
         (**self).as_any()
+    }
+    fn sys_dirs(&self) -> &s3lite_kernel::domain::kernel::sysdirs::SysDirs {
+        (**self).sys_dirs()
     }
     fn NewNSLock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
         (**self).NewNSLock(bucket, objects)

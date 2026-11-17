@@ -193,6 +193,14 @@ impl Drop for Drive {
     }
 }
 
+/// The engine host of these tests: the defaults, with the upstream system directory of the Go volumes they migrate.
+struct LegacyHost;
+impl s3lite_erasure::env::EngineHost for LegacyHost {
+    fn sys_dirs(&self) -> s3lite_kernel::domain::kernel::sysdirs::SysDirs {
+        s3lite_kernel::domain::kernel::sysdirs::SysDirs::new(".minio.sys").unwrap()
+    }
+}
+
 fn rand_suffix() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
 }
@@ -204,7 +212,7 @@ fn format_json_migration_matches_go() {
         let name = s(f, "name");
         let drive = Drive::new(&name.replace(' ', "-"), s(f, "input"));
         let dir = drive.0.to_string_lossy().to_string();
-        let r = formatErasureMigrate(&dir, &s3lite_erasure::env::DefaultEngineHost);
+        let r = formatErasureMigrate(&dir, &LegacyHost);
         match f.get("error").and_then(|e| e.as_str()) {
             Some(err) => {
                 let got = r.expect_err(&format!("{name}: Go refuses this format.json"));

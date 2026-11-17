@@ -49,7 +49,7 @@ impl erasureObjects {
             if !dk.IsOnline() {
                 continue;
             }
-            match dk.ListDir(&GlobalContext, bucket.to_string(), StoragePath::new(sysMetaMultipartBucket.to_string(), self.getMultipartSHADir(bucket, object)), -1).await {
+            match dk.ListDir(&GlobalContext, bucket.to_string(), StoragePath::new(self.sys().multipart().to_string(), self.getMultipartSHADir(bucket, object)), -1).await {
                 Ok(v) => {
                     uploadIDs = v;
                 }
@@ -82,7 +82,7 @@ impl erasureObjects {
             }
             let mut fallback = Timestamp::default();
             if multipartUploadTime(uploadID).is_none() {
-                let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID])), versionID: String::new() }, ReadOptions::default()).await {
+                let fi = match disk.as_ref().unwrap().ReadVersion(&GlobalContext, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), pathJoin(&[&self.getMultipartSHADir(bucket, object), uploadID])), versionID: String::new() }, ReadOptions::default()).await {
                     Ok(fi) => fi,
                     Err(err) => return Err(toObjectErr(err, &[bucket, object])),
                 };
@@ -128,7 +128,7 @@ impl erasureObjects {
     }
 
     pub async fn ListMultipartUploads(&self, bucket: &str, prefix: &str, keyMarker: &str, uploadIDMarker: &str, delimiter: &str, maxUploads: i32) -> Result<ListMultipartsInfo> {
-        checkListMultipartArgs(&GlobalContext, bucket, prefix, keyMarker, uploadIDMarker, delimiter)?;
+        checkListMultipartArgs(&GlobalContext, self.sys(), bucket, prefix, keyMarker, uploadIDMarker, delimiter)?;
         self.listMultipartUploadsExact(bucket, prefix, keyMarker, uploadIDMarker, delimiter, maxUploads).await
     }
 
@@ -287,7 +287,7 @@ impl erasureObjects {
             let uploadIDPath = self.getUploadIDDir(bucket, object, &uploadUUID);
 
             // Write updated `xl.meta` to all disks.
-            if let (_, Some(err)) = writeAllMetadata(&GlobalContext, &onlineDisks, bucket, sysMetaMultipartBucket, &uploadIDPath, &partsMetadata, writeQuorum as i64).await {
+            if let (_, Some(err)) = writeAllMetadata(&GlobalContext, &onlineDisks, bucket, self.sys().multipart(), &uploadIDPath, &partsMetadata, writeQuorum as i64).await {
                 return Err(toObjectErr(err, &[bucket, object]));
             }
 

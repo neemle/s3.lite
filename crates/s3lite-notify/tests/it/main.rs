@@ -8,6 +8,7 @@ mod args_validation;
 mod common;
 mod config_parse;
 mod disabled_kinds;
+mod hostile_wire;
 mod panics;
 mod target_list;
 mod webhook_target;

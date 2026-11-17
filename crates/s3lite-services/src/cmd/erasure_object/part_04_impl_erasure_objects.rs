@@ -290,7 +290,7 @@ impl erasureObjects {
             };
             // We can only look for dangling if we received all the responses, if we did
             // not we simply ignore it, since we can't tell for sure if its dangling object.
-            if totalResp == setDriveCount && shouldCheckForDangling(&e, &errs, bucket) {
+            if totalResp == setDriveCount && shouldCheckForDangling(&e, &errs, bucket, self.sys()) {
                 let derr = self.deleteIfDangling(bucket, object, &metaArr, &errs, None, opts).await;
                 if derr.is_ok() {
                     if opts.VersionID != "" {

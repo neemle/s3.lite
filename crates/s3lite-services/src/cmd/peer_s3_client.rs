@@ -19,6 +19,8 @@ pub struct localPeerS3Client {
     pub pools: parking_lot::Mutex<Vec<i64>>,
     // the drives of this node, which the bucket operations of this side run on
     pub drives: Arc<LocalDrives>,
+    // the system directory of the deployment
+    pub sys: SysDirs,
 }
 
 impl localPeerS3Client {
@@ -41,17 +43,17 @@ impl localPeerS3Client {
 
     pub async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         let l = self;
-        listBucketsLocal(&l.drives, ctx, opts).await
+        listBucketsLocal(&l.drives, ctx, opts, &l.sys).await
     }
 
     pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
         let l = self;
-        healBucketLocal(&l.drives, ctx, bucket, opts).await
+        healBucketLocal(&l.drives, ctx, bucket, opts, &l.sys).await
     }
 
     pub async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
         let l = self;
-        getBucketInfoLocal(&l.drives, ctx, bucket, opts).await
+        getBucketInfoLocal(&l.drives, ctx, bucket, opts, &l.sys).await
     }
 
     pub async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()> {
@@ -438,7 +440,7 @@ pub fn newPeerS3Clients(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps)
     let mut peers: Vec<Option<Arc<dyn peerS3Client>>> = Vec::with_capacity(nodes.len());
     for (i, node) in nodes.iter().enumerate() {
         if node.IsLocal {
-            peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()), drives: deps.drives.clone() })));
+            peers.push(Some(Arc::new(localPeerS3Client { node: node.clone(), pools: parking_lot::Mutex::new(Vec::new()), drives: deps.drives.clone(), sys: deps.sys.clone() })));
         } else {
             peers.push(Some(newPeerS3Client(node.clone(), deps.rpc.clone())));
         }

@@ -28,7 +28,7 @@ impl erasureServerPools {
     // undo a successful operation.
     pub async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
         let mut ctx = ctx.clone();
-        if isSysMetaBucketName(bucket) {
+        if self.sys().is_meta_bucket(bucket) {
             return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
         }
 
@@ -40,7 +40,7 @@ impl erasureServerPools {
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !opts.NoLock {
             // Lock the bucket name before creating.
-            let lk = self.NewNSLock(sysMetaTmpBucket, &[&format!("{}.lck", bucket)]);
+            let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{}.lck", bucket)]);
             let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
@@ -106,7 +106,7 @@ impl erasureServerPools {
         if err.is_ok() || err.as_ref().err().map_or(false, |e| isErrBucketNotFound(e)) {
             // If site replication is configured, hold on to deleted bucket state until sites sync
             if opts.SRDeleteOp == MarkDelete {
-                let _ = self.s3Peer.MakeBucket(&Ctx::background(), &pathJoin(&[sysMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, bucket]), MakeBucketOptions::default()).await;
+                let _ = self.s3Peer.MakeBucket(&Ctx::background(), &pathJoin(&[self.sys().meta(), bucketMetaPrefix, deletedBucketsPrefix, bucket]), MakeBucketOptions::default()).await;
             }
         }
 
@@ -114,7 +114,7 @@ impl erasureServerPools {
             // Finish cleanup after a committed delete even if the client disconnects.
             // Both the bucket-name and metadata locks remain held until return.
             // TODO(port): context.WithoutCancel(ctx) keeps values but drops cancellation
-            self.deleteAll(&Ctx::background(), sysMetaBucket, &pathJoin(&[bucketMetaPrefix, bucket])).await;
+            self.deleteAll(&Ctx::background(), self.sys().meta(), &pathJoin(&[bucketMetaPrefix, bucket])).await;
         }
 
         unlock();
@@ -193,7 +193,7 @@ impl erasureServerPools {
 
     pub async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem> {
         // Acquire lock on format.json
-        let formatLock = self.NewNSLock(sysMetaBucket, &[formatConfigFile]);
+        let formatLock = self.NewNSLock(self.sys().meta(), &[formatConfigFile]);
         let lkctx = formatLock.GetLock(ctx, &self.deps.operation_timeout).await?;
         let ctx = lkctx.Context();
         // defer formatLock.Unlock(lkctx)

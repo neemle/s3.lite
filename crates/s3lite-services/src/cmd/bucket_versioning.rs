@@ -8,6 +8,8 @@ use crate::internal::logger;
 /// BucketVersioningSys - policy subsystem.
 pub struct BucketVersioningSys {
     pub meta: BucketMetaSlot,
+    /// The runtime facts (the system directory name: its volumes have a fixed versioning configuration).
+    pub rt: &'static RuntimeState,
 }
 
 impl BucketVersioningSys {
@@ -71,7 +73,7 @@ impl BucketVersioningSys {
     /// Get returns stored bucket policy
     pub async fn Get(&self, bucket: &str) -> Result<versioning::Versioning> {
         let sys = self;
-        if bucket == sysMetaBucket || bucket.starts_with(sysMetaBucket) {
+        if self.rt.sys_dirs().is_meta_bucket(bucket) {
             return Ok(versioning::Versioning {
                 XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
                 ..Default::default()
@@ -84,11 +86,12 @@ impl BucketVersioningSys {
 }
 
 /// NewBucketVersioningSys - creates new versioning system.
-pub fn NewBucketVersioningSysOver(meta: BucketMetaSlot) -> BucketVersioningSys {
-    BucketVersioningSys { meta }
+pub fn NewBucketVersioningSysOver(meta: BucketMetaSlot, rt: &'static RuntimeState) -> BucketVersioningSys {
+    BucketVersioningSys { meta, rt }
 }
 
 // NewBucketVersioningSys - creates the versioning system, reading through the bucket metadata system of the process.
 pub fn NewBucketVersioningSys() -> BucketVersioningSys {
-    NewBucketVersioningSysOver(&app().buckets.bucket_metadata_sys)
+    let a = app();
+    NewBucketVersioningSysOver(&a.buckets.bucket_metadata_sys, &a.rt)
 }

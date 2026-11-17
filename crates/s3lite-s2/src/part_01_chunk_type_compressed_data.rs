@@ -192,7 +192,8 @@ pub fn Decode(src: &[u8]) -> Result<Vec<u8>> {
         return Err(ErrTooLarge());
     }
     let dlen = dlen as usize;
-    let mut dst: Vec<u8> = Vec::with_capacity(dlen);
+    // `dlen` is read from the block itself (up to 2 GiB): the output grows with the bytes that really decode
+    let mut dst: Vec<u8> = Vec::with_capacity(dlen.min(1 << 22));
     let mut lastOffset: usize = 0;
     while s < src.len() {
         let tag = src[s];

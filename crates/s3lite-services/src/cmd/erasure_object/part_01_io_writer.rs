@@ -120,7 +120,7 @@ impl erasureObjects {
             let (readQuorum, writeQuorum) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &errs, self.defaultParityCount as i64) {
                 Ok(v) => v,
                 Err(mut err) => {
-                    if shouldCheckForDangling(&err, &errs, srcBucket) {
+                    if shouldCheckForDangling(&err, &errs, srcBucket, self.sys()) {
                         let derr = self.deleteIfDangling(srcBucket, srcObject, &metaArr, &errs, None, &srcOpts).await;
                         if derr.is_ok() {
                             if srcOpts.VersionID != "" {
@@ -197,7 +197,7 @@ impl erasureObjects {
                 if let Some(f) = &dstOpts.replicaObjectInfo {
                     getObjectInfo = f.clone();
                 }
-                if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, dstBucket, dstObject, &getObjectInfo).await {
+                if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, (self.sys(), dstBucket, dstObject), &getObjectInfo).await {
                     return Err(toObjectErr(err, &[dstBucket, dstObject]));
                 }
             }

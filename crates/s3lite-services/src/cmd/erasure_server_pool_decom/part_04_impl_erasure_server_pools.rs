@@ -55,7 +55,7 @@ impl erasureServerPools {
         let mut lifecycleUpdatedAt = time_Zero();
         let mut lr = objectlock::Retention::default();
         let mut rcfg: Option<replication::Config> = None;
-        if bi.Name != sysMetaBucket {
+        if bi.Name != self.sys().meta() {
             vc = Some(self.deps.buckets.bucket_versioning_sys.Get(&bi.Name).await?);
 
             // Check if the current bucket has a configured lifecycle policy
@@ -282,7 +282,7 @@ impl erasureServerPools {
                                         Err(e) => {
                                             if !ignore {
                                                 // if usage-cache.bin is not readable log and ignore it.
-                                                if bi.Name == sysMetaBucket && version.Name.contains(dataUsageCacheName) {
+                                                if bi.Name == z.sys().meta() && version.Name.contains(dataUsageCacheName) {
                                                     ignore = true;
                                                     stopFn(version.Size, Some(&e));
                                                     decomLogIf(&ctx, Some(&e), &[]);
@@ -348,7 +348,7 @@ impl erasureServerPools {
                                 // The disposable usage cache is also excluded by the final
                                 // verification. Its unreadability still never counts as progress.
                                 if let Some(countErr) = countErr {
-                                    if bi.Name != sysMetaBucket || !entry.name.contains(dataUsageCacheName) {
+                                    if bi.Name != z.sys().meta() || !entry.name.contains(dataUsageCacheName) {
                                         {
                                             // verifyOnce.Do(func() { verifyErr = countErr })
                                             let mut g = verifyErr.lock();

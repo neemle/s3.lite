@@ -27,7 +27,7 @@ pub async fn xlStorageWalkDir(s: &xlStorage, ctx: &Ctx, opts: WalkDirOptions, wr
     // Verify if volume is valid and it exists.
     let volumeDir = s.getVolDir(&opts.Bucket)?;
 
-    if !skipAccessChecks(&opts.Bucket) {
+    if !s.skipAccessChecks(&opts.Bucket) {
         // Stat a volume entry.
         if let Err(err) = Access(&*s.host, &volumeDir) {
             return Err(convertAccessError(err, anyhow::Error::new(StorageError::VolumeAccessDenied)));

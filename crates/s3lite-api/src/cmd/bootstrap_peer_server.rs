@@ -112,7 +112,7 @@ pub static skipEnvs: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     m
 });
 
-pub fn getServerSystemCfg(endpoints: &EndpointServerPools) -> ServerSystemConfig {
+pub fn getServerSystemCfg(endpoints: &EndpointServerPools, sys: &SysDirs) -> ServerSystemConfig {
     let envs = env::List("MINIO_");
     let mut envValues: HashMap<String, String> = HashMap::with_capacity(envs.len());
     for envK in envs.iter() {
@@ -125,6 +125,13 @@ pub fn getServerSystemCfg(endpoints: &EndpointServerPools) -> ServerSystemConfig
         }
         envValues.insert(envK.clone(), logger::HashString(&env::Get(envK, "")));
     }
+    // The system directory name is part of the volume name of every inter-node storage call, so all nodes must use the
+    // same one. It travels as an environment entry (the existing, compared map: no wire change) only when it is not
+    // the upstream name, so a node with `.minio.sys` stays indistinguishable from an upstream node and any difference
+    // between two s3.lite nodes is reported as a mismatch of `S3LITE_SYS_DIR`.
+    if sys.meta() != s3lite_kernel::domain::kernel::sysdirs::LEGACY_SYS_DIR {
+        envValues.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR.to_string(), logger::HashString(sys.meta()));
+    }
     let mut scfg = ServerSystemConfig { NEndpoints: endpoints.NEndpoints() as i64, SrvEnv: envValues, Checksum: binaryChecksum.clone(), ..Default::default() };
     let mut cmdLines: Vec<String> = Vec::new();
     for ep in endpoints.iter() {
@@ -136,7 +143,7 @@ pub fn getServerSystemCfg(endpoints: &EndpointServerPools) -> ServerSystemConfig
 
 impl bootstrapRESTServer {
     pub fn VerifyHandler(&self, params: &mut grid::MSS) -> (ServerSystemConfig, Option<grid::RemoteErr>) {
-        (getServerSystemCfg(&self.rt.endpoints.read()), None)
+        (getServerSystemCfg(&self.rt.endpoints.read(), &self.rt.sys_dirs()), None)
     }
 }
 
@@ -243,7 +250,7 @@ pub fn getBinaryChecksum() -> String {
 }
 
 pub async fn verifyServerSystemConfig(app: &AppState, ctx: &Ctx, endpointServerPools: &EndpointServerPools, gm: &grid::Manager) -> Result<()> {
-    let srcCfg = getServerSystemCfg(endpointServerPools);
+    let srcCfg = getServerSystemCfg(endpointServerPools, &app.rt.sys_dirs());
     let clnts = newBootstrapRESTClients(endpointServerPools, gm);
     struct state {
         onlineServers: usize,

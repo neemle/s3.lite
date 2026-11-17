@@ -16,9 +16,6 @@ use crate::domain::kernel::units;
 // requests based on RAM size for existing content.
 pub const blockSizeV1: i64 = 10 * units::MIB;
 
-// Block size used in erasure coding version 2.
-pub const blockSizeV2: i64 = 1 * units::MIB;
-
 // Buckets meta prefix (defined in s3lite-types, next to the other storage layout constants).
 pub use s3lite_types::reloc::misc::bucketMetaPrefix;
 
@@ -37,9 +34,9 @@ use s3lite_xl_storage::host::XlStorageHost;
 
 // Depending on the disk type network or local, initialize storage API.
 /// The adapters behind `newStorageAPI` (the engine calls this through `EngineHost::new_storage_api`).
-pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, rpc: Arc<dyn RpcClientHost>, xl: Arc<dyn XlStorageHost>) -> Result<Arc<dyn StorageAPI>> {
+pub fn newStorageAPIImpl(endpoint: Endpoint, opts: storageOpts, rpc: Arc<dyn RpcClientHost>, xl: Arc<dyn XlStorageHost>, sys: SysDirs) -> Result<Arc<dyn StorageAPI>> {
     if endpoint.IsLocal {
-        let storage = newXLStorage(endpoint, opts.cleanUp, xl)?;
+        let storage = newXLStorage(endpoint, opts.cleanUp, xl, sys)?;
         return Ok(newXLStorageDiskIDCheck(storage, opts.healthCheck));
     }
 

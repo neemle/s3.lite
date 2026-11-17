@@ -167,9 +167,9 @@ pub fn hasVersion(xl: Option<&xlMetaV2>, inclFreeVers: bool) -> bool {
 //	  errs: errors from reading xl.meta in all disks
 //	   err: reduced errs
 //	bucket: the object name in question
-pub fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str) -> bool {
+pub fn shouldCheckForDangling(err: &Error, errs: &Vec<Option<Error>>, bucket: &str, sys: &SysDirs) -> bool {
     // Avoid data in .minio.sys for now
-    if bucket == sysMetaBucket {
+    if bucket == sys.meta() {
         return false;
     }
     // Check if we have a read quorum issue

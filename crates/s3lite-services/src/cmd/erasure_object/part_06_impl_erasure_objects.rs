@@ -233,7 +233,7 @@ impl erasureObjects {
                     continue;
                 }
 
-                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
+                writers[i] = Some(newBitrotWriter(disk.clone(), bucket, self.sys().tmp(), &tempErasureObj, shardFileSize, DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
             }
 
             let mut toEncode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(data.clone_reader());
@@ -382,7 +382,7 @@ impl erasureObjects {
                     if let Some(f) = &opts.replicaObjectInfo {
                         getObjectInfo = f.clone();
                     }
-                    if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, bucket, object, &getObjectInfo).await {
+                    if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, (self.sys(), bucket, object), &getObjectInfo).await {
                         return Err(toObjectErr(err, &[bucket, object]));
                     }
                 }
@@ -391,16 +391,16 @@ impl erasureObjects {
                     if let Some(f) = &opts.replicaObjectInfo {
                         getObjectInfo = f.clone();
                     }
-                    if let Err(err) = checkVersionLockedForOverwrite(&GlobalContext, bucket, object, &fi.VersionID, &getObjectInfo, opts.Transition.clone()).await {
+                    if let Err(err) = checkVersionLockedForOverwrite(&GlobalContext, self.sys(), (bucket, object, &fi.VersionID), &getObjectInfo, opts.Transition.clone()).await {
                         return Err(toObjectErr(err, &[bucket, object]));
                     }
                 }
 
                 // Rename the successfully written temporary object to final location.
-                if let Err(err) = self.checkReplicaContent(bucket, object, sysMetaTmpBucket, &tempObj, &partsMetadata, &onlineDisks, &opts).await {
+                if let Err(err) = self.checkReplicaContent(bucket, object, self.sys().tmp(), &tempObj, &partsMetadata, &onlineDisks, &opts).await {
                     return Err(toObjectErr(err, &[bucket, object]));
                 }
-                let (od, versions, oldDataDir) = match renameData(&onlineDisks, sysMetaTmpBucket, &tempObj, &partsMetadata, bucket, object, writeQuorum).await {
+                let (od, versions, oldDataDir) = match renameData(&onlineDisks, self.sys().tmp(), &tempObj, &partsMetadata, bucket, object, writeQuorum).await {
                     Ok(v) => v,
                     Err(err) => {
                         if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
@@ -475,7 +475,7 @@ impl erasureObjects {
             res2
         }.await;
         if let Some(tempObj) = deferDeleteTmp {
-            self.deleteAll(sysMetaTmpBucket, &tempObj).await;
+            self.deleteAll(self.sys().tmp(), &tempObj).await;
         }
         if let Some((ns, lkctx)) = held1 {
             ns.Unlock(lkctx);

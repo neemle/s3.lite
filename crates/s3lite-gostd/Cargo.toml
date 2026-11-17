@@ -23,8 +23,6 @@ bytes = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-rmp-serde = { workspace = true }
-rmpv = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
 http = { workspace = true }
 hyper = { workspace = true, optional = true, features = ["full"] }
@@ -34,11 +32,9 @@ reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
 percent-encoding = { workspace = true }
-sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 hmac = { workspace = true }
 crc32fast = { workspace = true }
-crc32c = { workspace = true }
 rand = { workspace = true }
 base64 = { workspace = true }
 hex = { workspace = true }
@@ -50,16 +46,10 @@ parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 flate2 = { workspace = true }
 libc = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
-dyn-clone = { workspace = true }
-dirs = { workspace = true }
 s3lite-sysio = { path = "../s3lite-sysio" }
 subtle = { workspace = true }
 digest = { workspace = true }
 pem = { workspace = true }
-aes = { workspace = true }
-cbc = { workspace = true, features = ["alloc"] }
-des = { workspace = true }
-md-5 = { workspace = true }
 
 [dev-dependencies]
 s3lite-testkit = { path = "../s3lite-testkit" }

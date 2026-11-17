@@ -65,7 +65,7 @@ impl erasureObjects {
             let storageDisks = self.getDisks();
 
             // Read metadata associated with the object from all disks.
-            let (partsMetadata, errs) = readAllFileInfo(&GlobalContext, &storageDisks, bucket, sysMetaMultipartBucket,
+            let (partsMetadata, errs) = readAllFileInfo(&GlobalContext, &storageDisks, bucket, self.sys().multipart(),
                 &uploadIDPath, "", false, false).await;
 
             let (readQuorum, writeQuorum) = objectQuorumFromMeta(&GlobalContext, &partsMetadata, &errs, self.defaultParityCount as i64)?;
@@ -117,8 +117,9 @@ impl erasureObjects {
             }
             let disk = disk.clone().unwrap();
             let paths = paths.to_vec();
+            let sys = self.sys().clone();
             g.Go(async move {
-                let _ = disk.DeleteBulk(&GlobalContext, sysMetaMultipartBucket.to_string(), paths).await;
+                let _ = disk.DeleteBulk(&GlobalContext, sys.multipart().to_string(), paths).await;
                 Ok(())
             }, index);
         }
@@ -184,15 +185,15 @@ impl erasureObjects {
         let cfg = self.deps.cfg;
 
         // readDirFn's filter is synchronous: list the entries first, then run the (async) deadline workers.
-        for shaDir in readDirNames(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket])) {
+        for shaDir in readDirNames(&*xl, &pathJoin(&[&drivePath, self.sys().multipart()])) {
             let mut hasSkippedUploads = false;
-            for uploadIDDir in readDirNames(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir])) {
+            for uploadIDDir in readDirNames(&*xl, &pathJoin(&[&drivePath, self.sys().multipart(), &shaDir])) {
                 let uploadIDPath = pathJoin(&[&shaDir, &uploadIDDir]);
                 let mut modTime = extractModTimeFromUploadIDDir(&uploadIDDir);
                 // Fallback for older uploads without time in the ID.
                 if time_IsZero(&modTime) {
                     let wait = sleeper.Timer(&GlobalContext);
-                    let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
+                    let fi = match disk.ReadVersion(&GlobalContext, VersionLoc { origvolume: String::new(), path: StoragePath::new(self.sys().multipart().to_string(), uploadIDPath.clone()), versionID: String::new() }, ReadOptions::default()).await {
                         Ok(fi) => fi,
                         Err(err) => {
                             hasSkippedUploads = true;
@@ -210,11 +211,12 @@ impl erasureObjects {
                 let drivePath = drivePath.clone();
                 let sleeper = sleeper.clone();
                 let xl = xl.clone();
+                let sys = self.sys().clone();
                 let _ = w.Run(move || -> Result<()> {
                     let wait = sleeper.Timer(&GlobalContext);
                     let pathUUID = mustGetUUID();
-                    let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
-                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket, &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
+                    let targetPath = pathJoin(&[&drivePath, sys.trash(), &pathUUID]);
+                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sys.multipart(), &uploadIDPath]), &targetPath, &pathJoin(&[&drivePath, sys.meta()]));
                     s3lite_rt::block_on(wait);
                     Ok(())
                 }).await;
@@ -226,22 +228,23 @@ impl erasureObjects {
             let drivePath = drivePath.clone();
             let sleeper = sleeper.clone();
             let xl = xl.clone();
+            let sys = self.sys().clone();
             let _ = w.Run(move || -> Result<()> {
                 let wait = sleeper.Timer(&GlobalContext);
                 // Removing an upload updates the parent's mtime. Remove the parent
                 // immediately if it is empty; other uploads keep it in place.
-                let _ = Remove(&*xl, &pathJoin(&[&drivePath, sysMetaMultipartBucket, &shaDir]));
+                let _ = Remove(&*xl, &pathJoin(&[&drivePath, sys.multipart(), &shaDir]));
                 s3lite_rt::block_on(wait);
                 Ok(())
             }).await;
         }
 
-        for tmpDir in readDirNames(&*xl, &pathJoin(&[&drivePath, sysMetaTmpBucket])) {
+        for tmpDir in readDirNames(&*xl, &pathJoin(&[&drivePath, self.sys().tmp()])) {
             if tmpDir.starts_with(".trash") {
                 // do not remove .trash/ here, it has its own routines
                 continue;
             }
-            let vi = match disk.StatVol(&GlobalContext, pathJoin(&[sysMetaTmpBucket, &tmpDir])).await {
+            let vi = match disk.StatVol(&GlobalContext, pathJoin(&[self.sys().tmp(), &tmpDir])).await {
                 Ok(vi) => vi,
                 Err(err) => continue,
             };
@@ -249,13 +252,14 @@ impl erasureObjects {
             let drivePath = drivePath.clone();
             let sleeper = sleeper.clone();
             let xl = xl.clone();
+            let sys = self.sys().clone();
             let _ = w.Run(move || -> Result<()> {
                 let wait = sleeper.Timer(&GlobalContext);
                 if time_Since(&vi.Created) > cfg.api_config.getStaleUploadsExpiry() {
                     let pathUUID = mustGetUUID();
-                    let targetPath = pathJoin(&[&drivePath, sysMetaTmpDeletedBucket, &pathUUID]);
+                    let targetPath = pathJoin(&[&drivePath, sys.trash(), &pathUUID]);
 
-                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sysMetaTmpBucket, &tmpDir]), &targetPath, &pathJoin(&[&drivePath, sysMetaBucket]));
+                    let _ = renameAll(&*xl, &pathJoin(&[&drivePath, sys.tmp(), &tmpDir]), &targetPath, &pathJoin(&[&drivePath, sys.meta()]));
                 }
                 s3lite_rt::block_on(wait);
                 Ok(())

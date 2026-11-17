@@ -47,7 +47,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isSysMetaBucketName(bucket) {
+        if self.sys.is_meta_bucket(bucket) {
             return (newBucketMetadata(bucket), reloaded, Err(RequestError::InvalidArgument.into()));
         }
 
@@ -259,11 +259,12 @@ impl BucketMetadataSys {
 
 // NewBucketMetadataSys - creates the bucket metadata system of the process; it reports to the process notifiers.
 pub fn NewBucketMetadataSys() -> BucketMetadataSys {
-    NewBucketMetadataSysOver(&app().notify, &app().repl)
+    let a = app();
+    NewBucketMetadataSysOver(&a.notify, &a.repl, a.rt.sys_dirs())
 }
 
 // NewBucketMetadataSysOver - creates a bucket metadata system that reports to the given notification context.
-pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static ReplState) -> BucketMetadataSys {
+pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static ReplState, sys: SysDirs) -> BucketMetadataSys {
     BucketMetadataSys {
         objAPI: RWMutex::new(None),
         RWMutex: RWMutex::new(BucketMetadataSysData {
@@ -274,6 +275,7 @@ pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static Rep
         group: Arc::new(BucketLoads::default()),
         notify,
         repl,
+        sys,
     }
 }
 

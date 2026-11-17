@@ -100,10 +100,19 @@ def print_crate_table(base, current):
     print(f"{'total':<26}{sum(base.values()):>9}{sum(current.values()):>7}")
 
 
+def print_family_table(base, current):
+    for lint in LINTS:
+        was = sum(n for k, n in base.items() if k.endswith("|" + lint))
+        now = sum(n for k, n in current.items() if k.endswith("|" + lint))
+        print(f"  {lint:<32}{was:>6} -> {now:>6}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("clippy_json")
     ap.add_argument("--write-baseline", action="store_true")
+    ap.add_argument("--toolchain-rebase", metavar="REASON", help="with --write-baseline: allow a total above the baseline once, "
+                    "because the clippy metric itself changed (toolchain bump); REASON names the toolchain change")
     args = ap.parse_args()
     stats = {}
     current = count(args.clippy_json, stats)
@@ -111,11 +120,14 @@ def main():
         print(f"({stats['excluded']} diagnostics in integration-test files are not counted)")
     base = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     if args.write_baseline:
-        if base and sum(current.values()) > sum(base.values()):
+        if base and sum(current.values()) > sum(base.values()) and not args.toolchain_rebase:
             print(f"REFUSED: new total {sum(current.values())} exceeds the baseline total {sum(base.values())}; the ratchet only moves down")
             print_crate_table(base, current)
             return 1
         BASELINE.write_text(json.dumps(dict(sorted(current.items())), indent=1) + chr(10))
+        if args.toolchain_rebase:
+            print(f"toolchain rebase ({args.toolchain_rebase}); per lint family, baseline -> now:")
+            print_family_table(base, current)
         print(f"baseline written: {sum(current.values())} violations in {len(current)} module/lint pairs")
         print_crate_table(base, current)
         return 0

@@ -29,7 +29,7 @@ use crate::pkg::policy;
 use super::*;
 
 // extractHealInitParams - Validates params for heal init API.
-pub fn extractHealInitParams(vars: &HashMap<String, String>, qParams: &url::Values, r: &mut dyn std::io::Read) -> (healInitParams, APIErrorCode) {
+pub fn extractHealInitParams(vars: &HashMap<String, String>, qParams: &url::Values, r: &mut dyn std::io::Read, sys: &SysDirs) -> (healInitParams, APIErrorCode) {
     let mut hip = healInitParams::default();
     let mut err: APIErrorCode;
     hip.bucket = vars.get(mgmtBucket).cloned().unwrap_or_default();
@@ -41,7 +41,7 @@ pub fn extractHealInitParams(vars: &HashMap<String, String>, qParams: &url::Valu
             err = ErrHealMissingBucket;
             return (hip, err);
         }
-    } else if isReservedOrInvalidBucket(&hip.bucket, false) {
+    } else if isReservedOrInvalidBucket(&hip.bucket, false, sys) {
         err = ErrInvalidBucketName;
         return (hip, err);
     }
@@ -120,7 +120,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let (mut hip, errCode) = extractHealInitParams(&mux::Vars(r), &r.Form, &mut r.Body);
+        let (mut hip, errCode) = extractHealInitParams(&mux::Vars(r), &r.Form, &mut r.Body, objectAPI.sys_dirs());
         if errCode != ErrNone {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(errCode), &r.URL);
             return;

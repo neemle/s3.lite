@@ -31,6 +31,44 @@ fn storageError(err: Error) -> StorageError {
     StorageError::new(kind, std::io::Error::other(err.to_string()))
 }
 
+// the stat of a bucket: a directory when it exists
+async fn statBucket(clnt: &s3_client::Client, bucket: &str) -> Result<srvFileInfo> {
+    if !clnt.BucketExists(&Ctx::background(), bucket).await? {
+        return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
+    }
+    Ok(srvFileInfo { p: pathClean(bucket), info: s3_client::ObjectInfo { Key: bucket.to_string(), ..Default::default() }, isDir: true })
+}
+
+// the root listing: every bucket as a directory
+async fn listBuckets(clnt: &s3_client::Client, cctx: &Ctx) -> Result<Vec<srvFileInfo>> {
+    let buckets = clnt.ListBuckets(cctx).await?;
+    Ok(buckets
+        .iter()
+        .map(|b| srvFileInfo {
+            p: pathClean(&b.Name),
+            info: s3_client::ObjectInfo { Key: retainSlash(&b.Name), LastModified: b.CreationDate, ..Default::default() },
+            isDir: true,
+        })
+        .collect())
+}
+
+// every object below the prefix, to the channel of the removal (ends at the first listing error or a closed channel)
+async fn sendObjectsBelow(
+    clnt: Arc<s3_client::Client>,
+    cctx: Ctx,
+    bucket: String,
+    prefix: String,
+    tx: tokio::sync::mpsc::Sender<s3_client::ObjectInfo>,
+) {
+    let opts = s3_client::ListObjectsOptions { Prefix: prefix, Recursive: true, ..Default::default() };
+    let mut ch = clnt.ListObjects(&cctx, &bucket, opts);
+    while let Some(object) = ch.recv().await {
+        if object.Err.is_some() || tx.send(object).await.is_err() {
+            return;
+        }
+    }
+}
+
 impl ftpDriver {
     async fn stat(&self, user: &FtpUser, objPath: &str) -> Result<srvFileInfo> {
         if objPath == SlashSeparator {
@@ -45,15 +83,7 @@ impl ftpDriver {
         let clnt = self.getSrvClient(user).await?;
 
         if object == "" {
-            let ok = clnt.BucketExists(&Ctx::background(), &bucket).await?;
-            if !ok {
-                return Err(std::io::Error::from(std::io::ErrorKind::NotFound).into());
-            }
-            return Ok(srvFileInfo {
-                p: pathClean(&bucket),
-                info: s3_client::ObjectInfo { Key: bucket.clone(), ..Default::default() },
-                isDir: true,
-            });
+            return statBucket(&clnt, &bucket).await;
         }
 
         let objInfo = match clnt.StatObject(&Ctx::background(), &bucket, &object, s3_client::StatObjectOptions::default()).await {
@@ -80,17 +110,7 @@ impl ftpDriver {
 
         let (bucket, prefix) = path2BucketObject(objPath);
         if bucket == "" {
-            let buckets = clnt.ListBuckets(&cctx).await?;
-
-            for bucket in &buckets {
-                files.push(srvFileInfo {
-                    p: pathClean(&bucket.Name),
-                    info: s3_client::ObjectInfo { Key: retainSlash(&bucket.Name), LastModified: bucket.CreationDate, ..Default::default() },
-                    isDir: true,
-                });
-            }
-
-            return Ok(files);
+            return listBuckets(&clnt, &cctx).await;
         }
 
         let prefix = retainSlash(&prefix);
@@ -132,20 +152,7 @@ impl ftpDriver {
         let (objectsCh_tx, objectsCh_rx) = tokio::sync::mpsc::channel::<s3_client::ObjectInfo>(1);
 
         // Send object names that are needed to be removed to objectsCh
-        {
-            let clnt = clnt.clone();
-            let cctx = cctx.clone();
-            let bucket = bucket.clone();
-            tokio::spawn(async move {
-                let opts = s3_client::ListObjectsOptions { Prefix: prefix, Recursive: true, ..Default::default() };
-                let mut ch = clnt.ListObjects(&cctx, &bucket, opts);
-                while let Some(object) = ch.recv().await {
-                    if object.Err.is_some() || objectsCh_tx.send(object).await.is_err() {
-                        return;
-                    }
-                }
-            });
-        }
+        tokio::spawn(sendObjectsBelow(clnt.clone(), cctx.clone(), bucket.clone(), prefix, objectsCh_tx));
 
         // Call RemoveObjects API
         let mut errCh = clnt.RemoveObjects(&Ctx::background(), &bucket, objectsCh_rx, s3_client::RemoveObjectsOptions::default());

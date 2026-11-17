@@ -59,7 +59,7 @@ impl erasureServerPools {
         loop {
             // A new instance for each try: a distributed unlock retries in the
             // background and could release a later try of the same instance.
-            let lk = z.NewNSLock(sysMetaBucket, &[&restoreOwnerResource(bucket, object, versionID)]);
+            let lk = z.NewNSLock(self.sys().meta(), &[&restoreOwnerResource(bucket, object, versionID)]);
             let wait = match &timeout {
                 None => self.deps.ilm.restore_lock_timeout.clone(),
                 Some(t) => t.clone(),
@@ -221,7 +221,7 @@ impl erasureObjects {
                         let mut writers: Vec<Option<ShardWriter>> = (0..slots.len()).map(|_| None).collect();
                         for (s, disk) in slots.iter().enumerate() {
                             if let Some(disk) = disk {
-                                writers[s] = Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &partPath,
+                                writers[s] = Some(newBitrotWriter(disk.clone(), bucket, self.sys().tmp(), &partPath,
                                     erasure.ShardFileSize(part.Size), DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout())));
                             }
                         }
@@ -258,6 +258,7 @@ impl erasureObjects {
                     let mut check = fi.clone();
                     check.DataDir = st.dataDir.clone();
                     let g = errgroup::WithNErrs(slots.len());
+                    let sys = self.sys().clone();
                     for (s, disk) in slots.iter().enumerate() {
                         let disk = match disk {
                             None => continue,
@@ -266,8 +267,9 @@ impl erasureObjects {
                         let ctx = ctx.clone();
                         let tmpID = st.tmpID.clone();
                         let check = check.clone();
+                        let sys = sys.clone();
                         g.Go(async move {
-                            let resp = disk.CheckParts(&ctx, sysMetaTmpBucket.to_string(), tmpID, check).await?;
+                            let resp = disk.CheckParts(&ctx, sys.tmp().to_string(), tmpID, check).await?;
                             for result in resp.Results.iter() {
                                 if *result != checkPartSuccess {
                                     return Err(StorageError::FileCorrupt.into());
@@ -299,7 +301,7 @@ impl erasureObjects {
             res2
         }.await;
         if !staged {
-            er.deleteAll(sysMetaTmpBucket, &st.tmpID).await;
+            er.deleteAll(self.sys().tmp(), &st.tmpID).await;
         }
         res?;
         Ok(st)

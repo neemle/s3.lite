@@ -36,7 +36,7 @@ impl XlStorageHost for Named {
 
 fn drive_of(host: Arc<dyn XlStorageHost>, tag: &str) -> Drive {
     let dir = std::env::temp_dir().join(format!("s3lite-xl-it-host-{}-{}", tag, std::process::id()));
-    let xl = s3lite_xl_storage::cmd::newXLStorage(endpoint(&dir, 0, 0, 0), false, host).expect("newXLStorage");
+    let xl = s3lite_xl_storage::cmd::newXLStorage(endpoint(&dir, 0, 0, 0), false, host, sys()).expect("newXLStorage");
     let disk = s3lite_xl_storage::cmd::newXLStorageDiskIDCheck(xl.clone(), false);
     Drive { dir, xl, disk }
 }

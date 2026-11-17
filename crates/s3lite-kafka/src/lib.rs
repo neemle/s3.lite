@@ -13,7 +13,7 @@ mod tls;
 
 pub use config::{Compression, KafkaConfig, SaslConfig, SaslMechanism, TlsSettings};
 pub use partitioner::hash_partition;
-pub use producer::Producer;
+pub use producer::{Producer, MAX_RESPONSE_LEN};
 
 /// Everything that can go wrong while connecting or producing.
 #[derive(Debug, thiserror::Error)]

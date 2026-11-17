@@ -90,7 +90,7 @@ impl xlStorage {
         }
 
         if origvolume != "" {
-            if !skipAccessChecks(origvolume) {
+            if !s.skipAccessChecks(origvolume) {
                 let origvolumeDir = s.getVolDir(origvolume)?;
                 if let Err(err) = Access(&*s.host, &origvolumeDir) {
                     return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
@@ -111,7 +111,7 @@ impl xlStorage {
         let entries = match r {
             Ok(e) => e,
             Err(err) => {
-                if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !skipAccessChecks(volume) {
+                if s3lite_errkit::has(&err, &StorageError::FileNotFound) && !s.skipAccessChecks(volume) {
                     if let Err(ierr) = Access(&*s.host, &volumeDir) {
                         return Err(convertAccessError(ierr, StorageError::VolumeAccessDenied.into()));
                     }
@@ -159,7 +159,7 @@ impl xlStorage {
             }
 
             if buf.len() == 0 {
-                if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !skipAccessChecks(volume) {
+                if err.as_ref().map_or(false, |e| s3lite_errkit::has(e, &StorageError::FileNotFound)) && !s.skipAccessChecks(volume) {
                     if let Err(aerr) = Access(&*s.host, &volumeDir) {
                         if osIsNotExist(&aerr) {
                             return Err(StorageError::VolumeNotFound.into());
@@ -293,11 +293,11 @@ impl xlStorage {
         let s = self;
         let mut immediatePurge = immediatePurge;
         let pathUUID = mustGetUUID();
-        let targetPath = pathx::join(&[s.drivePath.as_str(), sysMetaTmpDeletedBucket, &pathUUID]);
+        let targetPath = pathx::join(&[s.drivePath.as_str(), s.sys.trash(), &pathUUID]);
 
         let mut err: Result<()>;
         if recursive {
-            err = renameAll(&*s.host, filePath, &targetPath, &pathx::join(&[s.drivePath.as_str(), sysMetaBucket]));
+            err = renameAll(&*s.host, filePath, &targetPath, &pathx::join(&[s.drivePath.as_str(), s.sys.meta()]));
         } else {
             err = Rename(&*s.host, filePath, &targetPath);
         }
@@ -305,8 +305,8 @@ impl xlStorage {
         let mut targetPath2 = String::new();
         if immediatePurge && HasSuffix(filePath, SlashSeparator) {
             // With immediate purge also attempt deleting for `__XL_DIR__` folder/directory objects.
-            targetPath2 = pathx::join(&[s.drivePath.as_str(), sysMetaTmpDeletedBucket, &mustGetUUID()]);
-            let _ = renameAll(&*s.host, &encodeDirObject(filePath), &targetPath2, &pathx::join(&[s.drivePath.as_str(), sysMetaBucket]));
+            targetPath2 = pathx::join(&[s.drivePath.as_str(), s.sys.trash(), &mustGetUUID()]);
+            let _ = renameAll(&*s.host, &encodeDirObject(filePath), &targetPath2, &pathx::join(&[s.drivePath.as_str(), s.sys.meta()]));
         }
 
         // ENOSPC is a valid error from rename(); remove instead of rename in that case

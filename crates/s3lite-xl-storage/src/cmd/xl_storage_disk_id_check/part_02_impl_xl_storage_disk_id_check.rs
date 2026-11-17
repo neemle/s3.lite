@@ -381,7 +381,7 @@ impl xlStorageDiskIDCheck {
             storage.RenameData(&c, &srcVolume_, &srcPath_, fi, &dstVolume_, &dstPath_, opts).await
         }).await;
         // defer func() { ... }()
-        if r.is_ok() && !skipAccessChecks(dstVolume) {
+        if r.is_ok() && !p.storage.skipAccessChecks(dstVolume) {
             let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
         }
         let mut err = errOf(&r);

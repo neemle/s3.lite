@@ -105,7 +105,7 @@ impl adminAPIHandlers {
             }
         }
 
-        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["health-check-in-progress"]);
+        let nsLock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &["health-check-in-progress"]);
         let lkctx = match nsLock.GetLock(&ctx, &*newDynamicTimeout(deadline, deadline)).await {
             Ok(l) => l,
             Err(err) => { // returns a locked lock

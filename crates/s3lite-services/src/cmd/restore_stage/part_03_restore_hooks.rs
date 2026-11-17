@@ -74,7 +74,7 @@ impl erasureObjects {
                 }
             }
         }.await;
-        er.deleteAll(sysMetaTmpBucket, &st.tmpID).await;
+        er.deleteAll(self.sys().tmp(), &st.tmpID).await;
         res
     }
 }

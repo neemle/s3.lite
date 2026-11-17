@@ -49,6 +49,7 @@ s3lite-metacache = { path = "../s3lite-metacache" }
 s3lite-xl-storage = { path = "../s3lite-xl-storage" }
 s3lite-erasure = { path = "../s3lite-erasure" }
 
+mime = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 futures = { workspace = true }
@@ -64,7 +65,6 @@ http = { workspace = true }
 reqwest = { workspace = true, features = ["rustls-tls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
-mime = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 md-5 = { workspace = true }
@@ -89,7 +89,6 @@ lz4_flex = { workspace = true }
 tar = { workspace = true }
 zip = { workspace = true }
 glob = { workspace = true }
-csv = { workspace = true }
 parquet = { workspace = true, features = ["snap", "zstd", "flate2"] }
 scopeguard = { workspace = true }
 const_format = { workspace = true }

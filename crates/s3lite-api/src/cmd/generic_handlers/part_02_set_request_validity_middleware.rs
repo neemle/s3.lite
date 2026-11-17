@@ -82,7 +82,7 @@ pub fn setRequestValidityMiddleware(app: &'static AppState, h: http::Handler) ->
         }
         // For all other requests reject access to reserved buckets
         let (bucketName, _) = request2BucketObjectName(&r);
-        if isSysReservedBucket(&bucketName) || isSysMetaBucket(&bucketName) {
+        if isSysReservedBucket(&bucketName) || isSysMetaBucket(&app.rt.sys_dirs(), &bucketName) {
             if !guessIsRPCReq(Some(&r)) && !guessIsBrowserReqWith(&app.cfg, &mut r) && !guessIsHealthCheckReq(Some(&mut r)) && !guessIsMetricsReq(Some(&mut r)) && !isAdminReq(&r) && !isKMSReq(&r) {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", true);

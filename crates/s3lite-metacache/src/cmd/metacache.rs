@@ -194,7 +194,7 @@ impl metacache {
                 bugLogIf(ctx, Some(&anyhow!("metacache.delete: expected objAPI to be 'deleteAllStorager'")), &[]);
             }
             DeleteAllSupport::Supported => {
-                host.delete_all(ctx, sysMetaBucket, &metacachePrefixForID(&self.bucket, &self.id)).await;
+                host.delete_all(ctx, host.sys_dirs().meta(), &metacachePrefixForID(&self.bucket, &self.id)).await;
             }
         }
     }

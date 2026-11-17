@@ -15,6 +15,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
+pub mod bounded;
 pub mod io;
 pub mod singleflight;
 pub mod supervisor;

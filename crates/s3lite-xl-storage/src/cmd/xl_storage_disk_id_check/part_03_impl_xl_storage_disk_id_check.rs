@@ -74,7 +74,7 @@ impl xlStorageDiskIDCheck {
         }
 
         // defer func() { ... }()
-        if !skipAccessChecks(volume) {
+        if !p.storage.skipAccessChecks(volume) {
             let mut permanentDeletes: u64 = 0;
             let mut deleteMarkers: u64 = 0;
 
@@ -138,7 +138,7 @@ impl xlStorageDiskIDCheck {
         let r = workerRun(&ctx, w, move |ctx| async move { storage.DeleteVersion(&ctx, &volume_, &path_, fi, forceDelMarker, opts).await }).await;
 
         // defer func() { ... }()
-        if r.is_ok() && !skipAccessChecks(volume) {
+        if r.is_ok() && !p.storage.skipAccessChecks(volume) {
             if undoWrite {
                 let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(u64::MAX, Ordering::SeqCst).wrapping_add(u64::MAX)); // Go ignores the returned error
             } else if fiDeleted {

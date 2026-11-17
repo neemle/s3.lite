@@ -177,11 +177,11 @@ impl erasureServerPools {
         // sure to decommission the necessary metadata.
         let mut decomMetaBuckets: Vec<decomBucketInfo> = vec![
             decomBucketInfo {
-                Name: sysMetaBucket.to_string(),
+                Name: self.sys().meta().to_string(),
                 Prefix: sysConfigPrefix.to_string(),
             },
             decomBucketInfo {
-                Name: sysMetaBucket.to_string(),
+                Name: self.sys().meta().to_string(),
                 Prefix: bucketMetaPrefix.to_string(),
             },
         ];
@@ -209,8 +209,8 @@ impl erasureServerPools {
         // this code is present to avoid any missing meta buckets on other
         // pools.
         for metaBucket in [
-            pathJoin(&[sysMetaBucket, sysConfigPrefix]),
-            pathJoin(&[sysMetaBucket, bucketMetaPrefix]),
+            pathJoin(&[self.sys().meta(), sysConfigPrefix]),
+            pathJoin(&[self.sys().meta(), bucketMetaPrefix]),
         ] {
             if let Err(err) = self.MakeBucket(ctx, &metaBucket, MakeBucketOptions::default()).await {
                 if s3lite_errkit::find::<_, BucketExists>(&err).is_none() {

@@ -294,7 +294,7 @@ impl Target {
     // closed target back into an online one (it would then keep its entries instead of handing them to the migrate
     // target, and drop them once its queue is closed).
     pub(super) fn setStatusUnlessClosed(&self, status: i32) {
-        let _ = self.status.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |cur| if cur == statusClosed { None } else { Some(status) });
+        let _ = self.status.try_update(Ordering::SeqCst, Ordering::SeqCst, |cur| if cur == statusClosed { None } else { Some(status) });
     }
 
     pub(super) async fn send_(&self, ctx: CancellationToken, payload: &[u8], payloadCount: isize, payloadType: &str, timeout: Duration) -> Result<()> {

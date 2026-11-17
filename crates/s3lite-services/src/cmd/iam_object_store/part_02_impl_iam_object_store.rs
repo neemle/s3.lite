@@ -27,16 +27,16 @@ impl IAMObjectStore {
 
     pub async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), objPath: &str, opts: Vec<options>) -> Result<()> {
         let iamOS = self;
-        if iamConfigNameUnstorable(objPath) {
+        if iamConfigNameUnstorable(objPath, &iamOS.auth.rt.sys_dirs()) {
             // What a single drive reports for the same key.
-            return Err(ObjectNameInvalid { Bucket: sysMetaBucket.to_string(), Object: objPath.to_string(), ..Default::default() }.into());
+            return Err(ObjectNameInvalid { Bucket: iamOS.auth.rt.sys_dirs().meta().to_string(), Object: objPath.to_string(), ..Default::default() }.into());
         }
         let mut data = marshalIamAny(item)?;
         let plain = data.clone();
         let gkms = self.auth.cfg.kms.read().clone();
         if let Some(gkms) = gkms {
             data = config::EncryptBytes(&gkms, &data, &kms::Context::from([
-                (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),
+                (iamOS.auth.rt.sys_dirs().meta().to_string(), pathx::join(&[iamOS.auth.rt.sys_dirs().meta(), objPath])),
             ])).await?;
         }
         saveConfig(ctx, &iamOS.api(), objPath, &data).await?;
@@ -46,7 +46,7 @@ impl IAMObjectStore {
 
     pub async fn loadIAMConfigBytesWithMetadata(&self, ctx: &Ctx, objPath: &str) -> (Vec<u8>, ObjectInfo, Result<()>) {
         let iamOS = self;
-        if iamConfigNameUnstorable(objPath) {
+        if iamConfigNameUnstorable(objPath, &iamOS.auth.rt.sys_dirs()) {
             // A missing record, not a storage failure: lookups of the
             // identity proceed, while saving its record still fails.
             return (Vec::new(), ObjectInfo::default(), Err(anyhow::Error::new(ConfigError::NotFound)));

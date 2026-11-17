@@ -171,14 +171,14 @@ impl erasureServerPools {
         let mut ctx = ctx.clone();
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         // Verify if bucket is valid.
-        if !isSysMetaBucketName(bucket) {
+        if !self.sys().is_meta_bucket(bucket) {
             if let Err(_) = bucketname::validate_strict(bucket) {
                 return Err(BucketNameInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
 
             if !opts.NoLock {
                 // Lock the bucket name before creating.
-                let lk = self.NewNSLock(sysMetaTmpBucket, &[&format!("{}.lck", bucket)]);
+                let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{}.lck", bucket)]);
                 let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
 
                 ctx = lkctx.Context();
@@ -207,7 +207,7 @@ impl erasureServerPools {
             return Err(err);
         }
 
-        if isSysMetaBucketName(bucket) {
+        if self.sys().is_meta_bucket(bucket) {
             let mut meta = newBucketMetadata(bucket);
             meta.SetCreatedAt(opts.CreatedAt);
             if let Err(err) = meta.Save(&Ctx::background(), &objAPI).await {
@@ -263,7 +263,7 @@ impl erasureServerPools {
     pub async fn GetObjectNInfo(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: crate::vendor::net_http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
-        checkGetObjArgs(&ctx, bucket, object)?;
+        checkGetObjArgs(&ctx, self.sys(), bucket, object)?;
 
         // This is a special call attempted first to check for SOS-API calls.
         if let Ok(gr) = veeamSOSAPIGetObject(&ctx, bucket, object, rs, opts.clone()).await {

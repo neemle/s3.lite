@@ -47,7 +47,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isSysMetaBucketName(bucket) {
+        if self.sys.is_meta_bucket(bucket) {
             return Err(RequestError::InvalidArgument.into());
         }
 
@@ -89,7 +89,7 @@ impl BucketMetadataSys {
     // calls implemented specifically for each of those features.
     // TODO(port): Go returns (meta, err) with both set; Rust returns (meta, Result<()>).
     pub fn Get(&self, bucket: &str) -> (BucketMetadata, Result<()>) {
-        if isSysMetaBucketName(bucket) {
+        if self.sys.is_meta_bucket(bucket) {
             return (newBucketMetadata(bucket), Err(ConfigError::NotFound.into()));
         }
 
@@ -217,7 +217,7 @@ impl BucketMetadataSys {
     // name reports ConfigError::NotFound and the caller applies the global CORS
     // policy exactly as releases without per-bucket CORS did.
     pub fn GetResidentCorsConfig(&self, bucket: &str) -> Result<(Arc<cors::Config>, Timestamp)> {
-        if isReservedOrInvalidBucket(bucket, true) {
+        if isReservedOrInvalidBucket(bucket, true, &self.sys) {
             return Err(ConfigError::NotFound.into());
         }
         let sys = self.RWMutex.read();
@@ -342,7 +342,7 @@ impl BucketMetadataSys {
         }
         let objAPI = objAPI.unwrap();
 
-        if isSysMetaBucketName(bucket) {
+        if self.sys.is_meta_bucket(bucket) {
             // TODO(port): Go also returns newBucketMetadata(bucket) with the error
             return Err(RequestError::InvalidArgument.into());
         }

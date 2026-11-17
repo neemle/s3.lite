@@ -27,7 +27,7 @@ impl xlStorage {
         let s = self;
         let srcVolumeDir = s.getVolDir(srcVolume)?;
         let dstVolumeDir = s.getVolDir(dstVolume)?;
-        if !skipAccessChecks(srcVolume) {
+        if !s.skipAccessChecks(srcVolume) {
             // Stat a volume entry.
             if let Err(err) = Access(&*s.host, &srcVolumeDir) {
                 if osIsNotExist(&err) {
@@ -38,7 +38,7 @@ impl xlStorage {
                 return Err(err);
             }
         }
-        if !skipAccessChecks(dstVolume) {
+        if !s.skipAccessChecks(dstVolume) {
             if let Err(err) = Access(&*s.host, &dstVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
@@ -93,7 +93,7 @@ impl xlStorage {
         let s = self;
         let srcVolumeDir = s.getVolDir(srcVolume)?;
         let dstVolumeDir = s.getVolDir(dstVolume)?;
-        if !skipAccessChecks(srcVolume) {
+        if !s.skipAccessChecks(srcVolume) {
             // Stat a volume entry.
             if let Err(err) = Access(&*s.host, &srcVolumeDir) {
                 if osIsNotExist(&err) {
@@ -104,7 +104,7 @@ impl xlStorage {
                 return Err(err);
             }
         }
-        if !skipAccessChecks(dstVolume) {
+        if !s.skipAccessChecks(dstVolume) {
             if let Err(err) = Access(&*s.host, &dstVolumeDir) {
                 if osIsNotExist(&err) {
                     return Err(StorageError::VolumeNotFound.into());
@@ -195,7 +195,7 @@ impl xlStorage {
         let s = self;
         let volumeDir = s.getVolDir(volume)?;
 
-        if !skipAccessChecks(volume) {
+        if !s.skipAccessChecks(volume) {
             // Stat a volume entry.
             if let Err(err) = Access(&*s.host, &volumeDir) {
                 return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
@@ -313,7 +313,7 @@ impl xlStorage {
             let st = Lstat(&*s.host, filePath).ok();
             let st = match st {
                 None => {
-                    if !skipAccessChecks(volume) {
+                    if !s.skipAccessChecks(volume) {
                         // Stat a volume entry.
                         if let Err(verr) = Access(&*s.host, &volumeDir) {
                             return Err(convertAccessError(verr, StorageError::VolumeAccessDenied.into()));

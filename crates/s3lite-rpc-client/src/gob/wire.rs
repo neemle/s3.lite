@@ -423,9 +423,8 @@ fn read_message<R: Read>(r: &mut R) -> Result<Vec<u8>> {
     if n > maxMessage {
         return Err(anyhow!("gob: message too large"));
     }
-    let mut body = vec![0u8; n as usize];
-    r.read_exact(&mut body).map_err(|_| anyhow!("unexpected EOF"))?;
-    Ok(body)
+    // `n` is the sender's claim (up to maxMessage): the buffer grows only as bytes arrive
+    s3lite_rt::bounded::read_exact_vec(r, n as usize).map_err(|_| anyhow!("unexpected EOF"))
 }
 
 impl Decoder {

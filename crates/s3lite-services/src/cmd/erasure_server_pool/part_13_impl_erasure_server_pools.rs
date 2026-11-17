@@ -44,7 +44,7 @@ impl erasureServerPools {
                     // We might land at .metacache, .trash, .multipart
                     // no need to heal them skip, only when bucket
                     // is '.minio.sys'
-                    if bucket == sysMetaBucket {
+                    if bucket == z.sys().meta() {
                         if wildcard::Match("buckets/*/.metacache/*", &entry.name) {
                             return Ok(());
                         }

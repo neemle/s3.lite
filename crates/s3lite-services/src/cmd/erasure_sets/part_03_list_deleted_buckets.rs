@@ -19,7 +19,7 @@ use std::hash::Hasher;
 use super::*;
 
 // listDeletedBuckets lists deleted buckets from all disks.
-pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], delBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: usize) -> Result<()> {
+pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI>>], delBuckets: &dashmap::DashMap<String, VolInfo>, readQuorum: usize, sys: &SysDirs) -> Result<()> {
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..storageDisks.len()).map(|index| async move {
         let disk = match &storageDisks[index] {
@@ -29,7 +29,7 @@ pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storag
             }
             Some(d) => d,
         };
-        let volsInfo = match disk.ListDir(ctx, "".to_string(), StoragePath::new(sysMetaBucket.to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string()), -1).await {
+        let volsInfo = match disk.ListDir(ctx, "".to_string(), StoragePath::new(sys.meta().to_string(), (pathJoin(&[bucketMetaPrefix, deletedBucketsPrefix])).to_string()), -1).await {
             Ok(v) => v,
             Err(err) => {
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
@@ -39,7 +39,7 @@ pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storag
             }
         };
         for volName in &volsInfo {
-            if let Ok(mut vi) = disk.StatVol(ctx, (pathJoin(&[sysMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, volName])).to_string()).await {
+            if let Ok(mut vi) = disk.StatVol(ctx, (pathJoin(&[sys.meta(), bucketMetaPrefix, deletedBucketsPrefix, volName])).to_string()).await {
                 vi.Name = volName.strip_suffix(SlashSeparator).unwrap_or(volName).to_string();
                 delBuckets.insert(volName.clone(), vi);
             }
@@ -379,6 +379,9 @@ pub fn formatsToDrivesInfo(endpoints: &Endpoints, formats: &[Option<formatErasur
 // Go: *erasureSets is passed as an objectIO (GetObjectNInfo/PutObject), e.g. to load and save rebalance metadata.
 #[async_trait::async_trait]
 impl objectIO for erasureSets {
+    fn store_sys_dirs(&self) -> &SysDirs {
+        self.sys()
+    }
     async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
         let ctx = Ctx::from(ctx);
         erasureSets::GetObjectNInfo(self, &ctx, bucket, object, rs.as_ref(), &h, opts).await

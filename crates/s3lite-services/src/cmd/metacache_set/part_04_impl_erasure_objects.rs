@@ -335,7 +335,7 @@ impl erasureObjects {
                     for (k, v) in meta.iter() {
                         fi.Metadata.insert(k.clone(), v.clone());
                     }
-                    let r = er.updateObjectMetaWithOpts(sysMetaBucket, &o.objectPath(0), &fi, &er.getDisks(), UpdateMetadataOpts { NoPersistence: true, ..Default::default() }).await;
+                    let r = er.updateObjectMetaWithOpts(er.sys().meta(), &o.objectPath(0), &fi, &er.getDisks(), UpdateMetadataOpts { NoPersistence: true, ..Default::default() }).await;
                     let err = match r {
                         Ok(()) => break,
                         Err(e) => e,

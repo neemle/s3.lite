@@ -27,7 +27,7 @@ impl erasureServerPools {
     pub async fn Walk(&self, ctx: &Ctx, bucket: &str, prefix: &str, results: tokio::sync::mpsc::Sender<itemOrErr<ObjectInfo>>, opts: WalkOptions) -> Result<()> {
         use futures::future::BoxFuture;
         use rand::seq::SliceRandom;
-        if let Err(err) = checkListObjsArgs(ctx, bucket, prefix, "") {
+        if let Err(err) = checkListObjsArgs(ctx, self.sys(), bucket, prefix, "") {
             drop(results); // xioutil.SafeClose(results)
             return Err(err);
         }

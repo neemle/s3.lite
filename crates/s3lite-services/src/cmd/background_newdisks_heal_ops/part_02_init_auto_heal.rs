@@ -33,9 +33,10 @@ pub async fn initAutoHeal(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) {
     }
 
     let drives = z.deps.drives.clone();
+    let sys = z.sys().clone();
     spawn_supervised("MRF persistence", ctx.to_token().clone(), move || {
-        let drives = drives.clone();
-        async move { heal.mrf_state.startMRFPersistence(&drives).await }
+        let (drives, sys) = (drives.clone(), sys.clone());
+        async move { heal.mrf_state.startMRFPersistence(&drives, &sys).await }
     });
     let z = objAPI.clone();
     spawn_supervised("MRF heal routine", ctx.to_token().clone(), move || {
@@ -89,7 +90,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
     }
 
     // Prevent parallel erasure set healing
-    let locker = z.NewNSLock(sysMetaBucket, &format!("new-drive-healing/{}/{}", poolIdx, setIdx));
+    let locker = z.NewNSLock(z.sys().meta(), &format!("new-drive-healing/{}/{}", poolIdx, setIdx));
     let lkctx = match locker.GetLock(ctx, &z.deps.heal.new_disk_healing_timeout).await {
         Ok(l) => l,
         Err(err) => {
@@ -101,7 +102,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
     scopeguard::defer! { locker.Unlock(lkctx.clone()); }
 
     // Load healing tracker in this disk
-    let mut tracker = match loadHealingTracker(ctx, Some(disk.clone())).await {
+    let mut tracker = match loadHealingTracker(ctx, Some(disk.clone()), z.sys()).await {
         Ok(t) => t,
         Err(err) => {
             // A healing tracker may be deleted if another disk in the
@@ -111,7 +112,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
                 return Ok(());
             }
             healingLogIf(ctx, anyhow!("Unable to load healing tracker on '{}': {}, re-initializing..", disk, err), &[]);
-            initHealingTracker(disk.clone(), &mustGetUUID())
+            initHealingTracker(disk.clone(), &mustGetUUID(), z.sys())
         }
     };
 
@@ -121,17 +122,17 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
     // Buckets data are dispersed in multiple pools/sets, make
     // sure to heal all bucket metadata configuration.
     buckets.push(BucketInfo {
-        Name: pathJoin(&[sysMetaBucket, sysConfigPrefix]),
+        Name: pathJoin(&[z.sys().meta(), sysConfigPrefix]),
         ..Default::default()
     });
     buckets.push(BucketInfo {
-        Name: pathJoin(&[sysMetaBucket, bucketMetaPrefix]),
+        Name: pathJoin(&[z.sys().meta(), bucketMetaPrefix]),
         ..Default::default()
     });
 
     // Heal latest buckets first.
     buckets.sort_by(|bi, bj| {
-        let (a, b) = (bi.Name.starts_with(sysMetaBucket), bj.Name.starts_with(sysMetaBucket));
+        let (a, b) = (bi.Name.starts_with(z.sys().meta()), bj.Name.starts_with(z.sys().meta()));
         if a != b {
             // less(i, j) == a
             return if a { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater };
@@ -206,7 +207,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
             continue;
         }
 
-        let mut t = match loadHealingTracker(ctx, disk.clone()).await {
+        let mut t = match loadHealingTracker(ctx, disk.clone(), z.sys()).await {
             Ok(t) => t,
             Err(err) => {
                 if !err.chain().any(|e| e.to_string() == StorageError::FileNotFound.to_string()) {

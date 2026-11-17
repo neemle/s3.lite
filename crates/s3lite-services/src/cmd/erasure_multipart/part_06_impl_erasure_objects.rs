@@ -131,7 +131,7 @@ impl erasureObjects {
                 partNumbers[idx] = part.PartNumber;
             }
 
-            let partInfoFiles = readParts(&onlineDisks, sysMetaMultipartBucket, &partMetaPaths, &partNumbers, readQuorum).await?;
+            let partInfoFiles = readParts(&onlineDisks, self.sys().multipart(), &partMetaPaths, &partNumbers, readQuorum).await?;
 
             if partInfoFiles.len() != parts.len() {
                 // Should only happen through internal error
@@ -469,7 +469,7 @@ impl erasureObjects {
                     if let Some(f) = &opts.replicaObjectInfo {
                         getObjectInfo = f.clone();
                     }
-                    if let Err(err) = checkVersionLockedForOverwrite(&GlobalContext, bucket, object, &fi.VersionID, &getObjectInfo, opts.Transition.clone()).await {
+                    if let Err(err) = checkVersionLockedForOverwrite(&GlobalContext, self.sys(), (bucket, object, &fi.VersionID), &getObjectInfo, opts.Transition.clone()).await {
                         return Err(toObjectErr(err, &[bucket, object]));
                     }
                 }
@@ -479,7 +479,7 @@ impl erasureObjects {
                         getObjectInfo = f.clone();
                     }
                     if fi.VersionID == "" || fi.VersionID == nullVersionID {
-                        if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, bucket, object, &getObjectInfo).await {
+                        if let Err(err) = checkObjectLockedForOverwrite(self.deps.buckets, &GlobalContext, (self.sys(), bucket, object), &getObjectInfo).await {
                             return Err(toObjectErr(err, &[bucket, object]));
                         }
                     } else {
@@ -506,7 +506,7 @@ impl erasureObjects {
                     }
                 }
 
-                if let Err(err) = self.checkReplicaContent(bucket, object, sysMetaMultipartBucket, &uploadIDPath, &partsMetadata, &onlineDisks, &opts).await {
+                if let Err(err) = self.checkReplicaContent(bucket, object, self.sys().multipart(), &uploadIDPath, &partsMetadata, &onlineDisks, &opts).await {
                     return Err(toObjectErr(err, &[bucket, object]));
                 }
                 self.cleanupMultipartPath(&paths).await; // cleanup all part.N.meta, and skipped part.N's before final rename().
@@ -515,7 +515,7 @@ impl erasureObjects {
                 deferDeleteAll = true;
 
                 // Rename the multipart object to final location.
-                let (od, versions, oldDataDir) = match renameData(&onlineDisks, sysMetaMultipartBucket, &uploadIDPath,
+                let (od, versions, oldDataDir) = match renameData(&onlineDisks, self.sys().multipart(), &uploadIDPath,
                     &partsMetadata, bucket, object, writeQuorum).await {
                     Ok(v) => v,
                     Err(err) => return Err(toObjectErr(err, &[bucket, object, uploadID])),
@@ -569,7 +569,7 @@ impl erasureObjects {
                 Ok(fi.ToObjectInfo(bucket, object, opts.Versioned || opts.VersionSuspended))
             }.await;
             if deferDeleteAll && res2.is_ok() {
-                self.deleteAll(sysMetaMultipartBucket, &uploadIDPath).await;
+                self.deleteAll(self.sys().multipart(), &uploadIDPath).await;
             }
             if let Some((lk, lkctx)) = held2 {
                 lk.Unlock(lkctx);

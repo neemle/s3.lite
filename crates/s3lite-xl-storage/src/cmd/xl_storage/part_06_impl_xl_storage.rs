@@ -181,7 +181,7 @@ impl xlStorage {
             if origvolume != "" {
                 let origvolumeDir = s.getVolDir(origvolume)?;
 
-                if !skipAccessChecks(origvolume) {
+                if !s.skipAccessChecks(origvolume) {
                     // Stat a volume entry.
                     if let Err(err) = Access(&*s.host, &origvolumeDir) {
                         return Err(convertAccessError(err, StorageError::VolumeAccessDenied.into()));
@@ -196,7 +196,7 @@ impl xlStorage {
             // First writes for special situations do not write to stable storage.
             // this is currently used by
             // - emphemeral objects such as objects created during listObjects() calls
-            let ok = volume == sysMetaMultipartBucket; // - newMultipartUpload() call must be synced to drives.
+            let ok = volume == s.sys.multipart(); // - newMultipartUpload() call must be synced to drives.
             let r = s.writeAll(ctx, volume, &pathJoin(&[path, xlStorageFormatFile]), &buf, ok, "").await;
             metaDataPoolPut(buf);
             return r;
@@ -301,7 +301,7 @@ impl xlStorage {
             r = s.readMetadataWithDMTime(ctx, &xlPath);
             if let Err(err) = &r {
                 if osIsNotExist(err) {
-                    if !skipAccessChecks(volume) {
+                    if !s.skipAccessChecks(volume) {
                         if let Err(aerr) = Access(&*s.host, volumeDir) {
                             if osIsNotExist(&aerr) {
                                 return Err(StorageError::VolumeNotFound.into());

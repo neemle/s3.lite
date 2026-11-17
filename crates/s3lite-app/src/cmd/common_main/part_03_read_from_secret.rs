@@ -27,6 +27,7 @@ use s3lite_api::pkg::console;
 use s3lite_api::pkg::env;
 use s3lite_api::pkg::net as xnet;
 use super::*;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 
 pub fn readFromSecret(sp: &str) -> Result<String> {
     let mut sp = sp.to_string();
@@ -123,7 +124,24 @@ pub fn loadEnvVarsFromFiles() {
     }
 }
 
+/// Reads `S3LITE_SYS_DIR` once (the system directory name of the drives; default `.s3lite.sys`, `.minio.sys` opens an
+/// upstream volume), validates it and records it in the runtime state; an invalid value stops the server.
+pub fn initSysDirs(app: App) {
+    let sys = match SysDirs::from_lookup(|k| Some(env::Get(k, ""))) {
+        Ok(s) => s,
+        Err(err) => {
+            logger::Fatal(&Error::from(err), "Invalid S3LITE_SYS_DIR value in environment variable", &[]);
+            return;
+        }
+    };
+    if app.rt.set_sys_dirs(sys.clone()).is_err() {
+        logger::Fatal(&anyhow!("system directory already set to a different name"), "Unable to set the system directory", &[]);
+    }
+    logger::Info(&format!("System directory of the drives: {} (set S3LITE_SYS_DIR to change it; all nodes of a cluster must use the same value)", sys.meta()), &[]);
+}
+
 pub fn serverHandleEarlyEnvVars(app: App) {
+    initSysDirs(app);
     match config::ParseBool(&env::Get(config::EnvBrowser, config::EnableOn)) {
         Ok(b) => app.cfg.browser_enabled.store(b, Ordering::SeqCst),
         Err(err) => {

@@ -104,7 +104,7 @@ impl multipartScan {
         self.slots.add_permits(1); // <-multipartScanSlots
     }
 
-    pub async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str) -> Result<Vec<String>> {
+    pub async fn listDir(&self, disk: &dyn StorageAPI, bucket: &str, dir: &str, sys: &SysDirs) -> Result<Vec<String>> {
         if let Some(err) = self.ctx.err() {
             return Err(SlowDown {}.into());
         }
@@ -113,7 +113,7 @@ impl multipartScan {
             return Err(SlowDown {}.into());
         }
         // Request one extra entry to detect overflow, never a silently partial page.
-        let entries = disk.ListDir(&self.ctx, bucket.to_string(), StoragePath::new(sysMetaMultipartBucket.to_string(), dir.to_string()), remaining as isize + 1).await;
+        let entries = disk.ListDir(&self.ctx, bucket.to_string(), StoragePath::new(sys.multipart().to_string(), dir.to_string()), remaining as isize + 1).await;
         let entries = match entries {
             Err(err) => {
                 if s3lite_errkit::has(&err, &StorageError::FileNotFound) {
@@ -129,15 +129,15 @@ impl multipartScan {
         Ok(entries)
     }
 
-    pub async fn listUploadDirs(&self, disk: &dyn StorageAPI, bucket: &str) -> Result<Vec<String>> {
-        let hashDirs = self.listDir(disk, bucket, "").await?;
+    pub async fn listUploadDirs(&self, disk: &dyn StorageAPI, bucket: &str, sys: &SysDirs) -> Result<Vec<String>> {
+        let hashDirs = self.listDir(disk, bucket, "", sys).await?;
         let mut candidates: Vec<String> = Vec::new();
         for hashDir in hashDirs {
             if !hashDir.ends_with(SlashSeparator) {
                 continue;
             }
             let hashDir = hashDir.strip_suffix(SlashSeparator).unwrap_or(&hashDir).to_string();
-            let uploadDirs = self.listDir(disk, bucket, &hashDir).await?;
+            let uploadDirs = self.listDir(disk, bucket, &hashDir, sys).await?;
             for uploadDir in uploadDirs {
                 if uploadDir.ends_with(SlashSeparator) {
                     candidates.push(pathJoin(&[&hashDir, uploadDir.strip_suffix(SlashSeparator).unwrap_or(&uploadDir)]));
@@ -155,7 +155,7 @@ impl erasureObjects {
     pub fn multipartIdentity(&self, fi: &FileInfo, shaDir: &str) -> (String, String, bool) {
         let bucket = fi.Metadata.get(multipartMetaBucket).cloned().unwrap_or_default();
         let object = fi.Metadata.get(multipartMetaObject).cloned().unwrap_or_default();
-        let ok = bucket != "" && object != "" && IsValidBucketName(&bucket) &&
+        let ok = bucket != "" && object != "" && IsValidBucketOrSysName(self.sys(), &bucket) &&
             IsValidObjectPrefix(&object) && self.getMultipartSHADir(&bucket, &object) == shaDir;
         (bucket, object, ok)
     }

@@ -49,6 +49,7 @@ pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: Use
 
 // decryptData
 pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
+    let sys = auth.rt.sys_dirs();
     if let Some(err) = ctx.err() {
         return Err(err.into());
     }
@@ -63,7 +64,7 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
     let gkms = auth.cfg.kms.read().clone();
     if let Some(gkms) = gkms {
         match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, objPath])),
+            (sys.meta().to_string(), pathx::join(&[sys.meta(), objPath])),
         ])).await {
             Ok(pdata) => return Ok(pdata),
             Err(e) => err = e,
@@ -73,7 +74,7 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
             return Err(err.into());
         }
         match config::DecryptBytes(&gkms, data, &kms::Context::from([
-            (sysMetaBucket.to_string(), objPath.to_string()),
+            (sys.meta().to_string(), objPath.to_string()),
         ])).await {
             Ok(pdata) => return Ok(pdata),
             Err(e) => err = e,
@@ -94,8 +95,8 @@ pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8
 // The drives must not be asked about such a key: on an erasure set each one
 // fails with its own ENAMETOOLONG path error, the errors never agree, and the
 // object layer reports a read or write quorum failure instead of the length.
-pub fn iamConfigNameUnstorable(objPath: &str) -> bool {
-    if checkBucketAndObjectNames(&Ctx::background(), sysMetaBucket, objPath).is_err() {
+pub fn iamConfigNameUnstorable(objPath: &str, sys: &SysDirs) -> bool {
+    if checkBucketAndObjectNames(&Ctx::background(), sys, sys.meta(), objPath).is_err() {
         return false;
     }
     for component in objPath.split(SlashSeparator) { // strings.SplitSeq
@@ -107,9 +108,9 @@ pub fn iamConfigNameUnstorable(objPath: &str) -> bool {
 }
 
 // iamConfigNameTooLong identifies length errors for unstorable keys.
-pub fn iamConfigNameTooLong(objPath: &str, err: &Error) -> bool {
+pub fn iamConfigNameTooLong(objPath: &str, err: &Error, sys: &SysDirs) -> bool {
     if !s3lite_errkit::has(err, &StorageError::FileNameTooLong) && s3lite_errkit::find::<_, ObjectNameInvalid>(&err).is_none() {
         return false;
     }
-    return iamConfigNameUnstorable(objPath);
+    return iamConfigNameUnstorable(objPath, sys);
 }

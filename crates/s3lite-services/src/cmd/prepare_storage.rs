@@ -49,7 +49,7 @@ pub fn printEndpointError(rt: &RuntimeState, endpoint: &Endpoint, err: &Error, o
 }
 
 // Cleans up tmp directory of the local disk.
-pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str) {
+pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str, sys: &SysDirs) {
     // Need to move temporary objects left behind from previous run of s3.lite
     // server to a unique directory under `sysMetaTmpBucket-old` to clean
     // up `sysMetaTmpBucket` for the current run.
@@ -61,19 +61,19 @@ pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str) {
     // In this example, `33a58b40-aecc-4c9f-a22f-ff17bfa33b62` directory contains
     // temporary objects from one of the previous runs of s3.lite.
     let tmpID = mustGetUUID();
-    let tmpOld = pathJoin(&[diskPath, &(sysMetaTmpBucket.to_string() + "-old"), &tmpID]);
-    if let Err(err) = renameAll(&host, &pathJoin(&[diskPath, sysMetaTmpBucket]), &tmpOld, diskPath) {
+    let tmpOld = pathJoin(&[diskPath, &(sys.tmp().to_string() + "-old"), &tmpID]);
+    if let Err(err) = renameAll(&host, &pathJoin(&[diskPath, sys.tmp()]), &tmpOld, diskPath) {
         if !s3lite_errkit::has(&err, &StorageError::FileNotFound) {
             storageLogIf(&GlobalContext, Some(&anyhow!("unable to rename ({} -> {}) {}, drive may be faulty, please investigate",
-                pathJoin(&[diskPath, sysMetaTmpBucket]),
+                pathJoin(&[diskPath, sys.tmp()]),
                 tmpOld,
                 osErrToFileErr(Some(err)).unwrap())), &[]);
         }
     }
 
-    if let Err(err) = mkdirAll(&host, &pathJoin(&[diskPath, sysMetaTmpDeletedBucket]), FileMode(0o777), diskPath) {
+    if let Err(err) = mkdirAll(&host, &pathJoin(&[diskPath, sys.trash()]), FileMode(0o777), diskPath) {
         storageLogIf(&GlobalContext, Some(&anyhow!("unable to create ({}) {}, drive may be faulty, please investigate",
-            pathJoin(&[diskPath, sysMetaTmpBucket]),
+            pathJoin(&[diskPath, sys.tmp()]),
             err)), &[]);
     }
 
@@ -92,7 +92,7 @@ pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str) {
 
     // Remove the entire folder in case there are leftovers that didn't get cleaned up before restart.
     {
-        let p = pathJoin(&[diskPath, &(sysMetaTmpBucket.to_string() + "-old")]);
+        let p = pathJoin(&[diskPath, &(sys.tmp().to_string() + "-old")]);
         tokio::task::spawn_blocking(move || {
             let _ = removeAll(&host, &p);
         });
@@ -101,8 +101,9 @@ pub fn bgFormatErasureCleanupTmp(host: RootXlStorageHost, diskPath: &str) {
     // Renames and schedules for purging all bucket metacache.
     {
         let diskPath = diskPath.to_string();
+        let sys = sys.clone();
         tokio::task::spawn_blocking(move || {
-            let _ = renameAllBucketMetacache(host, &diskPath);
+            let _ = renameAllBucketMetacache(host, &diskPath, &sys);
         });
     }
 }
@@ -153,7 +154,7 @@ pub struct FormatPool<'a> {
 pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool, storageDisks: &[Option<Arc<dyn StorageAPI>>], pool: &FormatPool<'_>) -> Result<formatErasureV3> {
     let FormatPool { firstDisk, endpoints, poolCount, setCount, setDriveCount, deploymentID } = *pool;
     // Attempt to load all `format.json` from all disks.
-    let (formatConfigs, sErrs) = loadFormatErasureAll(storageDisks, false).await;
+    let (formatConfigs, sErrs) = loadFormatErasureAll(storageDisks, false, &deps.sys).await;
 
     if let Some(e) = checkDiskFatalErrs(&sErrs) {
         return Err(e);
@@ -192,7 +193,7 @@ pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool
             &[&units::ordinal(poolCount as i64), &setCount, &setDriveCount]);
 
         // Initialize erasure code format on disks
-        let format = initFormatErasure(&GlobalContext, storageDisks, setCount, setDriveCount, deploymentID, &sErrs).await?;
+        let format = initFormatErasure(&GlobalContext, storageDisks, setCount, setDriveCount, deploymentID, &sErrs, &deps.sys).await?;
 
         return Ok(format);
     }

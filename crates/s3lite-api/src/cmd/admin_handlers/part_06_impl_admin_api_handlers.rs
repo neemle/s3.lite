@@ -65,7 +65,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["site-net-perf"]);
+        let nsLock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &["site-net-perf"]);
         let lkctx = match nsLock.GetLock(&ctx, &self.app.infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
@@ -131,7 +131,7 @@ impl adminAPIHandlers {
         }
         let objectAPI = objectAPI.unwrap();
 
-        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["client-perf"]);
+        let nsLock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &["client-perf"]);
         let lkctx = match nsLock.GetLock(&ctx, &self.app.infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {
@@ -184,7 +184,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        let nsLock = objectAPI.NewNSLock(sysMetaBucket, &["netperf"]);
+        let nsLock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &["netperf"]);
         let lkctx = match nsLock.GetLock(&ctx, &self.app.infra.operation_timeout).await {
             Ok(l) => l,
             Err(err) => {

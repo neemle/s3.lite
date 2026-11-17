@@ -55,14 +55,14 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
     }
 
     if cleanUp {
-        s.host.cleanup_tmp(&s.drivePath); // cleanup any old data.
+        s.host.cleanup_tmp(&s.drivePath, &s.sys); // cleanup any old data.
     }
 
-    match s.host.format_migrate(&s.drivePath) {
+    match s.host.format_migrate(&s.drivePath, &s.sys) {
         Ok((formatData, formatFi)) => {
             s.RWMutex.get_mut().formatData = formatData;
             drop(formatFi);
-            s.RWMutex.get_mut().formatFileInfo = Lstat(&*s.host, &pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile])).ok().map(Arc::new);
+            s.RWMutex.get_mut().formatFileInfo = Lstat(&*s.host, &pathJoin(&[&s.drivePath, s.sys.meta(), formatConfigFile])).ok().map(Arc::new);
         }
         Err(err) => {
             if !osIsNotExist(&err) {
@@ -77,7 +77,15 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
             s.RWMutex.get_mut().formatFileInfo = None;
         }
     }
-    s.formatFile = pathJoin(&[&s.drivePath, sysMetaBucket, formatConfigFile]);
+    s.formatFile = pathJoin(&[&s.drivePath, s.sys.meta(), formatConfigFile]);
+
+    // A volume formatted under another system directory name is refused before anything is created on the drive.
+    if s.RWMutex.get_mut().formatData.is_empty() {
+        if let Some(found) = s3lite_kernel::domain::kernel::sysdirs::foreign_format(std::path::Path::new(&s.drivePath), &s.sys) {
+            let msg = s3lite_kernel::domain::kernel::sysdirs::foreign_format_message(std::path::Path::new(&s.drivePath), found, &s.sys);
+            return Err(anyhow!(msg));
+        }
+    }
 
     // Create all necessary bucket folders if possible.
     s3lite_rt::block_on(makeFormatErasureMetaVolumes(Some(&*s)))?;
@@ -254,7 +262,7 @@ impl xlStorage {
 
     pub fn Healing(&self) -> Option<healingTracker> {
         let s = self;
-        let healingFile = pathJoin(&[&s.drivePath, sysMetaBucket, bucketMetaPrefix, healingTrackerFilename]);
+        let healingFile = pathJoin(&[&s.drivePath, s.sys.meta(), bucketMetaPrefix, healingTrackerFilename]);
         let b = match std::fs::read(&healingFile) {
             Ok(b) => b,
             Err(err) => {
@@ -290,7 +298,7 @@ impl xlStorage {
 
         // Check if backend is writable and supports O_DIRECT
         let uuid = mustGetUUID();
-        let filePath = pathJoin(&[&s.drivePath, sysMetaTmpDeletedBucket, &(".writable-check-".to_string() + &uuid + ".tmp")]);
+        let filePath = pathJoin(&[&s.drivePath, s.sys.trash(), &(".writable-check-".to_string() + &uuid + ".tmp")]);
 
         // Create top level directories if they don't exist.
         // with mode 0o777 mkdir honors system umask.

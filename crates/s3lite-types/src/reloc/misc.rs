@@ -149,16 +149,8 @@ pub const bucketMetaPrefix: &str = "buckets";
 
 // Multipart meta prefix.
 pub const mpartMetaPrefix: &str = "multipart";
-// s3.lite Multipart meta prefix.
-pub const sysMetaMultipartBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/", mpartMetaPrefix);
-// s3.lite tmp meta prefix.
-pub const sysMetaTmpBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/tmp");
-// s3.lite tmp meta prefix for deleted objects.
-pub const sysMetaTmpDeletedBucket: &str = concatcp!(sysMetaTmpBucket, "/.trash");
-// Configuration prefix and volume below the meta bucket.
+// Configuration prefix below the system directory (the volume names derived from the system directory are methods of
+// `s3lite_kernel::domain::kernel::sysdirs::SysDirs`).
 pub const sysConfigPrefix: &str = "config";
-pub const sysConfigBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/", sysConfigPrefix);
-// Data usage volume below the meta bucket.
-pub const dataUsageBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/", bucketMetaPrefix);
 // Disk ID of a drive that has no format yet.
 pub const emptyDiskID: &str = "";

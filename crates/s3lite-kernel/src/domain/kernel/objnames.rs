@@ -20,20 +20,11 @@ pub const sysReservedBucketPath: &str = "/minio";
 /// slashSeparator - lower-case spelling of [`SlashSeparator`] used by the directory-object helpers.
 pub const slashSeparator: &str = "/";
 
-/// s3.lite meta bucket.
-pub const sysMetaBucket: &str = ".minio.sys";
-
 /// Suffix under which a directory object ("prefix/") is stored on drive ("prefix__XLDIR__").
 pub const globalDirSuffix: &str = "__XLDIR__";
 
 /// Largest part number of a multipart upload.
 pub const globalMaxPartID: i32 = 10000;
-
-// isSrvBucket returns true if given bucket is a s3.lite internal
-// bucket and false otherwise.
-pub fn isSysMetaBucketName(bucket: &str) -> bool {
-    bucket.starts_with(sysMetaBucket)
-}
 
 // IsValidObjectName verifies an object name in accordance with Amazon's
 // requirements. It cannot exceed 1024 characters and must be a valid UTF8
@@ -209,10 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn meta_bucket_and_part_id() {
-        assert!(isSysMetaBucketName(".minio.sys"));
-        assert!(isSysMetaBucketName(".minio.sys/tmp"));
-        assert!(!isSysMetaBucketName("photos"));
+    fn part_id() {
         assert!(!isMaxPartID(10000));
         assert!(isMaxPartID(10001));
     }

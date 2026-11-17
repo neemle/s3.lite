@@ -7,6 +7,7 @@ mod go_pkgdiff_time;
 mod go_time_diff;
 mod go_time_native;
 mod go_zero_time_text;
+mod gzip_extra_field;
 mod panics;
 mod request_diff;
 mod s2_input;

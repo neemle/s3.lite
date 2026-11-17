@@ -44,7 +44,7 @@ drives_args() { # n -> "-v vol:/dataN ..." created on demand
 
 erasure_drive_report() {
   echo "-- drives $1:"
-  docker exec "$SMOKE_PREFIX-e1" sh -c 'for d in 1 2 3 4; do echo "   data$d: heal-b xl.meta $(find /data$d/heal-b -name xl.meta 2>/dev/null | wc -l), format.json $(ls /data$d/.minio.sys/format.json 2>/dev/null | wc -l)"; done'
+  docker exec "$SMOKE_PREFIX-e1" sh -c 'for d in 1 2 3 4; do echo "   data$d: heal-b xl.meta $(find /data$d/heal-b -name xl.meta 2>/dev/null | wc -l), format.json $(ls /data$d/.s3lite.sys/format.json 2>/dev/null | wc -l)"; done'
 }
 
 scenario_erasure() {
@@ -57,7 +57,7 @@ scenario_erasure() {
   sm_aws aws_cases.sh "$ep" -e SSE=1 > "$SMOKE_OUT/erasure_aws.txt" 2>&1; summary "erasure/aws-cli" "$SMOKE_OUT/erasure_aws.txt"
   # write data, wipe drive 2, read/write, heal
   sm_py heal_cases.py "$ep" prepare > "$SMOKE_OUT/erasure_heal1.txt" 2>&1; summary "erasure/prepare" "$SMOKE_OUT/erasure_heal1.txt"
-  docker exec "$SMOKE_PREFIX-e1" sh -c 'rm -rf /data2/* /data2/.minio.sys 2>/dev/null; ls -A /data2 | wc -l' | sed 's#^#files left on wiped data2: #'
+  docker exec "$SMOKE_PREFIX-e1" sh -c 'rm -rf /data2/* /data2/.s3lite.sys 2>/dev/null; ls -A /data2 | wc -l' | sed 's#^#files left on wiped data2: #'
   sm_py heal_cases.py "$ep" after-wipe > "$SMOKE_OUT/erasure_heal2.txt" 2>&1; summary "erasure/after-wipe" "$SMOKE_OUT/erasure_heal2.txt"
   erasure_drive_report "no heal yet"
   local i; for i in $(seq 1 12); do sleep 5; [ "$(docker exec "$SMOKE_PREFIX-e1" sh -c 'find /data2/heal-b -name xl.meta 2>/dev/null | wc -l')" -ge 11 ] && break; done
@@ -105,7 +105,7 @@ scenario_admin() {
   local ep="http://$SMOKE_PREFIX-ad:9000"
   if [ -n "${SMOKE_MC:-}" ]; then
     docker run --rm --network "$SMOKE_NET" -v "$SMOKE_MC:/mcbin:ro" -v "$SMOKE_DIR_WIN:/smoke:ro" -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS \
-      --entrypoint sh silo-dev /smoke/mc_cases.sh > "$SMOKE_OUT/admin_mc.txt" 2>&1; summary "admin/mc" "$SMOKE_OUT/admin_mc.txt"
+      --entrypoint sh ${S3LITE_DEV_IMAGE:-silo-dev} /smoke/mc_cases.sh > "$SMOKE_OUT/admin_mc.txt" 2>&1; summary "admin/mc" "$SMOKE_OUT/admin_mc.txt"
   fi
   sm_py admin_cases.py "$ep" > "$SMOKE_OUT/admin_rest.txt" 2>&1; summary "admin/rest" "$SMOKE_OUT/admin_rest.txt"
   docker kill -s TERM "$SMOKE_PREFIX-ad" >/dev/null; timeout 60 docker wait "$SMOKE_PREFIX-ad" >/dev/null
@@ -116,7 +116,7 @@ scenario_tls() {
   echo "### TLS single drive: aws-cli over https sends STREAMING-UNSIGNED-PAYLOAD-TRAILER (aws-chunked) bodies"
   sm_net; docker volume create "$SMOKE_PREFIX-tlsd" >/dev/null; docker volume create "$SMOKE_PREFIX-tlsc" >/dev/null; SM_ENV=($KMS)
   local host="$SMOKE_PREFIX-tl"
-  docker run --rm -v "$SMOKE_PREFIX-tlsc:/c" silo-dev sh -c "openssl req -x509 -newkey rsa:2048 -nodes -keyout /c/private.key -out /c/public.crt -days 2 -subj /CN=$host -addext subjectAltName=DNS:$host >/dev/null 2>&1; ls /c"
+  docker run --rm -v "$SMOKE_PREFIX-tlsc:/c" ${S3LITE_DEV_IMAGE:-silo-dev} sh -c "openssl req -x509 -newkey rsa:2048 -nodes -keyout /c/private.key -out /c/public.crt -days 2 -subj /CN=$host -addext subjectAltName=DNS:$host >/dev/null 2>&1; ls /c"
   sm_server tl -v "$SMOKE_PREFIX-tlsd:/data" -v "$SMOKE_PREFIX-tlsc:/certs:ro" -- server /data --certs-dir /certs
   local i; for i in $(seq 1 90); do docker run --rm --network "$SMOKE_NET" -v "$SMOKE_PREFIX-tlsc:/certs:ro" alpine wget -q --ca-certificate=/certs/public.crt -O /dev/null "https://$host:9000/minio/health/ready" 2>/dev/null && break; sleep 1; done
   local ep="https://$host:9000"
@@ -147,7 +147,7 @@ scenario_core() {
   sm_net; SM_ENV=($KMS)
   local host="$SMOKE_PREFIX-core" tier="$SMOKE_PREFIX-tier"
   docker volume create "$SMOKE_PREFIX-cored" >/dev/null; docker volume create "$SMOKE_PREFIX-tierd" >/dev/null; docker volume create "$SMOKE_PREFIX-keys" >/dev/null
-  docker run --rm -v "$SMOKE_PREFIX-keys:/k" silo-dev sh -c 'ssh-keygen -q -t ed25519 -N "" -f /k/host_ed25519 && chmod 644 /k/host_ed25519 && ls /k' >/dev/null
+  docker run --rm -v "$SMOKE_PREFIX-keys:/k" ${S3LITE_DEV_IMAGE:-silo-dev} sh -c 'ssh-keygen -q -t ed25519 -N "" -f /k/host_ed25519 && chmod 644 /k/host_ed25519 && ls /k' >/dev/null
   sm_helper hook w2_hook.py; sm_helper oidc w2_oidc.py
   SM_ENV=()
   sm_server tier -v "$SMOKE_PREFIX-tierd:/data" -- server /data
@@ -255,7 +255,7 @@ scenario_restart() {
   docker kill -s KILL "$c" >/dev/null; echo "   server killed with SIGKILL"
   timeout 90 docker wait "$SMOKE_PREFIX-rshammer" >/dev/null; docker logs "$SMOKE_PREFIX-rshammer" 2>&1 | tail -2
   docker start "$c" >/dev/null; sm_ready_api rs || { FAILED=1; return; }
-  docker exec "$c" sh -c 'echo "   .minio.sys/tmp entries after restart: $(ls -A /data/.minio.sys/tmp 2>/dev/null | wc -l); multipart dirs: $(ls -A /data/.minio.sys/multipart 2>/dev/null | wc -l)"'
+  docker exec "$c" sh -c 'echo "   .s3lite.sys/tmp entries after restart: $(ls -A /data/.s3lite.sys/tmp 2>/dev/null | wc -l); multipart dirs: $(ls -A /data/.s3lite.sys/multipart 2>/dev/null | wc -l)"'
   sm_w2 w2_restart.py "$ep" verify > "$SMOKE_OUT/restart_verify.txt" 2>&1; summary "restart/verify" "$SMOKE_OUT/restart_verify.txt"; grep '^   ' "$SMOKE_OUT/restart_verify.txt"
   docker kill -s KILL "$c" >/dev/null; docker start "$c" >/dev/null; sm_ready_api rs || { FAILED=1; return; }
   sm_w2 w2_restart.py "$ep" verify > "$SMOKE_OUT/restart_verify2.txt" 2>&1; summary "restart/verify-after-second-kill" "$SMOKE_OUT/restart_verify2.txt"

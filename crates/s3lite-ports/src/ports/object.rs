@@ -158,6 +158,9 @@ pub trait ObjectLayer: Send + Sync {
     // TODO(port): not in Go; needed for `objAPI.(*erasureServerPools)` type assertions
     fn as_any(&self) -> &dyn std::any::Any;
 
+    // The system directory of this deployment (the volume that holds format.json, config, buckets, multipart, tmp).
+    fn sys_dirs(&self) -> &s3lite_kernel::domain::kernel::sysdirs::SysDirs;
+
     // Locking operations on object.
     // NewNSLock locks names in one stable domain. It is for names that are
     // not objects, such as bucket and IAM metadata locks.

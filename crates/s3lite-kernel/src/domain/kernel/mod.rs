@@ -7,6 +7,7 @@ pub mod parse;
 pub mod units;
 pub mod global_context;
 pub mod objnames;
+pub mod sysdirs;
 pub mod miscutil;
 pub mod hostaddr;
 pub mod bucketname;

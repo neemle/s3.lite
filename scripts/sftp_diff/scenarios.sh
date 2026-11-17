@@ -92,7 +92,7 @@ scenario_startup() {
         alpine timeout 12 /bin/gobin/silo-go server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
     else
       docker run --name s3lite-sftp-$kind --network $NET -e MINIO_ROOT_USER=$RK -e MINIO_ROOT_PASSWORD=$RS -v "$KEYS:/keys:ro" -v "$TARGET_VOL:/cargo-target:ro" \
-        silo-dev timeout 12 /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/s3lite server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
+        -e S3LITE_SYS_DIR=.minio.sys ${S3LITE_DEV_IMAGE:-silo-dev} timeout 12 /cargo-target/${S3LITE_TARGET_SUBDIR:+$S3LITE_TARGET_SUBDIR/}debug/s3lite server /data --address :9000 $args > "$OUT/startup.$kind.tmp" 2>&1
     fi
     rc=$?; case $rc in 0|124|143) echo "exit=running (stopped by timeout)";; *) echo "exit=$rc";; esac; grep -E "FATAL|ERROR|SFTP Server listening" "$OUT/startup.$kind.tmp" | sed -E 's/^[0-9T:.Z-]+ //' | head -6
   done

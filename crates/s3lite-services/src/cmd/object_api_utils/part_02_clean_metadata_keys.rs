@@ -33,7 +33,7 @@ pub fn isStringEqual(s1: &str, s2: &str) -> bool {
 }
 
 // Ignores all reserved bucket names or invalid bucket names.
-pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool) -> bool {
+pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool, sys: &SysDirs) -> bool {
     if bucketEntry == "" {
         return true;
     }
@@ -48,12 +48,12 @@ pub fn isReservedOrInvalidBucket(bucketEntry: &str, strict: bool) -> bool {
             return true;
         }
     }
-    isSysMetaBucket(bucketEntry) || isSysReservedBucket(bucketEntry)
+    isSysMetaBucket(sys, bucketEntry) || isSysReservedBucket(bucketEntry)
 }
 
-// Returns true if input bucket is a reserved s3.lite meta bucket '.minio.sys'.
-pub fn isSysMetaBucket(bucketName: &str) -> bool {
-    bucketName == sysMetaBucket
+// Returns true if input bucket is the system directory of this deployment (the reserved meta bucket).
+pub fn isSysMetaBucket(sys: &SysDirs, bucketName: &str) -> bool {
+    bucketName == sys.meta()
 }
 
 // Returns true if input bucket is a reserved s3.lite bucket 's3.lite'.

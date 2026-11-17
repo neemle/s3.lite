@@ -107,7 +107,7 @@ impl erasureObjects {
         }
 
         // Read parts in quorum
-        let objParts = match readParts(&onlineDisks, sysMetaMultipartBucket, &partMetaPaths,
+        let objParts = match readParts(&onlineDisks, self.sys().multipart(), &partMetaPaths,
             &partNums, readQuorum).await {
             Ok(v) => v,
             Err(err) => return Err(toObjectErr(err, &[bucket, object, uploadID])),

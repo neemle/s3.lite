@@ -331,26 +331,8 @@ impl Connection {
             if m.DeadlineMS > 0 {
                 start = tokio::time::Instant::now();
             }
-            let mut b: Option<Vec<u8>> = None;
-            let mut err: Option<RemoteErr> = None;
-            {
-                let payload = m.Payload.take().unwrap_or_default();
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(payload)));
-                match r {
-                    Ok((bb, ee)) => {
-                        b = bb;
-                        err = ee;
-                        if debugPrint {
-                            println!("{} Handler returned payload: {} err: {:?}", c.Local, bytesOrLength(b.as_deref().unwrap_or(&[])), err);
-                        }
-                    }
-                    Err(rec) => {
-                        err = NewRemoteErrString(&format!("handleMessages: panic recovered: {}", panicText(rec.as_ref())));
-                        // debug.PrintStack()
-                        gridLogIf(&ctx, anyhow::Error::new(err.as_ref().unwrap().clone()));
-                    }
-                }
-            }
+            let payload = m.Payload.take().unwrap_or_default();
+            let (b, err) = runSingleHandler(&c, &ctx, handler, payload).await;
 
             let addDeadline = *c.addDeadline.lock();
             if m.DeadlineMS > 0 && (start.elapsed().as_millis() as i64 + addDeadline.as_millis() as i64) > m.DeadlineMS as i64 {
@@ -377,4 +359,30 @@ impl Connection {
             gridLogIf(&ctx, c.queueMsg(m, None).await);
         });
     }
+}
+
+// Runs a synchronous single-shot handler on the blocking pool: handler bodies take locks, read drives and call
+// `s3lite_rt::block_on`, so running them on a tokio worker starves every other task of that worker. A panic of the
+// handler is answered as an error (the connection keeps serving).
+type HandlerAnswer = (Option<Vec<u8>>, Option<RemoteErr>);
+
+async fn runSingleHandler(c: &Arc<Connection>, ctx: &Ctx, handler: SingleHandlerFn, payload: Vec<u8>) -> HandlerAnswer {
+    let call = move || std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handler(payload)));
+    let joined = tokio::task::spawn_blocking(call).await;
+    let rec = match joined {
+        Ok(Ok(res)) => {
+            if debugPrint {
+                let shown = bytesOrLength(res.0.as_deref().unwrap_or(&[]));
+                println!("{} Handler returned payload: {} err: {:?}", c.Local, shown, res.1);
+            }
+            return res;
+        }
+        Ok(Err(rec)) => panicText(rec.as_ref()),
+        Err(join) => join.to_string(),
+    };
+    let err = NewRemoteErrString(&format!("handleMessages: panic recovered: {}", rec));
+    if let Some(e) = &err {
+        gridLogIf(ctx, anyhow::Error::new(e.clone()));
+    }
+    (None, err)
 }

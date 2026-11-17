@@ -16,7 +16,7 @@ impl erasureServerPools {
         let z = self;
         let mut entries = metaCacheEntriesSorted::default();
         // Use ID as the object name...
-        o.pool = z.getAvailablePoolIdx(ctx, sysMetaBucket, &o.ID, 10 << 20).await as i32;
+        o.pool = z.getAvailablePoolIdx(ctx, self.sys().meta(), &o.ID, 10 << 20).await as i32;
         if o.pool < 0 {
             // No space or similar, don't persist the listing.
             o.pool = 0;

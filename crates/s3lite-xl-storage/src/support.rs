@@ -32,11 +32,14 @@ pub(crate) fn closeUpdates<T>(updates: Option<mpsc::Sender<T>>) {
     s3lite_kernel::internal::ioutil::SafeClose(updates);
 }
 
-/// Reads `<export>/.minio.sys/format.json` as it is.
-pub(crate) fn readFormatFile(export: &str) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
+/// Reads `<export>/<sys>/format.json` as it is.
+pub(crate) fn readFormatFile(
+    export: &str,
+    sys: &s3lite_kernel::domain::kernel::sysdirs::SysDirs,
+) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
     let path = s3lite_kernel::domain::kernel::pathjoin::pathJoin(&[
         export,
-        s3lite_kernel::domain::kernel::objnames::sysMetaBucket,
+        sys.meta(),
         s3lite_types::domain::types::format_meta::formatConfigFile,
     ]);
     s3lite_kernel::internal::ioutil::ReadFileWithFileInfo(&path)

@@ -1,6 +1,7 @@
 //! Fixtures: a test host (one per test binary, handed to every drive) and drives on unique temporary directories.
 #![allow(dead_code, unused_imports)]
 use async_trait::async_trait;
+use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use once_cell::sync::Lazy;
 use s3lite_ctx::Ctx;
 use s3lite_ports::ports::storage::StorageAPI;
@@ -73,13 +74,13 @@ impl XlStorageHost for TestEnv {
         drop(wr);
         Ok(())
     }
-    fn format_migrate(&self, export: &str) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
+    fn format_migrate(&self, export: &str, sys: &SysDirs) -> anyhow::Result<(Vec<u8>, std::fs::Metadata)> {
         self.migrations.lock().unwrap().push(export.to_string());
-        let path = Path::new(export).join(".minio.sys").join("format.json");
+        let path = Path::new(export).join(sys.meta()).join("format.json");
         let data = std::fs::read(&path)?;
         Ok((data, std::fs::metadata(&path)?))
     }
-    fn cleanup_tmp(&self, disk_path: &str) {
+    fn cleanup_tmp(&self, disk_path: &str, _sys: &SysDirs) {
         self.cleanups.lock().unwrap().push(disk_path.to_string());
     }
 }
@@ -150,6 +151,11 @@ pub fn endpoint(dir: &Path, pool: i64, set: i64, disk: i64) -> Endpoint {
     ep
 }
 
+/// The system directory the fixtures of this binary pin (the upstream name: the volume layout of the Go server).
+pub fn sys() -> SysDirs {
+    SysDirs::new(".minio.sys").unwrap()
+}
+
 /// Opens an unformatted drive (no `format.json`).
 pub fn open_drive(tag: &str) -> Drive {
     env();
@@ -158,7 +164,7 @@ pub fn open_drive(tag: &str) -> Drive {
 }
 
 pub fn open_at(dir: PathBuf, pool: i64, set: i64, disk: i64, cleanup: bool) -> Drive {
-    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup, host()).expect("newXLStorage");
+    let xl = newXLStorage(endpoint(&dir, pool, set, disk), cleanup, host(), sys()).expect("newXLStorage");
     let disk = newXLStorageDiskIDCheck(xl.clone(), false);
     Drive { dir, xl, disk }
 }
@@ -192,7 +198,7 @@ pub fn open_formatted(tag: &str, format: &str, pool: i64, set: i64, disk: i64) -
     std::fs::create_dir_all(dir.join(".minio.sys")).unwrap();
     std::fs::write(dir.join(".minio.sys").join("format.json"), format).unwrap();
     let ep = endpoint(&dir, pool, set, disk);
-    match newXLStorage(ep, false, host()) {
+    match newXLStorage(ep, false, host(), sys()) {
         Ok(xl) => {
             let disk = newXLStorageDiskIDCheck(xl.clone(), false);
             Ok(Drive { dir, xl, disk })

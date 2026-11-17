@@ -177,24 +177,19 @@ impl storageRESTServer {
             };
             verifier = Some(NewBitrotVerifier(BitrotAlgorithmFromString(&r.Form.Get(storageRESTBitrotAlgo)), hash));
         }
-        // The declared length sizes the buffer before anything is read and arrives
-        // in a query argument, so an unbounded value lets a small request reserve
-        // arbitrary memory. A legitimate read cannot exceed one erasure shard, and
-        // a shard never exceeds the S3 part it encodes, so anything above that
-        // ceiling is provably not a real read. This bounds the reservation at what
-        // normal operation already reaches; it does not make GiB-scale reads free.
-        if (length as i64) > maxReadFileLength {
-            self.writeErrorResponse(&w, RequestError::InvalidArgument.into());
-            return;
-        }
-
-        let mut buf = vec![0u8; length as usize];
+        // The declared length arrives in a query argument: the buffer is reserved only for a range that exists in
+        // the file and stays under the configurable ceiling (see storage_rest_read_plan.rs).
+        let storage = self.getStorage().unwrap();
+        let range = ReadRange { volume: volume.clone(), path: filePath.clone(), offset: offset as i64, length: length as i64 };
+        let mut buf = match reserveReadFileBuffer(&storage, &r.Context(), &range).await {
+            Err(err) => {
+                self.writeErrorResponse(&w, err);
+                return;
+            }
+            Ok(buf) => buf,
+        };
         // defer metaDataPoolPut(buf) // Reuse if we can.
-        let res = self
-            .getStorage()
-            .unwrap()
-            .ReadFile(&r.Context(), volume, filePath, offset as i64, &mut buf, verifier.as_mut())
-            .await;
+        let res = storage.ReadFile(&r.Context(), volume, filePath, offset as i64, &mut buf, verifier.as_mut()).await;
         if let Err(err) = res {
             self.writeErrorResponse(&w, err);
             metaDataPoolPut(buf);

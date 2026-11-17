@@ -21,10 +21,9 @@ use crate::sio;
 use crate::domain::kernel::pathx;
 use super::*;
 
-// s3.lite meta bucket (moved down into the kernel `objnames`).
-pub use crate::domain::kernel::objnames::sysMetaBucket;
-// Multipart / tmp meta prefixes (moved down into s3lite-types `reloc::misc`: the local drive creates these volumes).
-pub use s3lite_types::reloc::misc::{mpartMetaPrefix, sysMetaMultipartBucket, sysMetaTmpBucket, sysMetaTmpDeletedBucket};
+// Multipart meta prefix (moved down into s3lite-types `reloc::misc`: the local drive creates these volumes).
+// The system directory and the volume names derived from it are `SysDirs` (kernel `sysdirs`).
+pub use s3lite_types::reloc::misc::mpartMetaPrefix;
 
 // DNS separator (period), used for bucket name validation.
 pub const dnsDelimiter: &str = ".";
@@ -45,6 +44,11 @@ pub fn getKeySeparator() -> String {
     ":".to_string()
 }
 
+// IsValidBucketOrSysName is IsValidBucketName with the special case of the system directory of the deployment.
+pub fn IsValidBucketOrSysName(sys: &SysDirs, bucket: &str) -> bool {
+    sys.is_meta_bucket(bucket) || IsValidBucketName(bucket)
+}
+
 // IsValidBucketName verifies that a bucket name is in accordance with
 // Amazon's requirements (i.e. DNS naming conventions). It must be 3-63
 // characters long, and it must be a sequence of one or more labels
@@ -53,10 +57,6 @@ pub fn getKeySeparator() -> String {
 // a hyphen. See:
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/BucketRestrictions.html
 pub fn IsValidBucketName(bucket: &str) -> bool {
-    // Special case when bucket is equal to one of the meta buckets.
-    if isSysMetaBucketName(bucket) {
-        return true;
-    }
     if bucket.len() < 3 || bucket.len() > 63 {
         return false;
     }
@@ -118,7 +118,7 @@ pub fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()
 pub use crate::domain::kernel::objnames::{SlashSeparator, SlashSeparatorChar};
 
 // Object-name helpers (moved down into the kernel `objnames`, W3 relocation R2).
-pub use crate::domain::kernel::objnames::{HasSuffix, IsValidObjectName, IsValidObjectPrefix, isSysMetaBucketName};
+pub use crate::domain::kernel::objnames::{HasSuffix, IsValidObjectName, IsValidObjectPrefix};
 
 // retainSlash - retains slash from a path (moved down into the kernel `objnames` for s3lite-gateway-ftp).
 pub use crate::domain::kernel::objnames::retainSlash;

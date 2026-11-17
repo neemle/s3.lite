@@ -1,0 +1,61 @@
+//! Storage REST `/rfile`: the declared length never sizes the answer buffer on its own.
+//!
+//! Before the fix `length=5368709120` against a file of a few bytes made the node reserve 5 GiB (the only guard was a
+//! 5 GiB ceiling). `planReadFile` is the decision the handler takes after it has looked at the file.
+use s3lite_api::cmd::*;
+use s3lite_types::domain::types::RequestError;
+
+const GIB: i64 = 1 << 30;
+
+fn kind(err: &anyhow::Error) -> Option<std::io::ErrorKind> {
+    err.downcast_ref::<std::io::Error>().map(|e| e.kind())
+}
+
+#[test]
+fn a_declared_length_far_beyond_the_file_is_an_unexpected_eof_and_reserves_nothing() {
+    for length in [5 * GIB, 5 * GIB - 1, i64::MAX, 1 << 20] {
+        let err = planReadFile(0, length, 12, 5 * GIB).unwrap_err();
+        let over_cap = length > 5 * GIB;
+        if over_cap {
+            assert!(s3lite_errkit::has(&err, &RequestError::InvalidArgument), "{length}: {err:?}");
+        } else {
+            assert_eq!(kind(&err), Some(std::io::ErrorKind::UnexpectedEof), "{length}: {err:?}");
+        }
+    }
+}
+
+#[test]
+fn offset_plus_length_cannot_overflow_into_a_small_number() {
+    let err = planReadFile(i64::MAX - 5, 100, 1000, i64::MAX).unwrap_err();
+    assert_eq!(kind(&err), Some(std::io::ErrorKind::UnexpectedEof), "{err:?}");
+}
+
+#[test]
+fn negative_arguments_are_invalid() {
+    for (offset, length) in [(-1, 10), (0, -1), (i64::MIN, i64::MIN)] {
+        let err = planReadFile(offset, length, 100, GIB).unwrap_err();
+        assert!(s3lite_errkit::has(&err, &RequestError::InvalidArgument), "{offset} {length}");
+    }
+}
+
+#[test]
+fn the_configurable_ceiling_applies_even_to_a_file_that_is_big_enough() {
+    assert!(planReadFile(0, 11 << 20, 1 << 30, 10 << 20).is_err());
+    assert_eq!(planReadFile(0, 10 << 20, 1 << 30, 10 << 20).unwrap(), 10 << 20);
+}
+
+#[test]
+fn legitimate_ranges_reserve_exactly_what_they_ask_for() {
+    for (offset, length, size) in [(0, 0, 0), (0, 1, 1), (0, 100, 100), (40, 60, 100), (10 << 20, 1 << 20, 11 << 20)] {
+        assert_eq!(planReadFile(offset, length, size, 5 * GIB).unwrap(), length as usize, "{offset}+{length}/{size}");
+    }
+    // one byte past the end is refused
+    assert!(planReadFile(40, 61, 100, 5 * GIB).is_err());
+}
+
+#[test]
+fn the_default_ceiling_is_the_largest_s3_part() {
+    // the environment override is read once per process; the tests do not set it
+    assert!(configuredMaxReadFileLength() > 0);
+    assert_eq!(maxReadFileLength, 5 * GIB);
+}

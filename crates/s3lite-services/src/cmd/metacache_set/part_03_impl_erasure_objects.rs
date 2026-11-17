@@ -80,7 +80,7 @@ impl erasureObjects {
                     Some(d) if d.IsOnline() => d,
                     _ => continue,
                 };
-                let r = disk.ReadVersion(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(sysMetaBucket.to_string(), o.objectPath(part)), versionID: String::new() }, ReadOptions::default()).await;
+                let r = disk.ReadVersion(ctx, VersionLoc { origvolume: String::new(), path: StoragePath::new(er.sys().meta().to_string(), o.objectPath(part)), versionID: String::new() }, ReadOptions::default()).await;
                 return r.is_ok();
             }
             false
@@ -102,10 +102,10 @@ impl erasureObjects {
             // Load first part metadata...
             // Read metadata associated with the object from all disks.
             retryOtherError = false;
-            let (mut fi, mut metaArr, mut onlineDisks) = match er.getObjectFileInfo(sysMetaBucket, &o.objectPath(0), &ObjectOptions::default(), true).await {
+            let (mut fi, mut metaArr, mut onlineDisks) = match er.getObjectFileInfo(er.sys().meta(), &o.objectPath(0), &ObjectOptions::default(), true).await {
                 Ok(v) => v,
                 Err(err) => {
-                    let oerr = toObjectErr(err, &[sysMetaBucket, &o.objectPath(0)]);
+                    let oerr = toObjectErr(err, &[er.sys().meta(), &o.objectPath(0)]);
                     if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() || s3lite_errkit::find::<_, InsufficientReadQuorum>(&oerr).is_some() {
                         if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                             return (entries, Some(err));
@@ -155,7 +155,7 @@ impl erasureObjects {
                     }
 
                     // Load partN metadata...
-                    match er.getObjectFileInfo(sysMetaBucket, &o.objectPath(partN), &ObjectOptions::default(), true).await {
+                    match er.getObjectFileInfo(er.sys().meta(), &o.objectPath(partN), &ObjectOptions::default(), true).await {
                         Ok((f, m, d)) => {
                             fi = f;
                             metaArr = m;
@@ -188,7 +188,7 @@ impl erasureObjects {
                     let _ = tmp.Close(); // Go ignores the returned error
                     (e, err)
                 });
-                let werr = er.getObjectWithFileInfo(sysMetaBucket, &o.objectPath(partN), 0, fi.Size, &mut pw, &fi, metaArr.clone(), onlineDisks.clone()).await;
+                let werr = er.getObjectWithFileInfo(er.sys().meta(), &o.objectPath(partN), 0, fi.Size, &mut pw, &fi, metaArr.clone(), onlineDisks.clone()).await;
                 pw.finish(werr.err().map(s3lite_errkit::Shared::into_io)).await;
 
                 let (e, err) = handle.await.unwrap();
@@ -203,7 +203,7 @@ impl erasureObjects {
                 }
                 if let Some(err) = err {
                     if !s3lite_errkit::is_stream_end(&err) {
-                        let oerr = toObjectErr(err, &[sysMetaBucket, &o.objectPath(partN)]);
+                        let oerr = toObjectErr(err, &[er.sys().meta(), &o.objectPath(partN)]);
                         if s3lite_errkit::find::<_, ObjectNotFound>(&oerr).is_some() {
                             if let Err(err) = retryWait(&mut st, ctx, &o, &rpc).await {
                                 return (entries, Some(err));

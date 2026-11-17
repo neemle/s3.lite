@@ -574,13 +574,6 @@ pub async fn deleteObjectVersions(
         toDel = remaining.clone();
     }
 }
-
-pub const archiveTypeEnc: &str = "zip-enc";
-
-pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-info"); // "x-minio-internal-archive-info"
-
-pub const archiveTypeMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-type"); // "x-minio-internal-archive-type"
-
 pub const healthCheckPathPrefix: &str = "/minio/health"; // sysReservedBucketPath + healthCheckPath
 
 pub const healthCheckReadinessPath: &str = "/ready";
@@ -840,7 +833,7 @@ pub const adminAPISiteReplicationNetPerf: &str = "/site-replication/netperf";
 
 pub const adminAPISiteReplicationDevNull: &str = "/site-replication/devnull";
 
-pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
+pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptions, sys: &SysDirs) -> Result<Vec<BucketInfo>> {
     let localDrives = drives.snapshot();
 
     let quorum = localDrives.len() / 2;
@@ -849,14 +842,14 @@ pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptio
     let healBuckets = dashmap::DashMap::<String, VolInfo>::new();
 
     // lists all unique buckets across drives.
-    listAllBuckets(ctx, &localDrives, &healBuckets, quorum as i64).await?;
+    listAllBuckets(ctx, &localDrives, &healBuckets, quorum as i64, sys).await?;
 
     // include deleted buckets in listBuckets output
     let deletedBuckets = dashmap::DashMap::<String, VolInfo>::new();
 
     if opts.Deleted {
         // lists all deleted buckets across drives.
-        listDeletedBuckets(ctx, &localDrives, &deletedBuckets, quorum).await?;
+        listDeletedBuckets(ctx, &localDrives, &deletedBuckets, quorum, sys).await?;
     }
 
     for entry in healBuckets.iter() {
@@ -878,7 +871,7 @@ pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptio
     Ok(buckets)
 }
 
-pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts, sys: &SysDirs) -> Result<madmin::HealResultItem> {
     let localDrives = drives.snapshot();
 
     // Initialize sync waitgroup.
@@ -960,7 +953,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
     }
 
     // check dangling and delete bucket only if its not a meta bucket
-    if !isSysMetaBucketName(bucket) && !isAllBucketsNotFound(&errs) && opts.Remove {
+    if !sys.is_meta_bucket(bucket) && !isAllBucketsNotFound(&errs) && opts.Remove {
         let g = errgroup::WithNErrs(localDrives.len());
         for index in 0..localDrives.len() {
             let localDrive = localDrives[index].clone();
@@ -1021,7 +1014,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
     Ok(res)
 }
 
-pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
+pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: BucketOptions, sys: &SysDirs) -> Result<BucketInfo> {
     let localDrives = drives.snapshot();
 
     let g = errgroup::WithNErrs(localDrives.len()).WithConcurrency(32);
@@ -1033,6 +1026,7 @@ pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, o
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
         let opts = opts.clone();
+        let sys = sys.clone();
         let bucketsInfo = bucketsInfo.clone();
         g.Go(async move {
             let localDrive = match localDrive {
@@ -1042,7 +1036,7 @@ pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, o
             let volInfo = match localDrive.StatVol(&ctx, bucket.to_string()).await {
                 Err(err) => {
                     if opts.Deleted {
-                        let dvi = localDrive.StatVol(&ctx, (pathJoin(&[sysMetaBucket, bucketMetaPrefix, deletedBucketsPrefix, &bucket])).to_string()).await;
+                        let dvi = localDrive.StatVol(&ctx, (pathJoin(&[sys.meta(), bucketMetaPrefix, deletedBucketsPrefix, &bucket])).to_string()).await;
                         match dvi {
                             Err(derr) => return Err(err),
                             Ok(dvi) => {

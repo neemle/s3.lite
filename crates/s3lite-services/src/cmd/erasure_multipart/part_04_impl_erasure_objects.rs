@@ -110,7 +110,7 @@ impl erasureObjects {
                         continue;
                     }
                     Some(disk) => {
-                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, sysMetaTmpBucket, &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout()))));
+                        writers.push(Some(newBitrotWriter(disk.clone(), bucket, self.sys().tmp(), &tmpPartPath, erasure.ShardFileSize(data.Size()), DefaultBitrotAlgorithm, erasure.ShardSize(), erasure.shard_io(self.deps.engine.drive_max_timeout()))));
                     }
                 }
             }
@@ -206,7 +206,7 @@ impl erasureObjects {
             let partFI = match partInfo.MarshalMsg(Vec::new()) {
                 Ok(v) => v,
                 Err(err) => {
-                    return Err(toObjectErr(anyhow!("{}", err), &[sysMetaMultipartBucket, &partPath]));
+                    return Err(toObjectErr(anyhow!("{}", err), &[self.sys().multipart(), &partPath]));
                 }
             };
 
@@ -224,7 +224,7 @@ impl erasureObjects {
                 }
             };
 
-            let (od, renameErr) = self.renamePart(&onlineDisks, sysMetaTmpBucket, &tmpPartPath, sysMetaMultipartBucket, &partPath, &partFI, writeQuorum, &uploadIDPath).await;
+            let (od, renameErr) = self.renamePart(&onlineDisks, self.sys().tmp(), &tmpPartPath, self.sys().multipart(), &partPath, &partFI, writeQuorum, &uploadIDPath).await;
             onlineDisks = od;
             uploadIDRLock.RUnlock(rlkctx);
             partIDLock.Unlock(plkctx);
@@ -241,7 +241,7 @@ impl erasureObjects {
                     return Err(IncompleteBody { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
                 }
 
-                return Err(toObjectErr(err, &[sysMetaMultipartBucket, &partPath]));
+                return Err(toObjectErr(err, &[self.sys().multipart(), &partPath]));
             }
 
             let pool = self.deps.byte_pool.clone();
@@ -266,7 +266,7 @@ impl erasureObjects {
             })
         }.await;
         if countOnlineDisks(&onlineDisks) != onlineDisks.len() {
-            self.deleteAll(sysMetaTmpBucket, &tmpPart).await;
+            self.deleteAll(self.sys().tmp(), &tmpPart).await;
         }
         res
     }
@@ -307,15 +307,17 @@ impl erasureObjects {
 
         let objectParts: Arc<Mutex<Vec<Vec<String>>>> = Arc::new(Mutex::new(vec![Vec::new(); onlineDisks.len()]));
         // List uploaded parts from drives.
+        let sys = self.sys().clone();
         for index in 0..onlineDisks.len() {
             let disk = onlineDisks[index].clone();
+            let sys = sys.clone();
             let objectParts = objectParts.clone();
             let partPath = partPath.to_string();
             g.Go(async move {
                 let Some(disk) = disk else {
                     return Err(anyhow::Error::new(StorageError::DiskNotFound));
                 };
-                let v = disk.ListDir(&GlobalContext, sysMetaMultipartBucket.to_string(), StoragePath::new(sysMetaMultipartBucket.to_string(), partPath.clone()), -1).await?;
+                let v = disk.ListDir(&GlobalContext, sys.multipart().to_string(), StoragePath::new(sys.multipart().to_string(), partPath.clone()), -1).await?;
                 objectParts.lock().unwrap()[index] = v;
                 Ok(())
             }, index);

@@ -148,5 +148,24 @@ s3lite_state::state_struct! {
         /// keyed by Endpoint.String() (Endpoint is a map key in Go).
         /// Was `static printEndpointErrorState`.
         pub print_endpoint_error_state: Lazy<parking_lot::Mutex<HashMap<String, HashMap<String, i64>>>> = Lazy::new(|| parking_lot::Mutex::new(HashMap::new()));
+        /// The system directory name of this deployment, set once at boot from `S3LITE_SYS_DIR` (see `SysDirs`).
+        pub sys_dirs_cell: std::sync::OnceLock<SysDirs> = std::sync::OnceLock::new();
+    }
+}
+
+impl RuntimeState {
+    /// Records the validated system directory name. The boot code calls it once, before the object layer is built;
+    /// a second call with a different value is refused.
+    pub fn set_sys_dirs(&self, sys: SysDirs) -> std::result::Result<(), SysDirs> {
+        match self.sys_dirs_cell.set(sys) {
+            Ok(()) => Ok(()),
+            Err(rejected) if self.sys_dirs_cell.get() == Some(&rejected) => Ok(()),
+            Err(rejected) => Err(rejected),
+        }
+    }
+
+    /// The system directory name of this deployment (the standard name until the boot code has set it).
+    pub fn sys_dirs(&self) -> SysDirs {
+        self.sys_dirs_cell.get().cloned().unwrap_or_else(SysDirs::standard)
     }
 }

@@ -93,7 +93,7 @@ impl erasureServerPools {
     pub async fn GetObjectInfo(&self, ctx: &Ctx, bucket: &str, object: &str, opts: ObjectOptions) -> Result<ObjectInfo> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
-        checkGetObjArgs(&ctx, bucket, object)?;
+        checkGetObjArgs(&ctx, self.sys(), bucket, object)?;
 
         // This is a special call attempted first to check for SOS-API calls.
         if let Ok(objInfo) = veeamSOSAPIHeadObject(&ctx, bucket, object, opts.clone()).await {
@@ -135,7 +135,7 @@ impl erasureServerPools {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         // Validate put object input args.
-        checkPutObjectArgs(&ctx, bucket, object)?;
+        checkPutObjectArgs(&ctx, self.sys(), bucket, object)?;
 
         let object = encodeDirObject(object);
         if self.SinglePool() {
@@ -222,7 +222,7 @@ impl erasureServerPools {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         let mut objInfo = ObjectInfo::default();
-        checkDelObjArgs(&ctx, bucket, object)?;
+        checkDelObjArgs(&ctx, self.sys(), bucket, object)?;
         if opts.DeleteAllVersions || opts.deleteAllAuthorize.is_some() {
             if let Err(err) = opts.deleteAllInvalid() {
                 return Err(InvalidArgument { Bucket: bucket.to_string(), Object: object.to_string(), Err: Some(err), ..Default::default() }.into());

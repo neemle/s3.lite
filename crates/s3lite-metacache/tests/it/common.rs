@@ -24,6 +24,10 @@ pub struct FakeEnv {
 
 #[async_trait]
 impl MetacacheHost for FakeEnv {
+    // The fixtures pin the upstream name of the volume layout.
+    fn sys_dirs(&self) -> s3lite_kernel::domain::kernel::sysdirs::SysDirs {
+        s3lite_kernel::domain::kernel::sysdirs::SysDirs::new(".minio.sys").unwrap()
+    }
     fn debug_log(&self) -> bool {
         self.debug.load(Ordering::SeqCst)
     }

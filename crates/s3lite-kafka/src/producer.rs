@@ -37,9 +37,13 @@ fn wire_compression(c: Compression) -> WireCompression {
     }
 }
 
+/// The largest frame a broker may announce; a longer one is refused instead of being buffered (the length is the
+/// server's claim, rskafka's default is 100 MiB).
+pub const MAX_RESPONSE_LEN: usize = 32 << 20;
+
 fn builder(cfg: &KafkaConfig) -> Result<ClientBuilder> {
     let backoff = BackoffConfig { deadline: Some(cfg.deadline), ..Default::default() };
-    let mut b = ClientBuilder::new(cfg.brokers.clone()).backoff_config(backoff);
+    let mut b = ClientBuilder::new(cfg.brokers.clone()).backoff_config(backoff).max_message_size(MAX_RESPONSE_LEN);
     if let Some(t) = &cfg.tls {
         b = b.tls_config(tls::client_config(t)?);
     }

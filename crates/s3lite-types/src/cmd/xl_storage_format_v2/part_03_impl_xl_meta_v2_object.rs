@@ -22,9 +22,9 @@ impl xlMetaV2Object {
 
     pub fn RemoveRestoreHdrs(&mut self) {
         let j = self;
-        j.MetaUser.remove(xhttp::AmzRestore);
-        j.MetaUser.remove(xhttp::AmzRestoreExpiryDays);
-        j.MetaUser.remove(xhttp::AmzRestoreRequestDate);
+        j.MetaUser.swap_remove(xhttp::AmzRestore);
+        j.MetaUser.swap_remove(xhttp::AmzRestoreExpiryDays);
+        j.MetaUser.swap_remove(xhttp::AmzRestoreRequestDate);
     }
 
     /// Signature will return a signature that is expected to be the same across all disks.

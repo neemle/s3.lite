@@ -6,6 +6,23 @@ use crate::s3_client;
 use crate::s3_client::credentials;
 use super::*;
 
+// the options of the S3 client of a login: no retries, trailing headers
+fn clientOptions(creds: credentials::Credentials, secure: bool, transport: Arc<dyn http::RoundTripper>) -> s3_client::Options<Arc<dyn http::RoundTripper>> {
+    s3_client::Options {
+        Creds: creds,
+        Secure: secure,
+        Transport: transport,
+        Trace: false,
+        Region: String::new(),
+        BucketLookup: s3_client::BucketLookupAuto,
+        TrailingHeaders: true,
+        MaxRetries: s3_client::NoRetries,
+        CustomMD5: false,
+        CustomSHA256: false,
+        TLS: Default::default(),
+    }
+}
+
 impl ftpDriver {
     // the S3 client of a login: signed with the keys of the user (a built-in user, a service account or the temporary
     // credentials of an LDAP user), with the address of the FTP client as `X-Forwarded-For`
@@ -27,20 +44,7 @@ impl ftpDriver {
             // LDAP is enabled and the login is not a built-in user: a service account or an LDAP user.
             None => self.ldapCredentials(user).await?,
         };
-        let opts = s3_client::Options {
-            Creds: creds,
-            Secure: env.is_tls(),
-            Transport: tr,
-            Trace: false,
-            Region: String::new(),
-            BucketLookup: s3_client::BucketLookupAuto,
-            TrailingHeaders: true,
-            MaxRetries: s3_client::NoRetries,
-            CustomMD5: false,
-            CustomSHA256: false,
-            TLS: Default::default(),
-        };
-        s3_client::New(&self.endpoint, opts).map(Arc::new)
+        s3_client::New(&self.endpoint, clientOptions(creds, env.is_tls(), tr)).map(Arc::new)
     }
 
     async fn ldapCredentials(&self, user: &str) -> Result<credentials::Credentials> {

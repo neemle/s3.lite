@@ -13,6 +13,7 @@ fn fatal(msg: impl std::fmt::Display) -> ! {
 }
 
 pub fn fmtGenMain(app: App, ctxt: &StartArgs, deploymentID: &str) {
+    initSysDirs(app);
     let deploymentID = deploymentID.to_string();
     // TODO(port): globalServerCtxt is a mutable global (Go passes &globalServerCtxt)
     let err = buildServerCtxt(ctxt, &mut app.rt.server_ctxt.write());
@@ -56,7 +57,7 @@ pub fn fmtGenMain(app: App, ctxt: &StartArgs, deploymentID: &str) {
                         fatal(format!("failed to marshal format.json for {}: {}", drive.String(), err));
                     }
                 };
-                let fmtJSON = PathBuf::from(&drive.Host).join(&drive.Path).join(sysMetaBucket).join("format.json");
+                let fmtJSON = PathBuf::from(&drive.Host).join(&drive.Path).join(app.rt.sys_dirs().meta()).join("format.json");
                 let _ = embedFileInZip(&mut fmtZipW, &fmtJSON.to_string_lossy(), &fmtBytes, FileMode(0o600)); // Go ignores the returned error
             }
         }

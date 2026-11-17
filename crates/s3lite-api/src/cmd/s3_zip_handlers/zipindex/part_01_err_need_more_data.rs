@@ -164,7 +164,9 @@ impl<'a> serCursor<'a> {
 /// DeserializeFiles decodes a serialized index.
 pub fn DeserializeFiles(b: &[u8]) -> Result<Files> {
     let mut c = serCursor::new(b)?;
-    let mut files = Vec::with_capacity(c.left as usize);
+    // the entry count is read from the index itself: reserve only what the remaining bytes can hold (one entry is
+    // at least 34 bytes), the vector grows with the entries that really decode
+    let mut files = Vec::with_capacity((c.left as usize).min(b.len() / 34));
     while let Some(f) = c.next()? {
         files.push(f);
     }
@@ -299,7 +301,8 @@ pub fn ReadDir(b: &[u8], zipSize: i64, filter: Option<fn(&File) -> bool>) -> Res
         return Err(anyhow!("{}", ErrFormat));
     }
 
-    let mut files: Vec<File> = Vec::with_capacity(std::cmp::min(entries, 1 << 20) as usize);
+    // `entries` comes from the archive; a central directory header is at least `directoryHeaderLen` bytes
+    let mut files: Vec<File> = Vec::with_capacity(std::cmp::min(entries, (end.saturating_sub(pos) / directoryHeaderLen) as u64) as usize);
     while pos + directoryHeaderLen <= end {
         let h = &b[pos..];
         if le32(h) != directoryHeaderSignature {

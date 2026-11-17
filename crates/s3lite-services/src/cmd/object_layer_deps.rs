@@ -9,7 +9,7 @@
 use super::*;
 use crate::internal::bpool;
 use crate::internal::grid;
-use super::object_api_common::blockSizeV2;
+use s3lite_types::reloc::misc::blockSizeV2;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::{DefaultEngineHost, EngineHost};
@@ -71,6 +71,8 @@ pub struct ObjectLayerDeps {
     /// The process-wide infrastructure slots the engine reads beyond the handles above (stale-upload cleanup channel,
     /// the pool test hooks).
     pub infra: &'static InfraState,
+    /// The system directory of this deployment and the volume names derived from it.
+    pub sys: SysDirs,
 }
 
 /// The engine host of the running server: reads the live drive config and calls the storage adapters and the heal
@@ -96,6 +98,10 @@ impl EngineHost for RootEngineHost {
         self.app.cfg.drive_config.read().GetMaxTimeout()
     }
 
+    fn sys_dirs(&self) -> SysDirs {
+        self.app.rt.sys_dirs()
+    }
+
     fn rename_all(&self, src: &str, dst: &str, base_dir: &str) -> Result<()> {
         renameAll(&*self.xl, src, dst, base_dir)
     }
@@ -105,7 +111,7 @@ impl EngineHost for RootEngineHost {
     }
 
     fn new_storage_api(&self, endpoint: Endpoint, opts: storageOpts) -> Result<Arc<dyn StorageAPI>> {
-        newStorageAPIImpl(endpoint, opts, self.rpc.clone(), self.xl.clone())
+        newStorageAPIImpl(endpoint, opts, self.rpc.clone(), self.xl.clone(), self.app.rt.sys_dirs())
     }
 }
 
@@ -186,6 +192,7 @@ impl ObjectLayerDeps {
             tele: &app.tele,
             life: &app.life,
             infra: &app.infra,
+            sys: app.rt.sys_dirs(),
             buckets: &app.buckets,
             ilm: &app.ilm,
             notify: &app.notify,
@@ -197,7 +204,14 @@ impl ObjectLayerDeps {
     /// Independent dependencies that share nothing with the process state: own drive registry, own timeouts and a
     /// small pool.
     pub fn standalone() -> Arc<Self> {
+        Self::standalone_with(SysDirs::standard())
+    }
+
+    /// [`ObjectLayerDeps::standalone`] over the given system directory name.
+    pub fn standalone_with(sys: SysDirs) -> Arc<Self> {
         let a = app();
+        let rt: &'static RuntimeState = Box::leak(Box::new(RuntimeState::new()));
+        let _ = rt.set_sys_dirs(sys.clone());
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
             operation_timeout: newOperationTimeout(),
@@ -221,11 +235,12 @@ impl ObjectLayerDeps {
             tiers: &a.tiers,
             repl: &a.repl,
             // Own state, like the heal and scanner handles above (every field starts at its initial value).
-            rt: Box::leak(Box::new(RuntimeState::new())),
+            rt,
             cfg: Box::leak(Box::new(ConfigState::new())),
             tele: Box::leak(Box::new(TeleState::new())),
             life: Box::leak(Box::new(LifeState::new())),
             infra: Box::leak(Box::new(InfraState::new())),
+            sys,
         })
     }
 }

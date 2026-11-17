@@ -13,7 +13,6 @@ s3lite-xmlio = { path = "../s3lite-xmlio" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-s2 = { path = "../s3lite-s2" }
-s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-config = { path = "../s3lite-config" }
@@ -24,7 +23,6 @@ bytes = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 crc32fast = { workspace = true }
 crossbeam-channel = { workspace = true }
-csv = { workspace = true }
 flate2 = { workspace = true }
 http = { workspace = true }
 once_cell = { workspace = true }
@@ -41,6 +39,7 @@ zstd = { workspace = true }
 [dev-dependencies]
 sha2 = { workspace = true, features = ["oid"] }
 s3lite-testkit = { path = "../s3lite-testkit" }
+s3lite-msgp = { path = "../s3lite-msgp" }
 hex = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
 tokio = { workspace = true, features = ["full", "test-util"] }

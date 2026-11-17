@@ -10,7 +10,7 @@ use crate::vendor::errors; // Go stdlib errors: Is / Join
 use crate::domain::kernel::pathx;
 
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
-pub use s3lite_types::reloc::misc::{sysConfigBucket, sysConfigPrefix};
+pub use s3lite_types::reloc::misc::sysConfigPrefix;
 pub const kvPrefix: &str = ".kv";
 
 // Captures all the previous SetKV operations and allows rollback.
@@ -26,7 +26,7 @@ pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withDa
     // List all kvs
     let mut marker = String::new();
     loop {
-        let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: sysMetaBucket, prefix: sysConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
+        let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: objAPI.sys_dirs().meta(), prefix: sysConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
         for obj in res.Objects.iter() {
             let mut cfgEntry = madmin::ConfigHistoryEntry {
                 RestoreID: pathx::base(&obj.Name).trim_end_matches(kvPrefix).to_string(),
@@ -70,7 +70,7 @@ pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withDa
 
 pub async fn delServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<()> {
     let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
-    objAPI.DeleteObject(ctx, sysMetaBucket, &historyFile, ObjectOptions {
+    objAPI.DeleteObject(ctx, objAPI.sys_dirs().meta(), &historyFile, ObjectOptions {
         DeletePrefix: true,
         DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
         ..Default::default()
@@ -96,7 +96,7 @@ pub async fn saveServerConfigHistoryWith(cfg: &ConfigState, ctx: &Ctx, objAPI: &
 
     if let Some(kmsInst) = cfg.kms.read().clone() {
         kv = config::EncryptBytes(&kmsInst, &kv, &kms::Context::from([
-            (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &historyFile])),
+            (objAPI.sys_dirs().meta().to_string(), pathx::join(&[objAPI.sys_dirs().meta(), &historyFile])),
         ])).await?;
     }
     saveConfig(ctx, &objAPI, &historyFile, &kv).await
@@ -112,7 +112,7 @@ pub async fn saveServerConfigWith<T: Serialize + ?Sized>(state: &ConfigState, ct
     let configFile = pathx::join(&[sysConfigPrefix, sysConfigFile]);
     if let Some(kmsInst) = state.kms.read().clone() {
         data = config::EncryptBytes(&kmsInst, &data, &kms::Context::from([
-            (sysMetaBucket.to_string(), pathx::join(&[sysMetaBucket, &configFile])),
+            (objAPI.sys_dirs().meta().to_string(), pathx::join(&[objAPI.sys_dirs().meta(), &configFile])),
         ])).await?;
     }
     saveConfig(ctx, &objAPI, &configFile, &data).await

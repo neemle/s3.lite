@@ -50,7 +50,7 @@ impl erasureObjects {
                 }
             }
         };
-        self.deleteAll(sysMetaMultipartBucket, &self.getUploadIDDir(bucket, object, uploadID)).await;
+        self.deleteAll(self.sys().multipart(), &self.getUploadIDDir(bucket, object, uploadID)).await;
         out
     }
 

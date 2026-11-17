@@ -129,6 +129,8 @@ pub mod routers;
 pub use routers::*;
 pub mod s3_zip_handlers;
 pub use s3_zip_handlers::*;
+pub mod storage_rest_read_plan;
+pub use storage_rest_read_plan::*;
 pub mod storage_rest_server_guard;
 pub use storage_rest_server_guard::*;
 pub mod storage_rest_server;

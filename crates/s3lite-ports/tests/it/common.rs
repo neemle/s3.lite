@@ -279,6 +279,10 @@ impl ObjectLayer for FakeObjectLayer {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+    fn sys_dirs(&self) -> &s3lite_kernel::domain::kernel::sysdirs::SysDirs {
+        static SYS: std::sync::OnceLock<s3lite_kernel::domain::kernel::sysdirs::SysDirs> = std::sync::OnceLock::new();
+        SYS.get_or_init(|| s3lite_kernel::domain::kernel::sysdirs::SysDirs::new(".minio.sys").unwrap())
+    }
     fn NewNSLock(&self, bucket: &str, objects: &[&str]) -> Arc<dyn RWLocker> {
         self.record(format!("NewNSLock {bucket} {}", objects.join(",")));
         Arc::new(FakeRWLocker::default())

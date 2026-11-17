@@ -26,7 +26,7 @@ impl erasureObjects {
             return Err(MultipartListingError::MultipartListingIdentity.into());
         }
         if !s.preflight && bucket != "" && source.is_some() {
-            let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(sysMetaMultipartBucket.to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
+            let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
             if let Ok(fi) = fi {
                 let (storedBucket, _, valid) = self.multipartIdentity(&fi, shaDir);
                 if valid && storedBucket != bucket {
@@ -45,7 +45,7 @@ impl erasureObjects {
             }
         };
         let disks = (self.getDisks)();
-        let (metadata, errs) = readAllFileInfo(&s.ctx, &disks, bucket, sysMetaMultipartBucket, candidate, "", false, false).await;
+        let (metadata, errs) = readAllFileInfo(&s.ctx, &disks, bucket, self.sys().multipart(), candidate, "", false, false).await;
         if s.preflight {
             // The diagnostic counts even a single readable legacy copy. It does not
             // gate listing; unreadable copies still prevent a complete diagnosis.
@@ -130,7 +130,7 @@ impl erasureObjects {
                     if disk.is_none() || !disk.as_ref().unwrap().IsOnline() {
                         return (i, Some(StorageError::DiskNotFound.into()), Vec::new());
                     }
-                    let paths = s.listUploadDirs(&**disk.as_ref().unwrap(), bucket).await;
+                    let paths = s.listUploadDirs(&**disk.as_ref().unwrap(), bucket, self.sys()).await;
                     match paths {
                         Err(err) => (i, Some(err), Vec::new()),
                         Ok(paths) => (i, None, paths),

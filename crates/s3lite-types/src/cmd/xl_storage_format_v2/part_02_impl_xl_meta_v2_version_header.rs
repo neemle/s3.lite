@@ -342,7 +342,7 @@ impl xlMetaV2Object {
 
     pub fn ResetInlineData(&mut self) {
         let j = self;
-        j.MetaSys.remove(&format!("{}{}", ReservedMetadataPrefixLower, "inline-data"));
+        j.MetaSys.swap_remove(&format!("{}{}", ReservedMetadataPrefixLower, "inline-data"));
     }
 }
 

@@ -161,7 +161,7 @@ impl batchJobMetrics {
         let ctx = ctx.child();
         // defer cancel()
 
-        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(sysMetaBucket, batchJobReportsPrefix), resultTx, WalkOptions::default()).await {
+        if let Err(err) = objectAPI.Walk(&ctx, BucketPrefix::new(objectAPI.sys_dirs().meta(), batchJobReportsPrefix), resultTx, WalkOptions::default()).await {
             ctx.cancel();
             return Err(err);
         }
