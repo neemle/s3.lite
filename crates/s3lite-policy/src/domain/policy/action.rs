@@ -110,9 +110,8 @@ impl AdminAction {
         if SUPPORTED_ADMIN_SET.contains(self.0) {
             return true;
         }
-        let star = match self.0.find(['*', '?']) {
-            Some(i) => i,
-            None => return false,
+        let Some(star) = self.0.find(['*', '?']) else {
+            return false;
         };
         if !canMatchPrefix(&self.0[..star], ADMIN_ACTION_PREFIX) {
             return false;
@@ -174,7 +173,7 @@ fn keyset(extras: &[&str]) -> condition::KeySet {
 }
 
 fn all_keys(names: &[condition::KeyName]) -> condition::KeySet {
-    condition::NewKeySet(names.iter().map(|k| k.ToKey()))
+    condition::NewKeySet(names.iter().map(super::condition::KeyName::ToKey))
 }
 
 /// ActionConditionKeyMap - holds mapping of supported condition key for an action.

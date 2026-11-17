@@ -116,7 +116,7 @@ impl Policy {
         let mut o = Obj::open(out);
         o.string_field("ID", &self.ID.0, true)?;
         o.string_field("Version", &self.Version, false)?;
-        o.field("Statement", |out| marshal_statements(&self.Statements, out, |st, out| st.marshal(out)))?;
+        o.field("Statement", |out| marshal_statements(&self.Statements, out, super::statement::Statement::marshal))?;
         o.close();
         Ok(())
     }
@@ -149,7 +149,7 @@ impl BucketPolicy {
         let mut o = Obj::open(out);
         o.string_field("ID", &self.ID.0, true)?;
         o.string_field("Version", &self.Version, false)?;
-        o.field("Statement", |out| marshal_statements(&self.Statements, out, |st, out| st.marshal(out)))?;
+        o.field("Statement", |out| marshal_statements(&self.Statements, out, super::bucket_policy::BPStatement::marshal))?;
         o.close();
         Ok(())
     }

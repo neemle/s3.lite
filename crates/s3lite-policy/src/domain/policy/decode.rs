@@ -101,7 +101,7 @@ const STATEMENT_FIELDS: [&str; 7] = ["Sid", "Effect", "Action", "NotAction", "Re
 /// decode_statement_field - one member of a Statement object.
 fn decode_statement_field(dec: &mut Dec, st: &mut Statement, i: usize, v: &Node, data: &[u8]) {
     match i {
-        0 => st.SID = dec_string(dec, v, "policy.ID").map_or(st.SID.clone(), ID),
+        0 => st.SID = dec_string(dec, v, "policy.ID").map_or_else(|| st.SID.clone(), ID),
         1 => st.Effect = dec_string(dec, v, "policy.Effect").map_or(st.Effect, |s| Effect(intern(&s))),
         2 => st.Actions = actionset_from_node(v),
         3 => st.NotActions = actionset_from_node(v),
@@ -148,7 +148,7 @@ const POLICY_FIELDS: [&str; 3] = ["ID", "Version", "Statement"];
 /// decode_head - the ID and Version members shared by Policy and BucketPolicy.
 fn decode_head(dec: &mut Dec, id: &mut ID, version: &mut String, i: usize, v: &Node) -> bool {
     match i {
-        0 => *id = dec_string(dec, v, "policy.ID").map_or(id.clone(), ID),
+        0 => *id = dec_string(dec, v, "policy.ID").map_or_else(|| id.clone(), ID),
         1 => *version = dec_string(dec, v, "string").unwrap_or_else(|| version.clone()),
         _ => return false,
     }
@@ -189,7 +189,7 @@ const BP_STATEMENT_FIELDS: [&str; 8] = ["Sid", "Effect", "Principal", "Action", 
 
 fn decode_bp_statement_field(dec: &mut Dec, st: &mut BPStatement, i: usize, v: &Node, data: &[u8]) {
     match i {
-        0 => st.SID = dec_string(dec, v, "policy.ID").map_or(st.SID.clone(), ID),
+        0 => st.SID = dec_string(dec, v, "policy.ID").map_or_else(|| st.SID.clone(), ID),
         1 => st.Effect = dec_string(dec, v, "policy.Effect").map_or(st.Effect, |s| Effect(intern(&s))),
         2 => st.Principal = method_result(dec, decode_principal(v)),
         3 => st.Actions = actionset_from_node(v),

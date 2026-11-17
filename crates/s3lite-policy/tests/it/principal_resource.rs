@@ -192,10 +192,9 @@ fn resource_set_constructors_and_operations() {
     assert!(NewResourceStrings(&["u/${aws:username}"]).Match("u/al", &cv(&[("username", &["al"])])));
     assert!(!ResourceSet::default().MatchResource("anything"));
 
-    let by_ref: Vec<&Resource> = (&set).into_iter().collect();
-    assert_eq!(by_ref.len(), 3);
-    let owned: Vec<Resource> = set.clone().into_iter().collect();
-    assert_eq!(owned.len(), 3);
+    assert_eq!((&set).into_iter().count(), 3);
+
+    assert_eq!(set.clone().into_iter().count(), 3);
     set.clear(); // DerefMut to the BTreeSet
     assert!(set.is_empty());
 }

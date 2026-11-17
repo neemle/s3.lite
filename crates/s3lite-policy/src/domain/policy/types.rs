@@ -69,7 +69,7 @@ pub(super) static INTERNED: LazyLock<parking_lot::Mutex<HashSet<&'static str>>> 
 pub fn intern(s: &str) -> &'static str {
     let mut g = INTERNED.lock();
     if let Some(v) = g.get(s) {
-        return *v;
+        return v;
     }
     let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
     g.insert(leaked);

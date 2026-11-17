@@ -125,11 +125,11 @@ fn validate_copy_source(n: &str, s: &str) -> std::result::Result<(), String> {
 
 fn validate_exact_values(n: &str, key: &Key, s: &str) -> std::result::Result<(), String> {
     let bad = if key.Is(S3XAmzServerSideEncryptionCustomerAlgorithm) {
-        (s != "AES256").then(|| S3XAmzServerSideEncryptionCustomerAlgorithm)
+        (s != "AES256").then_some(S3XAmzServerSideEncryptionCustomerAlgorithm)
     } else if key.Is(S3XAmzServerSideEncryption) {
-        (s != "AES256" && s != "aws:kms").then(|| S3XAmzServerSideEncryption)
+        (s != "AES256" && s != "aws:kms").then_some(S3XAmzServerSideEncryption)
     } else if key.Is(S3XAmzMetadataDirective) {
-        (s != "COPY" && s != "REPLACE").then(|| S3XAmzMetadataDirective)
+        (s != "COPY" && s != "REPLACE").then_some(S3XAmzMetadataDirective)
     } else {
         None
     };

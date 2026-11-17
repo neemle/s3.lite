@@ -1,8 +1,10 @@
 //! Integration tests of s3lite-policy: public contract only (`s3lite_policy::domain::policy` and its
 //! `condition` sub-package).
-#![allow(clippy::cognitive_complexity)] // assertion tables: every assert! macro counts as a branch
-#![allow(clippy::excessive_nesting)]
-#![allow(clippy::too_many_lines)] // long test functions are tables of cases
+#![expect(
+    clippy::cognitive_complexity,
+    reason = "assertion tables: every assert! macro counts as a branch"
+)]
+#![expect(clippy::too_many_lines, reason = "long test functions are tables of cases")]
 mod actions;
 mod bucket_policy;
 mod common;

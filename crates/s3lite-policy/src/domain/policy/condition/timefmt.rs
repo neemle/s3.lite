@@ -72,7 +72,7 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
 fn quote(s: &str) -> String {
     let mut out = String::from("\"");
     for b in s.bytes() {
-        if b >= 0x80 || b < b' ' {
+        if !(b' '..0x80).contains(&b) {
             out.push_str(&format!("\\x{:02x}", b));
         } else {
             if b == b'"' || b == b'\\' {
@@ -141,7 +141,7 @@ impl<'a> P<'a> {
 
     fn year(&mut self) -> std::result::Result<i64, String> {
         let b = self.value.as_bytes();
-        if b.len() < 4 || !b[0].is_ascii_digit() || !b[..4].iter().all(|c| c.is_ascii_digit()) {
+        if b.len() < 4 || !b[0].is_ascii_digit() || !b[..4].iter().all(u8::is_ascii_digit) {
             return Err(self.bad(self.value, "2006"));
         }
         let y = self.value[..4].parse::<i64>().unwrap_or(0);

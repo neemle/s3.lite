@@ -198,7 +198,7 @@ impl Functions {
 
     /// String - sorted function strings, formatted like a Go []string.
     pub fn String(&self) -> String {
-        let mut v: Vec<String> = self.0.iter().map(|f| f.String()).collect();
+        let mut v: Vec<String> = self.0.iter().map(Function::String).collect();
         v.sort();
         format!("[{}]", v.join(" "))
     }

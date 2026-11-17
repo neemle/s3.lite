@@ -42,7 +42,7 @@ fn statement_checks_principal_action_resource_and_conditions() {
     let bucket_level = stmt(Allow, NewPrincipal("*"), NewActionSet(ListBucketAction), NewResourceStrings(&["b"]));
     assert!(bucket_level.IsAllowed(&bp_args("x", ListBucketAction, "b", "")));
 
-    let deny = BPStatement { Effect: Deny, ..s.clone() };
+    let deny = BPStatement { Effect: Deny, ..s };
     assert!(!deny.IsAllowed(&bp_args("alice", GetObjectAction, "b", "o")));
     assert!(deny.IsAllowed(&bp_args("bob", GetObjectAction, "b", "o")));
 }
@@ -91,7 +91,7 @@ fn statements_serialise_on_their_own() {
         serde_json::to_string(&s).unwrap(),
         r#"{"Sid":"sid","Effect":"Allow","Principal":{"AWS":["alice"]},"Action":["s3:GetObject"],"NotAction":["s3:PutObject"],"Resource":["arn:aws:s3:::b/*"]}"#
     );
-    let mut no_principal = s.clone();
+    let mut no_principal = s;
     no_principal.Principal = Principal::default();
     assert_eq!(
         serde_json::to_string(&no_principal).unwrap_err().to_string(),
@@ -217,7 +217,7 @@ fn duplicate_statements_are_dropped_and_equality_is_structural() {
         {"Effect":"Allow","Principal":{"AWS":["*"]},"Action":"s3:GetObject","Resource":"arn:aws:s3:::b/*"}]}"#;
     let bp = parse(doc, "b");
     assert_eq!(bp.Statements.len(), 1);
-    let mut again = bp.clone();
+    let mut again = bp;
     again.Statements.push(again.Statements[0].clone());
     again.dropDuplicateStatements();
     assert_eq!(again.Statements.len(), 1);

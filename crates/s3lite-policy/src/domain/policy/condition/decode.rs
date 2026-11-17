@@ -3,7 +3,13 @@ use super::*;
 
 /// raw_bytes_text - fmt.Sprintf("%v", []byte): "[1 2 3]".
 fn raw_bytes_text(raw: &[u8]) -> String {
-    format!("[{}]", raw.iter().map(|b| b.to_string()).collect::<Vec<_>>().join(" "))
+    format!(
+        "[{}]",
+        raw.iter()
+            .map(std::string::ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" ")
+    )
 }
 
 /// unknown_data - the error of Value.UnmarshalJSON for a value that is no bool, int or string.
@@ -45,9 +51,8 @@ pub(crate) fn valueset_from_node(n: &Node, data: &[u8]) -> std::result::Result<V
     if let Ok(v) = value_from_node(n, data) {
         return Ok(NewValueSet([v]));
     }
-    let elems = match &n.k {
-        K::Arr(e) => e,
-        _ => return Err(JsonErr::type_err(n.kind(), "[]condition.Value")),
+    let K::Arr(elems) = &n.k else {
+        return Err(JsonErr::type_err(n.kind(), "[]condition.Value"));
     };
     let values = decode_values(elems, data)?;
     if values.is_empty() {

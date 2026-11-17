@@ -224,7 +224,7 @@ fn bucket_policy_json_round_trip_and_errors() {
         empty_actions.MarshalJSON().unwrap_err().to_string(),
         "json: error calling MarshalJSON for type *policy.BucketPolicy: json: error calling MarshalJSON for type *policy.ActionSet: empty actions not allowed"
     );
-    let mut bad_principal_enc = bp.clone();
+    let mut bad_principal_enc = bp;
     bad_principal_enc.Statements[0].Principal.AWS = Default::default();
     assert!(bad_principal_enc.MarshalJSON().is_err());
 }

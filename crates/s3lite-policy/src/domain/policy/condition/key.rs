@@ -17,10 +17,7 @@ pub fn NewKey(name: KeyName, variable: &str) -> Key {
 /// parseKey - parses a key string such as `s3:prefix` or `s3:ExistingObjectTag/foo`: the part before the first '/'
 /// has to be exactly one of AllSupportedKeys, the variable is not checked.
 pub fn parseKey(s: &str) -> std::result::Result<Key, String> {
-    let (name, variable) = match s.find('/') {
-        Some(i) => (&s[..i], &s[i + 1..]),
-        None => (s, ""),
-    };
+    let (name, variable) = s.find('/').map_or((s, ""), |i| (&s[..i], &s[i + 1..]));
     let key = NewKey(KeyName::from(name), variable);
     if key.IsValid() {
         return Ok(key);
@@ -36,7 +33,7 @@ pub fn ParseKey(s: &str) -> Result<Key> {
 impl Key {
     /// IsValid - checks if key is valid or not.
     pub fn IsValid(&self) -> bool {
-        AllSupportedKeys.iter().any(|name| *name == self.name)
+        AllSupportedKeys.contains(&self.name)
     }
 
     /// Is - checks if this key has same key name or not.
@@ -162,6 +159,6 @@ pub fn keySetDifference(a: &KeySet, b: &KeySet) -> KeySet {
 
 /// keySetGoFmt - Go's `%v` of a KeySet (slice form, sorted here since Go's map order is random).
 pub fn keySetGoFmt(s: &KeySet) -> String {
-    let v: Vec<String> = s.0.iter().map(|k| k.String()).collect();
+    let v: Vec<String> = s.0.iter().map(Key::String).collect();
     format!("[{}]", v.join(" "))
 }

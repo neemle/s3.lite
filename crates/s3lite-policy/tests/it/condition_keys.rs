@@ -105,10 +105,10 @@ fn key_sets() {
     m.Merge(&a);
     m.Merge(&b);
     assert_eq!(m.len(), 4);
-    let by_ref: Vec<&Key> = (&m).into_iter().collect();
-    assert_eq!(by_ref.len(), 4);
-    let owned: Vec<Key> = m.clone().into_iter().collect();
-    assert_eq!(owned.len(), 4);
+
+    assert_eq!((&m).into_iter().count(), 4);
+
+    assert_eq!(m.clone().into_iter().count(), 4);
     m.clear(); // DerefMut
     assert!(m.is_empty());
 }
@@ -177,8 +177,8 @@ fn value_sets() {
     s.Add(NewIntValue(3));
     assert_eq!(s.ToSlice(), vec![Value::Str("a".into()), Value::Str("b".into()), Value::Int(3)]);
     assert_eq!(s.Clone(), s);
-    let by_ref: Vec<&Value> = (&s).into_iter().collect();
-    assert_eq!(by_ref.len(), 3);
+
+    assert_eq!((&s).into_iter().count(), 3);
     s.clear(); // DerefMut
     assert!(s.IsEmpty());
     assert_eq!(serde_json::to_string(&s).unwrap_err().to_string(), "invalid value set map[]");

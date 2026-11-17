@@ -39,9 +39,8 @@ impl NumericFunc {
         if rvalues.is_empty() {
             return self.ifExists;
         }
-        let rv = match go_atoi(&rvalues[0]) {
-            Ok(v) => v,
-            Err(_) => return false,
+        let Ok(rv) = go_atoi(&rvalues[0]) else {
+            return false;
         };
         match self.c {
             Cond::Equals => rv == self.value,

@@ -91,9 +91,8 @@ pub fn ParseResource(s: &str) -> Result<Resource> {
 
 /// isTableResourceString - reports whether s has the form bucket/<bucket-name>/(table|view)[/<id>].
 pub(super) fn isTableResourceString(s: &str) -> bool {
-    let rest = match s.strip_prefix("bucket/") {
-        Some(r) => r,
-        None => return false,
+    let Some(rest) = s.strip_prefix("bucket/") else {
+        return false;
     };
     let parts: Vec<&str> = rest.split('/').collect();
     if parts.len() < 2 || parts.len() > 3 {
@@ -330,12 +329,12 @@ impl ResourceSet {
 
     /// BucketResourceExists - checks if at least one bucket resource exists in the set.
     pub fn BucketResourceExists(&self) -> bool {
-        self.0.iter().any(|r| r.isBucketPattern())
+        self.0.iter().any(Resource::isBucketPattern)
     }
 
     /// ObjectResourceExists - checks if at least one object resource exists in the set.
     pub fn ObjectResourceExists(&self) -> bool {
-        self.0.iter().any(|r| r.isObjectPattern())
+        self.0.iter().any(Resource::isObjectPattern)
     }
 
     /// Add - adds resource to resource set.
@@ -365,7 +364,7 @@ impl ResourceSet {
 
     /// String - fmt.Sprintf("%v", sorted resource strings).
     pub fn String(&self) -> String {
-        let mut v: Vec<String> = self.0.iter().map(|r| r.String()).collect();
+        let mut v: Vec<String> = self.0.iter().map(Resource::String).collect();
         v.sort();
         format!("[{}]", v.join(" "))
     }
@@ -406,22 +405,22 @@ impl ResourceSet {
 
     /// ValidateS3 - validates ResourceSet is S3.
     pub fn ValidateS3(&self) -> Result<()> {
-        self.validate_with(|r| r.isS3(), "S3")
+        self.validate_with(Resource::isS3, "S3")
     }
 
     /// ValidateKMS - validates ResourceSet is KMS.
     pub fn ValidateKMS(&self) -> Result<()> {
-        self.validate_with(|r| r.isKMS(), "KMS")
+        self.validate_with(Resource::isKMS, "KMS")
     }
 
     /// ValidateTable - validates ResourceSet is S3 Tables.
     pub fn ValidateTable(&self) -> Result<()> {
-        self.validate_with(|r| r.isTable(), "S3 Tables")
+        self.validate_with(Resource::isTable, "S3 Tables")
     }
 
     /// ValidateVectors - validates ResourceSet for S3 Vectors (S3 ARN format).
     pub fn ValidateVectors(&self) -> Result<()> {
-        self.validate_with(|r| r.isS3(), "S3")
+        self.validate_with(Resource::isS3, "S3")
     }
 
     /// Validate - the S3 validation (name of the earlier port).

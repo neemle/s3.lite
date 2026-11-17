@@ -18,9 +18,8 @@ impl DateFunc {
         if rvalues.is_empty() {
             return false;
         }
-        let t = match parse_rfc3339(&rvalues[0]) {
-            Ok(t) => t,
-            Err(_) => return false,
+        let Ok(t) = parse_rfc3339(&rvalues[0]) else {
+            return false;
         };
         let f = &self.value;
         match self.c {

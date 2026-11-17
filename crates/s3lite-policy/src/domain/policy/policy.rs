@@ -82,9 +82,8 @@ fn add_csv(s: &mut set::StringSet, raw: &str) {
 /// string, comma separated values, string array.
 pub fn GetValuesFromClaims<C: ClaimsLookup + ?Sized>(claims: &C, claimName: &str) -> (set::StringSet, bool) {
     let mut s = set::NewStringSet();
-    let pname = match claims.lookup_claim(claimName) {
-        Some(p) => p,
-        None => return (s, false),
+    let Some(pname) = claims.lookup_claim(claimName) else {
+        return (s, false);
     };
     match pname {
         serde_json::Value::Array(arr) => {

@@ -87,9 +87,8 @@ pub fn parse_cidr(s: &str) -> std::result::Result<IpNet, String> {
 impl IpNet {
     /// String - net.IPNet.String(): "ip/ones" (the form used by the function's String and marshalling).
     pub fn String(&self) -> String {
-        let (nn, m) = match self.number_and_mask() {
-            Some(v) => v,
-            None => return "<nil>".to_string(),
+        let Some((nn, m)) = self.number_and_mask() else {
+            return "<nil>".to_string();
         };
         let ones = m.iter().map(|b| b.count_ones()).sum::<u32>();
         let ip = if nn.len() == 4 {
@@ -104,9 +103,8 @@ impl IpNet {
 
     /// Contains - net.IPNet.Contains.
     pub fn Contains(&self, ip: &[u8]) -> bool {
-        let (nn, m) = match self.number_and_mask() {
-            Some(v) => v,
-            None => return false,
+        let Some((nn, m)) = self.number_and_mask() else {
+            return false;
         };
         let ip = to4(ip).unwrap_or_else(|| ip.to_vec());
         if ip.len() != nn.len() {
@@ -174,7 +172,7 @@ impl IpAddrFunc {
 
     /// String - string representation (sorted network list).
     pub fn String(&self) -> String {
-        let mut v: Vec<String> = self.values.iter().map(|n| n.String()).collect();
+        let mut v: Vec<String> = self.values.iter().map(IpNet::String).collect();
         v.sort();
         format!("{}:{}:[{}]", self.n, self.k, v.join(" "))
     }

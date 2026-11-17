@@ -261,9 +261,8 @@ impl<'a> Sc<'a> {
         if rest.len() < 6 {
             return Err(if has_escaped_utf16_prefix(rest) { ScanErr::Eof } else { invalid_escape(rest) });
         }
-        let hi = match self.hex_at(bs + 2) {
-            Some(v) => v,
-            None => return Err(invalid_escape(&rest[..6])),
+        let Some(hi) = self.hex_at(bs + 2) else {
+            return Err(invalid_escape(&rest[..6]));
         };
         self.i = bs + 6;
         if !(0xD800..0xDC00).contains(&hi) {
@@ -398,10 +397,7 @@ impl<'a> Sc<'a> {
 
     /// step - parses the next value start and attaches what it completes; Some(root) once the value is done.
     fn step(&mut self, stack: &mut Vec<Frame>) -> SR<Option<Node>> {
-        match self.start(stack)? {
-            Some(n) => self.attach(stack, n),
-            None => Ok(None),
-        }
+        self.start(stack)?.map_or(Ok(None), |n| self.attach(stack, n))
     }
 
     fn value(&mut self) -> SR<Node> {
@@ -591,7 +587,7 @@ pub fn sprint_float(f: f64) -> String {
 /// format_g - strconv 'g' with the shortest digits: %e when the exponent is < -4 or >= 6 (the shortest form uses
 /// precision 6 for this decision), else %f.
 fn format_g(digits: &str, exp: i32) -> String {
-    if exp < -4 || exp >= 6 {
+    if !(-4..6).contains(&exp) {
         let mut m = digits[..1].to_string();
         if digits.len() > 1 {
             m.push('.');

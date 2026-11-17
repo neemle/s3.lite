@@ -522,7 +522,7 @@ fn null_function_checks_presence() {
 fn functions_are_a_conjunction() {
     let a = func(NewStringEqualsFunc("", user(), &owned(&["alice"])));
     let b = func(NewBoolFunc(secure(), true));
-    let all = NewFunctions([a.clone(), b.clone()]);
+    let all = NewFunctions([a, b]);
     assert!(all.Evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["true"])])));
     assert!(!all.Evaluate(&cv(&[("username", &["alice"]), ("SecureTransport", &["false"])])));
     assert!(!all.Evaluate(&cv(&[("SecureTransport", &["true"])])));
@@ -542,8 +542,8 @@ fn functions_constructors_and_collection_traits() {
     fs.Add(a.clone());
     fs.Add(b.clone());
     assert_eq!(fs.len(), 2);
-    let by_ref: Vec<&Function> = (&fs).into_iter().collect();
-    assert_eq!(by_ref.len(), 2);
+    
+    assert_eq!((&fs).into_iter().count(), 2);
     let owned_fns: Vec<Function> = fs.clone().into_iter().collect();
     assert_eq!(owned_fns, vec![a, b]);
     assert_eq!(fs.Clone(), fs);
@@ -560,7 +560,7 @@ fn functions_equality_ignores_order() {
     assert!(!NewFunctions([a.clone(), b.clone()]).Equals(&NewFunctions([a.clone(), c])));
     assert!(!NewFunctions([a.clone()]).Equals(&NewFunctions([a.clone(), b.clone()])), "different sizes");
     assert_eq!(NewFunctions([a.clone(), b.clone()]).String(), format!("[{} {}]", b.String(), a.String()), "sorted by text");
-    assert_eq!(NewFunctions([b.clone(), a.clone()]).String(), NewFunctions([a.clone(), b.clone()]).String());
+    assert_eq!(NewFunctions([b.clone(), a.clone()]).String(), NewFunctions([a, b]).String());
 }
 
 #[test]

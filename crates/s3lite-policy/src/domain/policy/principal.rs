@@ -29,12 +29,12 @@ impl IntoPrincipalList for Vec<String> {
 }
 impl IntoPrincipalList for Vec<&str> {
     fn into_principal_list(self) -> Vec<String> {
-        self.into_iter().map(|s| s.to_string()).collect()
+        self.into_iter().map(std::string::ToString::to_string).collect()
     }
 }
 impl<const N: usize> IntoPrincipalList for [&str; N] {
     fn into_principal_list(self) -> Vec<String> {
-        self.iter().map(|s| s.to_string()).collect()
+        self.iter().map(std::string::ToString::to_string).collect()
     }
 }
 

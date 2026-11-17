@@ -281,7 +281,7 @@ fn constructors_fill_the_matching_fields() {
     let nr = NewStatementWithNotResource(ID::default(), Deny, actions.clone(), resources.clone(), funcs.clone());
     assert!(nr.NotResources == resources && nr.Resources.is_empty());
     assert!(nr.Validate().is_ok());
-    let na = NewStatementWithNotAction(ID::default(), Allow, actions.clone(), resources.clone(), funcs);
+    let na = NewStatementWithNotAction(ID::default(), Allow, actions.clone(), resources, funcs);
     assert!(na.NotActions == actions && na.Actions.is_empty());
     assert!(na.Validate().is_ok());
 }

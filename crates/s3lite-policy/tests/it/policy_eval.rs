@@ -135,7 +135,7 @@ fn merging_policies() {
     let slice: &[Policy] = &[read.clone(), write.clone(), read.clone()];
     assert_eq!(MergePolicies(slice).Statements.len(), 2);
     // the version of the first policy that has one wins
-    let mut no_version = read.clone();
+    let mut no_version = read;
     no_version.Version = String::new();
     let m = MergePolicies([no_version, write]);
     assert_eq!(m.Version, DefaultVersion);
@@ -276,7 +276,7 @@ fn parse_config_reports_reader_failures() {
     struct Broken;
     impl std::io::Read for Broken {
         fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::new(std::io::ErrorKind::Other, "disk gone"))
+            Err(std::io::Error::other("disk gone"))
         }
     }
     assert_eq!(ParseConfig(Broken).unwrap_err().to_string(), "disk gone");
