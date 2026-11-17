@@ -241,22 +241,24 @@ impl Config {
 
         let help = HelpSubSysMap.read();
         for (configName, configVals) in nc.0.iter_mut() {
-            if let Some(hkvs) = help.get(configName) {
-                for helpKV in hkvs.iter() {
-                    if helpKV.Sensitive {
-                        for (name, kvs) in configVals.iter_mut() {
-                            for i in 0..kvs.len() {
-                                if kvs[i].Key == helpKV.Key && kvs[i].Value.len() > 0 {
-                                    kvs[i].Value = "*redacted*".to_string();
-                                }
-                            }
-                        }
-                    }
-                }
+            let Some(hkvs) = help.get(configName) else {
+                continue;
+            };
+            for helpKV in hkvs.iter().filter(|helpKV| helpKV.Sensitive) {
+                redactKey(configVals, &helpKV.Key);
             }
         }
 
         nc
+    }
+}
+
+/// Redacts the non-empty values of a key in every target of a sub-system.
+fn redactKey(targets: &mut HashMap<String, KVS>, key: &str) {
+    for kvs in targets.values_mut() {
+        for kv in kvs.iter_mut().filter(|kv| kv.Key == key && kv.Value.len() > 0) {
+            kv.Value = "*redacted*".to_string();
+        }
     }
 }
 
@@ -337,26 +339,7 @@ pub static validSiteNameRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[
 pub fn LookupSite(siteKV: &KVS, regionKV: &KVS) -> Result<Site> {
     let mut s = Site::default();
     CheckValidKeys(SiteSubSys, siteKV, &DefaultSiteKVS, &[])?;
-    let mut region = env::Get(EnvRegion, "");
-    if region == "" {
-        region = env::Get(EnvRegionName, "");
-    }
-    if region == "" {
-        region = env::Get(EnvSiteRegion, &siteKV.Get(RegionKey));
-    }
-    if region == "" {
-        // No region config found in the site-subsystem. So lookup the legacy
-        // region sub-system.
-        if let Err(err) = CheckValidKeys(RegionSubSys, regionKV, &DefaultRegionKVS, &[]) {
-            // An invalid key was found in the region sub-system.
-            // Since the region sub-system cannot be (re)set as it
-            // is legacy, we return an error to tell the user to
-            // reset the region via the new command.
-            return Err(Errorf(format!("could not load region from legacy configuration as it was invalid - set the site region and name through the admin API ({})", err)).into());
-        }
-
-        region = regionKV.Get(RegionName);
-    }
+    let region = lookupRegion(siteKV, regionKV)?;
     if region != "" {
         if !validRegionRegex.is_match(&region) {
             return Err(Errorf(format!(
@@ -376,6 +359,33 @@ pub fn LookupSite(siteKV: &KVS, regionKV: &KVS) -> Result<Site> {
         s.name = name;
     }
     Ok(s)
+}
+
+/// The region from the environment or the site sub-system, else from the legacy region sub-system.
+fn lookupRegion(siteKV: &KVS, regionKV: &KVS) -> Result<String> {
+    let mut region = env::Get(EnvRegion, "");
+    if region == "" {
+        region = env::Get(EnvRegionName, "");
+    }
+    if region == "" {
+        region = env::Get(EnvSiteRegion, &siteKV.Get(RegionKey));
+    }
+    if region == "" {
+        // No region config found in the site-subsystem. So lookup the legacy
+        // region sub-system.
+        if let Err(err) = CheckValidKeys(RegionSubSys, regionKV, &DefaultRegionKVS, &[]) {
+            // An invalid key was found in the region sub-system.
+            // Since the region sub-system cannot be (re)set as it
+            // is legacy, we return an error to tell the user to
+            // reset the region via the new command.
+            return Err(Errorf(format!(
+                "could not load region from legacy configuration as it was invalid - set the site region and name through the admin API ({})",
+                err)).into());
+        }
+
+        region = regionKV.Get(RegionName);
+    }
+    Ok(region)
 }
 
 /// invalidKeyNames returns a comma separated list of the key names in kvs.

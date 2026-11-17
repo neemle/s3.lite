@@ -79,14 +79,7 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     let mut cfg = Config::default();
     config::CheckValidKeys(config::CompressionSubSys, &kvs, &DefaultKVS, &[])?;
 
-    let mut compress = env::Get(EnvCompressState, "");
-    if compress == "" {
-        compress = env::Get(EnvCompressEnableLegacy, "");
-        if compress == "" {
-            compress = env::Get(EnvCompress, &kvs.Get(config::Enable));
-        }
-    }
-    match config::ParseBool(&compress) {
+    match config::ParseBool(&compressState(&kvs)) {
         Ok(b) => cfg.Enabled = b,
         Err(err) => {
             // Parsing failures happen due to empty KVS, ignore it.
@@ -100,57 +93,62 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
         return Ok(cfg);
     }
 
-    let mut allowEnc = env::Get(EnvCompressAllowEncryption, "");
-    if allowEnc == "" {
-        allowEnc = env::Get(EnvCompressAllowEncryptionLegacy, &kvs.Get(AllowEncrypted));
-    }
+    cfg.AllowEncrypted = config::ParseBool(&allowEncrypted(&kvs))?;
 
-    cfg.AllowEncrypted = config::ParseBool(&allowEnc)?;
-
-    let compressExtensions = env::Get(EnvCompressExtensions, &kvs.Get(Extensions));
-    let compressExtensionsLegacy = env::Get(EnvCompressExtensionsLegacy, "");
-    let compressMimeTypes = env::Get(EnvCompressMimeTypes, &kvs.Get(MimeTypes));
-    let compressMimeTypesLegacy1 = env::Get(EnvCompressMimeTypesLegacy1, "");
-    let compressMimeTypesLegacy2 = env::Get(EnvCompressMimeTypesLegacy2, "");
-    if compressExtensions != "" {
-        let extensions = match parseCompressIncludes(&compressExtensions) {
-            Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESSION_EXTENSIONS value (`{:?}`)", err, Vec::<String>::new())),
-        };
-        cfg.Extensions = extensions;
-    }
-
-    if compressExtensionsLegacy != "" {
-        let extensions = match parseCompressIncludes(&compressExtensionsLegacy) {
-            Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESS_EXTENSIONS value (`{:?}`)", err, Vec::<String>::new())),
-        };
-        cfg.Extensions = extensions;
-    }
-
-    if compressMimeTypes != "" {
-        let mimeTypes = match parseCompressIncludes(&compressMimeTypes) {
-            Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESSION_MIME_TYPES value (`{:?}`)", err, Vec::<String>::new())),
-        };
-        cfg.MimeTypes = mimeTypes;
-    }
-
-    if compressMimeTypesLegacy1 != "" {
-        let mimeTypes = match parseCompressIncludes(&compressMimeTypesLegacy1) {
-            Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESS_MIMETYPES value (`{:?}`)", err, Vec::<String>::new())),
-        };
-        cfg.MimeTypes = mimeTypes;
-    }
-
-    if compressMimeTypesLegacy2 != "" {
-        let mimeTypes = match parseCompressIncludes(&compressMimeTypesLegacy2) {
-            Ok(v) => v,
-            Err(err) => return Err(anyhow!("{}: Invalid S3LITE_COMPRESS_MIME_TYPES value (`{:?}`)", err, Vec::<String>::new())),
-        };
-        cfg.MimeTypes = mimeTypes;
-    }
+    applyIncludeLists(&mut cfg, &kvs)?;
 
     Ok(cfg)
+}
+
+/// The extension and MIME type include lists, from the env vars (current and legacy names) or the KVS.
+fn applyIncludeLists(cfg: &mut Config, kvs: &config::KVS) -> Result<()> {
+    let extensions = [
+        (env::Get(EnvCompressExtensions, &kvs.Get(Extensions)), "S3LITE_COMPRESSION_EXTENSIONS"),
+        (env::Get(EnvCompressExtensionsLegacy, ""), "S3LITE_COMPRESS_EXTENSIONS"),
+    ];
+    let mimeTypes = [
+        (env::Get(EnvCompressMimeTypes, &kvs.Get(MimeTypes)), "S3LITE_COMPRESSION_MIME_TYPES"),
+        (env::Get(EnvCompressMimeTypesLegacy1, ""), "S3LITE_COMPRESS_MIMETYPES"),
+        (env::Get(EnvCompressMimeTypesLegacy2, ""), "S3LITE_COMPRESS_MIME_TYPES"),
+    ];
+    if let Some(v) = lastIncludes(&extensions)? {
+        cfg.Extensions = v;
+    }
+    if let Some(v) = lastIncludes(&mimeTypes)? {
+        cfg.MimeTypes = v;
+    }
+    Ok(())
+}
+
+/// Whether compression of encrypted objects is allowed: the env var, else its legacy name, else the KVS value.
+fn allowEncrypted(kvs: &config::KVS) -> String {
+    let allowEnc = env::Get(EnvCompressAllowEncryption, "");
+    if allowEnc != "" {
+        return allowEnc;
+    }
+    env::Get(EnvCompressAllowEncryptionLegacy, &kvs.Get(AllowEncrypted))
+}
+
+/// The compression state: the env var, else its legacy names, else the KVS value.
+fn compressState(kvs: &config::KVS) -> String {
+    let mut compress = env::Get(EnvCompressState, "");
+    if compress == "" {
+        compress = env::Get(EnvCompressEnableLegacy, "");
+    }
+    if compress == "" {
+        compress = env::Get(EnvCompress, &kvs.Get(config::Enable));
+    }
+    compress
+}
+
+/// Parses every non-empty (value, env var name) include list in order (a bad one is an error naming its env var);
+/// a later list replaces an earlier one, so the last one parsed wins.
+fn lastIncludes(lists: &[(String, &str)]) -> Result<Option<Vec<String>>> {
+    let mut last = None;
+    for (value, envName) in lists.iter().filter(|(value, _)| value != "") {
+        let parsed = parseCompressIncludes(value)
+            .map_err(|err| anyhow!("{}: Invalid {} value (`{:?}`)", err, envName, Vec::<String>::new()))?;
+        last = Some(parsed);
+    }
+    Ok(last)
 }

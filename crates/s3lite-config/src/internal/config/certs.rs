@@ -81,19 +81,19 @@ fn pemDecode(data: &[u8]) -> Option<(Vec<u8>, &[u8])> {
 /// from the provided paths. The private key may be encrypted and is
 /// decrypted using the ENV_VAR: S3LITE_CERT_PASSWD.
 pub fn LoadX509KeyPair(certFile: &str, keyFile: &str) -> Result<TlsCertificate> {
-    let certPEMBlock = match std::fs::read(certFile) {
-        Ok(b) => b,
-        Err(err) => {
-            return Err(ErrTLSReadError(None).Msgf(format!("Unable to read the public key: {}", err)).into());
-        }
-    };
-    let mut keyPEMBlock = match std::fs::read(keyFile) {
-        Ok(b) => b,
-        Err(err) => {
-            return Err(ErrTLSReadError(None).Msgf(format!("Unable to read the private key: {}", err)).into());
-        }
-    };
+    let certPEMBlock = std::fs::read(certFile)
+        .map_err(|err| ErrTLSReadError(None).Msgf(format!("Unable to read the public key: {}", err)))?;
+    let keyPEMBlock = std::fs::read(keyFile)
+        .map_err(|err| ErrTLSReadError(None).Msgf(format!("Unable to read the private key: {}", err)))?;
     let keyStr = String::from_utf8_lossy(&keyPEMBlock).to_string();
+    checkPrivateKeyText(&keyStr)?;
+    // x509.IsEncryptedPEMBlock(key): legacy "DEK-Info" header
+    let keyPEMBlock = if keyStr.contains("DEK-Info:") { decryptKeyPEM(&keyPEMBlock)? } else { keyPEMBlock };
+    parseX509KeyPair(&certPEMBlock, &keyPEMBlock)
+}
+
+/// Checks that the private key text holds a PEM end marker and nothing after its line.
+fn checkPrivateKeyText(keyStr: &str) -> Result<()> {
     let (keyPresent, rest) = match keyStr.rfind("-----END ") {
         Some(i) => {
             let after = &keyStr[i..];
@@ -108,32 +108,39 @@ pub fn LoadX509KeyPair(certFile: &str, keyFile: &str) -> Result<TlsCertificate> 
     if !keyPresent {
         return Err(ErrTLSUnexpectedData(None).Msgf("The private key is not readable".to_string()).into());
     }
-    // x509.IsEncryptedPEMBlock(key): legacy "DEK-Info" header
-    if keyStr.contains("DEK-Info:") {
-        let password = env::Get(EnvCertPassword, "");
-        if password.len() == 0 {
-            return Err(ErrTLSNoPassword(None).into());
-        }
-        // key, _ := pem.Decode(keyPEMBlock); x509.DecryptPEMBlock(key, password)
-        let Ok(block) = pem::parse(&keyPEMBlock) else {
-            return Err(ErrTLSUnexpectedData(None).Msgf("The private key is not readable".to_string()).into());
-        };
-        let decryptedKey = match DecryptLegacyPEM(&block, password.as_bytes()) {
-            Ok(k) => k,
-            Err(decErr) => return Err(ErrTLSWrongPassword(Some(&decErr)).into()),
-        };
-        // keyPEMBlock = pem.EncodeToMemory(&pem.Block{Type: key.Type, Bytes: decryptedKey})
-        keyPEMBlock = pem::encode(&pem::Pem::new(block.tag(), decryptedKey)).into_bytes();
+    Ok(())
+}
+
+/// Decrypts a legacy encrypted private key PEM with the password of the environment, back into PEM.
+fn decryptKeyPEM(keyPEMBlock: &[u8]) -> Result<Vec<u8>> {
+    let password = env::Get(EnvCertPassword, "");
+    if password.len() == 0 {
+        return Err(ErrTLSNoPassword(None).into());
     }
-    // tls.X509KeyPair
-    let certs: std::result::Result<Vec<_>, _> = CertificateDer::pem_slice_iter(&certPEMBlock).collect();
+    // key, _ := pem.Decode(keyPEMBlock); x509.DecryptPEMBlock(key, password)
+    let Ok(block) = pem::parse(keyPEMBlock) else {
+        return Err(ErrTLSUnexpectedData(None).Msgf("The private key is not readable".to_string()).into());
+    };
+    let decryptedKey = match DecryptLegacyPEM(&block, password.as_bytes()) {
+        Ok(k) => k,
+        Err(decErr) => return Err(ErrTLSWrongPassword(Some(&decErr)).into()),
+    };
+    // keyPEMBlock = pem.EncodeToMemory(&pem.Block{Type: key.Type, Bytes: decryptedKey})
+    Ok(pem::encode(&pem::Pem::new(block.tag(), decryptedKey)).into_bytes())
+}
+
+/// tls.X509KeyPair: parses the certificate chain and the private key.
+fn parseX509KeyPair(certPEMBlock: &[u8], keyPEMBlock: &[u8]) -> Result<TlsCertificate> {
+    let certs: std::result::Result<Vec<_>, _> = CertificateDer::pem_slice_iter(certPEMBlock).collect();
     let certs = match certs {
         Ok(c) => c,
         Err(err) => return Err(ErrTLSUnexpectedData(None).Msg(&err.to_string()).into()),
     };
-    let key = match PrivateKeyDer::from_pem_slice(&keyPEMBlock) {
+    let key = match PrivateKeyDer::from_pem_slice(keyPEMBlock) {
         Ok(k) => k,
-        Err(rustls::pki_types::pem::Error::NoItemsFound) => return Err(ErrTLSUnexpectedData(None).Msg("tls: failed to find any PEM data in key input").into()),
+        Err(rustls::pki_types::pem::Error::NoItemsFound) => {
+            return Err(ErrTLSUnexpectedData(None).Msg("tls: failed to find any PEM data in key input").into());
+        }
         Err(err) => return Err(ErrTLSUnexpectedData(None).Msg(&err.to_string()).into()),
     };
     if certs.is_empty() {
@@ -147,19 +154,9 @@ pub fn LoadX509KeyPair(certFile: &str, keyFile: &str) -> Result<TlsCertificate> 
 /// DES-EDE3-CBC and AES-128/192/256-CBC; the key is derived with OpenSSL EVP_BytesToKey (MD5, one round).
 /// Legacy PEM encryption has no integrity protection: a wrong password is detected through the padding only.
 pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
-    use cbc::cipher::block_padding::NoPadding;
-    use cbc::cipher::{BlockModeDecrypt, KeyIvInit};
-    use md5::Digest;
     let dek = block.headers().get("DEK-Info").ok_or_else(|| anyhow!("x509: no DEK-Info header in block"))?;
     let (mode, hexIV) = dek.split_once(',').ok_or_else(|| anyhow!("x509: malformed DEK-Info header"))?;
-    let (keySize, blockSize) = match mode {
-        "DES-CBC" => (8, 8),
-        "DES-EDE3-CBC" => (24, 8),
-        "AES-128-CBC" => (16, 16),
-        "AES-192-CBC" => (24, 16),
-        "AES-256-CBC" => (32, 16),
-        _ => return Err(anyhow!("x509: unknown encryption mode")),
-    };
+    let (keySize, blockSize) = legacyCipherSizes(mode)?;
     let iv = hex::decode(hexIV.trim()).map_err(|_| anyhow!("x509: malformed IV: {}", hexIV))?;
     if iv.len() != blockSize {
         return Err(anyhow!("x509: incorrect IV size"));
@@ -171,7 +168,33 @@ pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
     if data.is_empty() {
         return Err(anyhow!("x509: decryption password incorrect"));
     }
-    // EVP_BytesToKey(MD5, salt = iv[..8], count = 1)
+    let key = evpBytesToKey(password, &iv, keySize);
+    let mut buf = data.to_vec();
+    cbcDecryptInPlace(mode, &key, &iv, &mut buf)?;
+    // PKCS#7-like padding: N bytes of value N
+    let last = *buf.last().unwrap() as usize;
+    if last == 0 || last > blockSize || last > buf.len() || buf[buf.len() - last..].iter().any(|c| *c as usize != last) {
+        return Err(anyhow!("x509: decryption password incorrect"));
+    }
+    buf.truncate(buf.len() - last);
+    Ok(buf)
+}
+
+/// The (key size, block size) of a legacy PEM cipher.
+fn legacyCipherSizes(mode: &str) -> Result<(usize, usize)> {
+    Ok(match mode {
+        "DES-CBC" => (8, 8),
+        "DES-EDE3-CBC" => (24, 8),
+        "AES-128-CBC" => (16, 16),
+        "AES-192-CBC" => (24, 16),
+        "AES-256-CBC" => (32, 16),
+        _ => return Err(anyhow!("x509: unknown encryption mode")),
+    })
+}
+
+/// EVP_BytesToKey(MD5, salt = iv[..8], count = 1)
+fn evpBytesToKey(password: &[u8], iv: &[u8], keySize: usize) -> Vec<u8> {
+    use md5::Digest;
     let mut key: Vec<u8> = Vec::new();
     let mut digest: Vec<u8> = Vec::new();
     while key.len() < keySize {
@@ -183,12 +206,18 @@ pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
         key.extend_from_slice(&digest);
     }
     key.truncate(keySize);
-    let mut buf = data.to_vec();
+    key
+}
+
+/// Decrypts `buf` in place with the CBC cipher the legacy PEM mode names (the padding is checked by the caller).
+fn cbcDecryptInPlace(mode: &str, key: &[u8], iv: &[u8], buf: &mut [u8]) -> Result<()> {
+    use cbc::cipher::block_padding::NoPadding;
+    use cbc::cipher::{BlockModeDecrypt, KeyIvInit};
     macro_rules! dec {
         ($c:ty) => {
-            cbc::Decryptor::<$c>::new_from_slices(&key, &iv)
+            cbc::Decryptor::<$c>::new_from_slices(key, iv)
                 .map_err(anyhow::Error::msg)?
-                .decrypt_padded::<NoPadding>(&mut buf)
+                .decrypt_padded::<NoPadding>(buf)
                 .map(|_| ())
                 .map_err(anyhow::Error::msg)?
         };
@@ -200,13 +229,7 @@ pub fn DecryptLegacyPEM(block: &pem::Pem, password: &[u8]) -> Result<Vec<u8>> {
         "AES-192-CBC" => dec!(aes::Aes192),
         _ => dec!(aes::Aes256),
     }
-    // PKCS#7-like padding: N bytes of value N
-    let last = *buf.last().unwrap() as usize;
-    if last == 0 || last > blockSize || last > buf.len() || buf[buf.len() - last..].iter().any(|c| *c as usize != last) {
-        return Err(anyhow!("x509: decryption password incorrect"));
-    }
-    buf.truncate(buf.len() - last);
-    Ok(buf)
+    Ok(())
 }
 
 /// EnsureCertAndKey checks if both client certificate and key paths are provided

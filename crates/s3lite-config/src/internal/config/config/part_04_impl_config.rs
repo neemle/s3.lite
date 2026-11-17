@@ -14,7 +14,6 @@ use super::*;
 impl Config {
     /// SetKVS - set specific key values per sub-system.
     pub fn SetKVS(&mut self, s: &str, defaultKVS: &HashMap<String, KVS>) -> Result<bool> {
-        let c = self;
         let (subSys, inputs, tgt, err) = GetSubSys(s);
         if let Some(err) = err {
             return Err(err);
@@ -26,75 +25,20 @@ impl Config {
         let dynamic = SubSystemsDynamic.Contains(&subSys);
 
         let defForSub = defaultKVS.get(&subSys).cloned().unwrap_or_default();
-        let fields = kvFields(&inputs[1], &defForSub.Keys());
-        if fields.len() == 0 {
-            return Err(Errorf(format!("sub-system '{}' cannot have empty keys", subSys)).into());
-        }
-
-        let mut kvs = KVS::default();
-        for v in fields.iter() {
-            // kvFields starts every field at its "<key>=", so the separator is always present
-            let (key, value) = v.split_once(KvSeparator).unwrap_or((v.as_str(), ""));
-            kvs.Set(key, &consts::SanitizeValue(value));
-        }
-
-        let (_, ok) = kvs.Lookup(Enable);
-        // Check if state is required
+        let kvs = parseSetFields(&subSys, &inputs[1], &defForSub)?;
         let (_, enableRequired) = defForSub.Lookup(Enable);
-        if !ok && enableRequired {
-            // implicit state "on" if not specified.
-            kvs.Set(Enable, EnableOn);
-        }
 
-        let mut currKVS: KVS;
-        match c.get(&subSys).and_then(|m| m.get(&tgt)) {
-            None => {
-                currKVS = defForSub.Clone();
-            }
+        let mut currKVS = match self.get(&subSys).and_then(|m| m.get(&tgt)) {
+            None => defForSub.Clone(),
             Some(ck) => {
-                currKVS = ck.Clone();
-                for kv in defForSub.iter() {
-                    let (_, ok) = currKVS.Lookup(&kv.Key);
-                    if !ok {
-                        currKVS.Set(&kv.Key, &kv.Value);
-                    }
-                }
+                let mut currKVS = ck.Clone();
+                fillDefaults(&mut currKVS, &defForSub);
+                currKVS
             }
-        }
-
-        for kv in kvs.iter() {
-            if kv.Key == Comment {
-                // Skip comment and add it later.
-                continue;
-            }
-            currKVS.Set(&kv.Key, &kv.Value);
-        }
-
-        let (v, ok) = kvs.Lookup(Comment);
-        if ok {
-            currKVS.Set(Comment, &v);
-        }
-
-        let hkvs = HelpSubSysMap.read().get(&subSys).cloned().unwrap_or_default();
-        for hkv in hkvs.iter() {
-            let enabled: bool = if enableRequired {
-                currKVS.Get(Enable) == EnableOn
-            } else {
-                // when enable arg is not required
-                // then it is implicit on for the sub-system.
-                true
-            };
-            let (v, _) = currKVS.Lookup(&hkv.Key);
-            if v == "" && !hkv.Optional && enabled {
-                // Return error only if the
-                // key is enabled, for state=off
-                // let it be empty.
-                return Err(Errorf(format!(
-                    "'{}' is not optional for '{}' sub-system, please check '{}' documentation",
-                    hkv.Key, subSys, subSys)).into());
-            }
-        }
-        c.entry(subSys).or_default().insert(tgt, currKVS);
+        };
+        applySetKVS(&mut currKVS, &kvs);
+        checkRequiredKeys(&subSys, &currKVS, enableRequired)?;
+        self.entry(subSys).or_default().insert(tgt, currKVS);
         Ok(dynamic)
     }
 
@@ -102,7 +46,6 @@ impl Config {
     /// target are valid. It checks both the configuration store as well as
     /// environment variables.
     pub fn CheckValidKeys(&self, subSys: &str, deprecatedKeys: &[String]) -> Result<()> {
-        let c = self;
         let defKVS = match DefaultKVS.read().get(subSys) {
             Some(d) => d.clone(),
             None => return Err(Errorf(format!("Subsystem {} does not exist", subSys)).into()),
@@ -116,60 +59,22 @@ impl Config {
         }
         validKeys.push(Comment.to_string());
 
-        let subSysEnvVars = env::List(&format!("{}{}", EnvPrefix, subSys.to_uppercase()));
-
-        // Set of env vars for the sub-system to validate.
-        let mut candidates = set::CreateStringSet(subSysEnvVars);
-
-        // Remove all default target env vars from the candidates set (as they
-        // are valid).
-        for param in validKeys.iter() {
-            let paramEnvName = getEnvVarName(subSys, Default, param);
-            candidates.Remove(&paramEnvName);
-        }
-
-        let isSingleTarget = SubSystemsSingleTargets.Contains(subSys);
-        if isSingleTarget && candidates.ToSlice().len() > 0 {
-            return Err(Errorf(format!("The following environment variables are unknown: {}",
-                candidates.ToSlice().join(", "))).into());
-        }
-
-        if !isSingleTarget {
-            // Validate other env vars for all targets.
-            let envVars = candidates.ToSlice();
-            for envVar in envVars.iter() {
-                for param in validKeys.iter() {
-                    let pEnvName = format!("{}{}", getEnvVarName(subSys, Default, param), Default);
-                    if envVar.len() > pEnvName.len() && envVar.starts_with(&pEnvName) {
-                        // This envVar is valid - it has a
-                        // non-empty target.
-                        candidates.Remove(envVar);
-                    }
-                }
-            }
-
-            // Whatever remains are invalid env vars - return an error.
-            if candidates.ToSlice().len() > 0 {
-                return Err(Errorf(format!("The following environment variables are unknown: {}",
-                    candidates.ToSlice().join(", "))).into());
-            }
-        }
+        checkUnknownEnvVars(subSys, &validKeys)?;
 
         let mut validKeysSet = set::CreateStringSet(validKeys.clone());
         validKeysSet = validKeysSet.Difference(set::CreateStringSet(deprecatedKeys.to_vec()));
-        if let Some(kvsMap) = c.get(subSys) {
-            for (tgt, kvs) in kvsMap.iter() {
-                let mut invalidKV = KVS::default();
-                for kv in kvs.iter() {
-                    if !validKeysSet.Contains(&kv.Key) {
-                        invalidKV.push(kv.clone());
-                    }
-                }
-                if invalidKV.len() > 0 {
-                    return Err(Errorf(format!(
-                        "found invalid keys ({}) for '{}:{}' sub-system, reset that sub-system through the admin API to fix invalid keys",
-                        invalidKeyNames(&invalidKV), subSys, tgt)).into());
-                }
+        for (tgt, kvs) in self.get(subSys).into_iter().flatten() {
+            let mut invalidKV = KVS::default();
+            for kv in kvs.iter().filter(|kv| !validKeysSet.Contains(&kv.Key)) {
+                invalidKV.push(kv.clone());
+            }
+            if invalidKV.len() > 0 {
+                return Err(Errorf(format!(
+                    concat!(
+                        "found invalid keys ({}) for '{}:{}' sub-system, ",
+                        "reset that sub-system through the admin API to fix invalid keys"
+                    ),
+                    invalidKeyNames(&invalidKV), subSys, tgt)).into());
             }
         }
         Ok(())
@@ -181,7 +86,6 @@ impl Config {
     /// `_` and is always returned. The result is sorted so that the default target
     /// is the first one and the remaining entries are sorted in ascending order.
     pub fn GetAvailableTargets(&self, subSys: &str) -> Result<Vec<String>> {
-        let c = self;
         if SubSystemsSingleTargets.Contains(subSys) {
             return Ok(vec![Default.to_string()]);
         }
@@ -194,33 +98,12 @@ impl Config {
         let mut seen = set::NewStringSet();
 
         // Add all targets that are configured in the config store.
-        if let Some(kvsMap) = c.get(subSys) {
-            for k in kvsMap.keys() {
-                seen.Add(k);
-            }
+        for k in self.get(subSys).into_iter().flat_map(|kvsMap| kvsMap.keys()) {
+            seen.Add(k);
         }
 
-        // env:prefix
-        let mut filterMap: HashMap<String, String> = HashMap::new();
         // Add targets that are configured via environment variables.
-        for param in defKVS.iter() {
-            let envVarPrefix = format!("{}{}", getEnvVarName(subSys, Default, &param.Key), Default);
-            let envsWithPrefix = env::List(&envVarPrefix);
-            for k in envsWithPrefix.iter() {
-                let tgtName = k.strip_prefix(&envVarPrefix).unwrap_or(k);
-                if tgtName != "" {
-                    if let Some(v) = filterMap.get(k).cloned() {
-                        if envVarPrefix.starts_with(&v) {
-                            filterMap.insert(k.clone(), envVarPrefix.clone());
-                        }
-                    } else {
-                        filterMap.insert(k.clone(), envVarPrefix.clone());
-                    }
-                }
-            }
-        }
-
-        for (k, v) in filterMap.iter() {
+        for (k, v) in envTargetPrefixes(subSys, &defKVS).iter() {
             seen.Add(k.strip_prefix(v.as_str()).unwrap_or(k));
         }
 
@@ -231,6 +114,110 @@ impl Config {
 
         Ok(targets)
     }
+}
+
+/// Env vars naming a non-default target of the sub-system, each with the env prefix that matched it.
+fn envTargetPrefixes(subSys: &str, defKVS: &KVS) -> HashMap<String, String> {
+    // env:prefix
+    let mut filterMap: HashMap<String, String> = HashMap::new();
+    for param in defKVS.iter() {
+        let envVarPrefix = format!("{}{}", getEnvVarName(subSys, Default, &param.Key), Default);
+        for k in env::List(&envVarPrefix).iter() {
+            let tgtName = k.strip_prefix(&envVarPrefix).unwrap_or(k);
+            if tgtName != "" && filterMap.get(k).is_none_or(|v| envVarPrefix.starts_with(v)) {
+                filterMap.insert(k.clone(), envVarPrefix.clone());
+            }
+        }
+    }
+    filterMap
+}
+
+/// Errors when an env var of the sub-system is not a known parameter (of the default target, or of a named one).
+fn checkUnknownEnvVars(subSys: &str, validKeys: &[String]) -> Result<()> {
+    let subSysEnvVars = env::List(&format!("{}{}", EnvPrefix, subSys.to_uppercase()));
+
+    // Set of env vars for the sub-system to validate.
+    let mut candidates = set::CreateStringSet(subSysEnvVars);
+
+    // Remove all default target env vars from the candidates set (as they
+    // are valid).
+    for param in validKeys.iter() {
+        candidates.Remove(&getEnvVarName(subSys, Default, param));
+    }
+
+    if !SubSystemsSingleTargets.Contains(subSys) {
+        // Validate other env vars for all targets: an env var with a non-empty target is valid.
+        for envVar in candidates.ToSlice().iter() {
+            let hasTarget = |param: &String| {
+                let pEnvName = format!("{}{}", getEnvVarName(subSys, Default, param), Default);
+                envVar.len() > pEnvName.len() && envVar.starts_with(&pEnvName)
+            };
+            if validKeys.iter().any(hasTarget) {
+                candidates.Remove(envVar);
+            }
+        }
+    }
+
+    // Whatever remains are invalid env vars - return an error.
+    if candidates.ToSlice().len() > 0 {
+        return Err(Errorf(format!("The following environment variables are unknown: {}",
+            candidates.ToSlice().join(", "))).into());
+    }
+    Ok(())
+}
+
+/// The KVS a `SetKVS` input string sets, with the implicit `enable=on` when the sub-system requires a state.
+fn parseSetFields(subSys: &str, input: &str, defForSub: &KVS) -> Result<KVS> {
+    let fields = kvFields(input, &defForSub.Keys());
+    if fields.len() == 0 {
+        return Err(Errorf(format!("sub-system '{}' cannot have empty keys", subSys)).into());
+    }
+
+    let mut kvs = KVS::default();
+    for v in fields.iter() {
+        // kvFields starts every field at its "<key>=", so the separator is always present
+        let (key, value) = v.split_once(KvSeparator).unwrap_or((v.as_str(), ""));
+        kvs.Set(key, &consts::SanitizeValue(value));
+    }
+
+    let (_, ok) = kvs.Lookup(Enable);
+    // Check if state is required
+    let (_, enableRequired) = defForSub.Lookup(Enable);
+    if !ok && enableRequired {
+        // implicit state "on" if not specified.
+        kvs.Set(Enable, EnableOn);
+    }
+    Ok(kvs)
+}
+
+/// Sets the keys of `kvs` into `currKVS`, the comment last.
+fn applySetKVS(currKVS: &mut KVS, kvs: &KVS) {
+    // Skip comment and add it later.
+    for kv in kvs.iter().filter(|kv| kv.Key != Comment) {
+        currKVS.Set(&kv.Key, &kv.Value);
+    }
+
+    let (v, ok) = kvs.Lookup(Comment);
+    if ok {
+        currKVS.Set(Comment, &v);
+    }
+}
+
+/// Errors when a mandatory key of an enabled sub-system is empty.
+fn checkRequiredKeys(subSys: &str, currKVS: &KVS, enableRequired: bool) -> Result<()> {
+    let hkvs = HelpSubSysMap.read().get(subSys).cloned().unwrap_or_default();
+    // when enable arg is not required then it is implicit on for the sub-system.
+    let enabled = !enableRequired || currKVS.Get(Enable) == EnableOn;
+    for hkv in hkvs.iter() {
+        let (v, _) = currKVS.Lookup(&hkv.Key);
+        // Return error only if the key is enabled, for state=off let it be empty.
+        if v == "" && !hkv.Optional && enabled {
+            return Err(Errorf(format!(
+                "'{}' is not optional for '{}' sub-system, please check '{}' documentation",
+                hkv.Key, subSys, subSys)).into());
+        }
+    }
+    Ok(())
 }
 
 pub fn getEnvVarName(subSys: &str, target: &str, param: &str) -> String {
@@ -277,77 +264,68 @@ impl Config {
     /// parameter is a secret, and the returned isRedacted flag is set.
     pub fn ResolveConfigParam(&self, subSys: &str, target: &str, cfgParam: &str, redactSecrets: bool,
     ) -> (String, ValueSource, bool) {
-        let c = self;
-        let mut value = String::new();
-        let mut cs = ValueSourceAbsent;
-        let mut isRedacted = false;
-        // cs = ValueSourceAbsent initially as it is iota by default.
-
         // Initially only support OpenID
         if !resolvableSubsystems.Contains(subSys) {
-            return (value, cs, isRedacted);
+            return (String::new(), ValueSourceAbsent, false);
         }
-
         // Check if config param requested is valid.
-        let defKVS = match DefaultKVS.read().get(subSys) {
-            Some(d) => d.clone(),
-            None => return (value, cs, isRedacted),
+        let Some(defValue) = defaultParamValue(subSys, cfgParam) else {
+            return (String::new(), ValueSourceAbsent, false);
         };
-
-        let (mut defValue, mut isFound) = defKVS.Lookup(cfgParam);
-        // Comments usually are absent from `defKVS`, so we handle it specially.
-        if !isFound && cfgParam == Comment {
-            defValue = String::new();
-            isFound = true;
+        let target = if target == "" { Default } else { target };
+        let (value, cs) = self.lookupParam(&ParamKey { subSys, target, cfgParam }, defValue);
+        // If the configuration parameter is a secret, make sure to redact it when we return.
+        if redactSecrets && isSecretParam(subSys, cfgParam) {
+            return (String::new(), cs, true);
         }
-        if !isFound {
-            return (value, cs, isRedacted);
-        }
-
-        let mut target = target.to_string();
-        if target == "" {
-            target = Default.to_string();
-        }
-
-        // `defer` equivalent: applied to the result of the rest of the function
-        let mut deferRedact = false;
-        if redactSecrets {
-            // If the configuration parameter is a secret, make sure to redact it when
-            // we return.
-            let (helpKV, _) = HelpSubSysMap.read().get(subSys).cloned().unwrap_or_default().Lookup(cfgParam);
-            if helpKV.Secret {
-                deferRedact = true;
-            }
-        }
-
-        let rest = || -> (String, ValueSource, bool) {
-            let envVar = getEnvVarName(subSys, &target, cfgParam);
-
-            // Lookup Env var.
-            let value = env::Get(&envVar, "");
-            if value != "" {
-                return (value, ValueSourceEnv, false);
-            }
-
-            // Lookup config store.
-            if let Some(subSysStore) = c.get(subSys)
-                && let Some(kvs) = subSysStore.get(&target) {
-                    let (value, ok3) = kvs.Lookup(cfgParam);
-                    if ok3 {
-                        return (value, ValueSourceCfg, false);
-                    }
-                }
-
-            // Return the default value.
-            (defValue.clone(), ValueSourceDef, false)
-        };
-        let (mut value, cs, mut isRedacted) = rest();
-        if deferRedact {
-            value = String::new();
-            isRedacted = true;
-        }
-        (value, cs, isRedacted)
+        (value, cs, false)
     }
+
+    /// The value of a parameter and where it comes from: its env var, the config store, or the default.
+    fn lookupParam(&self, key: &ParamKey, defValue: String) -> (String, ValueSource) {
+        // Lookup Env var.
+        let value = env::Get(&getEnvVarName(key.subSys, key.target, key.cfgParam), "");
+        if value != "" {
+            return (value, ValueSourceEnv);
+        }
+
+        // Lookup config store.
+        if let Some(subSysStore) = self.get(key.subSys)
+            && let Some(kvs) = subSysStore.get(key.target)
+        {
+            let (value, ok) = kvs.Lookup(key.cfgParam);
+            if ok {
+                return (value, ValueSourceCfg);
+            }
+        }
+
+        // Return the default value.
+        (defValue, ValueSourceDef)
+    }
+}
+
+/// A configuration parameter: its sub-system, target and key.
+struct ParamKey<'a> {
+    subSys: &'a str,
+    target: &'a str,
+    cfgParam: &'a str,
+}
+
+/// The default value of a parameter, None when the sub-system or the parameter is unknown.
+fn defaultParamValue(subSys: &str, cfgParam: &str) -> Option<String> {
+    let defKVS = DefaultKVS.read().get(subSys).cloned()?;
+    let (defValue, isFound) = defKVS.Lookup(cfgParam);
+    if isFound {
+        return Some(defValue);
+    }
+    // Comments usually are absent from `defKVS`, so we handle it specially.
+    (cfgParam == Comment).then(String::new)
+}
+
+/// Whether the help of the sub-system marks the parameter as a secret.
+fn isSecretParam(subSys: &str, cfgParam: &str) -> bool {
+    let (helpKV, _) = HelpSubSysMap.read().get(subSys).cloned().unwrap_or_default().Lookup(cfgParam);
+    helpKV.Secret
 }
 
 /// KVSrc represents a configuration parameter key and value along with the

@@ -118,44 +118,37 @@ pub fn LookupConfig(kvs: &config::KVS) -> Result<Config> {
     cfg.ExcessFolders = excessFolders;
 
     let idleSpeed = env::Get(EnvIdleSpeed, &kvs.GetWithDefault(IdleSpeed, &DefaultKVS));
-    if idleSpeed == "" || idleSpeed == config::EnableOn {
-        cfg.IdleMode = 0;
-    } else if idleSpeed == config::EnableOff {
-        cfg.IdleMode = 1;
-    } else {
-        return Err(anyhow!("unknown value: '{}'", idleSpeed));
-    }
+    cfg.IdleMode = match idleSpeed.as_str() {
+        "" | config::EnableOn => 0,
+        config::EnableOff => 1,
+        _ => return Err(anyhow!("unknown value: '{}'", idleSpeed)),
+    };
 
     // Stick to loading deprecated config/env if they are already set, and the Speed value
     // has not been changed from its "default" value, if it has been changed honor new settings.
-    if kvs.GetWithDefault(Speed, &DefaultKVS) == "default"
-        && kvs.Get(Delay) != "" && kvs.Get(MaxWait) != "" {
-            lookupDeprecatedScannerConfig(kvs, &mut cfg)?;
-        }
-
-    let speed = env::Get(EnvSpeed, &kvs.GetWithDefault(Speed, &DefaultKVS));
-    match speed.as_str() {
-        "fastest" => {
-            (cfg.Delay, cfg.MaxWait, cfg.Cycle) = (0.0, Duration::from_secs(0), Duration::from_secs(1));
-        }
-        "fast" => {
-            (cfg.Delay, cfg.MaxWait, cfg.Cycle) = (1.0, Duration::from_millis(100), Duration::from_secs(60));
-        }
-        "default" => {
-            (cfg.Delay, cfg.MaxWait, cfg.Cycle) = (2.0, Duration::from_secs(1), Duration::from_secs(60));
-        }
-        "slow" => {
-            (cfg.Delay, cfg.MaxWait, cfg.Cycle) = (10.0, Duration::from_secs(15), Duration::from_secs(60));
-        }
-        "slowest" => {
-            (cfg.Delay, cfg.MaxWait, cfg.Cycle) = (100.0, Duration::from_secs(15), Duration::from_secs(30 * 60));
-        }
-        _ => {
-            return Err(anyhow!("unknown '{}' value", speed));
-        }
+    if kvs.GetWithDefault(Speed, &DefaultKVS) == "default" && kvs.Get(Delay) != "" && kvs.Get(MaxWait) != "" {
+        lookupDeprecatedScannerConfig(kvs, &mut cfg)?;
     }
 
+    let speed = env::Get(EnvSpeed, &kvs.GetWithDefault(Speed, &DefaultKVS));
+    let Some((delay, maxWait, cycle)) = speedPreset(&speed) else {
+        return Err(anyhow!("unknown '{}' value", speed));
+    };
+    (cfg.Delay, cfg.MaxWait, cfg.Cycle) = (delay, maxWait, cycle);
+
     Ok(cfg)
+}
+
+/// The (delay, max wait, cycle) of a named scanner speed.
+fn speedPreset(speed: &str) -> Option<(f64, Duration, Duration)> {
+    Some(match speed {
+        "fastest" => (0.0, Duration::from_secs(0), Duration::from_secs(1)),
+        "fast" => (1.0, Duration::from_millis(100), Duration::from_secs(60)),
+        "default" => (2.0, Duration::from_secs(1), Duration::from_secs(60)),
+        "slow" => (10.0, Duration::from_secs(15), Duration::from_secs(60)),
+        "slowest" => (100.0, Duration::from_secs(15), Duration::from_secs(30 * 60)),
+        _ => return None,
+    })
 }
 
 pub fn lookupDeprecatedScannerConfig(kvs: &config::KVS, cfg: &mut Config) -> Result<()> {

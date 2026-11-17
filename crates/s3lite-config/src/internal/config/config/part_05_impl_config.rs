@@ -28,23 +28,14 @@ impl Config {
 
         let mut r: Vec<KVSrc> = Vec::with_capacity(defKVS.len() + 1);
         for kv in defKVS.iter() {
-            let (v, mut vs, isRedacted) = c.ResolveConfigParam(subSys, target, &kv.Key, redactSecrets);
-
-            // Fix `vs` when default.
-            if v == kv.Value {
-                vs = ValueSourceDef;
-            }
-
+            let (v, vs, isRedacted) = c.ResolveConfigParam(subSys, target, &kv.Key, redactSecrets);
             if redactSecrets && isRedacted {
                 // Skip adding redacted secrets to the output.
                 continue;
             }
-
-            r.push(KVSrc {
-                Key: kv.Key.clone(),
-                Value: v,
-                Src: vs,
-            });
+            // Fix `vs` when default.
+            let Src = if v == kv.Value { ValueSourceDef } else { vs };
+            r.push(KVSrc { Key: kv.Key.clone(), Value: v, Src });
         }
 
         // Add the comment key as well if non-empty (and comments are never
@@ -100,19 +91,16 @@ impl Config {
         // Add all env vars that are set.
         for kv in defKVS.iter() {
             let envName = getEnvVarName(subSys, target, &kv.Key);
-            let envPair = EnvPair {
-                Name: envName.clone(),
-                Value: env::Get(&envName, ""),
-            };
-            if envPair.Value != "" {
-                let (hkv, _) = hkvs.Lookup(&kv.Key);
-                if hkv.Secret && redactSecrets {
-                    // Skip adding any secret to the returned value.
-                    continue;
-                    // envPair.Value = redactedSecret
-                }
-                envMap.insert(kv.Key.clone(), envPair);
+            let value = env::Get(&envName, "");
+            if value == "" {
+                continue;
             }
+            let (hkv, _) = hkvs.Lookup(&kv.Key);
+            if hkv.Secret && redactSecrets {
+                // Skip adding any secret to the returned value.
+                continue;
+            }
+            envMap.insert(kv.Key.clone(), EnvPair { Name: envName, Value: value });
         }
         envMap
     }

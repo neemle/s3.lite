@@ -321,22 +321,24 @@ fn sprintf(format: &str, data: &[&dyn Display]) -> String {
             }
             _ => {}
         }
-        // skip flags / width / precision
-        while let Some(&n) = it.peek() {
-            if n.is_ascii_digit() || matches!(n, '+' | '-' | '#' | ' ' | '.') {
-                it.next();
-            } else {
-                break;
-            }
-        }
+        skipVerbFlags(&mut it);
         // verb
         it.next();
-        if idx < data.len() {
-            res.push_str(&data[idx].to_string());
-            idx += 1;
-        } else {
-            res.push_str("%!v(MISSING)");
-        }
+        res.push_str(&nextArg(data, &mut idx));
     }
     res
+}
+
+/// Skips the flags, width and precision characters of a verb.
+fn skipVerbFlags(it: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while it.next_if(|n| n.is_ascii_digit() || matches!(n, '+' | '-' | '#' | ' ' | '.')).is_some() {}
+}
+
+/// The Display form of the next argument, or Go's marker when the arguments ran out.
+fn nextArg(data: &[&dyn Display], idx: &mut usize) -> String {
+    let Some(arg) = data.get(*idx) else {
+        return "%!v(MISSING)".to_string();
+    };
+    *idx += 1;
+    arg.to_string()
 }

@@ -40,21 +40,25 @@ pub fn LookupConfig(kvs: &config::KVS, setDriveCount: i32) -> Result<Config> {
 
     cfg.Optimize = env::Get(OptimizeEnv, &kvs.Get(Optimize));
 
-    let inlineBlockStr = env::Get(InlineBlockEnv, &kvs.Get(InlineBlock));
-    if inlineBlockStr != "" {
-        // TODO(port): humanize.ParseBytes -> bytesize crate (extra crate)
-        let inlineBlock: u64 = inlineBlockStr.parse::<bytesize::ByteSize>().map_err(|e| anyhow!(e))?.as_u64();
-        if inlineBlock > 128 * KiByte {
-            configLogOnceIf(anyhow!("inline block value bigger than recommended max of 128KiB -> {}, performance may degrade for PUT please benchmark the changes", inlineBlockStr), &inlineBlockStr);
-        }
-        cfg.inlineBlock = inlineBlock as i64;
-    } else {
-        cfg.inlineBlock = (128 * KiByte) as i64;
-    }
+    cfg.inlineBlock = lookupInlineBlock(kvs)?;
 
     cfg.initialized = true;
 
     Ok(cfg)
+}
+
+/// The inline block size: the configured value, or the 128KiB default.
+fn lookupInlineBlock(kvs: &config::KVS) -> Result<i64> {
+    let inlineBlockStr = env::Get(InlineBlockEnv, &kvs.Get(InlineBlock));
+    if inlineBlockStr == "" {
+        return Ok((128 * KiByte) as i64);
+    }
+    // TODO(port): humanize.ParseBytes -> bytesize crate (extra crate)
+    let inlineBlock: u64 = inlineBlockStr.parse::<bytesize::ByteSize>().map_err(|e| anyhow!(e))?.as_u64();
+    if inlineBlock > 128 * KiByte {
+        configLogOnceIf(anyhow!("inline block value bigger than recommended max of 128KiB -> {}, performance may degrade for PUT please benchmark the changes", inlineBlockStr), &inlineBlockStr);
+    }
+    Ok(inlineBlock as i64)
 }
 
 /// Sink that routes the "log once" messages of this module to the process logger. The logger sits above this crate
