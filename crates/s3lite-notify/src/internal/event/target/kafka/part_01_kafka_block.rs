@@ -61,7 +61,7 @@ pub const EnvKafkaProducerCompressionLevel: &str = "S3LITE_NOTIFY_KAFKA_PRODUCER
 pub fn ParseKafkaVersion(s: &str) -> Result<()> {
     let parts: Vec<&str> = s.split('.').collect();
     if (parts.len() != 3 && parts.len() != 4) || parts.iter().any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
-        return Err(anyhow!("invalid version `{}`", s));
+        return Err(anyhow!("invalid version `{s}`"));
     }
     Ok(())
 }
@@ -140,7 +140,7 @@ impl KafkaArgs {
         if !self.Enable {
             return Ok(());
         }
-        if self.Brokers.len() == 0 {
+        if self.Brokers.is_empty() {
             return Err(anyhow!("no broker address found"));
         }
         for b in self.Brokers.iter() {

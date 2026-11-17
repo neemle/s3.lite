@@ -191,7 +191,7 @@ impl KafkaTarget {
             Err(err) => {
                 // a broker that cannot be reached is the normal "target offline" case and not logged
                 if !err.is_connection() {
-                    let err = anyhow!("{}", err);
+                    let err = anyhow!("{err}");
                     (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
                 }
                 return Err(err.into());
@@ -215,7 +215,7 @@ pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) ->
         let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-kafka-", id));
         let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
         if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of Kafka `{}`: {}", id, err));
+            return Err(anyhow!("unable to initialize the queue store of Kafka `{id}`: {err}"));
         }
         queueStore = Some(Arc::new(qs));
     }
