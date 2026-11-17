@@ -54,22 +54,27 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     if matches!(kind, Kind::Root | Kind::Bucket) && crate::slice_bucket::serves(m, matches!(kind, Kind::Bucket), is_v2(uri), &keys) {
         return true;
     }
-    if matches!(kind, Kind::Object) && is_write(m, &keys) {
+    claims_by_shape(m, h, (&kind, &keys))
+}
+
+/// The shape of the request (method, sub-resources, headers) against what the adapter serves.
+fn claims_by_shape(m: &Method, h: &HeaderMap, (kind, keys): (&Kind, &HashSet<String>)) -> bool {
+    if matches!(kind, Kind::Object) && is_write(m, keys) {
         return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
     }
-    if matches!(kind, Kind::Bucket) && config_op(m, &keys) {
+    if matches!(kind, Kind::Bucket) && config_op(m, keys) {
         return true; // the bucket configuration operations carry no pipeline headers
     }
     // A restore request is answered whatever other headers it carries (the old handler ignored them as well).
     let restore = *m == Method::POST && keys.contains("restore");
-    if carries_unported_feature(m, &keys, h) && !restore {
+    if carries_unported_feature(m, keys, h) && !restore {
         return false;
     }
     match kind {
         Kind::Reserved => false,
         Kind::Root => false,
-        Kind::Bucket => bucket_op(m, h, &keys),
-        Kind::Object => object_op(m, &keys),
+        Kind::Bucket => bucket_op(m, h, keys),
+        Kind::Object => object_op(m, keys),
     }
 }
 
