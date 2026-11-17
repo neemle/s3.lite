@@ -36,7 +36,7 @@ fn drainBody(mut body: impl xioutil::IoReadCloser) {
 pub type LogChan = (Sender<Value>, Receiver<Value>);
 
 // logger = func(ctx context.Context, err error, id string, errKind ...any)
-pub type LogOnceFn = Arc<dyn Fn(CancellationToken, Error, &str) + Send + Sync>;
+pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
 // run a future to completion from a blocking (processor) thread.
 pub(super) fn block_on<F: std::future::Future>(f: F) -> F::Output {
@@ -252,7 +252,7 @@ impl Target {
             let f = self.config.LogOnceIf.clone();
             let lg: crate::internal::logger::LogOnce = Arc::new(move |c, e, id, _| {
                 if let (Some(f), Some(e)) = (&f, e) {
-                    f(c.to_token().clone(), crate::internal::ioutil::OwnedError(&e), id);
+                    f(c.to_token().clone(), e, id);
                 }
             });
             lg

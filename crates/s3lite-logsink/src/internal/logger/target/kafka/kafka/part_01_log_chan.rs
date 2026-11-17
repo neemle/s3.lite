@@ -18,7 +18,7 @@ use super::*;
 pub type LogChan = (Sender<Value>, Receiver<Value>);
 
 // logger = func(ctx context.Context, err error, id string, errKind ...any)
-pub type LogOnceFn = Arc<dyn Fn(CancellationToken, Error, &str) + Send + Sync>;
+pub type LogOnceFn = Arc<dyn Fn(CancellationToken, &Error, &str) + Send + Sync>;
 
 // os.IsNotExist
 pub(super) fn isNotExist(err: &Error) -> bool {

@@ -240,7 +240,7 @@ impl Target {
 
     pub(super) fn logOnceIf(&self, ctx: CancellationToken, err: Error, id: &str) {
         if let Some(f) = &self.config.LogOnceIf {
-            f(ctx, err, id);
+            f(ctx, &err, id);
         }
     }
 

@@ -36,15 +36,15 @@ use crate::vendor::errors;
 use super::*;
 
 // configLogOnceConsoleFn adapts configLogOnceConsoleIf to the logger targets' LogOnce callback.
-pub fn configLogOnceConsoleFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, Error, &str) + Send + Sync> {
-    Arc::new(|ctx: tokio_util::sync::CancellationToken, err: Error, id: &str| {
+pub fn configLogOnceConsoleFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+    Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
         configLogOnceConsoleIf(&Ctx::from(ctx), err, id, &[]);
     })
 }
 
 // configLogOnceFn adapts configLogOnceIf to the logger targets' LogOnce callback.
-pub fn configLogOnceFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, Error, &str) + Send + Sync> {
-    Arc::new(|ctx: tokio_util::sync::CancellationToken, err: Error, id: &str| {
+pub fn configLogOnceFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, &Error, &str) + Send + Sync> {
+    Arc::new(|ctx: tokio_util::sync::CancellationToken, err: &Error, id: &str| {
         configLogOnceIf(&Ctx::from(ctx), err, id, &[]);
     })
 }

@@ -91,7 +91,7 @@ impl Target {
             let f = self.kconfig.LogOnce.clone();
             let lg: crate::internal::logger::LogOnce = Arc::new(move |c, e, id, _| {
                 if let (Some(f), Some(e)) = (&f, e) {
-                    f(c.to_token().clone(), crate::internal::ioutil::OwnedError(&e), id);
+                    f(c.to_token().clone(), e, id);
                 }
             });
             lg
@@ -127,7 +127,7 @@ impl Target {
         if let Err(err) = self.send(entry) {
             self.failedMessages.fetch_add(1, Ordering::SeqCst);
             if let Some(f) = &self.kconfig.LogOnce {
-                f(CancellationToken::new(), err, &self.kconfig.Topic);
+                f(CancellationToken::new(), &err, &self.kconfig.Topic);
             }
         }
     }
