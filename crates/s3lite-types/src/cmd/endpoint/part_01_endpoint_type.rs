@@ -166,76 +166,86 @@ pub fn isValidURLEndpoint(u: &url::URL) -> bool {
         u.RawQuery == "" && u.Fragment == ""
 }
 
+// isEmptyEndpointPath - check whether given path is empty or a root.
+fn isEmptyEndpointPath(path: &str) -> bool {
+    path == "" || path == SlashSeparator || path == "\\"
+}
+
+// validateEndpointPort - the port of a URL style endpoint must be a number in 1..=65535.
+fn validateEndpointPort(port: &str) -> Result<()> {
+    let Ok(p) = port.parse::<isize>() else {
+        return Err(anyhow!("invalid URL endpoint format: invalid port number"));
+    };
+    if !(1..=65535).contains(&p) {
+        return Err(anyhow!("invalid URL endpoint format: port number must be between 1 to 65535"));
+    }
+    Ok(())
+}
+
+// endpointHostName - extracts the host name (without port and IPv6 zone) of a URL style endpoint.
+fn endpointHostName(urlHost: &str) -> Result<String> {
+    let mut host = match net::split_host_port(urlHost) {
+        Err(err) => {
+            if !err.to_string().contains("missing port in address") {
+                return Err(anyhow!("invalid URL endpoint format: {}", err));
+            }
+            urlHost.to_string()
+        }
+        Ok((h, port)) => {
+            validateEndpointPort(&port)?;
+            h.to_string()
+        }
+    };
+    if let Some(i) = host.find('%') {
+        host.truncate(i);
+    }
+    Ok(host)
+}
+
+// parseURLStyleEndpoint - validates a URL style endpoint and normalizes its path.
+fn parseURLStyleEndpoint(mut u: url::URL) -> Result<url::URL> {
+    // URL style of endpoint.
+    // Valid URL style endpoint is
+    // - Scheme field must contain "http" or "https"
+    // - All field should be empty except Host and Path.
+    if !isValidURLEndpoint(&u) {
+        return Err(anyhow!("invalid URL endpoint format"));
+    }
+
+    if endpointHostName(&u.Host)? == "" {
+        return Err(anyhow!("invalid URL endpoint format: empty host name"));
+    }
+
+    // As this is path in the URL, we should use path package, not filepath package.
+    u.Path = pathx::clean(&u.Path);
+    if isEmptyEndpointPath(&u.Path) {
+        return Err(anyhow!("empty or root path is not supported in URL endpoint"));
+    }
+    Ok(u)
+}
+
+// parsePathStyleEndpoint - builds a local path style endpoint URL from an argument.
+fn parsePathStyleEndpoint(arg: &str) -> Result<url::URL> {
+    // Only check if the arg is an ip address and ask for scheme since its absent.
+    // localhost, example.com, any FQDN cannot be disambiguated from a regular file path such as
+    // /mnt/export1. So we go ahead and start s3.lite in FS mode in these cases.
+    if isHostIP(arg) {
+        return Err(anyhow!("invalid URL endpoint format: missing scheme http or https"));
+    }
+    let absArg = pathx::abs(arg).map_err(|err| anyhow!("absolute path failed {}", err))?;
+    Ok(url::URL { Path: pathx::clean(&absArg), ..Default::default() })
+}
+
 // NewEndpoint - returns new endpoint based on given arguments.
 pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
-    // isEmptyPath - check whether given path is not empty.
-    let isEmptyPath = |path: &str| -> bool {
-        path == "" || path == SlashSeparator || path == "\\"
-    };
-
-    if isEmptyPath(arg) {
+    if isEmptyEndpointPath(arg) {
         return Err(anyhow!("empty or root endpoint is not supported"));
     }
 
-    let mut isLocal = false;
-    let mut host: String;
-    let mut u: url::URL;
-    let parsed = url::Parse(arg);
-    if parsed.as_ref().is_ok_and(|p| p.Host != "") {
-        u = parsed.unwrap();
-        // URL style of endpoint.
-        // Valid URL style endpoint is
-        // - Scheme field must contain "http" or "https"
-        // - All field should be empty except Host and Path.
-        if !isValidURLEndpoint(&u) {
-            return Err(anyhow!("invalid URL endpoint format"));
-        }
-
-        match net::split_host_port(&u.Host) {
-            Err(err) => {
-                if !err.to_string().contains("missing port in address") {
-                    return Err(anyhow!("invalid URL endpoint format: {}", err));
-                }
-
-                host = u.Host.clone();
-            }
-            Ok((h, port)) => {
-                host = h.to_string();
-                let Ok(p) = port.parse::<isize>() else {
-                    return Err(anyhow!("invalid URL endpoint format: invalid port number"));
-                };
-                if !(1..=65535).contains(&p) {
-                    return Err(anyhow!("invalid URL endpoint format: port number must be between 1 to 65535"));
-                }
-            }
-        }
-        if let Some(i) = host.find('%') {
-            host = host[..i].to_string();
-        }
-
-        if host == "" {
-            return Err(anyhow!("invalid URL endpoint format: empty host name"));
-        }
-
-        // As this is path in the URL, we should use path package, not filepath package.
-        u.Path = pathx::clean(&u.Path);
-        if isEmptyPath(&u.Path) {
-            return Err(anyhow!("empty or root path is not supported in URL endpoint"));
-        }
-    } else {
-        // Only check if the arg is an ip address and ask for scheme since its absent.
-        // localhost, example.com, any FQDN cannot be disambiguated from a regular file path such as
-        // /mnt/export1. So we go ahead and start s3.lite in FS mode in these cases.
-        if isHostIP(arg) {
-            return Err(anyhow!("invalid URL endpoint format: missing scheme http or https"));
-        }
-        let absArg = match pathx::abs(arg) {
-            Ok(a) => a,
-            Err(err) => return Err(anyhow!("absolute path failed {}", err)),
-        };
-        u = url::URL { Path: pathx::clean(&absArg), ..Default::default() };
-        isLocal = true;
-    }
+    let (u, isLocal) = match url::Parse(arg) {
+        Ok(parsed) if parsed.Host != "" => (parseURLStyleEndpoint(parsed)?, false),
+        _ => (parsePathStyleEndpoint(arg)?, true),
+    };
 
     Ok(Endpoint {
         URL: u,

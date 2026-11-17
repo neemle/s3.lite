@@ -13,13 +13,239 @@ use crate::domain::kernel::net;
 use crate::domain::kernel::roundtrip::RoundTripper;
 use super::*;
 
+// invalidErasureEndpoints - the config error for an invalid erasure endpoints layout.
+fn invalidErasureEndpoints(msg: &str) -> Error {
+    config::ErrInvalidErasureEndpoints(None).Msg(msg).into()
+}
+
+// invalidEndpoint - the config error for an invalid single endpoint.
+fn invalidEndpoint(msg: &str) -> Error {
+    config::ErrInvalidEndpoint(None).Msg(msg).into()
+}
+
+// singleDriveEndpoints - the single drive erasure setup of a layout with one path style endpoint.
+fn singleDriveEndpoints(poolsLayout: &[poolDisksLayout], srv: &EndpointCtx) -> Result<(Vec<Endpoints>, SetupType)> {
+    let mut endpoint = NewEndpoint(&poolsLayout[0].layout[0][0])?;
+    endpoint.UpdateIsLocal(srv)?;
+    if endpoint.Type() != PathEndpointType {
+        return Err(invalidEndpoint("use path style endpoint for single node setup"));
+    }
+
+    endpoint.SetPoolIndex(0);
+    endpoint.SetSetIndex(0);
+    endpoint.SetDiskIndex(0);
+
+    let mut endpoints = Endpoints::default();
+    endpoints.push(endpoint);
+
+    // Check for cross device mounts if any.
+    if let Err(err) = checkCrossDeviceMounts(&endpoints) {
+        return Err(invalidEndpoint(&err.to_string()));
+    }
+
+    Ok((vec![endpoints], ErasureSDSetupType))
+}
+
+// poolLayoutEndpoints - converts the sets of one pool layout to the indexed endpoints of that pool.
+fn poolLayoutEndpoints(poolIdx: usize, pool: &poolDisksLayout) -> Result<Endpoints> {
+    let mut endpoints = Endpoints::default();
+    for (setIdx, setLayout) in pool.layout.iter().enumerate() {
+        // Convert args to endpoints
+        let mut eps = NewEndpoints(setLayout).map_err(|err| invalidErasureEndpoints(&err.to_string()))?;
+
+        // Check for cross device mounts if any.
+        checkCrossDeviceMounts(&eps).map_err(|err| invalidErasureEndpoints(&err.to_string()))?;
+
+        for (diskIdx, ep) in eps.iter_mut().enumerate() {
+            ep.SetPoolIndex(poolIdx as i64);
+            ep.SetSetIndex(setIdx as i64);
+            ep.SetDiskIndex(diskIdx as i64);
+        }
+
+        endpoints.extend(eps.0);
+    }
+
+    if endpoints.len() == 0 {
+        return Err(invalidErasureEndpoints("invalid number of endpoints"));
+    }
+    Ok(endpoints)
+}
+
+// LocalEndpointStats - what the local URL style endpoints of one pool look like.
+struct LocalEndpointStats {
+    count: usize,
+    hostSet: set::StringSet,
+    portSet: set::StringSet,
+}
+
+// localEndpointStats - counts the local URL style endpoints and collects their hosts and ports.
+fn localEndpointStats(endpoints: &Endpoints, serverAddrPort: &str) -> LocalEndpointStats {
+    let mut stats = LocalEndpointStats {
+        count: 0,
+        hostSet: set::NewStringSet(),
+        portSet: set::NewStringSet(),
+    };
+    for endpoint in endpoints.iter().filter(|e| e.IsLocal && e.URL.Host != "") {
+        stats.hostSet.Add(endpoint.URL.Hostname());
+
+        let port = match net::split_host_port(&endpoint.URL.Host) {
+            Ok((_, port)) => port.to_string(),
+            Err(_) => serverAddrPort.to_string(),
+        };
+        stats.portSet.Add(port);
+
+        stats.count += 1;
+    }
+    stats
+}
+
+// hostIPsCached - the IPs a host resolves to (none for an empty host), resolving every host only once.
+fn hostIPsCached(hostIPCache: &mut HashMap<String, set::StringSet>, host: &str) -> Result<set::StringSet> {
+    if host == "" {
+        return Ok(set::StringSet::default());
+    }
+    if let Some(s) = hostIPCache.get(host) {
+        return Ok(s.clone());
+    }
+    let hostIPSet = getHostIP(host)
+        .map_err(|err| invalidErasureEndpoints(&format!("host '{}' cannot resolve: {}", host, err)))?;
+    hostIPCache.insert(host.to_string(), hostIPSet.clone());
+    Ok(hostIPSet)
+}
+
+// recordPathIPs - remembers the IPs serving a path, failing when another address already serves it.
+fn recordPathIPs(
+    pathIPMap: &mut HashMap<String, set::StringSet>,
+    path: &str,
+    hostIPSet: set::StringSet,
+) -> Result<()> {
+    let Some(IPSet) = pathIPMap.get(path).cloned() else {
+        pathIPMap.insert(path.to_string(), hostIPSet);
+        return Ok(());
+    };
+    if !IPSet.Intersection(hostIPSet.clone()).IsEmpty() {
+        return Err(invalidErasureEndpoints(&format!(
+            "same path '{}' can not be served by different port on same address",
+            path
+        )));
+    }
+    pathIPMap.insert(path.to_string(), IPSet.Union(hostIPSet));
+    Ok(())
+}
+
+// checkPathsNotSharedAcrossPorts - checks whether same path is not used in endpoints of a host on different port.
+// Only verify this on baremetal setups, DNS is not available in orchestrated
+// environments so we can't do much here.
+fn checkPathsNotSharedAcrossPorts(endpoints: &Endpoints) -> Result<()> {
+    let mut pathIPMap: HashMap<String, set::StringSet> = HashMap::new();
+    let mut hostIPCache: HashMap<String, set::StringSet> = HashMap::new();
+    for endpoint in endpoints.iter() {
+        let hostIPSet = hostIPsCached(&mut hostIPCache, &endpoint.URL.Hostname())?;
+        recordPathIPs(&mut pathIPMap, &endpoint.URL.Path, hostIPSet)?;
+    }
+    Ok(())
+}
+
+// checkLocalPathsUnique - checks whether same path is used for more than 1 local endpoints.
+fn checkLocalPathsUnique(endpoints: &Endpoints) -> Result<()> {
+    let mut localPathSet = set::CreateStringSet(Vec::<String>::new());
+    for endpoint in endpoints.iter().filter(|e| e.IsLocal) {
+        if localPathSet.Contains(&endpoint.URL.Path) {
+            return Err(invalidErasureEndpoints(&format!(
+                "path '{}' cannot be served by different address on same server",
+                endpoint.URL.Path
+            )));
+        }
+        localPathSet.Add(endpoint.URL.Path.clone());
+    }
+    Ok(())
+}
+
+// addMissingPort - adds the server port to an endpoint host without one; a local endpoint
+// on a different port than the server one becomes remote.
+fn addMissingPort(endpoint: &mut Endpoint, serverAddrPort: &str) {
+    match net::split_host_port(&endpoint.URL.Host) {
+        Err(_) => {
+            endpoint.URL.Host = net::join_host_port(&endpoint.URL.Host, serverAddrPort);
+        }
+        // If endpoint is local, but port is different than serverAddrPort, then make it as remote.
+        Ok((_, port)) if endpoint.IsLocal && serverAddrPort != port => endpoint.IsLocal = false,
+        Ok(_) => {}
+    }
+}
+
+// isReverseProxyCI - reverse proxy setups are only recognized in CI.
+fn isReverseProxyCI() -> bool {
+    (env::Get("_S3LITE_REVERSE_PROXY", "") != "")
+        && ((env::Get("S3LITE_CI_CD", "") != "") || (env::Get("CI", "") != ""))
+}
+
+// validatePoolEndpoints - validates the resolved endpoints of one pool, adds the missing ports
+// to them and records their hosts in `uniqueArgs`.
+fn validatePoolEndpoints(
+    endpoints: &mut Endpoints,
+    serverAddrPort: &str,
+    srv: &EndpointCtx,
+    uniqueArgs: &mut set::StringSet,
+) -> Result<()> {
+    // Here all endpoints are URL style.
+    let local = localEndpointStats(endpoints, serverAddrPort);
+
+    // If not orchestrated
+    // and not setup in reverse proxy
+    if !srv.orchestrated && !isReverseProxyCI() {
+        checkPathsNotSharedAcrossPorts(endpoints)?;
+    }
+
+    checkLocalPathsUnique(endpoints)?;
+
+    // Add missing port in all endpoints.
+    for endpoint in endpoints.iter_mut().filter(|e| e.URL.Host != "") {
+        addMissingPort(endpoint, serverAddrPort);
+    }
+
+    // All endpoints are pointing to local host
+    // If all endpoints have same port number, Just treat it as local erasure setup
+    // using URL style endpoints.
+    // Even though all endpoints are local, but those endpoints use different ports.
+    // This means it is DistErasure setup.
+    if endpoints.len() == local.count && local.portSet.ToSlice().len() == 1 && local.hostSet.ToSlice().len() > 1 {
+        return Err(invalidErasureEndpoints("all local endpoints should not have different hostnames/ips"));
+    }
+
+    for endpoint in endpoints.iter() {
+        if endpoint.URL.Host != "" {
+            uniqueArgs.Add(endpoint.URL.Host.clone());
+        } else {
+            uniqueArgs.Add(net::join_host_port("localhost", serverAddrPort));
+        }
+    }
+    Ok(())
+}
+
+// poolSetupType - Erasure setup when all endpoints are path style, otherwise
+// Erasure on a single host and DistErasure on several.
+fn poolSetupType(pools: &[Endpoints], erasureType: bool) -> SetupType {
+    let Some(endpoints) = pools.first() else {
+        return SetupType::default();
+    };
+    match endpoints[0].Type() {
+        PathEndpointType => ErasureSetupType,
+        URLEndpointType if erasureType => ErasureSetupType,
+        URLEndpointType => DistErasureSetupType,
+        _ => SetupType::default(),
+    }
+}
+
 // CreatePoolEndpoints creates a list of endpoints per pool, resolves their relevant hostnames and
 // discovers those are local or remote.
-pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout], srv: &EndpointCtx) -> Result<(Vec<Endpoints>, SetupType)> {
-    let mut setupType: SetupType = SetupType::default();
-
+pub fn CreatePoolEndpoints(
+    serverAddr: &str,
+    poolsLayout: &[poolDisksLayout],
+    srv: &EndpointCtx,
+) -> Result<(Vec<Endpoints>, SetupType)> {
     if isEmptyLayout(poolsLayout) {
-        return Err(config::ErrInvalidErasureEndpoints(None).Msg("invalid number of endpoints").into());
+        return Err(invalidErasureEndpoints("invalid number of endpoints"));
     }
 
     // Check whether serverAddr is valid for this host.
@@ -27,180 +253,23 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout], sr
 
     let (_, serverAddrPort) = mustSplitHostPort(serverAddr);
 
-    let mut poolEndpoints = PoolEndpointList(vec![Endpoints::default(); poolsLayout.len()]);
-
     // For single arg, return single drive EC setup.
     if isSingleDriveLayout(poolsLayout) {
-        let mut endpoint = NewEndpoint(&poolsLayout[0].layout[0][0])?;
-        endpoint.UpdateIsLocal(srv)?;
-        if endpoint.Type() != PathEndpointType {
-            return Err(config::ErrInvalidEndpoint(None).Msg("use path style endpoint for single node setup").into());
-        }
-
-        endpoint.SetPoolIndex(0);
-        endpoint.SetSetIndex(0);
-        endpoint.SetDiskIndex(0);
-
-        let mut endpoints = Endpoints::default();
-        endpoints.push(endpoint);
-        setupType = ErasureSDSetupType;
-
-        poolEndpoints[0] = endpoints.clone();
-        // Check for cross device mounts if any.
-        if let Err(err) = checkCrossDeviceMounts(&endpoints) {
-            return Err(config::ErrInvalidEndpoint(None).Msg(&err.to_string()).into());
-        }
-
-        return Ok((poolEndpoints.0, setupType));
+        return singleDriveEndpoints(poolsLayout, srv);
     }
 
-    let mut uniqueArgs = set::NewStringSet();
-
+    let mut poolEndpoints = PoolEndpointList(vec![Endpoints::default(); poolsLayout.len()]);
     for (poolIdx, pool) in poolsLayout.iter().enumerate() {
-        let mut endpoints = Endpoints::default();
-        for (setIdx, setLayout) in pool.layout.iter().enumerate() {
-            // Convert args to endpoints
-            let mut eps = match NewEndpoints(setLayout) {
-                Ok(eps) => eps,
-                Err(err) => return Err(config::ErrInvalidErasureEndpoints(None).Msg(&err.to_string()).into()),
-            };
-
-            // Check for cross device mounts if any.
-            if let Err(err) = checkCrossDeviceMounts(&eps) {
-                return Err(config::ErrInvalidErasureEndpoints(None).Msg(&err.to_string()).into());
-            }
-
-            for diskIdx in 0..eps.len() {
-                eps[diskIdx].SetPoolIndex(poolIdx as i64);
-                eps[diskIdx].SetSetIndex(setIdx as i64);
-                eps[diskIdx].SetDiskIndex(diskIdx as i64);
-            }
-
-            endpoints.extend(eps.0);
-        }
-
-        if endpoints.len() == 0 {
-            return Err(config::ErrInvalidErasureEndpoints(None).Msg("invalid number of endpoints").into());
-        }
-
-        poolEndpoints[poolIdx] = endpoints;
+        poolEndpoints[poolIdx] = poolLayoutEndpoints(poolIdx, pool)?;
     }
 
     if let Err(err) = poolEndpoints.UpdateIsLocal(srv) {
-        return Err(config::ErrInvalidErasureEndpoints(None).Msg(&err.to_string()).into());
+        return Err(invalidErasureEndpoints(&err.to_string()));
     }
 
-    for i in 0..poolEndpoints.len() {
-        let mut endpoints = poolEndpoints[i].clone();
-        // Here all endpoints are URL style.
-        let mut endpointPathSet = set::NewStringSet();
-        let mut localEndpointCount = 0;
-        let mut localServerHostSet = set::NewStringSet();
-        let mut localPortSet = set::NewStringSet();
-
-        for endpoint in endpoints.iter() {
-            endpointPathSet.Add(endpoint.URL.Path.clone());
-            if endpoint.IsLocal && endpoint.URL.Host != "" {
-                localServerHostSet.Add(endpoint.URL.Hostname());
-
-                let port = match net::split_host_port(&endpoint.URL.Host) {
-                    Ok((_, port)) => port.to_string(),
-                    Err(_) => serverAddrPort.clone(),
-                };
-                localPortSet.Add(port);
-
-                localEndpointCount += 1;
-            }
-        }
-
-        let reverseProxy = (env::Get("_S3LITE_REVERSE_PROXY", "") != "") && ((env::Get("S3LITE_CI_CD", "") != "") || (env::Get("CI", "") != ""));
-        // If not orchestrated
-        // and not setup in reverse proxy
-        if !srv.orchestrated && !reverseProxy {
-            // Check whether same path is not used in endpoints of a host on different port.
-            // Only verify this on baremetal setups, DNS is not available in orchestrated
-            // environments so we can't do much here.
-            let mut pathIPMap: HashMap<String, set::StringSet> = HashMap::new();
-            let mut hostIPCache: HashMap<String, set::StringSet> = HashMap::new();
-            for endpoint in endpoints.iter() {
-                let host = endpoint.URL.Hostname();
-                let mut hostIPSet = set::StringSet::default();
-                if host != "" {
-                    match hostIPCache.get(&host) {
-                        Some(s) => hostIPSet = s.clone(),
-                        None => {
-                            hostIPSet = match getHostIP(&host) {
-                                Ok(s) => s,
-                                Err(err) => return Err(config::ErrInvalidErasureEndpoints(None).Msg(&format!("host '{}' cannot resolve: {}", host, err)).into()),
-                            };
-                            hostIPCache.insert(host.clone(), hostIPSet.clone());
-                        }
-                    }
-                }
-                if let Some(IPSet) = pathIPMap.get(&endpoint.URL.Path).cloned() {
-                    if !IPSet.Intersection(hostIPSet.clone()).IsEmpty() {
-                        return Err(config::ErrInvalidErasureEndpoints(None).Msg(&format!("same path '{}' can not be served by different port on same address", endpoint.URL.Path)).into());
-                    }
-                    pathIPMap.insert(endpoint.URL.Path.clone(), IPSet.Union(hostIPSet));
-                } else {
-                    pathIPMap.insert(endpoint.URL.Path.clone(), hostIPSet);
-                }
-            }
-        }
-
-        // Check whether same path is used for more than 1 local endpoints.
-        {
-            let mut localPathSet = set::CreateStringSet(Vec::<String>::new());
-            for endpoint in endpoints.iter() {
-                if !endpoint.IsLocal {
-                    continue;
-                }
-                if localPathSet.Contains(&endpoint.URL.Path) {
-                    return Err(config::ErrInvalidErasureEndpoints(None).Msg(&format!("path '{}' cannot be served by different address on same server", endpoint.URL.Path)).into());
-                }
-                localPathSet.Add(endpoint.URL.Path.clone());
-            }
-        }
-
-        // Add missing port in all endpoints.
-        for i in 0..endpoints.len() {
-            if endpoints[i].URL.Host != "" {
-                match net::split_host_port(&endpoints[i].URL.Host) {
-                    Err(_) => {
-                        endpoints[i].URL.Host = net::join_host_port(&endpoints[i].URL.Host, &serverAddrPort);
-                    }
-                    Ok((_, port)) => {
-                        if endpoints[i].IsLocal && serverAddrPort != port {
-                            // If endpoint is local, but port is different than serverAddrPort, then make it as remote.
-                            endpoints[i].IsLocal = false;
-                        }
-                    }
-                }
-            }
-        }
-
-        // All endpoints are pointing to local host
-        if endpoints.len() == localEndpointCount {
-            // If all endpoints have same port number, Just treat it as local erasure setup
-            // using URL style endpoints.
-            if localPortSet.ToSlice().len() == 1
-                && localServerHostSet.ToSlice().len() > 1 {
-                    return Err(config::ErrInvalidErasureEndpoints(None).Msg("all local endpoints should not have different hostnames/ips").into());
-                }
-
-            // Even though all endpoints are local, but those endpoints use different ports.
-            // This means it is DistErasure setup.
-        }
-
-        for endpoint in endpoints.iter() {
-            if endpoint.URL.Host != "" {
-                uniqueArgs.Add(endpoint.URL.Host.clone());
-            } else {
-                uniqueArgs.Add(net::join_host_port("localhost", &serverAddrPort));
-            }
-        }
-
-        poolEndpoints[i] = endpoints;
+    let mut uniqueArgs = set::NewStringSet();
+    for endpoints in poolEndpoints.iter_mut() {
+        validatePoolEndpoints(endpoints, &serverAddrPort, srv, &mut uniqueArgs)?;
     }
 
     let publicIPs = env::Get(config::EnvPublicIPs, "");
@@ -209,22 +278,7 @@ pub fn CreatePoolEndpoints(serverAddr: &str, poolsLayout: &[poolDisksLayout], sr
     }
 
     let erasureType = uniqueArgs.ToSlice().len() == 1;
-
-    for endpoints in poolEndpoints.iter() {
-        // Return Erasure setup when all endpoints are path style.
-        if endpoints[0].Type() == PathEndpointType {
-            setupType = ErasureSetupType;
-            break;
-        }
-        if endpoints[0].Type() == URLEndpointType {
-            if erasureType {
-                setupType = ErasureSetupType;
-            } else {
-                setupType = DistErasureSetupType;
-            }
-            break;
-        }
-    }
+    let setupType = poolSetupType(&poolEndpoints, erasureType);
 
     Ok((poolEndpoints.0, setupType))
 }
@@ -295,25 +349,33 @@ pub fn GetProxyEndpoints(endpointServerPools: &EndpointServerPools, transport: O
     proxyEps
 }
 
+// splitEndpointHostPort - splits an endpoint host into host and port, a missing port defaults to
+// `defaultPort`. None when the endpoint host is malformed.
+fn splitEndpointHostPort(e: &str, defaultPort: &str) -> Option<(String, String)> {
+    match net::split_host_port(e) {
+        Err(err) if err.to_string().contains("missing port in address") => {
+            Some((e.to_string(), defaultPort.to_string()))
+        }
+        Err(_) => None,
+        Ok((h, p)) => Some((h.to_string(), p.to_string())),
+    }
+}
+
+// isPublicDomainIP - an address which is neither loopback nor localhost.
+fn isPublicDomainIP(ip: &str) -> bool {
+    let host = match net::split_host_port(ip) {
+        Ok((h, _)) => h.to_string(),
+        Err(_) => ip.to_string(),
+    };
+    !host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) && host != "localhost"
+}
+
 pub fn updateDomainIPs(endPoints: set::StringSet, srv: &EndpointCtx) {
     let mut ipList = set::NewStringSet();
     for e in endPoints.ToSlice() {
-        let host: String;
-        let port: String;
-        match net::split_host_port(&e) {
-            Err(err) => {
-                if err.to_string().contains("missing port in address") {
-                    host = e.clone();
-                    port = srv.srvPort.clone();
-                } else {
-                    continue;
-                }
-            }
-            Ok((h, p)) => {
-                host = h.to_string();
-                port = p.to_string();
-            }
-        }
+        let Some((host, port)) = splitEndpointHostPort(&e, &srv.srvPort) else {
+            continue;
+        };
 
         if host.parse::<std::net::IpAddr>().is_err() {
             let Ok(IPs) = getHostIP(&host) else { continue };
@@ -328,11 +390,7 @@ pub fn updateDomainIPs(endPoints: set::StringSet, srv: &EndpointCtx) {
         ipList.Add(net::join_host_port(&host, &port));
     }
 
-    (srv.setDomainIPs)(crate::pkg::set::CreateStringSet(ipList.FuncMatch(|ip: &str, matchString: &str| -> bool {
-        let host = match net::split_host_port(ip) {
-            Ok((h, _)) => h.to_string(),
-            Err(_) => ip.to_string(),
-        };
-        !host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback()) && host != "localhost"
-    }, "").ToSlice()));
+    (srv.setDomainIPs)(crate::pkg::set::CreateStringSet(
+        ipList.FuncMatch(|ip: &str, matchString: &str| -> bool { isPublicDomainIP(ip) }, "").ToSlice(),
+    ));
 }

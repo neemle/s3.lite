@@ -7,6 +7,74 @@ use crate::pkg::ellipses;
 use crate::pkg::env;
 use super::*;
 
+// addArgToEndpointsList - expands one argument (list, ellipses or plain) into the endpoints list.
+fn addArgToEndpointsList(list: &mut endpointsList, arg: &str) -> Result<()> {
+    if ellipses::HasList(arg) {
+        let patterns = ellipses::FindListPatterns(arg)?;
+        for exp in patterns.Expand() {
+            for ep in exp.iter() {
+                list.add(ep)?;
+            }
+        }
+    } else if ellipses::HasEllipses(&[arg]) {
+        let patterns = ellipses::FindEllipsesPatterns(arg)?;
+        for exp in patterns.Expand() {
+            list.add(&exp.join(""))?;
+        }
+    } else {
+        list.add(arg)?;
+    }
+    Ok(())
+}
+
+// pushDisksAtIndex - appends the disk number `i` of every node to `eps`.
+// Returns true once a node has no disk number `i` anymore.
+fn pushDisksAtIndex(nodes: &endpointsList, i: usize, eps: &mut Vec<String>) -> Result<bool> {
+    let mut stopping = false;
+    for node in nodes.iter() {
+        if node.disks.len() <= i {
+            stopping = true;
+            continue;
+        }
+        if stopping {
+            return Err(anyhow!("number of disks per node does not match"));
+        }
+        eps.push(node.disks[i].clone());
+    }
+    Ok(stopping)
+}
+
+// poolLayoutFromArgs - the disks layout of one pool of the config file.
+fn poolLayoutFromArgs(list: &poolArgs) -> Result<poolDisksLayout> {
+    let mut endpointsList: endpointsList = Vec::new();
+    for arg in list.args.iter() {
+        addArgToEndpointsList(&mut endpointsList, arg)?;
+    }
+
+    let mut eps: Vec<String> = Vec::new();
+    let mut i = 0;
+    while !pushDisksAtIndex(&endpointsList, i, &mut eps)? {
+        i += 1;
+    }
+
+    let singleNode = endpointsList.iter().any(|node| node.nodeName == "");
+    if singleNode && endpointsList.iter().any(|node| node.nodeName != "") {
+        return Err(anyhow!("all arguments must but either single node or distributed"));
+    }
+
+    let setArgs = GetAllSets(list.setDriveCount, &eps)?;
+
+    let mut h = xxhash_rust::xxh64::Xxh64::new(0);
+    for d in setArgs.iter().flatten() {
+        h.update(d.as_bytes());
+    }
+
+    Ok(poolDisksLayout {
+        cmdline: format!("hash:{:016x}", h.digest()),
+        layout: setArgs,
+    })
+}
+
 // buildDisksLayoutFromConfFile supports with and without ellipses transparently.
 pub fn buildDisksLayoutFromConfFile(pools: &[poolArgs]) -> Result<disksLayout> {
     let mut layout = disksLayout::default();
@@ -15,71 +83,7 @@ pub fn buildDisksLayoutFromConfFile(pools: &[poolArgs]) -> Result<disksLayout> {
     }
 
     for list in pools.iter() {
-        let mut endpointsList: endpointsList = Vec::new();
-
-        for arg in list.args.iter() {
-            if ellipses::HasList(arg) {
-                let patterns = ellipses::FindListPatterns(arg)?;
-                for exp in patterns.Expand() {
-                    for ep in exp.iter() {
-                        endpointsList.add(ep)?;
-                    }
-                }
-            } else if ellipses::HasEllipses(&[arg.as_str()]) {
-                let patterns = ellipses::FindEllipsesPatterns(arg)?;
-                for exp in patterns.Expand() {
-                    endpointsList.add(&exp.join(""))?;
-                }
-            } else {
-                endpointsList.add(arg)?;
-            }
-        }
-
-        let mut stopping = false;
-        let mut singleNode = false;
-        let mut eps: Vec<String> = Vec::new();
-
-        let mut i = 0;
-        loop {
-            for node in endpointsList.iter() {
-                if node.nodeName == "" {
-                    singleNode = true;
-                }
-
-                if node.disks.len() <= i {
-                    stopping = true;
-                    continue;
-                }
-                if stopping {
-                    return Err(anyhow!("number of disks per node does not match"));
-                }
-                eps.push(node.disks[i].clone());
-            }
-            if stopping {
-                break;
-            }
-            i += 1;
-        }
-
-        for node in endpointsList.iter() {
-            if node.nodeName != "" && singleNode {
-                return Err(anyhow!("all arguments must but either single node or distributed"));
-            }
-        }
-
-        let setArgs = GetAllSets(list.setDriveCount, &eps)?;
-
-        let mut h = xxhash_rust::xxh64::Xxh64::new(0);
-        for s in setArgs.iter() {
-            for d in s.iter() {
-                h.update(d.as_bytes());
-            }
-        }
-
-        layout.pools.push(poolDisksLayout {
-            cmdline: format!("hash:{:016x}", h.digest()),
-            layout: setArgs,
-        });
+        layout.pools.push(poolLayoutFromArgs(list)?);
     }
     Ok(layout)
 }

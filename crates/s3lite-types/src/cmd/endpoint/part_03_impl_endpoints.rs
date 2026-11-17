@@ -17,106 +17,17 @@ use super::*;
 impl Endpoints {
     // UpdateIsLocal - resolves the host and discovers the local host.
     pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
-        let mut epsResolved = 0;
-        let mut foundLocal = false;
         let mut resolvedList: Vec<bool> = vec![false; self.len()];
-        // Mark the starting time
-        let startTime = Timestamp::now();
         // keepAliveTicker := time.NewTicker(500 * time.Millisecond)
-        let tickPeriod = Duration::from_millis(500);
-        let mut nextTick = std::time::Instant::now() + tickPeriod;
-        while !foundLocal && (epsResolved != self.len()) {
+        let mut resolver = LocalityResolver::new(srv, Duration::from_millis(500));
+        while !resolver.foundLocal && (resolver.epsResolved != self.len()) {
             // Break if the local endpoint is found already Or all the endpoints are resolved.
+            resolver.failIfInterrupted()?;
+            self.resolvePending(&mut resolvedList, &mut resolver)?;
 
-            // Retry infinitely on Kubernetes and Docker swarm.
-            // This is needed as the remote hosts are sometime
-            // not available immediately.
-            // select { case <-globalOSSignalCh: ... default: ... }
-            if (srv.osSignalPending)() {
-                // TODO(port): non-blocking receive from globalOSSignalCh
-                return Err(anyhow!("The endpoint resolution got interrupted"));
-            } else {
-                for i in 0..resolvedList.len() {
-                    let resolved = resolvedList[i];
-                    if resolved {
-                        // Continue if host is already resolved.
-                        continue;
-                    }
-
-                    if self[i].URL.Host == "" {
-                        resolvedList[i] = true;
-                        self[i].IsLocal = true;
-                        epsResolved += 1;
-                        if !foundLocal {
-                            foundLocal = true;
-                        }
-                        continue;
-                    }
-
-                    // Log the message to console about the host resolving
-                    let mut reqInfo = logger::ReqInfo::default();
-                    reqInfo.AppendTags("host", &self[i].URL.Hostname());
-
-                    if srv.orchestrated && hostResolveToLocalhost(&self[i]) {
-                        // time elapsed
-                        let timeElapsed = Timestamp::now() - startTime;
-                        // log error only if more than a second has elapsed
-                        if timeElapsed > chrono::Duration::seconds(1) {
-                            reqInfo.AppendTags("elapsedTime",
-                                &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
-                            let ctx = logger::SetReqInfo(&GlobalContext,
-                                reqInfo);
-                            bootLogOnceIf(&ctx, Some(&anyhow!("{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
-                                self[i].URL.Hostname())), &self[i].URL.Hostname(), &[logger::ErrorKind]);
-                        }
-
-                        continue;
-                    }
-
-                    // return err if not Docker or Kubernetes
-                    // We use IsDocker() to check for Docker environment
-                    // We use IsKubernetes() to check for Kubernetes environment
-                    let isLocal = isLocalHost(&self[i].URL.Hostname(),
-                        &self[i].URL.Port(),
-                        &srv.srvPort,
-                    );
-                    if isLocal.is_err() && !srv.orchestrated {
-                        return Err(isLocal.unwrap_err());
-                    }
-                    match isLocal {
-                        Err(err) => {
-                            // time elapsed
-                            let timeElapsed = Timestamp::now() - startTime;
-                            // log error only if more than a second has elapsed
-                            if timeElapsed > chrono::Duration::seconds(1) {
-                                reqInfo.AppendTags("elapsedTime",
-                                    &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
-                                let ctx = logger::SetReqInfo(&GlobalContext,
-                                    reqInfo);
-                                bootLogOnceIf(&ctx, Some(&err), &self[i].URL.Hostname(), &[logger::ErrorKind]);
-                            }
-                        }
-                        Ok(isLocal) => {
-                            resolvedList[i] = true;
-                            self[i].IsLocal = isLocal;
-                            epsResolved += 1;
-                            if !foundLocal {
-                                foundLocal = isLocal;
-                            }
-                        }
-                    }
-                }
-
-                // Wait for the tick, if the there exist a local endpoint in discovery.
-                // Non docker/kubernetes environment we do not need to wait.
-                if !foundLocal && srv.orchestrated {
-                    let now = std::time::Instant::now();
-                    if nextTick > now {
-                        std::thread::sleep(nextTick - now); // <-keepAliveTicker.C
-                    }
-                    nextTick = std::time::Instant::now() + tickPeriod;
-                }
-            }
+            // Wait for the tick, if the there exist a local endpoint in discovery.
+            // Non docker/kubernetes environment we do not need to wait.
+            resolver.waitForTickUnlessLocalFound();
         }
 
         // On Kubernetes/Docker setups DNS resolves inappropriately sometimes
@@ -129,16 +40,143 @@ impl Endpoints {
         // for the same host. Following code ensures that this assumption
         // is true and it works in all scenarios and it is safe to assume
         // for a given host.
-        let mut endpointLocalMap: HashMap<String, bool> = HashMap::new();
-        for ep in self.iter() {
-            if ep.IsLocal {
-                endpointLocalMap.insert(ep.URL.Host.clone(), ep.IsLocal);
+        unifyLocalityPerHost(self);
+        Ok(())
+    }
+
+    // resolvePending - one resolution pass over the endpoints that are not resolved yet.
+    fn resolvePending(&mut self, resolvedList: &mut [bool], resolver: &mut LocalityResolver) -> Result<()> {
+        for i in 0..resolvedList.len() {
+            if resolvedList[i] {
+                // Continue if host is already resolved.
+                continue;
             }
-        }
-        for i in 0..self.len() {
-            self[i].IsLocal = endpointLocalMap.get(&self[i].URL.Host).copied().unwrap_or(false);
+
+            let assumeLocal = self[i].URL.Host == "";
+            resolvedList[i] = resolver.resolve(&mut self[i], assumeLocal, keepResolveError)?;
         }
         Ok(())
+    }
+}
+
+// keepResolveError - the error logged while an endpoint host does not resolve yet, unchanged.
+fn keepResolveError(_endpoint: &Endpoint, err: Error) -> Error {
+    err
+}
+
+// unifyLocalityPerHost - an endpoint is local when any endpoint of the same host was found local.
+fn unifyLocalityPerHost(endpoints: &mut [Endpoint]) {
+    let localHosts: HashSet<String> =
+        endpoints.iter().filter(|ep| ep.IsLocal).map(|ep| ep.URL.Host.clone()).collect();
+    for ep in endpoints.iter_mut() {
+        ep.IsLocal = localHosts.contains(&ep.URL.Host);
+    }
+}
+
+// LocalityResolver - the state of one endpoint locality discovery run (UpdateIsLocal).
+struct LocalityResolver<'a, 'e> {
+    srv: &'a EndpointCtx<'e>,
+    // Mark the starting time
+    startTime: Timestamp,
+    tickPeriod: Duration,
+    nextTick: std::time::Instant,
+    epsResolved: usize,
+    foundLocal: bool,
+}
+
+impl<'a, 'e> LocalityResolver<'a, 'e> {
+    fn new(srv: &'a EndpointCtx<'e>, tickPeriod: Duration) -> Self {
+        Self {
+            srv,
+            startTime: Timestamp::now(),
+            tickPeriod,
+            nextTick: std::time::Instant::now() + tickPeriod,
+            epsResolved: 0,
+            foundLocal: false,
+        }
+    }
+
+    // failIfInterrupted - retry infinitely on Kubernetes and Docker swarm, unless interrupted.
+    // This is needed as the remote hosts are sometime
+    // not available immediately.
+    fn failIfInterrupted(&self) -> Result<()> {
+        // select { case <-globalOSSignalCh: ... default: ... }
+        if (self.srv.osSignalPending)() {
+            // TODO(port): non-blocking receive from globalOSSignalCh
+            return Err(anyhow!("The endpoint resolution got interrupted"));
+        }
+        Ok(())
+    }
+
+    // waitForTickUnlessLocalFound - wait for the tick, if the there exist a local endpoint in discovery.
+    // Non docker/kubernetes environment we do not need to wait.
+    fn waitForTickUnlessLocalFound(&mut self) {
+        if self.foundLocal || !self.srv.orchestrated {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if self.nextTick > now {
+            std::thread::sleep(self.nextTick - now); // <-keepAliveTicker.C
+        }
+        self.nextTick = std::time::Instant::now() + self.tickPeriod;
+    }
+
+    // resolve - tries to find out whether the endpoint is local and records the answer on it.
+    // Returns true when the endpoint got resolved, false when it has to be retried later.
+    fn resolve(
+        &mut self,
+        endpoint: &mut Endpoint,
+        assumeLocal: bool,
+        wrapError: fn(&Endpoint, Error) -> Error,
+    ) -> Result<bool> {
+        let found = if assumeLocal { Some(true) } else { self.lookupIsLocal(endpoint, wrapError)? };
+        let Some(isLocal) = found else {
+            return Ok(false);
+        };
+        endpoint.IsLocal = isLocal;
+        self.epsResolved += 1;
+        self.foundLocal |= isLocal;
+        Ok(true)
+    }
+
+    // lookupIsLocal - resolves the endpoint host; None when it cannot be resolved yet.
+    fn lookupIsLocal(&self, endpoint: &Endpoint, wrapError: fn(&Endpoint, Error) -> Error) -> Result<Option<bool>> {
+        let hostname = endpoint.URL.Hostname();
+        // Log the message to console about the host resolving
+        let mut reqInfo = logger::ReqInfo::default();
+        reqInfo.AppendTags("host", &hostname);
+
+        if self.srv.orchestrated && hostResolveToLocalhost(endpoint) {
+            let err = anyhow!(
+                "{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
+                hostname
+            );
+            self.logSlowResolve(reqInfo, &err, &hostname);
+            return Ok(None);
+        }
+
+        // return err if not Docker or Kubernetes
+        // We use IsDocker() to check for Docker environment
+        // We use IsKubernetes() to check for Kubernetes environment
+        match isLocalHost(&hostname, &endpoint.URL.Port(), &self.srv.srvPort) {
+            Ok(isLocal) => Ok(Some(isLocal)),
+            Err(err) if !self.srv.orchestrated => Err(err),
+            Err(err) => {
+                self.logSlowResolve(reqInfo, &wrapError(endpoint, err), &hostname);
+                Ok(None)
+            }
+        }
+    }
+
+    // logSlowResolve - log error only if more than a second has elapsed
+    fn logSlowResolve(&self, mut reqInfo: logger::ReqInfo, err: &Error, hostname: &str) {
+        let timeElapsed = Timestamp::now() - self.startTime;
+        if timeElapsed > chrono::Duration::seconds(1) {
+            let elapsed = units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed");
+            reqInfo.AppendTags("elapsedTime", &elapsed);
+            let ctx = logger::SetReqInfo(&GlobalContext, reqInfo);
+            bootLogOnceIf(&ctx, Some(err), hostname, &[logger::ErrorKind]);
+        }
     }
 }
 
@@ -209,117 +247,23 @@ impl DerefMut for PoolEndpointList {
 impl PoolEndpointList {
     // UpdateIsLocal - resolves all hosts and discovers which are local
     pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
-        let mut epsResolved = 0;
-        let mut epCount = 0;
+        let epCount: usize = self.iter().map(|endpoints| endpoints.len()).sum();
 
-        for endpoints in self.iter() {
-            epCount += endpoints.len();
-        }
-
-        let mut foundLocal = false;
         // map[Endpoint]bool: in Go the key includes the *url.URL pointer, i.e. it identifies
         // one endpoint instance; keyed here by its (pool, endpoint) position.
         let mut resolvedList: HashSet<(usize, usize)> = HashSet::new();
 
-        // Mark the starting time
-        let startTime = Timestamp::now();
         // keepAliveTicker := time.NewTicker(1 * time.Second)
-        let tickPeriod = Duration::from_secs(1);
-        let mut nextTick = std::time::Instant::now() + tickPeriod;
-        while !foundLocal && (epsResolved != epCount) {
+        let mut resolver = LocalityResolver::new(srv, Duration::from_secs(1));
+        while !resolver.foundLocal && (resolver.epsResolved != epCount) {
             // Break if the local endpoint is found already Or all the endpoints are resolved.
+            resolver.failIfInterrupted()?;
+            for i in 0..self.len() {
+                self.resolvePool(i, &mut resolver, &mut resolvedList)?;
 
-            // Retry infinitely on Kubernetes and Docker swarm.
-            // This is needed as the remote hosts are sometime
-            // not available immediately.
-            // select { case <-globalOSSignalCh: ... default: ... }
-            if (srv.osSignalPending)() {
-                // TODO(port): non-blocking receive from globalOSSignalCh
-                return Err(anyhow!("The endpoint resolution got interrupted"));
-            } else {
-                for i in 0..self.len() {
-                    for j in 0..self[i].len() {
-                        let mut endpoint = self[i][j].clone();
-                        if resolvedList.contains(&(i, j)) {
-                            // Continue if host is already resolved.
-                            continue;
-                        }
-
-                        if endpoint.URL.Host == "" || (srv.orchestrated && env::Get("_S3LITE_SERVER_LOCAL", "") == endpoint.URL.Host) {
-                            if !foundLocal {
-                                foundLocal = true;
-                            }
-                            endpoint.IsLocal = true;
-                            self[i][j] = endpoint;
-                            epsResolved += 1;
-                            resolvedList.insert((i, j));
-                            continue;
-                        }
-
-                        // Log the message to console about the host resolving
-                        let mut reqInfo = logger::ReqInfo::default();
-                        reqInfo.AppendTags("host", &endpoint.URL.Hostname());
-
-                        if srv.orchestrated && hostResolveToLocalhost(&endpoint) {
-                            // time elapsed
-                            let timeElapsed = Timestamp::now() - startTime;
-                            // log error only if more than a second has elapsed
-                            if timeElapsed > chrono::Duration::seconds(1) {
-                                reqInfo.AppendTags("elapsedTime",
-                                    &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
-                                let ctx = logger::SetReqInfo(&GlobalContext,
-                                    reqInfo);
-                                bootLogOnceIf(&ctx, Some(&anyhow!("{} resolves to localhost in a containerized deployment, waiting for it to resolve to a valid IP",
-                                    endpoint.URL.Hostname())), &endpoint.URL.Hostname(), &[logger::ErrorKind]);
-                            }
-                            continue;
-                        }
-
-                        // return err if not Docker or Kubernetes
-                        // We use IsDocker() to check for Docker environment
-                        // We use IsKubernetes() to check for Kubernetes environment
-                        let isLocal = isLocalHost(&endpoint.URL.Hostname(),
-                            &endpoint.URL.Port(),
-                            &srv.srvPort,
-                        );
-                        if isLocal.is_err() && !srv.orchestrated {
-                            return Err(isLocal.unwrap_err());
-                        }
-                        match isLocal {
-                            Err(err) => {
-                                // time elapsed
-                                let timeElapsed = Timestamp::now() - startTime;
-                                // log error only if more than a second has elapsed
-                                if timeElapsed > chrono::Duration::seconds(1) {
-                                    reqInfo.AppendTags("elapsedTime",
-                                        &units::duration_text(timeElapsed.to_std().unwrap_or_default(), "elapsed"));
-                                    let ctx = logger::SetReqInfo(&GlobalContext,
-                                        reqInfo);
-                                    bootLogOnceIf(&ctx, Some(&anyhow!("Unable to resolve DNS for {}: {}", endpoint.String(), err)), &endpoint.URL.Hostname(), &[logger::ErrorKind]);
-                                }
-                            }
-                            Ok(isLocal) => {
-                                resolvedList.insert((i, j));
-                                endpoint.IsLocal = isLocal;
-                                epsResolved += 1;
-                                if !foundLocal {
-                                    foundLocal = isLocal;
-                                }
-                                self[i][j] = endpoint;
-                            }
-                        }
-                    }
-
-                    // Wait for the tick, if the there exist a local endpoint in discovery.
-                    // Non docker/kubernetes environment we do not need to wait.
-                    if !foundLocal && srv.orchestrated {
-                        let now = std::time::Instant::now();
-                        if nextTick > now {
-                            std::thread::sleep(nextTick - now); // <-keepAliveTicker.C
-                        }
-                        nextTick = std::time::Instant::now() + tickPeriod;
-                    }
-                }
+                // Wait for the tick, if the there exist a local endpoint in discovery.
+                // Non docker/kubernetes environment we do not need to wait.
+                resolver.waitForTickUnlessLocalFound();
             }
         }
 
@@ -333,21 +277,44 @@ impl PoolEndpointList {
         // for the same host. Following code ensures that this assumption
         // is true and it works in all scenarios and it is safe to assume
         // for a given host.
-        for i in 0..self.len() {
-            let mut endpointLocalMap: HashMap<String, bool> = HashMap::new();
-            for ep in self[i].iter() {
-                if ep.IsLocal {
-                    endpointLocalMap.insert(ep.URL.Host.clone(), ep.IsLocal);
-                }
-            }
-            for k in 0..self[i].len() {
-                let host = self[i][k].URL.Host.clone();
-                self[i][k].IsLocal = endpointLocalMap.get(&host).copied().unwrap_or(false);
-            }
+        for endpoints in self.iter_mut() {
+            unifyLocalityPerHost(endpoints);
         }
 
         Ok(())
     }
+
+    // resolvePool - one resolution pass over the not yet resolved endpoints of pool `i`.
+    fn resolvePool(
+        &mut self,
+        i: usize,
+        resolver: &mut LocalityResolver,
+        resolvedList: &mut HashSet<(usize, usize)>,
+    ) -> Result<()> {
+        for j in 0..self[i].len() {
+            if resolvedList.contains(&(i, j)) {
+                // Continue if host is already resolved.
+                continue;
+            }
+
+            let assumeLocal = isAssumedLocalPoolEndpoint(resolver.srv, &self[i][j]);
+            if resolver.resolve(&mut self[i][j], assumeLocal, wrapUnableToResolveDNS)? {
+                resolvedList.insert((i, j));
+            }
+        }
+        Ok(())
+    }
+}
+
+// wrapUnableToResolveDNS - the error logged while a pool endpoint host does not resolve yet.
+fn wrapUnableToResolveDNS(endpoint: &Endpoint, err: Error) -> Error {
+    anyhow!("Unable to resolve DNS for {}: {}", endpoint.String(), err)
+}
+
+// isAssumedLocalPoolEndpoint - endpoints without a host (paths) and the explicitly configured
+// local server of an orchestrated deployment are local without any DNS lookup.
+fn isAssumedLocalPoolEndpoint(srv: &EndpointCtx, endpoint: &Endpoint) -> bool {
+    endpoint.URL.Host == "" || (srv.orchestrated && env::Get("_S3LITE_SERVER_LOCAL", "") == endpoint.URL.Host)
 }
 
 pub fn isEmptyLayout(poolsLayout: &[poolDisksLayout]) -> bool {

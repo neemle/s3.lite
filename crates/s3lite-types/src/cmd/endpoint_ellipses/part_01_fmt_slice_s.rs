@@ -77,34 +77,35 @@ pub fn commonSetDriveCount(divisibleSize: u64, setCounts: &[u64]) -> u64 {
     setSize
 }
 
+// isSymmetricSeqLen - whether a pattern of seqLen entries is spread evenly by sets of size ss.
+fn isSymmetricSeqLen(ss: u64, seqLen: u64) -> bool {
+    if seqLen > ss {
+        seqLen.is_multiple_of(ss)
+    } else {
+        ss % seqLen == 0
+    }
+}
+
 // possibleSetCountsWithSymmetry returns symmetrical setCounts based on the
 // input argument patterns, the symmetry calculation is to ensure that
 // we also use uniform number of drives common across all ellipses patterns.
 pub fn possibleSetCountsWithSymmetry(setCounts: &[u64], argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
     let mut newSetCounts: HashSet<u64> = HashSet::new();
     for ss in setCounts.iter().copied() {
-        let mut symmetry = false;
-        for argPattern in argPatterns.iter() {
-            for p in argPattern.iter() {
-                if p.Seq.len() as u64 > ss {
-                    symmetry = (p.Seq.len() as u64).is_multiple_of(ss);
-                } else {
-                    symmetry = ss % (p.Seq.len() as u64) == 0;
-                }
-            }
-        }
+        // The symmetry of the last pattern of the last argument decides.
+        let symmetry = argPatterns
+            .iter()
+            .flat_map(|argPattern| argPattern.iter())
+            .fold(false, |_, p| isSymmetricSeqLen(ss, p.Seq.len() as u64));
         // With no arg patterns, it is expected that user knows
         // the right symmetry, so either ellipses patterns are
         // provided (recommended) or no ellipses patterns.
-        if !newSetCounts.contains(&ss) && (symmetry || argPatterns.is_empty()) {
+        if symmetry || argPatterns.is_empty() {
             newSetCounts.insert(ss);
         }
     }
 
-    let mut setCounts: Vec<u64> = Vec::new();
-    for setCount in newSetCounts.iter().copied() {
-        setCounts.push(setCount);
-    }
+    let mut setCounts: Vec<u64> = newSetCounts.into_iter().collect();
 
     // Not necessarily needed but it ensures to the readers
     // eyes that we prefer a sorted setCount slice for the
@@ -113,6 +114,67 @@ pub fn possibleSetCountsWithSymmetry(setCounts: &[u64], argPatterns: &[ellipses:
     setCounts.sort();
 
     setCounts
+}
+
+// invalidNumberOfEndpoints - the config error for an endpoints count which cannot form erasure sets.
+fn invalidNumberOfEndpoints(msg: &str) -> Error {
+    config::ErrInvalidNumberOfErasureEndpoints(None).Msg(msg).into()
+}
+
+// notDivisibleBySetSizes - the error for a drive count without any supported erasure set size.
+fn notDivisibleBySetSizes(args: &[String], commonSize: u64) -> Error {
+    invalidNumberOfEndpoints(&format!(
+        "Incorrect number of endpoints provided {}, number of drives {} is not divisible by any supported \
+         erasure set sizes {}",
+        fmtSliceS(args),
+        commonSize,
+        fmtSliceD(&setSizes)
+    ))
+}
+
+// possibleSetCounts - the supported set sizes which divide setSize.
+fn possibleSetCounts(setSize: u64) -> Vec<u64> {
+    setSizes.iter().copied().filter(|&s| setSize.is_multiple_of(s)).collect()
+}
+
+// customSetSize - custom set drive count allows to override automatic distribution.
+// only meant if you want to further optimize drive distribution.
+fn customSetSize(commonSize: u64, setCounts: &[u64], setDriveCount: u64) -> Result<u64> {
+    if !setCounts.contains(&setDriveCount) {
+        let msg = format!(
+            "Invalid set drive count. Acceptable values for {} number drives are {}",
+            commonSize,
+            fmtSliceD(setCounts)
+        );
+        return Err(config::ErrInvalidErasureSetSize(None).Msg(&msg).into());
+    }
+
+    // No automatic symmetry calculation expected, user is on their own
+    Ok(setDriveCount)
+}
+
+// symmetricSetSize - the automatic set size out of the set counts with symmetry accounted for.
+fn symmetricSetSize(
+    args: &[String],
+    commonSize: u64,
+    setCounts: &[u64],
+    argPatterns: &[ellipses::ArgPattern],
+) -> Result<u64> {
+    // Returns possible set counts with symmetry.
+    let setCounts = possibleSetCountsWithSymmetry(setCounts, argPatterns);
+
+    if setCounts.len() == 0 {
+        return Err(invalidNumberOfEndpoints(&format!(
+            "No symmetric distribution detected with input endpoints provided {}, drives {} cannot be spread \
+             symmetrically by any supported erasure set sizes {}",
+            fmtSliceS(args),
+            commonSize,
+            fmtSliceD(&setSizes)
+        )));
+    }
+
+    // Final set size with all the symmetry accounted for.
+    Ok(commonSetDriveCount(commonSize, &setCounts))
 }
 
 // getSetIndexes returns list of indexes which provides the set size
@@ -124,95 +186,30 @@ pub fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, ar
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
 
-    let mut setIndexes: Vec<Vec<u64>> = vec![Vec::new(); totalSizes.len()];
-    for totalSize in totalSizes.iter().copied() {
-        // Check if totalSize has minimum range upto setSize
-        if totalSize < setSizes[0] || totalSize < setDriveCount {
-            let msg = format!("Incorrect number of endpoints provided {}", fmtSliceS(args));
-            return Err(config::ErrInvalidNumberOfErasureEndpoints(None).Msg(&msg).into());
-        }
+    // Check if totalSize has minimum range upto setSize
+    if totalSizes.iter().any(|&totalSize| totalSize < setSizes[0] || totalSize < setDriveCount) {
+        let msg = format!("Incorrect number of endpoints provided {}", fmtSliceS(args));
+        return Err(invalidNumberOfEndpoints(&msg));
     }
 
     let commonSize = getDivisibleSize(totalSizes);
-    let possibleSetCounts = |setSize: u64| -> Vec<u64> {
-        let mut ss: Vec<u64> = Vec::new();
-        for s in setSizes.iter().copied() {
-            if setSize.is_multiple_of(s) {
-                ss.push(s);
-            }
-        }
-        ss
-    };
-
-    let mut setCounts = possibleSetCounts(commonSize);
+    let setCounts = possibleSetCounts(commonSize);
     if setCounts.len() == 0 {
-        let msg = format!(
-            "Incorrect number of endpoints provided {}, number of drives {} is not divisible by any supported erasure set sizes {}",
-            fmtSliceS(args),
-            commonSize,
-            fmtSliceD(&setSizes)
-        );
-        return Err(config::ErrInvalidNumberOfErasureEndpoints(None).Msg(&msg).into());
+        return Err(notDivisibleBySetSizes(args, commonSize));
     }
 
-    // Custom set drive count allows to override automatic distribution.
-    // only meant if you want to further optimize drive distribution.
     let setSize: u64 = if setDriveCount > 0 {
-        let msg = format!(
-            "Invalid set drive count. Acceptable values for {} number drives are {}",
-            commonSize,
-            fmtSliceD(&setCounts)
-        );
-        let mut found = false;
-        for ss in setCounts.iter().copied() {
-            if ss == setDriveCount {
-                found = true;
-            }
-        }
-        if !found {
-            return Err(config::ErrInvalidErasureSetSize(None).Msg(&msg).into());
-        }
-
-        // No automatic symmetry calculation expected, user is on their own
-        setDriveCount
+        customSetSize(commonSize, &setCounts, setDriveCount)?
     } else {
-        // Returns possible set counts with symmetry.
-        setCounts = possibleSetCountsWithSymmetry(&setCounts, argPatterns);
-
-        if setCounts.len() == 0 {
-            let msg = format!(
-                "No symmetric distribution detected with input endpoints provided {}, drives {} cannot be spread symmetrically by any supported erasure set sizes {}",
-                fmtSliceS(args),
-                commonSize,
-                fmtSliceD(&setSizes)
-            );
-            return Err(config::ErrInvalidNumberOfErasureEndpoints(None).Msg(&msg).into());
-        }
-
-        // Final set size with all the symmetry accounted for.
-        commonSetDriveCount(commonSize, &setCounts)
+        symmetricSetSize(args, commonSize, &setCounts, argPatterns)?
     };
 
     // Check whether setSize is with the supported range.
     if !isValidSetSize(setSize) {
-        let msg = format!(
-            "Incorrect number of endpoints provided {}, number of drives {} is not divisible by any supported erasure set sizes {}",
-            fmtSliceS(args),
-            commonSize,
-            fmtSliceD(&setSizes)
-        );
-        return Err(config::ErrInvalidNumberOfErasureEndpoints(None).Msg(&msg).into());
+        return Err(notDivisibleBySetSizes(args, commonSize));
     }
 
-    for i in 0..totalSizes.len() {
-        let mut j: u64 = 0;
-        while j < totalSizes[i] / setSize {
-            setIndexes[i].push(setSize);
-            j += 1;
-        }
-    }
-
-    Ok(setIndexes)
+    Ok(totalSizes.iter().map(|&totalSize| vec![setSize; (totalSize / setSize) as usize]).collect())
 }
 
 impl endpointSet {
