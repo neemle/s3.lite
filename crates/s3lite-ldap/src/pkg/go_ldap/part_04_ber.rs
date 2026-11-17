@@ -168,13 +168,9 @@ fn decodeRune(s: &str, pos: usize) -> (char, usize) {
         .map_or(('\u{fffd}', 0), |c| (c, c.len_utf8()))
 }
 
-fn compileFilterSet(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<usize> {
+// closeParen - the position after the ')' expected at `pos`.
+fn closeParen(filter: &str, pos: usize) -> Result<usize> {
     let b = filter.as_bytes();
-    while pos < b.len() && b[pos] == b'(' {
-        let (child, newPos) = compileFilter(filter, pos + 1)?;
-        pos = newPos;
-        parent.kids.push(child);
-    }
     if pos >= b.len() {
         return Err(filterErr("ldap: unexpected end of filter"));
     }
@@ -184,24 +180,25 @@ fn compileFilterSet(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<us
     Ok(pos + 1)
 }
 
+fn compileFilterSet(filter: &str, mut pos: usize, parent: &mut Pkt) -> Result<usize> {
+    let b = filter.as_bytes();
+    while pos < b.len() && b[pos] == b'(' {
+        let (child, newPos) = compileFilter(filter, pos + 1)?;
+        pos = newPos;
+        parent.kids.push(child);
+    }
+    closeParen(filter, pos)
+}
+
 // compileFilter returns the encoded element and the position after it (`pos` never points past the end: every
 // caller advances by the width of a rune it has just read).
 fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
-    let b = filter.as_bytes();
-    let mut newPos = pos;
-    let (cur, width) = decodeRune(filter, newPos);
+    let (cur, width) = decodeRune(filter, pos);
     match cur {
-        '\u{fffd}' => Err(filterErr(format!("ldap: error reading rune at position {}", newPos))),
+        '\u{fffd}' => Err(filterErr(format!("ldap: error reading rune at position {}", pos))),
         '(' => {
             let (packet, np) = compileFilter(filter, pos + width)?;
-            newPos = np;
-            if newPos >= b.len() {
-                return Err(filterErr("ldap: unexpected end of filter"));
-            }
-            if b[newPos] != b')' {
-                return Err(filterErr(format!("ldap: expected ')' at position {}", newPos)));
-            }
-            Ok((packet, newPos + 1))
+            Ok((packet, closeParen(filter, np)?))
         }
         '&' | '|' => {
             let mut packet = Pkt::ctx(if cur == '&' { FilterAnd } else { FilterOr });
@@ -214,139 +211,157 @@ fn compileFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
             packet.kids.push(child);
             Ok((packet.encode(), np))
         }
-        _ => {
-            const stateReadingAttr: u8 = 0;
-            const stateReadingExtensibleMatchingRule: u8 = 1;
-            const stateReadingCondition: u8 = 2;
-            let mut state = stateReadingAttr;
-            let mut packet: Option<Pkt> = None;
-            let mut attribute = String::new();
-            let mut extensibleDNAttributes = false;
-            let mut extensibleMatchingRule = String::new();
-            let mut condition = String::new();
-            let (mut cur, mut width) = (cur, width);
-            while newPos < b.len() {
-                let remaining = &filter[newPos..];
-                let dec = decodeRune(filter, newPos);
-                cur = dec.0;
-                width = dec.1;
-                if cur == ')' {
-                    break;
-                }
-                if cur == '\u{fffd}' {
-                    return Err(filterErr(format!("ldap: error reading rune at position {}", newPos)));
-                }
-                match state {
-                    stateReadingAttr => {
-                        if cur == ':' && remaining.starts_with(":dn:=") {
-                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
-                            extensibleDNAttributes = true;
-                            state = stateReadingCondition;
-                            newPos += 5;
-                        } else if cur == ':' && remaining.starts_with(":dn:") {
-                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
-                            extensibleDNAttributes = true;
-                            state = stateReadingExtensibleMatchingRule;
-                            newPos += 4;
-                        } else if cur == ':' && remaining.starts_with(":=") {
-                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
-                            state = stateReadingCondition;
-                            newPos += 2;
-                        } else if cur == ':' {
-                            packet = Some(Pkt::ctx(FilterExtensibleMatch));
-                            state = stateReadingExtensibleMatchingRule;
-                            newPos += 1;
-                        } else if cur == '=' {
-                            packet = Some(Pkt::ctx(FilterEqualityMatch));
-                            state = stateReadingCondition;
-                            newPos += 1;
-                        } else if cur == '>' && remaining.starts_with(">=") {
-                            packet = Some(Pkt::ctx(FilterGreaterOrEqual));
-                            state = stateReadingCondition;
-                            newPos += 2;
-                        } else if cur == '<' && remaining.starts_with("<=") {
-                            packet = Some(Pkt::ctx(FilterLessOrEqual));
-                            state = stateReadingCondition;
-                            newPos += 2;
-                        } else if cur == '~' && remaining.starts_with("~=") {
-                            packet = Some(Pkt::ctx(FilterApproxMatch));
-                            state = stateReadingCondition;
-                            newPos += 2;
-                        } else {
-                            attribute.push(cur);
-                            newPos += width;
-                        }
-                    }
-                    stateReadingExtensibleMatchingRule => {
-                        if cur == ':' && remaining.starts_with(":=") {
-                            state = stateReadingCondition;
-                            newPos += 2;
-                        } else {
-                            extensibleMatchingRule.push(cur);
-                            newPos += width;
-                        }
-                    }
-                    _ => {
-                        condition.push(cur);
-                        newPos += width;
-                    }
-                }
-            }
+        _ => compileSimpleFilter(filter, pos),
+    }
+}
 
-            if newPos == b.len() {
-                return Err(filterErr("ldap: unexpected end of filter"));
-            }
-            let Some(mut packet) = packet else {
-                return Err(filterErr("ldap: error parsing filter"));
-            };
+#[derive(Clone, Copy, PartialEq)]
+enum ReadState {
+    Attr,
+    ExtensibleMatchingRule,
+    Condition,
+}
 
-            let out: Vec<u8> = if packet.id == (0xa0 | FilterExtensibleMatch) {
-                // MatchingRuleAssertion
-                if !extensibleMatchingRule.is_empty() {
-                    packet.kids.push(encOctets(0x81, extensibleMatchingRule.as_bytes()));
-                }
-                if !attribute.is_empty() {
-                    packet.kids.push(encOctets(0x82, attribute.as_bytes()));
-                }
-                let encoded = decodeEscapedSymbols(&condition)?;
-                packet.kids.push(encOctets(0x83, &encoded));
-                if extensibleDNAttributes {
-                    packet.kids.push(tlv(0x84, &[0xff]));
-                }
-                packet.encode()
-            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition == "*" {
-                encOctets(0x80 | FilterPresent, attribute.as_bytes())
-            } else if packet.id == (0xa0 | FilterEqualityMatch) && condition.contains('*') {
-                packet.kids.push(encOctets(TAG_OCTET_STRING, attribute.as_bytes()));
-                packet.id = 0xa0 | FilterSubstrings;
-                let mut seq: Vec<Vec<u8>> = Vec::new();
-                let parts: Vec<&str> = condition.split('*').collect();
-                let last = parts.len() - 1;
-                for (i, part) in parts.iter().enumerate() {
-                    if part.is_empty() {
-                        continue;
-                    }
-                    let tag = if i == 0 {
-                        0x80 // initial
-                    } else if i == last {
-                        0x82 // final
-                    } else {
-                        0x81 // any
-                    };
-                    seq.push(encOctets(tag, &decodeEscapedSymbols(part)?));
-                }
-                packet.kids.push(tlv(TAG_SEQUENCE, &concat(&seq)));
-                packet.encode()
-            } else {
-                let encoded = decodeEscapedSymbols(&condition)?;
-                packet.kids.push(encOctets(TAG_OCTET_STRING, attribute.as_bytes()));
-                packet.kids.push(encOctets(TAG_OCTET_STRING, &encoded));
-                packet.encode()
-            };
-            newPos += width;
-            Ok((out, newPos))
+// The operators that end the attribute of a simple filter: (text, filter tag, "dn" flag, next state).
+const ATTR_OPERATORS: [(&str, u8, bool, ReadState); 8] = [
+    (":dn:=", FilterExtensibleMatch, true, ReadState::Condition),
+    (":dn:", FilterExtensibleMatch, true, ReadState::ExtensibleMatchingRule),
+    (":=", FilterExtensibleMatch, false, ReadState::Condition),
+    (":", FilterExtensibleMatch, false, ReadState::ExtensibleMatchingRule),
+    ("=", FilterEqualityMatch, false, ReadState::Condition),
+    (">=", FilterGreaterOrEqual, false, ReadState::Condition),
+    ("<=", FilterLessOrEqual, false, ReadState::Condition),
+    ("~=", FilterApproxMatch, false, ReadState::Condition),
+];
+
+// The parts of a simple filter ("attr=value", "attr:dn:rule:=value", ...) as scanned from the string.
+struct SimpleFilter {
+    state: ReadState,
+    packet: Option<Pkt>,
+    attribute: String,
+    extensibleDNAttributes: bool,
+    extensibleMatchingRule: String,
+    condition: String,
+}
+
+impl SimpleFilter {
+    fn new() -> SimpleFilter {
+        SimpleFilter {
+            state: ReadState::Attr,
+            packet: None,
+            attribute: String::new(),
+            extensibleDNAttributes: false,
+            extensibleMatchingRule: String::new(),
+            condition: String::new(),
         }
     }
+
+    // Consumes the next rune (or operator) at the front of `remaining`, returns the number of bytes consumed.
+    fn step(&mut self, remaining: &str, cur: char, width: usize) -> usize {
+        match self.state {
+            ReadState::Attr => self.stepAttr(remaining, cur, width),
+            ReadState::ExtensibleMatchingRule if remaining.starts_with(":=") => {
+                self.state = ReadState::Condition;
+                2
+            }
+            ReadState::ExtensibleMatchingRule => {
+                self.extensibleMatchingRule.push(cur);
+                width
+            }
+            ReadState::Condition => {
+                self.condition.push(cur);
+                width
+            }
+        }
+    }
+
+    fn stepAttr(&mut self, remaining: &str, cur: char, width: usize) -> usize {
+        let Some((op, tag, dn, next)) = ATTR_OPERATORS.iter().find(|o| remaining.starts_with(o.0)).copied() else {
+            self.attribute.push(cur);
+            return width;
+        };
+        self.packet = Some(Pkt::ctx(tag));
+        self.extensibleDNAttributes |= dn;
+        self.state = next;
+        op.len()
+    }
+
+    // The BER of the filter.
+    fn encode(mut self) -> Result<Vec<u8>> {
+        let Some(mut packet) = self.packet.take() else {
+            return Err(filterErr("ldap: error parsing filter"));
+        };
+        if packet.id == (0xa0 | FilterExtensibleMatch) {
+            return self.encodeExtensible(packet);
+        }
+        if packet.id == (0xa0 | FilterEqualityMatch) && self.condition == "*" {
+            return Ok(encOctets(0x80 | FilterPresent, self.attribute.as_bytes()));
+        }
+        if packet.id == (0xa0 | FilterEqualityMatch) && self.condition.contains('*') {
+            packet.kids.push(encOctets(TAG_OCTET_STRING, self.attribute.as_bytes()));
+            packet.id = 0xa0 | FilterSubstrings;
+            packet.kids.push(tlv(TAG_SEQUENCE, &concat(&substringParts(&self.condition)?)));
+            return Ok(packet.encode());
+        }
+        let encoded = decodeEscapedSymbols(&self.condition)?;
+        packet.kids.push(encOctets(TAG_OCTET_STRING, self.attribute.as_bytes()));
+        packet.kids.push(encOctets(TAG_OCTET_STRING, &encoded));
+        Ok(packet.encode())
+    }
+
+    // MatchingRuleAssertion
+    fn encodeExtensible(&self, mut packet: Pkt) -> Result<Vec<u8>> {
+        if !self.extensibleMatchingRule.is_empty() {
+            packet.kids.push(encOctets(0x81, self.extensibleMatchingRule.as_bytes()));
+        }
+        if !self.attribute.is_empty() {
+            packet.kids.push(encOctets(0x82, self.attribute.as_bytes()));
+        }
+        let encoded = decodeEscapedSymbols(&self.condition)?;
+        packet.kids.push(encOctets(0x83, &encoded));
+        if self.extensibleDNAttributes {
+            packet.kids.push(tlv(0x84, &[0xff]));
+        }
+        Ok(packet.encode())
+    }
+}
+
+// The substring choices of "a*b*c": initial (0x80), any (0x81) and final (0x82); empty parts are skipped.
+fn substringParts(condition: &str) -> Result<Vec<Vec<u8>>> {
+    let parts: Vec<&str> = condition.split('*').collect();
+    let last = parts.len() - 1;
+    let tagOf = |i: usize| match i {
+        0 => 0x80,
+        i if i == last => 0x82,
+        _ => 0x81,
+    };
+    let mut seq = Vec::new();
+    for (i, part) in parts.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
+        seq.push(encOctets(tagOf(i), &decodeEscapedSymbols(part)?));
+    }
+    Ok(seq)
+}
+
+// compileSimpleFilter - "attr op value" starting at `pos`, up to and including the closing ')'.
+fn compileSimpleFilter(filter: &str, pos: usize) -> Result<(Vec<u8>, usize)> {
+    let len = filter.len();
+    let mut pos = pos;
+    let mut simple = SimpleFilter::new();
+    while pos < len {
+        let (cur, width) = decodeRune(filter, pos);
+        if cur == ')' {
+            break;
+        }
+        if cur == '\u{fffd}' {
+            return Err(filterErr(format!("ldap: error reading rune at position {}", pos)));
+        }
+        pos += simple.step(&filter[pos..], cur, width);
+    }
+    if pos == len {
+        return Err(filterErr("ldap: unexpected end of filter"));
+    }
+    // `pos` is at the ')' that ended the loop (one byte wide)
+    Ok((simple.encode()?, pos + 1))
 }
 
 // decodeEscapedSymbols: "\xx" hex escapes (go-ldap filter.go decodeEscapedSymbols). Everything else is copied bytewise.

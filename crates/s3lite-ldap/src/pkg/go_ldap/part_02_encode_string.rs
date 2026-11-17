@@ -3,45 +3,31 @@ use crate::prelude::*;
 use std::fmt;
 use super::*;
 
+/// needsBackslash - whether the byte at `i` of an `n` byte string is escaped with a backslash.
+fn needsBackslash(c: u8, i: usize, n: usize, isValue: bool) -> bool {
+    let edge = (i == 0 && (c == b' ' || c == b'#')) || (i == n - 1 && c == b' ');
+    edge || matches!(c, b'"' | b'+' | b',' | b';' | b'<' | b'>' | b'\\') || (!isValue && c == b'=')
+}
+
 /// encodeString - escapes a value for use inside a DN string (go-ldap v3.4.15 dn.go: byte-wise, everything outside
 /// ' '..='~' is hex escaped).
 pub(super) fn encodeString(value: &str, isValue: bool) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(value.len());
     let bytes = value.as_bytes();
     for (i, &c) in bytes.iter().enumerate() {
-        if i == 0 && (c == b' ' || c == b'#') {
+        if needsBackslash(c, i, bytes.len(), isValue) {
             out.push(b'\\');
             out.push(c);
-            continue;
-        }
-        if i == bytes.len() - 1 && c == b' ' {
-            out.push(b'\\');
-            out.push(c);
-            continue;
-        }
-        match c {
-            b'"' | b'+' | b',' | b';' | b'<' | b'>' | b'\\' => {
-                out.push(b'\\');
-                out.push(c);
-                continue;
-            }
-            _ => {}
-        }
-        if !isValue && c == b'=' {
-            out.push(b'\\');
-            out.push(c);
-            continue;
-        }
-        if !(b' '..=b'~').contains(&c) {
+        } else if !(b' '..=b'~').contains(&c) {
             out.extend_from_slice(format!("\\{:02x}", c).as_bytes());
-            continue;
+        } else {
+            out.push(c);
         }
-        out.push(c);
     }
     String::from_utf8(out).unwrap_or_default()
 }
 
-/// EscapeDN escapes distinguished names as described in RFC4514. Characters in the set `"+,;<>\` are escaped by
+// EscapeDN escapes distinguished names as described in RFC4514. Characters in the set `"+,;<>\` are escaped by
 /// prepending a backslash, which is also done for leading/trailing spaces or a leading `#`. Null bytes are replaced
 /// with `\00`.
 pub fn EscapeDN(dn: &str) -> String {
@@ -117,45 +103,57 @@ fn fmtSharpU(c: char) -> String {
     }
 }
 
+/// invalidHexByte - the hex.InvalidByteError text of a byte.
+fn invalidHexByte(c: u8) -> String {
+    format!("encoding/hex: invalid byte: {}", fmtSharpU(c as char))
+}
+
+// hexByte - the byte of two hex digits, or the hex.InvalidByteError text of the first bad one.
+fn hexByte(a: u8, b: u8) -> std::result::Result<u8, String> {
+    match (hexval(a), hexval(b)) {
+        (Some(h), Some(l)) => Ok((h << 4) | l),
+        (None, _) => Err(invalidHexByte(a)),
+        (_, None) => Err(invalidHexByte(b)),
+    }
+}
+
+// hexDecode - hex.DecodeString: an odd length is reported after checking the bytes that are there.
+fn hexDecode(data: &str) -> std::result::Result<Vec<u8>, String> {
+    let mut raw = Vec::with_capacity(data.len() / 2);
+    for p in data.as_bytes().chunks(2) {
+        let &[a, b] = p else {
+            return Err(match hexval(p[0]) {
+                None => invalidHexByte(p[0]),
+                Some(_) => "encoding/hex: odd length hex string".to_string(),
+            });
+        };
+        raw.push(hexByte(a, b)?);
+    }
+    Ok(raw)
+}
+
+// berHeader - (start, length) of the content of a minimal BER value: identifier (1 byte, low tags only), length
+// (short or long form), content.
+fn berHeader(raw: &[u8]) -> Result<(usize, usize)> {
+    let first = raw[1];
+    if first & 0x80 == 0 {
+        return Ok((2, first as usize));
+    }
+    let nb = (first & 0x7f) as usize;
+    if nb == 0 || nb > 4 || 2 + nb > raw.len() {
+        return Err(anyhow!("failed to decode BER encoding: invalid length"));
+    }
+    let len = raw[2..2 + nb].iter().fold(0usize, |l, b| (l << 8) | *b as usize);
+    Ok((2 + nb, len))
+}
+
 /// Decodes the hex data of a "#<hex>" (BER encoded) attribute value and returns the packet's data as string.
 pub(super) fn decodeBERValue(data: &str) -> Result<String> {
-    let hb = data.as_bytes();
-    let mut raw = Vec::with_capacity(hb.len() / 2);
-    for p in hb.chunks(2) {
-        if p.len() == 1 {
-            // hex.DecodeString: an odd length is reported after checking the bytes that are there.
-            if hexval(p[0]).is_none() {
-                return Err(anyhow!("failed to decode BER encoding: encoding/hex: invalid byte: {}", fmtSharpU(p[0] as char)));
-            }
-            return Err(anyhow!("failed to decode BER encoding: encoding/hex: odd length hex string"));
-        }
-        match (hexval(p[0]), hexval(p[1])) {
-            (Some(h), Some(l)) => raw.push((h << 4) | l),
-            (None, _) => return Err(anyhow!("failed to decode BER encoding: encoding/hex: invalid byte: {}", fmtSharpU(p[0] as char))),
-            (_, None) => return Err(anyhow!("failed to decode BER encoding: encoding/hex: invalid byte: {}", fmtSharpU(p[1] as char))),
-        }
-    }
-    // Minimal BER: identifier (1 byte, low tags only), length (short or long form), content.
+    let raw = hexDecode(data).map_err(|e| anyhow!("failed to decode BER encoding: {}", e))?;
     if raw.len() < 2 {
         return Err(anyhow!("failed to decode BER encoding: unexpected EOF"));
     }
-    let mut i = 1usize;
-    let first = raw[i];
-    i += 1;
-    let len = if first & 0x80 == 0 {
-        first as usize
-    } else {
-        let nb = (first & 0x7f) as usize;
-        if nb == 0 || nb > 4 || i + nb > raw.len() {
-            return Err(anyhow!("failed to decode BER encoding: invalid length"));
-        }
-        let mut l = 0usize;
-        for k in 0..nb {
-            l = (l << 8) | raw[i + k] as usize;
-        }
-        i += nb;
-        l
-    };
+    let (i, len) = berHeader(&raw)?;
     if i + len > raw.len() {
         return Err(anyhow!("failed to decode BER encoding: unexpected EOF"));
     }
@@ -178,52 +176,56 @@ fn stripLeadingAndTrailingSpaces(inVal: &str) -> String {
     out
 }
 
+// pushUnescapedChar - a character that is not an escape character goes to the builder as is (a few must be escaped).
+fn pushUnescapedChar(c: char, builder: &mut Vec<u8>) -> Result<()> {
+    match c {
+        '"' | ';' | '<' | '>' => return Err(anyhow!("got unescaped character: '{}'", c)),
+        '\0' => return Err(anyhow!("got unescaped NULL character")),
+        _ => {}
+    }
+    let mut buf = [0u8; 4];
+    builder.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+    Ok(())
+}
+
+// decodeEscape - the escape sequence at s[i] (a backslash) goes to the builder, returns the number of runes it took.
+fn decodeEscape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
+    // If the escape character is the last character, it's a corrupted escaped character
+    if i + 1 >= s.len() {
+        let all: String = s.iter().collect();
+        return Err(anyhow!("got corrupted escaped character: '{}'", all));
+    }
+    // If the escaped character is a special character, just add it to the builder and continue
+    if matches!(s[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
+        let mut buf = [0u8; 4];
+        builder.extend_from_slice(s[i + 1].encode_utf8(&mut buf).as_bytes());
+        return Ok(2);
+    }
+    // Otherwise it should be a hex-encoded character of the form \XX
+    if i + 2 >= s.len() {
+        return Err(anyhow!("failed to decode escaped character: encoding/hex: invalid byte: {}", s[i + 1]));
+    }
+    let xx: String = s[i + 1..i + 3].iter().collect();
+    let xx = xx.as_bytes();
+    if xx.len() != 2 {
+        return Err(anyhow!("failed to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx)));
+    }
+    builder.push(hexByte(xx[0], xx[1]).map_err(|e| anyhow!("failed to decode escaped character: {}", e))?);
+    Ok(3)
+}
+
 // decodeString: remove leading and trailing spaces and unescape (go-ldap v3.4.15).
 fn decodeString(str_: &str) -> Result<String> {
     let s: Vec<char> = stripLeadingAndTrailingSpaces(str_).chars().collect();
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < s.len() {
-        let c = s[i];
-        // If the character is not an escape character, just add it to the builder and continue
-        if c != '\\' {
-            match c {
-                '"' | ';' | '<' | '>' => return Err(anyhow!("got unescaped character: '{}'", c)),
-                '\0' => return Err(anyhow!("got unescaped NULL character")),
-                _ => {}
-            }
-            let mut buf = [0u8; 4];
-            builder.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        if s[i] == '\\' {
+            i += decodeEscape(&s, i, &mut builder)?;
+        } else {
+            pushUnescapedChar(s[i], &mut builder)?;
             i += 1;
-            continue;
         }
-        // If the escape character is the last character, it's a corrupted escaped character
-        if i + 1 >= s.len() {
-            let all: String = s.iter().collect();
-            return Err(anyhow!("got corrupted escaped character: '{}'", all));
-        }
-        // If the escaped character is a special character, just add it to the builder and continue
-        if matches!(s[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
-            let mut buf = [0u8; 4];
-            builder.extend_from_slice(s[i + 1].encode_utf8(&mut buf).as_bytes());
-            i += 2;
-            continue;
-        }
-        // Otherwise it should be a hex-encoded character of the form \XX
-        if i + 2 >= s.len() {
-            return Err(anyhow!("failed to decode escaped character: encoding/hex: invalid byte: {}", s[i + 1]));
-        }
-        let xx: String = s[i + 1..i + 3].iter().collect();
-        let xx = xx.as_bytes();
-        if xx.len() != 2 {
-            return Err(anyhow!("failed to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx)));
-        }
-        match (hexval(xx[0]), hexval(xx[1])) {
-            (Some(h), Some(l)) => builder.push((h << 4) | l),
-            (None, _) => return Err(anyhow!("failed to decode escaped character: encoding/hex: invalid byte: {}", fmtSharpU(xx[0] as char))),
-            (_, None) => return Err(anyhow!("failed to decode escaped character: encoding/hex: invalid byte: {}", fmtSharpU(xx[1] as char))),
-        }
-        i += 3;
     }
     Ok(String::from_utf8_lossy(&builder).into_owned())
 }
@@ -236,46 +238,75 @@ fn setValue(s: &str) -> Result<String> {
     }
 }
 
+// The state of ParseDN: the DN and RDN built so far, the pair being read and where its current part started.
+struct DnParser<'a> {
+    src: &'a str,
+    dn: DN,
+    rdn: RelativeDN,
+    attr: AttributeTypeAndValue,
+    escaping: bool,
+    startPos: usize,
+}
+
+impl DnParser<'_> {
+    // feed - handles the byte `c` at position `i`.
+    fn feed(&mut self, i: usize, c: u8) -> Result<()> {
+        if self.escaping {
+            self.escaping = false;
+        } else if c == b'\\' {
+            self.escaping = true;
+        } else if c == b'=' && self.attr.Type.is_empty() {
+            self.attr.Type = decodeString(&self.src[self.startPos..i])?;
+            self.startPos = i + 1;
+        } else if matches!(c, b',' | b'+' | b';') {
+            self.endPair(i, c)?;
+        }
+        Ok(())
+    }
+
+    // endPair - the type, value pair ends at the separator `c` at position `i`.
+    fn endPair(&mut self, i: usize, c: u8) -> Result<()> {
+        if self.attr.Type.is_empty() {
+            return Err(anyhow!("incomplete type, value pair"));
+        }
+        self.attr.Value = setValue(&self.src[self.startPos..i])?;
+        self.startPos = i + 1;
+        self.rdn.Attributes.push(std::mem::take(&mut self.attr));
+        if c != b'+' {
+            self.dn.RDNs.push(std::mem::take(&mut self.rdn));
+        }
+        Ok(())
+    }
+
+    // finish - the last pair runs to the end of the string.
+    fn finish(mut self) -> Result<DN> {
+        if self.attr.Type.is_empty() {
+            return Err(anyhow!("DN ended with incomplete type, value pair"));
+        }
+        self.attr.Value = setValue(&self.src[self.startPos..])?;
+        self.rdn.Attributes.push(self.attr);
+        self.dn.RDNs.push(self.rdn);
+        Ok(self.dn)
+    }
+}
+
 /// ParseDN returns a distinguishedName or an error (go-ldap v3.4.15, RFC 4514).
 pub fn ParseDN(str_: &str) -> Result<DN> {
-    let mut dn = DN::default();
     if str_.trim_matches(|c: char| c.is_whitespace()).is_empty() {
-        return Ok(dn);
+        return Ok(DN::default());
     }
-    let s = str_.as_bytes();
-    let mut rdn = RelativeDN::default();
-    let mut attr = AttributeTypeAndValue::default();
-    let mut escaping = false;
-    let mut startPos = 0usize;
-    for i in 0..s.len() {
-        let c = s[i];
-        if escaping {
-            escaping = false;
-        } else if c == b'\\' {
-            escaping = true;
-        } else if c == b'=' && attr.Type.is_empty() {
-            attr.Type = decodeString(&str_[startPos..i])?;
-            startPos = i + 1;
-        } else if c == b',' || c == b'+' || c == b';' {
-            if attr.Type.is_empty() {
-                return Err(anyhow!("incomplete type, value pair"));
-            }
-            attr.Value = setValue(&str_[startPos..i])?;
-            startPos = i + 1;
-            let last = c == b',' || c == b';';
-            rdn.Attributes.push(std::mem::take(&mut attr));
-            if last {
-                dn.RDNs.push(std::mem::take(&mut rdn));
-            }
-        }
+    let mut parser = DnParser {
+        src: str_,
+        dn: DN::default(),
+        rdn: RelativeDN::default(),
+        attr: AttributeTypeAndValue::default(),
+        escaping: false,
+        startPos: 0,
+    };
+    for (i, &c) in str_.as_bytes().iter().enumerate() {
+        parser.feed(i, c)?;
     }
-    if attr.Type.is_empty() {
-        return Err(anyhow!("DN ended with incomplete type, value pair"));
-    }
-    attr.Value = setValue(&str_[startPos..])?;
-    rdn.Attributes.push(attr);
-    dn.RDNs.push(rdn);
-    Ok(dn)
+    parser.finish()
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -319,31 +350,6 @@ pub struct SearchRequest {
     pub Filter: String,
     pub Attributes: Vec<String>,
     pub Controls: Vec<Box<dyn Control>>,
-}
-
-/// NewSearchRequest creates a new search request.
-pub fn NewSearchRequest(
-    BaseDN: &str,
-    Scope: i32,
-    DerefAliases: i32,
-    SizeLimit: i32,
-    TimeLimit: i32,
-    TypesOnly: bool,
-    Filter: &str,
-    Attributes: Vec<String>,
-    Controls: Option<Vec<Box<dyn Control>>>,
-) -> SearchRequest {
-    SearchRequest {
-        BaseDN: BaseDN.to_string(),
-        Scope,
-        DerefAliases,
-        SizeLimit,
-        TimeLimit,
-        TypesOnly,
-        Filter: Filter.to_string(),
-        Attributes,
-        Controls: Controls.unwrap_or_default(),
-    }
 }
 
 /// EntryAttribute - holds a single attribute.

@@ -97,82 +97,84 @@ pub const ErrorUnexpectedMessage: u16 = 204;
 pub const ErrorUnexpectedResponse: u16 = 205;
 pub const ErrorEmptyPassword: u16 = 206;
 
+/// Human readable names of the result codes (see `LDAPResultCodeMap`).
+const RESULT_CODE_NAMES: &[(u16, &str)] = &[
+    (LDAPResultSuccess, "Success"),
+    (LDAPResultOperationsError, "Operations Error"),
+    (LDAPResultProtocolError, "Protocol Error"),
+    (LDAPResultTimeLimitExceeded, "Time Limit Exceeded"),
+    (LDAPResultSizeLimitExceeded, "Size Limit Exceeded"),
+    (LDAPResultCompareFalse, "Compare False"),
+    (LDAPResultCompareTrue, "Compare True"),
+    (LDAPResultAuthMethodNotSupported, "Auth Method Not Supported"),
+    (LDAPResultStrongAuthRequired, "Strong Auth Required"),
+    (LDAPResultReferral, "Referral"),
+    (LDAPResultAdminLimitExceeded, "Admin Limit Exceeded"),
+    (LDAPResultUnavailableCriticalExtension, "Unavailable Critical Extension"),
+    (LDAPResultConfidentialityRequired, "Confidentiality Required"),
+    (LDAPResultSaslBindInProgress, "Sasl Bind In Progress"),
+    (LDAPResultNoSuchAttribute, "No Such Attribute"),
+    (LDAPResultUndefinedAttributeType, "Undefined Attribute Type"),
+    (LDAPResultInappropriateMatching, "Inappropriate Matching"),
+    (LDAPResultConstraintViolation, "Constraint Violation"),
+    (LDAPResultAttributeOrValueExists, "Attribute Or Value Exists"),
+    (LDAPResultInvalidAttributeSyntax, "Invalid Attribute Syntax"),
+    (LDAPResultNoSuchObject, "No Such Object"),
+    (LDAPResultAliasProblem, "Alias Problem"),
+    (LDAPResultInvalidDNSyntax, "Invalid DN Syntax"),
+    (LDAPResultIsLeaf, "Is Leaf"),
+    (LDAPResultAliasDereferencingProblem, "Alias Dereferencing Problem"),
+    (LDAPResultInappropriateAuthentication, "Inappropriate Authentication"),
+    (LDAPResultInvalidCredentials, "Invalid Credentials"),
+    (LDAPResultInsufficientAccessRights, "Insufficient Access Rights"),
+    (LDAPResultBusy, "Busy"),
+    (LDAPResultUnavailable, "Unavailable"),
+    (LDAPResultUnwillingToPerform, "Unwilling To Perform"),
+    (LDAPResultLoopDetect, "Loop Detect"),
+    (LDAPResultNamingViolation, "Naming Violation"),
+    (LDAPResultObjectClassViolation, "Object Class Violation"),
+    (LDAPResultNotAllowedOnNonLeaf, "Not Allowed On Non Leaf"),
+    (LDAPResultNotAllowedOnRDN, "Not Allowed On RDN"),
+    (LDAPResultEntryAlreadyExists, "Entry Already Exists"),
+    (LDAPResultObjectClassModsProhibited, "Object Class Mods Prohibited"),
+    (LDAPResultAffectsMultipleDSAs, "Affects Multiple DSAs"),
+    (LDAPResultOther, "Other"),
+    (LDAPResultServerDown, "Server Down"),
+    (LDAPResultLocalError, "Local Error"),
+    (LDAPResultEncodingError, "Encoding Error"),
+    (LDAPResultDecodingError, "Decoding Error"),
+    (LDAPResultTimeout, "Timeout"),
+    (LDAPResultAuthUnknown, "Auth Unknown"),
+    (LDAPResultFilterError, "Filter Error"),
+    (LDAPResultUserCanceled, "User Canceled"),
+    (LDAPResultParamError, "Param Error"),
+    (LDAPResultNoMemory, "No Memory"),
+    (LDAPResultConnectError, "Connect Error"),
+    (LDAPResultNotSupported, "Not Supported"),
+    (LDAPResultControlNotFound, "Control Not Found"),
+    (LDAPResultNoResultsReturned, "No Results Returned"),
+    (LDAPResultMoreResultsToReturn, "More Results To Return"),
+    (LDAPResultClientLoop, "Client Loop"),
+    (LDAPResultReferralLimitExceeded, "Referral Limit Exceeded"),
+    (LDAPResultCanceled, "Canceled"),
+    (LDAPResultNoSuchOperation, "No Such Operation"),
+    (LDAPResultTooLate, "Too Late"),
+    (LDAPResultCannotCancel, "Cannot Cancel"),
+    (LDAPResultAssertionFailed, "Assertion Failed"),
+    (LDAPResultAuthorizationDenied, "Authorization Denied"),
+    (LDAPResultSyncRefreshRequired, "Sync Refresh Required"),
+    (ErrorNetwork, "Network Error"),
+    (ErrorFilterCompile, "Filter Compile Error"),
+    (ErrorFilterDecompile, "Filter Decompile Error"),
+    (ErrorDebugging, "Debugging Error"),
+    (ErrorUnexpectedMessage, "Unexpected Message"),
+    (ErrorUnexpectedResponse, "Unexpected Response"),
+    (ErrorEmptyPassword, "Empty password not allowed by the client"),
+];
+
 /// LDAPResultCodeMap - human readable names for result codes.
 pub fn LDAPResultCodeMap(code: u16) -> Option<&'static str> {
-    Some(match code {
-        LDAPResultSuccess => "Success",
-        LDAPResultOperationsError => "Operations Error",
-        LDAPResultProtocolError => "Protocol Error",
-        LDAPResultTimeLimitExceeded => "Time Limit Exceeded",
-        LDAPResultSizeLimitExceeded => "Size Limit Exceeded",
-        LDAPResultCompareFalse => "Compare False",
-        LDAPResultCompareTrue => "Compare True",
-        LDAPResultAuthMethodNotSupported => "Auth Method Not Supported",
-        LDAPResultStrongAuthRequired => "Strong Auth Required",
-        LDAPResultReferral => "Referral",
-        LDAPResultAdminLimitExceeded => "Admin Limit Exceeded",
-        LDAPResultUnavailableCriticalExtension => "Unavailable Critical Extension",
-        LDAPResultConfidentialityRequired => "Confidentiality Required",
-        LDAPResultSaslBindInProgress => "Sasl Bind In Progress",
-        LDAPResultNoSuchAttribute => "No Such Attribute",
-        LDAPResultUndefinedAttributeType => "Undefined Attribute Type",
-        LDAPResultInappropriateMatching => "Inappropriate Matching",
-        LDAPResultConstraintViolation => "Constraint Violation",
-        LDAPResultAttributeOrValueExists => "Attribute Or Value Exists",
-        LDAPResultInvalidAttributeSyntax => "Invalid Attribute Syntax",
-        LDAPResultNoSuchObject => "No Such Object",
-        LDAPResultAliasProblem => "Alias Problem",
-        LDAPResultInvalidDNSyntax => "Invalid DN Syntax",
-        LDAPResultIsLeaf => "Is Leaf",
-        LDAPResultAliasDereferencingProblem => "Alias Dereferencing Problem",
-        LDAPResultInappropriateAuthentication => "Inappropriate Authentication",
-        LDAPResultInvalidCredentials => "Invalid Credentials",
-        LDAPResultInsufficientAccessRights => "Insufficient Access Rights",
-        LDAPResultBusy => "Busy",
-        LDAPResultUnavailable => "Unavailable",
-        LDAPResultUnwillingToPerform => "Unwilling To Perform",
-        LDAPResultLoopDetect => "Loop Detect",
-        LDAPResultNamingViolation => "Naming Violation",
-        LDAPResultObjectClassViolation => "Object Class Violation",
-        LDAPResultNotAllowedOnNonLeaf => "Not Allowed On Non Leaf",
-        LDAPResultNotAllowedOnRDN => "Not Allowed On RDN",
-        LDAPResultEntryAlreadyExists => "Entry Already Exists",
-        LDAPResultObjectClassModsProhibited => "Object Class Mods Prohibited",
-        LDAPResultAffectsMultipleDSAs => "Affects Multiple DSAs",
-        LDAPResultOther => "Other",
-        LDAPResultServerDown => "Server Down",
-        LDAPResultLocalError => "Local Error",
-        LDAPResultEncodingError => "Encoding Error",
-        LDAPResultDecodingError => "Decoding Error",
-        LDAPResultTimeout => "Timeout",
-        LDAPResultAuthUnknown => "Auth Unknown",
-        LDAPResultFilterError => "Filter Error",
-        LDAPResultUserCanceled => "User Canceled",
-        LDAPResultParamError => "Param Error",
-        LDAPResultNoMemory => "No Memory",
-        LDAPResultConnectError => "Connect Error",
-        LDAPResultNotSupported => "Not Supported",
-        LDAPResultControlNotFound => "Control Not Found",
-        LDAPResultNoResultsReturned => "No Results Returned",
-        LDAPResultMoreResultsToReturn => "More Results To Return",
-        LDAPResultClientLoop => "Client Loop",
-        LDAPResultReferralLimitExceeded => "Referral Limit Exceeded",
-        LDAPResultCanceled => "Canceled",
-        LDAPResultNoSuchOperation => "No Such Operation",
-        LDAPResultTooLate => "Too Late",
-        LDAPResultCannotCancel => "Cannot Cancel",
-        LDAPResultAssertionFailed => "Assertion Failed",
-        LDAPResultAuthorizationDenied => "Authorization Denied",
-        LDAPResultSyncRefreshRequired => "Sync Refresh Required",
-        ErrorNetwork => "Network Error",
-        ErrorFilterCompile => "Filter Compile Error",
-        ErrorFilterDecompile => "Filter Decompile Error",
-        ErrorDebugging => "Debugging Error",
-        ErrorUnexpectedMessage => "Unexpected Message",
-        ErrorUnexpectedResponse => "Unexpected Response",
-        ErrorEmptyPassword => "Empty password not allowed by the client",
-        _ => return None,
-    })
+    RESULT_CODE_NAMES.iter().find(|(c, _)| *c == code).map(|(_, name)| *name)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -315,20 +317,11 @@ impl RelativeDN {
     pub(super) fn hasAllAttributes(&self, attrs: &[AttributeTypeAndValue], eq: impl Fn(&AttributeTypeAndValue, &AttributeTypeAndValue) -> bool) -> bool {
         let mut matched = vec![false; self.Attributes.len()];
         for attr in attrs {
-            let mut found = false;
-            for (i, myattr) in self.Attributes.iter().enumerate() {
-                if matched[i] {
-                    continue;
-                }
-                if eq(myattr, attr) {
-                    matched[i] = true;
-                    found = true;
-                    break;
-                }
-            }
-            if !found {
+            let free = self.Attributes.iter().enumerate().position(|(i, mine)| !matched[i] && eq(mine, attr));
+            let Some(i) = free else {
                 return false;
-            }
+            };
+            matched[i] = true;
         }
         true
     }

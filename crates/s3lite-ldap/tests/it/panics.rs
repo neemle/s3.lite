@@ -18,7 +18,13 @@ fn dial(srv: &Server) -> g::Conn {
 }
 
 fn request(base: &str, filter: &str, controls: Option<Vec<Box<dyn g::Control>>>) -> g::SearchRequest {
-    g::NewSearchRequest(base, g::ScopeWholeSubtree, g::NeverDerefAliases, 0, 0, false, filter, vec![], controls)
+    g::SearchRequest {
+        BaseDN: base.into(),
+        Scope: g::ScopeWholeSubtree,
+        Filter: filter.into(),
+        Controls: controls.unwrap_or_default(),
+        ..Default::default()
+    }
 }
 
 struct Exploding;

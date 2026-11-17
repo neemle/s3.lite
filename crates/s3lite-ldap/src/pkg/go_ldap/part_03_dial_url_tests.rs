@@ -64,6 +64,29 @@ fn ldapResult(tag: u8, code: i64, msg: &str) -> Vec<u8> {
     tlv(tag, &concat(&[encInt(TAG_ENUMERATED, code), encOctets(TAG_OCTET_STRING, b""), encOctets(TAG_OCTET_STRING, msg.as_bytes())]))
 }
 
+// serveBind - bind succeeds for cn=admin/secret only.
+fn serveBind(s: &mut TcpStream, id: i32, content: &[u8]) {
+    let k = (Elem { tag: ApplicationBindRequest, content }).children().unwrap();
+    let ok = k[1].string() == "cn=admin" && k[2].content == b"secret";
+    let resp = if ok { ldapResult(ApplicationBindResponse, 0, "") } else { ldapResult(ApplicationBindResponse, 49, "bad creds") };
+    s.write_all(&srvMsg(id, resp, vec![])).unwrap();
+}
+
+// serveSearch - one entry and the paging cookie of page `page`.
+fn serveSearch(s: &mut TcpStream, id: i32, content: &[u8], page: usize) {
+    let k = (Elem { tag: ApplicationSearchRequest, content }).children().unwrap();
+    assert_eq!(k[0].string(), "dc=example,dc=org");
+    assert_eq!(k[6].tag, 0x87); // (uid=*) presence filter
+    let dn = if page == 0 { "uid=a,dc=example,dc=org" } else { "uid=b,dc=example,dc=org" };
+    let attr = tlv(TAG_SEQUENCE, &concat(&[encOctets(TAG_OCTET_STRING, b"cn"), tlv(TAG_SET, &encOctets(TAG_OCTET_STRING, b"Name"))]));
+    let entry = tlv(ApplicationSearchResultEntry, &concat(&[encOctets(TAG_OCTET_STRING, dn.as_bytes()), tlv(TAG_SEQUENCE, &attr)]));
+    s.write_all(&srvMsg(id, entry, vec![])).unwrap();
+    let cookie: &[u8] = if page == 0 { b"next" } else { b"" };
+    let pv = tlv(TAG_SEQUENCE, &concat(&[encInt(TAG_INTEGER, 0), encOctets(TAG_OCTET_STRING, cookie)]));
+    let ctl = tlv(0xa0, &tlv(TAG_SEQUENCE, &concat(&[encOctets(TAG_OCTET_STRING, ControlTypePaging.as_bytes()), encOctets(TAG_OCTET_STRING, &pv)])));
+    s.write_all(&srvMsg(id, ldapResult(ApplicationSearchResultDone, 0, ""), ctl)).unwrap();
+}
+
 // A tiny LDAP server: bind succeeds for cn=admin/secret, search returns two entries over two pages.
 fn mockServer() -> u16 {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -73,27 +96,11 @@ fn mockServer() -> u16 {
         let mut page = 0;
         while let Some((id, tag, content)) = srvRead(&mut s) {
             match tag {
-                ApplicationBindRequest => {
-                    let k = (Elem { tag, content: &content }).children().unwrap();
-                    let ok = k[1].string() == "cn=admin" && k[2].content == b"secret";
-                    let resp = if ok { ldapResult(ApplicationBindResponse, 0, "") } else { ldapResult(ApplicationBindResponse, 49, "bad creds") };
-                    s.write_all(&srvMsg(id, resp, vec![])).unwrap();
-                }
+                ApplicationBindRequest => serveBind(&mut s, id, &content),
                 ApplicationSearchRequest => {
-                    let k = (Elem { tag, content: &content }).children().unwrap();
-                    assert_eq!(k[0].string(), "dc=example,dc=org");
-                    assert_eq!(k[6].tag, 0x87); // (uid=*) presence filter
-                    let dn = if page == 0 { "uid=a,dc=example,dc=org" } else { "uid=b,dc=example,dc=org" };
-                    let attr = tlv(TAG_SEQUENCE, &concat(&[encOctets(TAG_OCTET_STRING, b"cn"), tlv(TAG_SET, &encOctets(TAG_OCTET_STRING, b"Name"))]));
-                    let entry = tlv(ApplicationSearchResultEntry, &concat(&[encOctets(TAG_OCTET_STRING, dn.as_bytes()), tlv(TAG_SEQUENCE, &attr)]));
-                    s.write_all(&srvMsg(id, entry, vec![])).unwrap();
-                    let cookie: &[u8] = if page == 0 { b"next" } else { b"" };
-                    let pv = tlv(TAG_SEQUENCE, &concat(&[encInt(TAG_INTEGER, 0), encOctets(TAG_OCTET_STRING, cookie)]));
-                    let ctl = tlv(0xa0, &tlv(TAG_SEQUENCE, &concat(&[encOctets(TAG_OCTET_STRING, ControlTypePaging.as_bytes()), encOctets(TAG_OCTET_STRING, &pv)])));
-                    s.write_all(&srvMsg(id, ldapResult(ApplicationSearchResultDone, 0, ""), ctl)).unwrap();
+                    serveSearch(&mut s, id, &content, page);
                     page += 1;
                 }
-                ApplicationUnbindRequest => return,
                 _ => return,
             }
         }
@@ -110,7 +117,13 @@ fn bindSearchPaging() {
     let e = c.Bind("cn=admin", "wrong").unwrap_err();
     assert!(IsErrorWithCode(&e, LDAPResultInvalidCredentials), "{}", e);
     c.Bind("cn=admin", "secret").unwrap();
-    let req = NewSearchRequest("dc=example,dc=org", ScopeWholeSubtree, NeverDerefAliases, 0, 0, false, "(uid=*)", vec!["cn".to_string()], None);
+    let req = SearchRequest {
+        BaseDN: "dc=example,dc=org".into(),
+        Scope: ScopeWholeSubtree,
+        Filter: "(uid=*)".into(),
+        Attributes: vec!["cn".to_string()],
+        ..Default::default()
+    };
     let r = c.SearchWithPaging(&req, 1).unwrap();
     assert_eq!(r.Entries.len(), 2);
     assert_eq!(r.Entries[0].DN, "uid=a,dc=example,dc=org");

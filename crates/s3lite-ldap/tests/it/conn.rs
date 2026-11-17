@@ -22,7 +22,13 @@ fn closed_port() -> u16 {
 }
 
 fn search_all(base: &str, filter: &str, attrs: &[&str]) -> g::SearchRequest {
-    g::NewSearchRequest(base, g::ScopeWholeSubtree, g::NeverDerefAliases, 0, 0, false, filter, attrs.iter().map(std::string::ToString::to_string).collect(), None)
+    g::SearchRequest {
+        BaseDN: base.into(),
+        Scope: g::ScopeWholeSubtree,
+        Filter: filter.into(),
+        Attributes: attrs.iter().map(std::string::ToString::to_string).collect(),
+        ..Default::default()
+    }
 }
 
 fn code_of(e: &anyhow::Error) -> u16 {
@@ -112,7 +118,17 @@ fn search_sends_the_request_and_decodes_the_entries() {
 fn search_scopes_limits_and_flags_are_sent_as_given() {
     let srv = Server::dir(testdir::standard());
     let mut c = dial(&srv);
-    let req = g::NewSearchRequest(BASE, g::ScopeSingleLevel, g::DerefFindingBaseObj, 7, 9, true, "(ou=*)", vec!["ou".into()], None);
+    let req = g::SearchRequest {
+        BaseDN: BASE.into(),
+        Scope: g::ScopeSingleLevel,
+        DerefAliases: g::DerefFindingBaseObj,
+        SizeLimit: 7,
+        TimeLimit: 9,
+        TypesOnly: true,
+        Filter: "(ou=*)".into(),
+        Attributes: vec!["ou".into()],
+        ..Default::default()
+    };
     let res = c.Search(&req).unwrap();
     let mut dns: Vec<String> = res.Entries.iter().map(|e| e.DN.clone()).collect();
     dns.sort();
@@ -122,7 +138,7 @@ fn search_scopes_limits_and_flags_are_sent_as_given() {
         other => panic!("{:?}", other),
     }
     // base object scope
-    let one = c.Search(&g::NewSearchRequest(ALICE, g::ScopeBaseObject, 0, 0, 0, false, "(objectClass=*)", vec![], None)).unwrap();
+    let one = c.Search(&g::SearchRequest { BaseDN: ALICE.into(), Filter: "(objectClass=*)".into(), ..Default::default() }).unwrap();
     assert_eq!(one.Entries.len(), 1);
     assert_eq!(one.Entries[0].GetAttributeValue("sn"), "Surname", "no attribute list asks for all of them");
 }
@@ -156,7 +172,7 @@ fn controls_are_sent_and_response_controls_are_returned() {
         Box::new(Opaque),
         Box::new(g::ControlString { ControlType: "1.2.3.5".into(), Criticality: false, ControlValue: String::new() }),
     ];
-    let req = g::NewSearchRequest(BASE, 2, 0, 0, 0, false, "(a=b)", vec![], Some(ctl));
+    let req = g::SearchRequest { BaseDN: BASE.into(), Scope: 2, Filter: "(a=b)".into(), Controls: ctl, ..Default::default() };
     let res = c.Search(&req).unwrap();
     let sent = &srv.requests()[0].controls;
     assert_eq!(sent.len(), 2, "the opaque control between them is not sent");

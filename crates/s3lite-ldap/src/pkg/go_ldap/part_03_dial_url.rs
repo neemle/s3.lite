@@ -303,6 +303,108 @@ fn encodeControls(controls: &[(String, bool, Option<Vec<u8>>)]) -> Vec<u8> {
     tlv(0xa0, &concat(&parts))
 }
 
+// A control of a request (oid, criticality, value) and of a response.
+type RequestControl = (String, bool, Option<Vec<u8>>);
+type ResponseControl = (String, bool, Vec<u8>);
+
+// readError - the client error of a failed read.
+fn readError(e: std::io::Error) -> anyhow::Error {
+    if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) {
+        NewError(LDAPResultTimeout, "ldap: connection timed out")
+    } else {
+        NewError(ErrorNetwork, format!("ldap: could not read response: {}", e))
+    }
+}
+
+// decodeControl - (oid, criticality, value) of one control, None for an empty sequence.
+fn decodeControl(ctl: &Elem<'_>) -> Result<Option<ResponseControl>> {
+    let f = ctl.children()?;
+    let Some((oid, rest)) = f.split_first() else {
+        return Ok(None);
+    };
+    let mut crit = false;
+    let mut val = Vec::new();
+    for x in rest {
+        match x.tag {
+            TAG_BOOLEAN => crit = x.content.first().map(|b| *b != 0).unwrap_or(false),
+            TAG_OCTET_STRING => val = x.content.to_vec(),
+            _ => {}
+        }
+    }
+    Ok(Some((oid.string(), crit, val)))
+}
+
+// decodeControls - the controls of an LDAPMessage (the [0] element).
+fn decodeControls(c: &Elem<'_>) -> Result<Vec<ResponseControl>> {
+    let mut controls = Vec::new();
+    for ctl in c.children()? {
+        controls.extend(decodeControl(&ctl)?);
+    }
+    Ok(controls)
+}
+
+// requestControls - the controls the client can send: those of the request (ControlString only), then `extra`.
+fn requestControls(req: &SearchRequest, extra: &[RequestControl]) -> Vec<RequestControl> {
+    let mut controls: Vec<RequestControl> = req
+        .Controls
+        .iter()
+        .filter_map(|c| c.as_control_string())
+        .map(|cs| {
+            let v = if cs.ControlValue.is_empty() { None } else { Some(cs.ControlValue.clone().into_bytes()) };
+            (cs.ControlType.clone(), cs.Criticality, v)
+        })
+        .collect();
+    controls.extend_from_slice(extra);
+    controls
+}
+
+// finishSearch - the SearchResultDone message: response controls and referrals go to the result, then the code is checked.
+fn finishSearch(result: &mut SearchResult, m: Message) -> Result<Vec<ResponseControl>> {
+    let res = LDAPResult::parse(&Elem { tag: m.opTag, content: &m.opContent })?;
+    for (oid, crit, val) in &m.controls {
+        result.Controls.push(Box::new(ControlString {
+            ControlType: oid.clone(),
+            Criticality: *crit,
+            ControlValue: String::from_utf8_lossy(val).into_owned(),
+        }));
+    }
+    if res.code == LDAPResultReferral {
+        result.Referrals.extend(res.referrals.iter().cloned());
+    }
+    res.check()?;
+    Ok(m.controls)
+}
+
+// absorbSearchMessage - adds a search response message to the result; the response controls once the search is done.
+fn absorbSearchMessage(result: &mut SearchResult, m: Message) -> Result<Option<Vec<ResponseControl>>> {
+    match m.opTag {
+        ApplicationSearchResultEntry => {
+            result.Entries.push(Conn::decodeEntry(&m.opContent)?);
+            Ok(None)
+        }
+        ApplicationSearchResultReference => {
+            let refs = Elem { tag: m.opTag, content: &m.opContent }.children()?;
+            result.Referrals.extend(refs.iter().map(Elem::string));
+            Ok(None)
+        }
+        ApplicationSearchResultDone => finishSearch(result, m).map(Some),
+        t => Err(NewError(ErrorUnexpectedResponse, format!("ldap: unexpected search response op 0x{:02x}", t))),
+    }
+}
+
+// pagingCookie - the cookie of the paged results control among the response controls, if the server sent one.
+fn pagingCookie(ctls: &[ResponseControl]) -> Result<Option<Vec<u8>>> {
+    let mut next = None;
+    for (_, _, val) in ctls.iter().filter(|c| c.0 == ControlTypePaging) {
+        let (seq, _) = decodeElem(val)?;
+        let k = seq.children()?;
+        if k.len() >= 2 {
+            next = Some(k[1].content.to_vec());
+        }
+    }
+    Ok(next)
+}
+
 impl Conn {
     fn stream(&mut self) -> Result<&mut ConnStream> {
         self.stream.as_mut().ok_or_else(|| NewError(ErrorNetwork, "ldap: connection closed"))
@@ -329,18 +431,12 @@ impl Conn {
         r.map_err(|e| NewError(ErrorNetwork, format!("ldap: could not send message: {}", e)))
     }
 
-    fn readMessage(&mut self) -> Result<Message> {
+    // readFrame - reads one whole LDAPMessage (header and body) from the stream.
+    fn readFrame(&mut self) -> Result<Vec<u8>> {
         self.applyTimeout();
         let s = self.stream()?;
-        let mkErr = |e: std::io::Error| -> anyhow::Error {
-            if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) {
-                NewError(LDAPResultTimeout, "ldap: connection timed out")
-            } else {
-                NewError(ErrorNetwork, format!("ldap: could not read response: {}", e))
-            }
-        };
         let mut hdr = [0u8; 2];
-        s.read_exact(&mut hdr).map_err(mkErr)?;
+        s.read_exact(&mut hdr).map_err(readError)?;
         if hdr[0] != TAG_SEQUENCE {
             return Err(NewError(ErrorUnexpectedResponse, format!("ldap: unexpected response tag 0x{:02x}", hdr[0])));
         }
@@ -353,7 +449,7 @@ impl Conn {
                 return Err(NewError(ErrorUnexpectedResponse, "ldap: unsupported BER length"));
             }
             let mut lb = vec![0u8; n];
-            s.read_exact(&mut lb).map_err(mkErr)?;
+            s.read_exact(&mut lb).map_err(readError)?;
             raw.extend_from_slice(&lb);
             lb.iter().fold(0usize, |a, b| (a << 8) | *b as usize)
         };
@@ -362,35 +458,23 @@ impl Conn {
         }
         let hl = raw.len();
         raw.resize(hl + len, 0);
-        s.read_exact(&mut raw[hl..]).map_err(mkErr)?;
+        s.read_exact(&mut raw[hl..]).map_err(readError)?;
+        Ok(raw)
+    }
+
+    fn readMessage(&mut self) -> Result<Message> {
+        let raw = self.readFrame()?;
         let (top, _) = decodeElem(&raw)?;
         let k = top.children()?;
         if k.len() < 2 {
             return Err(NewError(ErrorUnexpectedResponse, "ldap: malformed LDAPMessage"));
         }
-        let mut controls = Vec::new();
-        if let Some(c) = k.get(2)
-            && c.tag == 0xa0 {
-                for ctl in c.children()? {
-                    let f = ctl.children()?;
-                    if f.is_empty() {
-                        continue;
-                    }
-                    let mut crit = false;
-                    let mut val = Vec::new();
-                    for x in &f[1..] {
-                        match x.tag {
-                            TAG_BOOLEAN => crit = x.content.first().map(|b| *b != 0).unwrap_or(false),
-                            TAG_OCTET_STRING => val = x.content.to_vec(),
-                            _ => {}
-                        }
-                    }
-                    controls.push((f[0].string(), crit, val));
-                }
-            }
+        let controls = match k.get(2) {
+            Some(c) if c.tag == 0xa0 => decodeControls(c)?,
+            _ => Vec::new(),
+        };
         Ok(Message { id: k[0].int()? as i32, opTag: k[1].tag, opContent: k[1].content.to_vec(), controls })
     }
-
     // roundTrip for single-response operations (bind, extended).
     fn expect(&mut self, id: i32, tag: u8) -> Result<Message> {
         loop {
@@ -513,15 +597,8 @@ impl Conn {
     }
 
     // search - one search round trip; returns the accumulated result and the response controls.
-    fn search(&mut self, req: &SearchRequest, extra: &[(String, bool, Option<Vec<u8>>)]) -> Result<(SearchResult, Vec<(String, bool, Vec<u8>)>)> {
-        let mut controls: Vec<(String, bool, Option<Vec<u8>>)> = Vec::new();
-        for c in &req.Controls {
-            if let Some(cs) = c.as_control_string() {
-                let v = if cs.ControlValue.is_empty() { None } else { Some(cs.ControlValue.clone().into_bytes()) };
-                controls.push((cs.ControlType.clone(), cs.Criticality, v));
-            }
-        }
-        controls.extend_from_slice(extra);
+    fn search(&mut self, req: &SearchRequest, extra: &[RequestControl]) -> Result<(SearchResult, Vec<ResponseControl>)> {
+        let controls = requestControls(req, extra);
         let op = Self::encodeSearch(req)?;
         let id = self.nextID();
         self.send(id, op, &controls)?;
@@ -531,29 +608,8 @@ impl Conn {
             if m.id != id {
                 continue;
             }
-            match m.opTag {
-                ApplicationSearchResultEntry => result.Entries.push(Self::decodeEntry(&m.opContent)?),
-                ApplicationSearchResultReference => {
-                    for r in (Elem { tag: m.opTag, content: &m.opContent }).children()? {
-                        result.Referrals.push(r.string());
-                    }
-                }
-                ApplicationSearchResultDone => {
-                    let res = LDAPResult::parse(&Elem { tag: m.opTag, content: &m.opContent })?;
-                    for (oid, crit, val) in &m.controls {
-                        result.Controls.push(Box::new(ControlString {
-                            ControlType: oid.clone(),
-                            Criticality: *crit,
-                            ControlValue: String::from_utf8_lossy(val).into_owned(),
-                        }));
-                    }
-                    if res.code == LDAPResultReferral {
-                        result.Referrals.extend(res.referrals.iter().cloned());
-                    }
-                    res.check()?;
-                    return Ok((result, m.controls));
-                }
-                t => return Err(NewError(ErrorUnexpectedResponse, format!("ldap: unexpected search response op 0x{:02x}", t))),
+            if let Some(ctls) = absorbSearchMessage(&mut result, m)? {
+                return Ok((result, ctls));
             }
         }
     }
@@ -572,17 +628,7 @@ impl Conn {
             let (page, ctls) = self.search(searchRequest, &[(ControlTypePaging.to_string(), false, Some(value))])?;
             all.Entries.extend(page.Entries);
             all.Referrals.extend(page.Referrals);
-            let mut next: Option<Vec<u8>> = None;
-            for (oid, _, val) in &ctls {
-                if oid == ControlTypePaging {
-                    let (seq, _) = decodeElem(val)?;
-                    let k = seq.children()?;
-                    if k.len() >= 2 {
-                        next = Some(k[1].content.to_vec());
-                    }
-                }
-            }
-            match next {
+            match pagingCookie(&ctls)? {
                 Some(c) if !c.is_empty() => cookie = c,
                 _ => return Ok(all),
             }

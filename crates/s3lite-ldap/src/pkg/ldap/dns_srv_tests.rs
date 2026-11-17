@@ -104,12 +104,21 @@ fn headersAndSrvDataMustBeComplete() {
     assert_eq!(readSRV(&m[..rd + 6], rd).unwrap_err(), "short read", "no target name");
 }
 
-#[test]
-fn repliesAreValidatedBeforeTheyAreTrusted() {
-    let question = [NAME.to_vec(), vec![0, 33, 0, 1]].concat();
-    let good_srv = rr(&[0xc0, 12], 33, &srvData(5, 6, 389, NAME));
+fn question() -> Vec<u8> {
+    [NAME.to_vec(), vec![0, 33, 0, 1]].concat()
+}
 
-    let m = [header(7, 0, 1, 1), question.clone(), good_srv.clone()].concat();
+fn goodSrv() -> Vec<u8> {
+    rr(&[0xc0, 12], 33, &srvData(5, 6, 389, NAME))
+}
+
+fn cnameRecord() -> Vec<u8> {
+    rr(&[0xc0, 12], 5, &[0])
+}
+
+#[test]
+fn repliesWithAnswersAreParsed() {
+    let m = [header(7, 0, 1, 1), question(), goodSrv()].concat();
     match parseReply(7, &m).unwrap() {
         Reply::Answers(cname, recs) => {
             assert_eq!(cname, "ldap.org.", "the owner of the first SRV record");
@@ -118,23 +127,34 @@ fn repliesAreValidatedBeforeTheyAreTrusted() {
         _ => panic!("expected answers"),
     }
     // other record types are skipped, and the question may use a pointer
-    let cname = rr(&[0xc0, 12], 5, &[0]);
-    let m = [header(7, 0, 1, 2), question.clone(), cname.clone(), good_srv.clone()].concat();
+    let m = [header(7, 0, 1, 2), question(), cnameRecord(), goodSrv()].concat();
     assert!(matches!(parseReply(7, &m).unwrap(), Reply::Answers(_, r) if r.len() == 1));
     let ptr_question = vec![0xc0, 0x00, 0, 33, 0, 1];
-    let m = [header(7, 0, 1, 1), ptr_question, good_srv.clone()].concat();
+    let m = [header(7, 0, 1, 1), ptr_question, goodSrv()].concat();
     assert!(matches!(parseReply(7, &m).unwrap(), Reply::Answers(..)));
+}
 
-    assert!(matches!(parseReply(7, &[header(7, 0, 1, 1), question, cname].concat()).unwrap(), Reply::NoSuchHost), "no SRV record at all");
+#[test]
+fn repliesWithoutSrvRecordsOrWithErrorCodesAreClassified() {
+    let only_cname = [header(7, 0, 1, 1), question(), cnameRecord()].concat();
+    assert!(matches!(parseReply(7, &only_cname).unwrap(), Reply::NoSuchHost), "no SRV record at all");
     assert!(matches!(parseReply(7, &header(7, 3, 0, 0)).unwrap(), Reply::NoSuchHost));
     assert!(matches!(parseReply(7, &header(7, 5, 0, 0)).unwrap(), Reply::Misbehaving));
     assert!(matches!(parseReply(7, &header(7, 2, 0, 0)).unwrap(), Reply::Misbehaving));
-    assert_eq!(parseReply(8, &header(7, 0, 0, 0)).err().as_deref(), Some("server misbehaving"), "another query's id");
-    assert_eq!(parseReply(7, &[0; 11]).err().as_deref(), Some("server misbehaving"));
-    assert_eq!(parseReply(7, &[header(7, 0, 1, 1), vec![3, b'a']].concat()).err().as_deref(), Some("short read"), "cut-off question");
+}
+
+#[test]
+fn malformedRepliesAreRejected() {
+    let err = |id: u16, m: &[u8]| parseReply(id, m).err();
+    assert_eq!(err(8, &header(7, 0, 0, 0)).as_deref(), Some("server misbehaving"), "another query's id");
+    assert_eq!(err(7, &[0; 11]).as_deref(), Some("server misbehaving"));
+    let cut_question = [header(7, 0, 1, 1), vec![3, b'a']].concat();
+    assert_eq!(err(7, &cut_question).as_deref(), Some("short read"), "cut-off question");
     let rooted_srv = rr(&[0], 33, &srvData(5, 6, 389, NAME));
-    assert_eq!(parseReply(7, &[header(7, 0, 0, 3), rooted_srv].concat()).err().as_deref(), Some("short read"), "fewer answers than announced");
-    assert_eq!(parseReply(7, &[header(7, 0, 0, 1), good_srv].concat()).err().as_deref(), Some("too many compression pointers"), "an owner pointing at itself");
+    let fewer = [header(7, 0, 0, 3), rooted_srv].concat();
+    assert_eq!(err(7, &fewer).as_deref(), Some("short read"), "fewer answers than announced");
+    let looping = [header(7, 0, 0, 1), goodSrv()].concat();
+    assert_eq!(err(7, &looping).as_deref(), Some("too many compression pointers"), "an owner pointing at itself");
 }
 
 #[test]

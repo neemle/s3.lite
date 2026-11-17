@@ -59,6 +59,56 @@ fn stripLeadingAndTrailingSpaces(inVal: &str) -> String {
     noSpaces
 }
 
+/// pushRune - the UTF-8 bytes of `c` go to the builder.
+fn pushRune(c: char, builder: &mut Vec<u8>) {
+    let mut buf = [0u8; 4];
+    builder.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+}
+
+fn hexDigit(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+// decodeEscape - the escape sequence at s[i] (a backslash) goes to the builder, returns the number of runes it took.
+fn decodeEscape(s: &[char], i: usize, builder: &mut Vec<u8>) -> Result<usize> {
+    // If the escape character is the last character, it's a corrupted escaped character
+    if i + 1 >= s.len() {
+        let all: String = s.iter().collect();
+        return Err(goldap::NewError(34, format!("got corrupted escaped character: '{}'", all)));
+    }
+    // If the escaped character is a special character, just add it to the builder and continue
+    if matches!(s[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
+        pushRune(s[i + 1], builder);
+        return Ok(2);
+    }
+    // If the escaped character is not a special character, it should be a hex-encoded character of the form \XX
+    // if it's not at least two characters long, it's a corrupted escaped character
+    if i + 2 >= s.len() {
+        return Err(goldap::NewError(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", s[i + 1])));
+    }
+    // Get the runes for the two characters after the escape character and convert them to a byte slice
+    let xx: String = s[i + 1..i + 3].iter().collect();
+    let xx = xx.as_bytes();
+    // If the two runes are not hex characters and result in more than two bytes when converted to a byte slice,
+    // it's a corrupted escaped character
+    if xx.len() != 2 {
+        return Err(goldap::NewError(34, format!("unable to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx))));
+    }
+    // Decode the hex-encoded character and add it to the builder
+    let (Some(a), Some(b)) = (hexDigit(xx[0]), hexDigit(xx[1])) else {
+        // hex.InvalidByteError: "encoding/hex: invalid byte: %#U" of the first invalid byte.
+        let bad = if hexDigit(xx[0]).is_none() { xx[0] } else { xx[1] };
+        return Err(goldap::NewError(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", fmtSharpU(bad))));
+    };
+    builder.push(a << 4 | b);
+    Ok(3)
+}
+
 /// DecodeDN - remove leading and trailing spaces from the attribute type and value and unescape any escaped
 /// characters in these fields (pulled from the go-ldap library by pkg).
 pub fn DecodeDN(str_: &str) -> Result<String> {
@@ -66,57 +116,13 @@ pub fn DecodeDN(str_: &str) -> Result<String> {
     let mut builder: Vec<u8> = Vec::new();
     let mut i = 0usize;
     while i < s.len() {
-        let c = s[i];
-        // If the character is not an escape character, just add it to the builder and continue
-        if c != '\\' {
-            let mut buf = [0u8; 4];
-            builder.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        if s[i] == '\\' {
+            i += decodeEscape(&s, i, &mut builder)?;
+        } else {
+            // If the character is not an escape character, just add it to the builder and continue
+            pushRune(s[i], &mut builder);
             i += 1;
-            continue;
         }
-        // If the escape character is the last character, it's a corrupted escaped character
-        if i + 1 >= s.len() {
-            let all: String = s.iter().collect();
-            return Err(goldap::NewError(34, format!("got corrupted escaped character: '{}'", all)));
-        }
-        // If the escaped character is a special character, just add it to the builder and continue
-        if matches!(s[i + 1], ' ' | '"' | '#' | '+' | ',' | ';' | '<' | '=' | '>' | '\\') {
-            let mut buf = [0u8; 4];
-            builder.extend_from_slice(s[i + 1].encode_utf8(&mut buf).as_bytes());
-            i += 2;
-            continue;
-        }
-        // If the escaped character is not a special character, it should be a hex-encoded character of the form \XX
-        // if it's not at least two characters long, it's a corrupted escaped character
-        if i + 2 >= s.len() {
-            return Err(goldap::NewError(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", s[i + 1])));
-        }
-        // Get the runes for the two characters after the escape character and convert them to a byte slice
-        let xx: String = s[i + 1..i + 3].iter().collect();
-        let xx = xx.as_bytes();
-        // If the two runes are not hex characters and result in more than two bytes when converted to a byte slice,
-        // it's a corrupted escaped character
-        if xx.len() != 2 {
-            return Err(goldap::NewError(34, format!("unable to decode escaped character: invalid byte: {}", String::from_utf8_lossy(xx))));
-        }
-        // Decode the hex-encoded character and add it to the builder
-        let hexval = |b: u8| -> Option<u8> {
-            match b {
-                b'0'..=b'9' => Some(b - b'0'),
-                b'a'..=b'f' => Some(b - b'a' + 10),
-                b'A'..=b'F' => Some(b - b'A' + 10),
-                _ => None,
-            }
-        };
-        match (hexval(xx[0]), hexval(xx[1])) {
-            (Some(a), Some(b)) => builder.push(a << 4 | b),
-            (a, _) => {
-                // hex.InvalidByteError: "encoding/hex: invalid byte: %#U" of the first invalid byte.
-                let bad = if a.is_none() { xx[0] } else { xx[1] };
-                return Err(goldap::NewError(34, format!("unable to decode escaped character: encoding/hex: invalid byte: {}", fmtSharpU(bad))));
-            }
-        }
-        i += 3;
     }
     // Go's strings.Builder holds raw bytes; invalid UTF-8 can only be reported lossily.
     Ok(String::from_utf8_lossy(&builder).into_owned())
@@ -139,7 +145,13 @@ pub fn LookupDN(conn: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<O
     let attrsToFetch = if attrs.len() > 0 { attrs.to_vec() } else { noAttrsSpec() };
 
     // Check if the DN is valid.
-    let searchRequest = goldap::NewSearchRequest(dn, goldap::ScopeBaseObject, goldap::NeverDerefAliases, 0, 0, false, "(objectClass=*)", attrsToFetch, None);
+    let searchRequest = goldap::SearchRequest {
+        BaseDN: dn.to_string(),
+        Scope: goldap::ScopeBaseObject,
+        Filter: "(objectClass=*)".to_string(),
+        Attributes: attrsToFetch,
+        ..Default::default()
+    };
 
     // This search should return at most one result as it is a base object search.
     let searchResult = match conn.Search(&searchRequest) {
@@ -160,13 +172,17 @@ pub fn LookupDN(conn: &mut goldap::Conn, dn: &str, attrs: &[String]) -> Result<O
         return Err(anyhow!("multiple DNs found for {} - this should not happen for a base object search", dn));
     }
 
-    let entry = &searchResult.Entries[0];
-    let foundDistName = NormalizeDN(&entry.DN)?;
-    let mut foundAttrs: HashMap<String, Vec<String>> = HashMap::with_capacity(entry.Attributes.len());
+    dnSearchResultOf(&searchResult.Entries[0]).map(Some)
+}
+
+// dnSearchResultOf - the normalized DN and the attributes of a search result entry.
+pub(super) fn dnSearchResultOf(entry: &goldap::Entry) -> Result<DNSearchResult> {
+    let normDN = NormalizeDN(&entry.DN)?;
+    let mut attrs: HashMap<String, Vec<String>> = HashMap::with_capacity(entry.Attributes.len());
     for attr in entry.Attributes.iter() {
-        foundAttrs.insert(attr.Name.clone(), attr.Values.clone());
+        attrs.insert(attr.Name.clone(), attr.Values.clone());
     }
-    Ok(Some(DNSearchResult { NormDN: foundDistName, ActualDN: entry.DN.clone(), Attributes: foundAttrs }))
+    Ok(DNSearchResult { NormDN: normDN, ActualDN: entry.DN.clone(), Attributes: attrs })
 }
 
 // ---------------------------------------------------------------------------------------------

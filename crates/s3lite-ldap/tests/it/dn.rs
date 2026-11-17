@@ -296,13 +296,23 @@ impl g::Control for Marker {
 
 #[test]
 fn search_request_construction() {
-    let r = g::NewSearchRequest("dc=x", g::ScopeSingleLevel, g::DerefAlways, 5, 6, true, "(a=b)", vec!["cn".into()], None);
+    let r = g::SearchRequest {
+        BaseDN: "dc=x".into(),
+        Scope: g::ScopeSingleLevel,
+        DerefAliases: g::DerefAlways,
+        SizeLimit: 5,
+        TimeLimit: 6,
+        TypesOnly: true,
+        Filter: "(a=b)".into(),
+        Attributes: vec!["cn".into()],
+        ..Default::default()
+    };
     assert_eq!((r.BaseDN.as_str(), r.Scope, r.DerefAliases, r.SizeLimit, r.TimeLimit, r.TypesOnly), ("dc=x", 1, 3, 5, 6, true));
     assert_eq!(r.Filter, "(a=b)");
     assert_eq!(r.Attributes, vec!["cn"]);
     assert!(r.Controls.is_empty());
     let ctl: Vec<Box<dyn g::Control>> = vec![Box::new(g::ControlString { ControlType: "1.2.3.4".into(), Criticality: true, ControlValue: "v".into() }), Box::new(Marker)];
-    let r = g::NewSearchRequest("", g::ScopeBaseObject, g::NeverDerefAliases, 0, 0, false, "(a=b)", vec![], Some(ctl));
+    let r = g::SearchRequest { Filter: "(a=b)".into(), Controls: ctl, ..Default::default() };
     assert_eq!(r.Controls.len(), 2);
     assert_eq!(r.Controls[0].GetControlType(), "1.2.3.4");
     assert!(r.Controls[0].as_control_string().is_some());
