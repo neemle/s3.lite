@@ -187,7 +187,7 @@ def bucket_update():
 def bucket_status():
     rc, out = repl_ls("rsrc")
     res("repl-ls", rc == 0, out)
-    r = admin("GET", "/minio/admin/v3/list-remote-targets?bucket=rsrc&type=replication")
+    r = admin("GET", "/api/v1/buckets/rsrc/replication-targets?type=replication")
     res("repl-list-remote-targets-rest", r.status_code == 200 and HOSTB in r.text, f"{r.status_code} {r.text[:200]}")
     # replication metrics endpoint answers
     import requests

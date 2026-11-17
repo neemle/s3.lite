@@ -1,5 +1,5 @@
 //! DOS-83: persistent multi-pool state written by the Go reference and by the Rust port while a decommission of pool 2, a
-//! rebalance and a drive that missed writes were in progress (scripts/go_oracle/pools2_suite.sh, fixtures cut by mp_extract.py).
+//! rebalance and a drive that missed writes were in progress (fixtures cut from a Go reference run).
 //! Both sides must read the files of the other and write the same msgp layout (field names, types, order), because a volume has
 //! to be mountable by either binary after the other one was killed half way.
 //!  * pool_*_decom_p2_killed.bin     .minio.sys/pool.bin: pool 2 (index 1) decommission SIGKILLed with buckets queued;

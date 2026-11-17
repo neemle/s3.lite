@@ -7,12 +7,9 @@
 # --tls        https between all nodes and for every client: a self-signed cert (SAN node1..node8) in the volume
 #               s3lite-mixed-tls-certs, also installed as CA, so the grid websocket (wss), peer REST, storage REST and lock REST all run over TLS
 # STAGGER=<s>   start the nodes in reverse order, <s> seconds apart (peers boot late)
-# phases  default: up,cross,heal,kill-rust,restart-rust,rollback,reverse  (see run_phase below)
+# phases  default: up,cross,kill-rust,restart-rust,rollback,reverse  (see run_phase below)
 #           up            start all nodes, wait for the S3 API of each
 #           cross         PUT / multipart / versions / delete through every node, GET + list through every node
-#           admin         admin info through every node (ServerInfo over the grid); IAM users/policies/service accounts and
-#                         config written through one node must be visible through all others (peer REST over the grid)
-#           heal          admin heal (deep) through the first Go node and the first Rust node
 #           kill-rust     docker kill every Rust node; the Go nodes must still read everything; PUT must fail
 #           restart-rust  start the killed Rust nodes again as Rust: rejoin, write, read
 #           rollback      stop all Rust nodes and start them as Go on the same drives: everything readable, writes work
@@ -22,7 +19,7 @@
 #           reverse       replace the Go nodes by Rust nodes one by one (rolling migration to Rust): reads/writes after each step
 #           tls-wrong-ca, tls-wrong-trust, tls-expired, tls-san, tls-plain, tls-rotate   (need --tls, use --drives 1 and 4 nodes)
 #                         TLS negative cases, see the block above tls_negative: one node ($NEG_NODE, default the last) is broken, the
-#                         cluster is observed (signature lines in tlsneg.sig: S3 status + admin info peers per node, log texts), the node is
+#                         cluster is observed (signature lines in tlsneg.sig: S3 status + health probes per node, log texts), the node is
 #                         fixed and the cluster must recover. Run each phase with go,go,go,go / rust,rust,rust,rust / go,rust,go,rust and
 #                         diff the tlsneg.sig files (kind names removed): the three clusters must fail the same way.
 # Needs: docker; the Go oracle binary .check/go_bin/silo-go (scripts/go_oracle); the Rust debug binary in the build volume
@@ -31,7 +28,7 @@
 set -u
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
-KINDS="go,rust"; DRIVES=2; CAPTURE=0; KEEP=0; TLS=0; TLS_CA=0; PHASES="up,cross,admin,heal,kill-rust,restart-rust,rollback,reverse"
+KINDS="go,rust"; DRIVES=2; CAPTURE=0; KEEP=0; TLS=0; TLS_CA=0; PHASES="up,cross,kill-rust,restart-rust,rollback,reverse"
 LOGDIR=".check/mixed_docker/logs/run-$(date +%Y%m%d-%H%M%S)"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -46,7 +43,7 @@ NET=$PFX-net
 BIN_VOL="${SILO_TARGET_VOL:-silo-target-mixed}"
 RUST_BIN=/cargo-target/debug/s3lite
 W="$PWD"; if command -v cygpath >/dev/null 2>&1; then W="$(cygpath -w "$PWD")"; fi
-GOBIN_DIR="${GOBIN_DIR:-$W/.check/go_bin}"   # GOBIN_DIR=<docker volume> (with silo-go, oracle-admin) avoids reading the binary through a bind mount
+GOBIN_DIR="${GOBIN_DIR:-$W/.check/go_bin}"   # GOBIN_DIR=<docker volume> (with silo-go) avoids reading the binary through a bind mount
 PYIMG=s3lite-grid-boto3
 ROOT_USER=minioadmin; ROOT_PASS=minioadmin
 SCHEME=http; TLS_ARGS=""; TLS_MOUNT=""; TLS_VOL=$PFX-tls-certs
@@ -161,63 +158,6 @@ phase_cross() {
     if [ -n "$s" ] && [ "$s" = "$first" ]; then ok "listing digest identical on node$i ($s)"; else bad "listing digest differs on node$i: '$s' vs '$first'"; fi
   done
   snap_logs cross
-}
-
-admin_cli() { # admin_cli <idx> [args...]  (admin_types client built from go-src: .check/go_bin/oracle-admin)
-  local i="$1"; shift
-  docker run --rm --network "$NET" -v "$GOBIN_DIR:/b:ro" alpine /b/oracle-admin "$SCHEME://node$i:9000" $ROOT_USER $ROOT_PASS "$@"
-}
-
-phase_admin() {
-  say "admin: admin info, IAM + config written through one node, read through the others"
-  local i w
-  for i in $(seq 1 "$N"); do
-    chk "admin info through node$i (${KIND[$((i-1))]}): $N servers online, $((N*DRIVES)) drives ok" admininfo "$(ep "$i")" "$N" "$((N*DRIVES))"
-  done
-  chk "bucket plain" mkbucket "$(ep 1)" plain
-  w=1
-  if admin_cli "$w" > "$LOGDIR/admin.write.node$w.txt" 2>&1; then ok "admin writes (users, group, policies, service accounts, config) through node$w (${KIND[$((w-1))]})"; else bad "admin writes through node$w: $(tail -2 "$LOGDIR/admin.write.node$w.txt" | tr '
-' ' ')"; fi
-  local ref=""
-  for i in $(seq 1 "$N"); do
-    admin_cli "$i" dump 2>"$LOGDIR/admin.dump.node$i.err" | python -c "
-import json,sys
-t=sys.stdin.read(); d=json.loads(t[t.index('{'):])
-d.pop('policy_names',None)   # built-in canned policy set belongs to the binary, not to the cluster state
-def norm(x):                  # Go keeps policy Action/Resource sets in maps: their JSON order differs per node and reload
-    if isinstance(x,dict):
-        for k in list(x):
-            if k in ('Action','NotAction','Resource','NotResource') and isinstance(x[k],list): x[k]=sorted(x[k])
-            else: x[k]=norm(x[k])
-    elif isinstance(x,list): x=[norm(v) for v in x]
-    elif isinstance(x,str) and x.startswith('{'):
-        try: x=norm(json.loads(x))
-        except ValueError: pass
-    return x
-d=norm(d)
-print(json.dumps(d,sort_keys=True,indent=1))" > "$LOGDIR/admin.dump.node$i.json" 2>>"$LOGDIR/admin.dump.node$i.err"
-    if [ -s "$LOGDIR/admin.dump.node$i.json" ] && grep -q oracleuser "$LOGDIR/admin.dump.node$i.json"; then
-      if [ -z "$ref" ]; then ref="$LOGDIR/admin.dump.node$i.json"; ok "admin dump through node$i (${KIND[$((i-1))]}) shows the users written through node$w"
-      elif cmp -s "$ref" "$LOGDIR/admin.dump.node$i.json"; then ok "admin dump through node$i (${KIND[$((i-1))]}) identical to the first"
-      else bad "admin dump through node$i differs: $(diff "$ref" "$LOGDIR/admin.dump.node$i.json" | head -5 | tr '
-' ' ')"; fi
-    else bad "admin dump through node$i (${KIND[$((i-1))]}) empty or without the users: $(head -c 300 "$LOGDIR/admin.dump.node$i.err")"; fi
-  done
-  snap_logs admin
-}
-
-phase_heal() {
-  say "heal: admin heal through the first Go and the first Rust node"
-  local k i
-  for k in go rust; do
-    i=$(first_of "$k"); [ -z "$i" ] && continue
-    if docker run --rm --network "$NET" -v "$GOBIN_DIR:/b:ro" alpine /b/oracle-admin "$SCHEME://node$i:9000" $ROOT_USER $ROOT_PASS heal > "$LOGDIR/heal.node$i.$k.txt" 2>&1; then
-      ok "admin heal via node$i ($k): $(tail -1 "$LOGDIR/heal.node$i.$k.txt" | tr -d '\r' | cut -c1-120)"
-    else
-      bad "admin heal via node$i ($k): $(tail -2 "$LOGDIR/heal.node$i.$k.txt" | tr -d '\r' | tr '\n' ' ' | cut -c1-200)"
-    fi
-  done
-  verify_via "after heal" $(seq 1 "$N")
 }
 
 phase_kill_rust() {
@@ -415,7 +355,7 @@ run_phase() { case "$1" in
   tls-san) tls_negative san;; tls-plain) tls_negative plain;;
   tls-rotate) tls_rotate;;
   bootstrap-reject) phase_bootstrap_reject;;
-  up) phase_up;; cross) phase_cross;; admin) phase_admin;; heal) phase_heal;; kill-rust) phase_kill_rust;; restart-rust) phase_restart_rust;;
+  up) phase_up;; cross) phase_cross;; kill-rust) phase_kill_rust;; restart-rust) phase_restart_rust;;
   rollback) phase_rollback;; reverse) phase_reverse;; *) echo "unknown phase $1"; return 2;; esac; }
 
 make_ca_certs() { # CA (CN=s3lite-test-ca) -> leaf for node1..node8 + localhost; only the CA is installed in certs/CAs

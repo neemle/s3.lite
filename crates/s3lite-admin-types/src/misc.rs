@@ -6,7 +6,6 @@ use super::users::str_newtype;
 /// AdminAPIVersion - admin api version used in the request.
 pub const AdminAPIVersion: &str = "v3";
 pub const AdminAPIVersionV2: &str = "v2";
-pub const adminAPIPrefix: &str = "/minio/admin/v3";
 
 // ---------------------------------------------------------------------------------------------
 // Service actions (service-commands.go)

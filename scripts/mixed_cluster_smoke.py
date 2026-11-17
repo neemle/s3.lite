@@ -8,7 +8,7 @@ usage: mixed_cluster_smoke.py <command> <endpoint> [args]
   list <tag,tag,...>         ListObjectsV2 / ListObjectVersions through <endpoint> must show exactly the scenario's keys
   put <bucket> <key> <size>  single PUT;   get <bucket> <key> <size>  single GET + compare
   putfail <bucket> <key> <size>  PUT must fail (write quorum lost)
-  probe                      one line: what an operator sees through <endpoint> (S3 ListBuckets status, admin info peers);
+  probe                      one line: what an operator sees through <endpoint> (S3 ListBuckets status, health probes);
                              SMOKE_CA=<ca.crt> verifies the server certificate (TLS negative phases), else SMOKE_INSECURE applies
 Content is generated from the key, so any node can verify what any other node wrote. Exit code 0 = all checks passed.
 """
@@ -206,39 +206,23 @@ def list_check(s3, tags):
     return got, vs
 
 
-def admin_get(ep, path):
-    import json
+def health_get(ep, path):
+    """GET <endpoint><path> without credentials (the health probes are public); returns the HTTP status."""
+    import os
+    import ssl
+    import urllib.error
     import urllib.request
-    from botocore.auth import S3SigV4Auth
-    from botocore.awsrequest import AWSRequest
-    from botocore.credentials import Credentials
-    req = AWSRequest(method="GET", url=ep + path)
-    S3SigV4Auth(Credentials(AK, SK), "s3", "us-east-1").add_auth(req)
     ctx = None
     if os.environ.get("SMOKE_CA"):
-        import ssl
         ctx = ssl.create_default_context(cafile=os.environ["SMOKE_CA"])
     elif os.environ.get("SMOKE_INSECURE") == "1":
-        import ssl
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-    r = urllib.request.urlopen(urllib.request.Request(ep + path, headers=dict(req.headers.items())), timeout=60, context=ctx)
-    return json.loads(r.read())
-
-
-def admin_info(ep, want_servers, want_drives):
-    """GET /minio/admin/v3/info through <ep>: every server of the cluster is listed online with its drives
-    (ServerInfo peer RPC over the grid to the other nodes)."""
-    info = admin_get(ep, "/minio/admin/v3/info")
-    servers = info.get("servers", [])
-    online = [s for s in servers if s.get("state") == "online"]
-    assert len(online) == want_servers, "servers online %d of %d: %s" % (
-        len(online), len(servers), [(s.get("endpoint"), s.get("state")) for s in servers])
-    drives = [d for s in servers for d in s.get("drives", [])]
-    ok = [d for d in drives if d.get("state") == "ok"]
-    assert len(ok) == want_drives, "drives ok %d of %d: %s" % (len(ok), len(drives), [(d.get("endpoint"), d.get("state")) for d in drives])
-    print("OK admininfo servers=%d drives=%d versions=%s" % (len(online), len(ok), sorted(set(s.get("version", "?") for s in servers))))
+    try:
+        return urllib.request.urlopen(ep + path, timeout=20, context=ctx).status
+    except urllib.error.HTTPError as e:
+        return e.code
 
 
 def short_err(e):
@@ -260,23 +244,20 @@ def probe_s3(ep):
         return "%s: %s" % (type(e).__name__, short_err(e))
 
 
-def probe_admin(ep):
-    import urllib.error
-    try:
-        info = admin_get(ep, "/minio/admin/v3/info")
-    except urllib.error.HTTPError as e:
-        return "HTTP %d %s" % (e.code, short_err(e.read()))
-    except Exception as e:  # noqa
-        return "%s: %s" % (type(e).__name__, short_err(e))
-    servers = sorted("%s=%s" % (s.get("endpoint"), s.get("state")) for s in info.get("servers", []))
-    drives = [d.get("state") for s in info.get("servers", []) for d in s.get("drives", [])]
-    return "%s drives=%d/%d" % (",".join(servers), drives.count("ok"), len(drives))
+def probe_health(ep):
+    out = []
+    for name in ("live", "ready"):
+        try:
+            out.append("%s=%s" % (name, health_get(ep, "/minio/health/" + name)))
+        except Exception as e:  # noqa
+            out.append("%s=%s: %s" % (name, type(e).__name__, short_err(e)))
+    return " ".join(out)
 
 
 def main():
     cmd, ep = sys.argv[1], sys.argv[2]
     if cmd == "probe":
-        print("s3=%s | admin=%s" % (probe_s3(ep), probe_admin(ep)))
+        print("s3=%s | health %s" % (probe_s3(ep), probe_health(ep)))
         return
     args = sys.argv[3:]
     s3 = client(ep)
@@ -294,8 +275,6 @@ def main():
         tags = args[0].split(",")
         got, vs = list_check(s3, tags)
         print("SNAPSHOT", hashlib.sha256(repr((got, vs)).encode()).hexdigest()[:16])
-    elif cmd == "admininfo":
-        admin_info(ep, int(args[0]), int(args[1]))
     elif cmd == "mkbucket":
         ensure_bucket(s3, args[0], versioned=len(args) > 1 and args[1] == "versioned")
         print("OK mkbucket", args[0])
