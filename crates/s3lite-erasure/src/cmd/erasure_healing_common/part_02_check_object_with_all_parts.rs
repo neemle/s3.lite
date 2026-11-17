@@ -118,7 +118,7 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
 
         // Always check data, if we got it.
         let metaData: &[u8] = meta.Data.as_deref().unwrap_or(&[]);
-        if (metaData.len() > 0 || meta.Size == 0) && meta.Parts.len() > 0 {
+        if (!metaData.is_empty() || meta.Size == 0) && !meta.Parts.is_empty() {
             let checksumInfo = meta.Erasure.GetChecksumInfo(meta.Parts[0].Number as i64);
             let mut rd = std::io::Cursor::new(metaData);
             let verifyErr = bitrotVerify(&mut rd,
