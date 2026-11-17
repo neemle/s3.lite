@@ -330,7 +330,7 @@ fn legacy_usage_cache_entries_are_tuples() {
     let n = sizeHistogram::default().0.len();
     b.push(0xdc);
     b.extend_from_slice(&(n as u16).to_be_bytes());
-    b.extend(std::iter::repeat(0u8).take(n));
+    b.extend(std::iter::repeat_n(0u8, n));
     b.extend_from_slice(&[0x91]);
     b.extend_from_slice(&s("child"));
     let mut e = dataUsageEntryV2::default();
@@ -369,13 +369,13 @@ fn go_string_bytes_roundtrip_for_any_bytes() {
             v.extend_from_slice("héllo €".as_bytes());
         }
         let st = msgp::GoStringFromBytes(&v);
-        assert_eq!(&msgp::GoStringToBytes(&st)[..], &v[..], "round trip of {:02x?}", v);
+        assert_eq!(&msgp::GoStringToBytes(&st)[..], &v[..], "round trip of {v:02x?}");
         // and through the msgp string encoding
         let enc = msgp::AppendStringFromBytes(Vec::new(), &v);
         let (dec, rest) = msgp::ReadStringBytes(&enc).unwrap();
         assert!(rest.is_empty());
         assert_eq!(dec, st);
-        assert_eq!(msgp::AppendString(Vec::new(), &dec), enc, "re-encoded bytes differ for {:02x?}", v);
+        assert_eq!(msgp::AppendString(Vec::new(), &dec), enc, "re-encoded bytes differ for {v:02x?}");
         // the HTTP header shim carries the same escape: an incoming header value and a stored value agree
         assert_eq!(s3lite_api::vendor::net_textproto::HeaderValueString(&v), st);
         assert_eq!(&s3lite_api::vendor::net_textproto::HeaderValueBytes(&st)[..], &v[..]);

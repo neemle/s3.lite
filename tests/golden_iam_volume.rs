@@ -31,12 +31,12 @@ fn fixture(name: &str) -> PathBuf {
 fn volume(name: &str) -> Vol {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let tmp = TempDir::new(&format!("iamvol-{}-{}", name, N.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
-    untar(&gunzip(&read(&fixture(&format!("{}.tgz", name)))), tmp.path());
-    let drives: Vec<PathBuf> = (1..=4).map(|i| tmp.path().join(format!("d{}", i))).collect();
+    untar(&gunzip(&read(&fixture(&format!("{name}.tgz")))), tmp.path());
+    let drives: Vec<PathBuf> = (1..=4).map(|i| tmp.path().join(format!("d{i}"))).collect();
     for d in &drives {
         assert!(d.join(".minio.sys").is_dir(), "{} missing", d.display());
     }
-    let manifest: Value = serde_json::from_slice(&read(&fixture(&format!("{}.manifest.json", name)))).unwrap();
+    let manifest: Value = serde_json::from_slice(&read(&fixture(&format!("{name}.manifest.json")))).unwrap();
     Vol { _tmp: tmp, drives, manifest }
 }
 
@@ -66,7 +66,7 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
     }
     let (fi, _) = found[0].clone();
     if fi.Size == 0 {
-        return Some((Vec::new(), fi.Metadata.clone()));
+        return Some((Vec::new(), fi.Metadata));
     }
     let e = NewErasure(&Ctx::background(), fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks, fi.Erasure.BlockSize).ok()?;
     shards.resize(fi.Erasure.DataBlocks + fi.Erasure.ParityBlocks, Vec::new());
@@ -77,17 +77,17 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
         }
         let mut h = HighwayHash256S.New();
         h.Write(&raw[32..]).unwrap();
-        assert_eq!(h.Sum(&[]), &raw[..32], "bitrot hash of {} on a drive", rel);
+        assert_eq!(h.Sum(&[]), &raw[..32], "bitrot hash of {rel} on a drive");
         shards[f.Erasure.Index - 1] = raw[32..].to_vec();
     }
     e.DecodeDataBlocks(&mut shards).ok()?;
     let mut out: Vec<u8> = shards[..fi.Erasure.DataBlocks].concat();
     out.truncate(fi.Size as usize);
-    Some((out, fi.Metadata.clone()))
+    Some((out, fi.Metadata))
 }
 
 fn must_read(v: &Vol, rel: &str) -> Vec<u8> {
-    read_obj(&v.drives, rel).unwrap_or_else(|| panic!("{} not readable through erasure", rel))
+    read_obj(&v.drives, rel).unwrap_or_else(|| panic!("{rel} not readable through erasure"))
 }
 
 /// iam_file returns the plaintext JSON of a config/iam file: Go encrypts with the KMS (static key) when one
@@ -96,24 +96,20 @@ fn iam_file(v: &Vol, rel: &str, kms: Option<&s3lite_api::internal::kms::KMS>) ->
     let raw = must_read(v, rel);
     match kms {
         None => {
-            assert!(std::str::from_utf8(&raw).is_ok(), "{} should be plain JSON on a volume without KMS", rel);
+            assert!(std::str::from_utf8(&raw).is_ok(), "{rel} should be plain JSON on a volume without KMS");
             raw
         }
         Some(k) => {
-            assert!(std::str::from_utf8(&raw).is_err() || raw[0] == 1, "{} should be encrypted", rel);
-            let ctx = s3lite_api::internal::kms::Context::from([(".minio.sys".to_string(), format!(".minio.sys/{}", rel))]);
+            assert!(std::str::from_utf8(&raw).is_err() || raw[0] == 1, "{rel} should be encrypted");
+            let ctx = s3lite_api::internal::kms::Context::from([(".minio.sys".to_string(), format!(".minio.sys/{rel}"))]);
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            rt.block_on(s3lite_api::internal::config::DecryptBytes(k, &raw, &ctx)).unwrap_or_else(|e| panic!("decrypt {}: {:#}", rel, e))
+            rt.block_on(s3lite_api::internal::config::DecryptBytes(k, &raw, &ctx)).unwrap_or_else(|e| panic!("decrypt {rel}: {e:#}"))
         }
     }
 }
 
 fn kms_for(name: &str) -> Option<Box<s3lite_api::internal::kms::KMS>> {
-    if name == "vol_kms" {
-        Some(s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap())
-    } else {
-        None
-    }
+    (name == "vol_kms").then(|| s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap())
 }
 
 const VOLS: [&str; 2] = ["vol_plain", "vol_kms"];
@@ -145,8 +141,8 @@ fn same_json(what: &str, go: &[u8], rust: &[u8]) {
             o => o,
         }
     }
-    let a: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(go).unwrap_or_else(|e| panic!("{}: go json: {}", what, e))));
-    let b: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(rust).unwrap_or_else(|e| panic!("{}: rust json: {}", what, e))));
+    let a: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(go).unwrap_or_else(|e| panic!("{what}: go json: {e}"))));
+    let b: Value = sort_string_arrays(drop_empty_token(serde_json::from_slice(rust).unwrap_or_else(|e| panic!("{what}: rust json: {e}"))));
     assert_eq!(a, b, "{}", show_diff(what, go, rust));
     if go != rust {
         eprintln!("note: {} is not byte identical to Go's output:
@@ -167,7 +163,7 @@ fn format_json_v3() {
         let mut this_ids = Vec::new();
         for d in &v.drives {
             let raw = read(&d.join(".minio.sys").join("format.json"));
-            let f: formatErasureV3 = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{}: {}", name, e));
+            let f: formatErasureV3 = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(f.formatMetaV1.Version, "1");
             assert_eq!(f.formatMetaV1.Format, "xl");
             assert_eq!(f.Erasure.Version, "3");
@@ -202,74 +198,74 @@ fn iam_identity_and_policy_files() {
 
         // users
         for (user, rec) in v.manifest["users"].as_object().unwrap() {
-            let raw = iam_file(&v, &format!("config/iam/users/{}/identity.json", user), k);
+            let raw = iam_file(&v, &format!("config/iam/users/{user}/identity.json"), k);
             let mut u = UserIdentity::default();
-            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} {}: {}", name, user, e));
+            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{name} {user}: {e}"));
             assert_eq!(u.Credentials.AccessKey, *user);
             assert_eq!(u.Credentials.SecretKey, rec["secret"].as_str().unwrap());
             let want_status = if rec["status"] == "enabled" { "on" } else { "off" };
-            assert_eq!(u.Credentials.Status, want_status, "{}", user);
+            assert_eq!(u.Credentials.Status, want_status, "{user}");
             assert_eq!(u.Version, 1);
             let again = marshalIamAny(&u).unwrap();
-            same_json(&format!("{} identity.json re-encode", user), &raw, &again);
+            same_json(&format!("{user} identity.json re-encode"), &raw, &again);
         }
 
         // service accounts
         for sa in v.manifest["serviceAccounts"].as_array().unwrap() {
             let ak = sa["access"].as_str().unwrap();
-            let raw = iam_file(&v, &format!("config/iam/service-accounts/{}/identity.json", ak), k);
+            let raw = iam_file(&v, &format!("config/iam/service-accounts/{ak}/identity.json"), k);
             let mut u = UserIdentity::default();
-            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} svc {}: {}", name, ak, e));
+            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{name} svc {ak}: {e}"));
             assert_eq!(u.Credentials.AccessKey, ak);
             assert_eq!(u.Credentials.SecretKey, sa["secret"].as_str().unwrap());
             assert_eq!(u.Credentials.ParentUser, sa["parent"].as_str().unwrap());
-            assert!(u.Credentials.IsServiceAccount(), "{} must be a service account (sa-policy claim)", ak);
+            assert!(u.Credentials.IsServiceAccount(), "{ak} must be a service account (sa-policy claim)");
             if sa["inlinePolicy"] == true {
                 assert!(!u.Credentials.IsImpliedPolicy());
             }
             let again = marshalIamAny(&u).unwrap();
-            same_json(&format!("{} svc identity.json re-encode", ak), &raw, &again);
+            same_json(&format!("{ak} svc identity.json re-encode"), &raw, &again);
         }
 
         // STS
         for s in v.manifest["sts"].as_array().unwrap() {
             let ak = s["access"].as_str().unwrap();
-            let raw = iam_file(&v, &format!("config/iam/sts/{}/identity.json", ak), k);
+            let raw = iam_file(&v, &format!("config/iam/sts/{ak}/identity.json"), k);
             let mut u = UserIdentity::default();
-            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{} sts {}: {}", name, ak, e));
+            unmarshalIamAny(&raw, &mut u).unwrap_or_else(|e| panic!("{name} sts {ak}: {e}"));
             assert_eq!(u.Credentials.AccessKey, ak);
             assert_eq!(u.Credentials.SessionToken, s["token"].as_str().unwrap());
             assert_eq!(u.Credentials.ParentUser, "alice");
             assert!(u.Credentials.IsTemp());
             let again = marshalIamAny(&u).unwrap();
-            same_json(&format!("{} sts identity.json re-encode", ak), &raw, &again);
+            same_json(&format!("{ak} sts identity.json re-encode"), &raw, &again);
         }
 
         // groups
         for (g, members) in v.manifest["groups"].as_object().unwrap() {
-            let raw = iam_file(&v, &format!("config/iam/groups/{}/members.json", g), k);
+            let raw = iam_file(&v, &format!("config/iam/groups/{g}/members.json"), k);
             let mut gi = GroupInfo::default();
-            unmarshalIamAny(&raw, &mut gi).unwrap_or_else(|e| panic!("{} group {}: {}", name, g, e));
+            unmarshalIamAny(&raw, &mut gi).unwrap_or_else(|e| panic!("{name} group {g}: {e}"));
             let want: Vec<String> = members.as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect();
             let mut got = gi.Members.clone();
             got.sort();
-            let mut w = want.clone();
+            let mut w = want;
             w.sort();
-            assert_eq!(got, w, "{} members", g);
+            assert_eq!(got, w, "{g} members");
             let again = marshalIamAny(&gi).unwrap();
-            same_json(&format!("{} members.json re-encode", g), &raw, &again);
+            same_json(&format!("{g} members.json re-encode"), &raw, &again);
         }
 
         // canned policies
         for (p, body) in v.manifest["policies"].as_object().unwrap() {
-            let raw = iam_file(&v, &format!("config/iam/policies/{}/policy.json", p), k);
+            let raw = iam_file(&v, &format!("config/iam/policies/{p}/policy.json"), k);
             let mut doc = PolicyDoc::default();
-            unmarshalIamAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{} policy {}: {}", name, p, e));
+            unmarshalIamAny(&raw, &mut doc).unwrap_or_else(|e| panic!("{name} policy {p}: {e}"));
             assert_eq!(doc.Version, 1);
             assert!(!doc.Policy.Statements.is_empty());
             assert!(!doc.CreateDate.is_zero());
             let again = marshalIamAny(&doc).unwrap();
-            same_json(&format!("{} policy.json re-encode", p), &raw, &again);
+            same_json(&format!("{p} policy.json re-encode"), &raw, &again);
             // what the admin API stored must round trip through the policy parser as well
             let parsed = s3lite_api::pkg::policy::ParseConfig(std::io::Cursor::new(body.as_str().unwrap().as_bytes().to_vec()));
             assert!(parsed.is_ok(), "{}: {:?}", p, parsed.err());
@@ -281,13 +277,13 @@ fn iam_identity_and_policy_files() {
             if pols.is_empty() {
                 continue;
             }
-            let raw = iam_file(&v, &format!("config/iam/policydb/users/{}.json", user), k);
+            let raw = iam_file(&v, &format!("config/iam/policydb/users/{user}.json"), k);
             let mut mp = MappedPolicy::default();
-            unmarshalIamAny(&raw, &mut mp).unwrap_or_else(|e| panic!("{} mapping {}: {}", name, user, e));
+            unmarshalIamAny(&raw, &mut mp).unwrap_or_else(|e| panic!("{name} mapping {user}: {e}"));
             let want: Vec<&str> = pols.iter().map(|p| p.as_str().unwrap()).collect();
             assert_eq!(mp.Policies, want.join(","));
             let again = marshalIamAny(&mp).unwrap();
-            same_json(&format!("{} policydb re-encode", user), &raw, &again);
+            same_json(&format!("{user} policydb re-encode"), &raw, &again);
         }
         let raw = iam_file(&v, "config/iam/policydb/groups/devs.json", k);
         let mut mp = MappedPolicy::default();
@@ -305,7 +301,7 @@ fn server_config_and_history() {
         let kms = kms_for(name);
         let k = kms.as_deref();
         let raw = iam_file(&v, "config/config.json", k);
-        let cfg: s3lite_api::internal::config::Config = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{} config.json: {}", name, e));
+        let cfg: s3lite_api::internal::config::Config = serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{name} config.json: {e}"));
         // keys set through the admin API are persisted
         let sc = cfg.0.get("storage_class").expect("storage_class subsystem");
         let kvs = sc.get("_").expect("default target");
@@ -326,10 +322,10 @@ fn server_config_and_history() {
         let b: Value = norm(serde_json::from_slice(&again).unwrap());
         if a != b {
             for (k, va) in a.as_object().unwrap() {
-                assert_eq!(Some(va), b.get(k), "config.json subsystem {} differs", k);
+                assert_eq!(Some(va), b.get(k), "config.json subsystem {k} differs");
             }
             for k in b.as_object().unwrap().keys() {
-                assert!(a.get(k).is_some(), "config.json subsystem {} appeared on re-encode", k);
+                assert!(a.get(k).is_some(), "config.json subsystem {k} appeared on re-encode");
             }
         }
 
@@ -337,12 +333,12 @@ fn server_config_and_history() {
         let mut found = 0;
         for d in std::fs::read_dir(v.drives[0].join(".minio.sys/config/history")).unwrap() {
             let id = d.unwrap().file_name().into_string().unwrap();
-            let kv = iam_file(&v, &format!("config/history/{}", id), k);
+            let kv = iam_file(&v, &format!("config/history/{id}"), k);
             let txt = String::from_utf8(kv).unwrap();
-            assert!(txt.contains('='), "{}: {}", id, txt);
+            assert!(txt.contains('='), "{id}: {txt}");
             found += 1;
         }
-        assert!(found >= 3, "{} history entries", found);
+        assert!(found >= 3, "{found} history entries");
     }
 }
 
@@ -352,15 +348,15 @@ fn bucket_metadata_bin_from_go() {
         let v = volume(name);
         for b in v.manifest["buckets"].as_array().unwrap() {
             let b = b.as_str().unwrap();
-            let data = must_read(&v, &format!("buckets/{}/.metadata.bin", b));
+            let data = must_read(&v, &format!("buckets/{b}/.metadata.bin"));
             assert_eq!(u16::from_le_bytes([data[0], data[1]]), 1, "format");
             assert_eq!(u16::from_le_bytes([data[2], data[3]]), 1, "version");
             let mut bm = BucketMetadata::default();
-            let rest = bm.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{} {}: {:#}", name, b, e));
+            let rest = bm.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{name} {b}: {e:#}"));
             assert!(rest.is_empty());
             assert_eq!(bm.Name, b);
             let again = bm.MarshalMsg(Vec::new()).unwrap();
-            assert_eq!(again, &data[4..], "{} {}: BucketMetadata re-encode must be byte identical", name, b);
+            assert_eq!(again, &data[4..], "{name} {b}: BucketMetadata re-encode must be byte identical");
         }
         // contents semantics
         let data = must_read(&v, "buckets/data1/.metadata.bin");
@@ -386,7 +382,7 @@ fn bucket_metadata_bin_from_go() {
             eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
             let targets = rt
                 .block_on(parseBucketTargetConfig("data1", &bm.BucketTargetsConfigJSON, &bm.BucketTargetsConfigMetaJSON))
-                .unwrap_or_else(|e| panic!("decrypt bucket targets: {:#}", e))
+                .unwrap_or_else(|e| panic!("decrypt bucket targets: {e:#}"))
                 .expect("targets");
             assert_eq!(targets.Targets.len(), 1);
             assert_eq!(targets.Targets[0].TargetBucket, "repl-dst");
@@ -471,7 +467,7 @@ fn tier_config_bin_from_go() {
         assert_eq!(u16::from_le_bytes([data[0], data[1]]), 1, "tier format");
         assert_eq!(u16::from_le_bytes([data[2], data[3]]), 2, "tier version");
         let mgr = NewTierConfigMgr(app());
-        let rest = mgr.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{}: {:#}", name, e));
+        let rest = mgr.UnmarshalMsg(&data[4..]).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         assert!(rest.is_empty());
         let tiers = mgr.Tiers.read();
         let t = tiers.get("WARMTIER").expect("WARMTIER");
@@ -483,7 +479,7 @@ fn tier_config_bin_from_go() {
         assert_eq!(m.AccessKey, "rootuser");
         drop(tiers);
         let again = mgr.MarshalMsg(Vec::new()).unwrap();
-        assert_eq!(again, &data[4..], "{}: tier-config.bin msgp must be byte identical to Go's", name);
+        assert_eq!(again, &data[4..], "{name}: tier-config.bin msgp must be byte identical to Go's");
     }
 }
 
@@ -510,15 +506,15 @@ fn site_replication_state_from_go() {
     let _a: Value = serde_json::from_slice(&raw).unwrap();
     let b: Value = serde_json::from_slice(&again).unwrap();
     for k in ["version", "srState"] {
-        assert!(b.get(k).is_some(), "{} lost", k);
+        assert!(b.get(k).is_some(), "{k} lost");
     }
     for k in ["name", "peers", "serviceAccountAccessKey", "updatedAt"] {
-        assert!(b["srState"].get(k).is_some(), "srState.{} lost", k);
+        assert!(b["srState"].get(k).is_some(), "srState.{k} lost");
     }
     same_json("site replication state.json", &raw, &again);
     // IAM entries created by site replication (service account of the replicator) are ordinary IAM files
     let sa = want["serviceAccountAccessKey"].as_str().unwrap();
-    let raw = must_read(&v, &format!("config/iam/service-accounts/{}/identity.json", sa));
+    let raw = must_read(&v, &format!("config/iam/service-accounts/{sa}/identity.json"));
     let mut u = UserIdentity::default();
     unmarshalIamAny(&raw, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, sa);
@@ -549,7 +545,7 @@ fn legacy_layouts_written_by_old_releases() {
     bm.Name = "legacy1".to_string();
     let mut configs = std::collections::HashMap::new();
     for f in ["policy.json", "lifecycle.xml", "notification.xml", "bucket-encryption.xml", "tagging.xml", "quota.json"] {
-        configs.insert(f.to_string(), must_read(&v, &format!("buckets/legacy1/{}", f)));
+        configs.insert(f.to_string(), must_read(&v, &format!("buckets/legacy1/{f}")));
     }
     bm.applyLegacyConfigs(&configs);
     assert!(String::from_utf8_lossy(&bm.PolicyConfigJSON).contains("legacy1/pub/*"));

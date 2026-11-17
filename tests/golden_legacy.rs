@@ -128,7 +128,7 @@ fn tuple_v5_v6(size: u64, objects: u64, versions: u64, kids: &[&str], compacted:
 
 fn load(file: &[u8]) -> dataUsageCache {
     let mut c = dataUsageCache::default();
-    c.deserialize(&mut &file[..]).unwrap_or_else(|e| panic!("deserialize: {:#}", e));
+    c.deserialize(&mut &file[..]).unwrap_or_else(|e| panic!("deserialize: {e:#}"));
     c
 }
 
@@ -155,8 +155,8 @@ fn legacy_usage_cache_v2_v3_v4_migrate_with_computed_compaction() {
         let c = load(&file);
         check_common(&c);
         // Go: Compacted = len(Children) == 0 && key != Info.Name
-        assert!(!c.Cache["/"].Compacted, "v{} root", ver);
-        assert!(c.Cache["b"].Compacted, "v{} leaf", ver);
+        assert!(!c.Cache["/"].Compacted, "v{ver} root");
+        assert!(c.Cache["b"].Compacted, "v{ver} leaf");
         // no versions in these formats
         assert_eq!(c.Cache["/"].Versions, 0);
     }
@@ -282,7 +282,7 @@ fn container(hdr_ver: u8, meta_ver: u8, header: &[u8], body: &[u8], minor: u8) -
 fn xl_meta_format_3_delete_marker_loads_and_reencodes_exactly() {
     let buf = container(3, 3, &header_v3(dm_signature()), &version_body(), 3);
     let mut x = xlMetaV2::default();
-    x.Load(&buf).unwrap_or_else(|e| panic!("Load: {:#}", e));
+    x.Load(&buf).unwrap_or_else(|e| panic!("Load: {e:#}"));
     assert_eq!(x.versions.len(), 1);
     assert_eq!(x.metaV, 3);
     let h = &x.versions[0].header;
@@ -414,7 +414,7 @@ fn legacy_xl_json_converts_to_a_legacy_version() {
     // the pre-xl.meta (xl.json, "format":"xl") object: JSON of xlMetaV1Object
     let json = br#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z"},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4],"checksum":[{"name":"part.1","algorithm":"highwayhash256S","hash":"00ff"}]},"minio":{"release":"DEVELOPMENT.GOGET"},"meta":{"etag":"abc","content-type":"text/plain"},"parts":[{"number":1,"name":"part.1","etag":"","size":3,"actualSize":3}]}"#;
     let mut x = xlMetaV2::default();
-    x.LoadOrConvert(json).unwrap_or_else(|e| panic!("LoadOrConvert: {:#}", e));
+    x.LoadOrConvert(json).unwrap_or_else(|e| panic!("LoadOrConvert: {e:#}"));
     assert_eq!(x.versions.len(), 1);
     assert!(x.versions[0].header.Type == LegacyType);
     let fi = getFileInfo(json, "bucket", "obj", "", fileInfoOpts::default()).unwrap();
@@ -435,7 +435,7 @@ fn legacy_xl_json_converts_to_a_legacy_version() {
     // some keys, newer ones carry all of them, both load
     let json_full = br#"{"version":"1.0.1","format":"xl","stat":{"size":3,"modTime":"2020-05-01T10:00:00.5Z","name":"","dir":false,"mode":0},"erasure":{"algorithm":"klauspost/reedsolomon/vandermonde","data":2,"parity":2,"blockSize":10485760,"index":1,"distribution":[1,2,3,4]},"minio":{"release":"DEVELOPMENT.GOGET"},"parts":[{"number":1,"size":3,"actualSize":3,"modTime":"0001-01-01T00:00:00Z"}]}"#;
     let mut z = xlMetaV2::default();
-    z.LoadOrConvert(json_full).unwrap_or_else(|e| panic!("LoadOrConvert (full keys): {:#}", e));
+    z.LoadOrConvert(json_full).unwrap_or_else(|e| panic!("LoadOrConvert (full keys): {e:#}"));
     assert_eq!(z.versions.len(), 1);
     // JSON that is not an xl.json is a corrupt file for the drive, not a panic
     let e = xlMetaV2::default().LoadOrConvert(b"{ not json").unwrap_err();

@@ -23,7 +23,7 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
         let fi = x.ToFileInfo(volume, name, "", false, true).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
         per_drive.push((d.clone(), fi));
     }
-    assert!(!per_drive.is_empty(), "no xl.meta found for {}/{}", volume, name);
+    assert!(!per_drive.is_empty(), "no xl.meta found for {volume}/{name}");
     let fi = per_drive[0].1.clone();
     let (k, m) = (fi.Erasure.DataBlocks, fi.Erasure.ParityBlocks);
     let e = NewErasure(&Ctx::background(), k, m, fi.Erasure.BlockSize).unwrap();
@@ -37,10 +37,7 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
                 continue;
             }
             let f = dir.join(&fi.DataDir).join(format!("part.{}", part.Number));
-            let raw = match std::fs::read(&f) {
-                Ok(r) => r,
-                Err(_) => continue,
-            };
+            let Ok(raw) = std::fs::read(&f) else { continue };
             let mut data = Vec::new();
             let mut off = 0;
             let mut ok = true;
@@ -66,11 +63,11 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
         // decode block by block
         let part_size = part.Size as usize;
         let actual = part.Size as usize;
-        let blocks = (actual + e.blockSize as usize - 1) / e.blockSize as usize;
+        let blocks = actual.div_ceil(e.blockSize as usize);
         let mut remaining = actual;
         for b in 0..blocks.max(if actual == 0 { 0 } else { 1 }) {
             let bsz = remaining.min(e.blockSize as usize);
-            let this_shard = (bsz + k - 1) / k;
+            let this_shard = bsz.div_ceil(k);
             let mut blk: Vec<Vec<u8>> = shards
                 .iter()
                 .map(|s| match s {

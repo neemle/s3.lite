@@ -27,7 +27,7 @@ fn metric_type_bits_are_the_go_values() {
         madmin::MetricsRuntime,
     ];
     for (i, t) in all.iter().enumerate() {
-        assert_eq!(t.0, 1 << i, "metric type #{}", i);
+        assert_eq!(t.0, 1 << i, "metric type #{i}");
     }
     assert_eq!(madmin::MetricsAll.0, 1023);
 }
@@ -47,15 +47,15 @@ fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
         (Value::Object(x), Value::Object(y)) => {
             let keys: BTreeSet<&String> = x.keys().chain(y.keys()).collect();
             keys.into_iter().find_map(|k| match (x.get(k), y.get(k)) {
-                (Some(l), Some(r)) => first_diff(l, r, &format!("{}.{}", p, k)),
-                (l, r) => Some(format!("{}.{}: go {:?} rust {:?}", p, k, l, r)),
+                (Some(l), Some(r)) => first_diff(l, r, &format!("{p}.{k}")),
+                (l, r) => Some(format!("{p}.{k}: go {l:?} rust {r:?}")),
             })
         }
         (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-            x.iter().zip(y).enumerate().find_map(|(i, (l, r))| first_diff(l, r, &format!("{}[{}]", p, i)))
+            x.iter().zip(y).enumerate().find_map(|(i, (l, r))| first_diff(l, r, &format!("{p}[{i}]")))
         }
         (l, r) if l == r => None,
-        (l, r) => Some(format!("{}: go {} rust {}", p, l, r)),
+        (l, r) => Some(format!("{p}: go {l} rust {r}")),
     }
 }
 
@@ -67,7 +67,7 @@ fn realtime_metrics_round_trip_a_go_payload() {
     let m: realtimeMetrics = serde_json::from_str(METRICS).expect("Go payload decodes");
     let out = serde_json::to_string(&m).unwrap();
     assert_eq!(out.matches("\"aggregated\":").count(), 1, "{}", &out[..200.min(out.len())]);
-    let pos = |k: &str| out.find(&format!("\"{}\":", k)).unwrap_or_else(|| panic!("no {}", k));
+    let pos = |k: &str| out.find(&format!("\"{k}\":")).unwrap_or_else(|| panic!("no {k}"));
     assert!(pos("hosts") < pos("by_disk") && pos("by_disk") < pos("final") && pos("final") < pos("aggregated"));
     assert!(pos("aggregated") < pos("by_host"));
     let a: Value = serde_json::from_str(METRICS).unwrap();
@@ -113,11 +113,11 @@ fn paths(v: &Value, p: &str, out: &mut BTreeSet<String>) {
     match v {
         Value::Object(o) => {
             for (k, v) in o {
-                out.insert(format!("{}.{}", p, k));
-                paths(v, &format!("{}.{}", p, k), out);
+                out.insert(format!("{p}.{k}"));
+                paths(v, &format!("{p}.{k}"), out);
             }
         }
-        Value::Array(a) => a.iter().for_each(|v| paths(v, &format!("{}[]", p), out)),
+        Value::Array(a) => a.iter().for_each(|v| paths(v, &format!("{p}[]"), out)),
         _ => {}
     }
 }
@@ -142,7 +142,7 @@ fn assert_same_shape(name: &str, rust: Value, optional: &[&str]) {
     let (go, rs) = (keyset(&go_sys(name)), keyset(&rust));
     let missing: Vec<_> = go.difference(&rs).filter(|k| !optional.iter().any(|o| k.ends_with(o))).collect();
     let extra: Vec<_> = rs.difference(&go).filter(|k| !optional.iter().any(|o| k.ends_with(o))).collect();
-    assert!(missing.is_empty() && extra.is_empty(), "{}: missing {:?} extra {:?}", name, missing, extra);
+    assert!(missing.is_empty() && extra.is_empty(), "{name}: missing {missing:?} extra {extra:?}");
 }
 
 /// madmin.GetProcInfo: every key of the Go output (gopsutil process structs, mem_maps summed, status as a name).
@@ -182,14 +182,14 @@ fn healthinfo_partitions_have_the_go_shape() {
     let mounted = v["partitions"].as_array().unwrap().iter().find(|x| x.get("mountpoint").is_some()).unwrap();
     let got = keyset(mounted);
     for k in ["$.device", "$.major", "$.minor", "$.mountpoint", "$.fs_type", "$.mount_options", "$.mount_fs_type"] {
-        assert!(got.contains(k), "{} in {:?}", k, got);
+        assert!(got.contains(k), "{k} in {got:?}");
     }
     assert!(!got.contains("$.name"));
     // the Go order: device, major, minor, [model, revision], mountpoint, fs_type, mount_options, mount_fs_type, space_*
     let s = serde_json::to_string(mounted).unwrap();
     let order: Vec<_> = ["device", "major", "minor", "mountpoint", "fs_type", "mount_options", "mount_fs_type"]
         .iter()
-        .map(|k| s.find(&format!("\"{}\"", k)).unwrap())
+        .map(|k| s.find(&format!("\"{k}\"")).unwrap())
         .collect();
     assert!(order.windows(2).all(|w| w[0] < w[1]), "{}", s);
 }
@@ -217,7 +217,7 @@ fn metrics_structs_use_the_go_json_names() {
     assert!(a["scanner"].get("last_minute").is_some());
     let net = &a["net"]["netstats"];
     for k in ["name", "rx_bytes", "tx_bytes", "rx_fifo", "tx_compressed"] {
-        assert!(net.get(k).is_some(), "netstats.{}", k);
+        assert!(net.get(k).is_some(), "netstats.{k}");
     }
 }
 
@@ -232,7 +232,7 @@ fn healthinfo_first_message_fills_a_decoder_buffer_size() {
     assert_eq!(short.last(), Some(&b'\n'));
     assert_eq!(serde_json::from_slice::<Value>(&short).unwrap(), serde_json::from_slice::<Value>(&first).unwrap());
     let mut long = first[..first.len() - 1].to_vec();
-    long.extend(std::iter::repeat(b' ').take(1600));
+    long.extend(std::iter::repeat_n(b' ', 1600));
     long.push(b'\n');
     assert_eq!(s3lite_api::cmd::healthInfoFirstMessage(long).len(), 2048);
 }

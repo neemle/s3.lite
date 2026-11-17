@@ -10,7 +10,7 @@ use s3lite_types::reloc::erasure::*;
 use s3lite_kernel::domain::kernel::pathjoin::*;
 
 fn hex_of(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 fn from_hex(s: &str) -> Vec<u8> {
@@ -45,7 +45,7 @@ fn bitrot_algorithms_reproduce_the_go_self_test_checksums() {
         (HighwayHash256S, "39c0407ed3f01b18d22c85db4aeff11e060ca5f43131b0126731ca197cd42313"),
     ];
     for (algo, hex) in want {
-        assert_eq!(self_test_sum(algo), from_hex(hex), "bitrot algorithm {}", algo);
+        assert_eq!(self_test_sum(algo), from_hex(hex), "bitrot algorithm {algo}");
     }
 }
 
@@ -112,7 +112,7 @@ fn xxh3_matches_the_reference_answers() {
         let mut s = xxhash_rust::xxh3::Xxh3::new();
         s.update(&data[..len / 2]);
         s.update(&data[len / 2..len]);
-        assert_eq!(s.digest(), xxhash_rust::xxh3::xxh3_64(&data[..len]), "len {}", len);
+        assert_eq!(s.digest(), xxhash_rust::xxh3::xxh3_64(&data[..len]), "len {len}");
     }
 }
 

@@ -124,8 +124,8 @@ fn madmin_decrypts_go_ciphertexts() {
     let v = load();
     // 0x00 argon2id+AES-256-GCM, 0x01 argon2id+ChaCha20-Poly1305, 0x02 pbkdf2+AES-256-GCM (FIPS builds)
     for (name, ct) in [("aes", &v.madminAES), ("chacha", &v.madminChaCha), ("pbkdf2", &v.madminPBKDF2)] {
-        let pt = s3lite_madmin::DecryptData(&v.rootCred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{}: {}", name, e));
-        assert_eq!(String::from_utf8(pt).unwrap(), v.plain, "{}", name);
+        let pt = s3lite_madmin::DecryptData(&v.rootCred, std::io::Cursor::new(ct.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(String::from_utf8(pt).unwrap(), v.plain, "{name}");
     }
     let pt = s3lite_madmin::DecryptData(&v.rootCred, std::io::Cursor::new(v.madminBig.clone())).unwrap();
     assert_eq!(pt, big_plain(), "multi package stream");
@@ -250,7 +250,7 @@ fn write_rust_ciphertexts_for_go() {
         .block_on(k.GenerateKey(&mut kms::GenerateKeyRequest { Name: "iam-test-key".into(), AssociatedData: kms_ctx("bucket", "bucket/object") }))
         .expect("generate key");
     out.dekPlaintext = dek.Plaintext.clone();
-    out.dekCiphertext = dek.Ciphertext.clone();
+    out.dekCiphertext = dek.Ciphertext;
 
     // SSE-S3 metadata exactly as the PUT path builds it
     let dek = rt

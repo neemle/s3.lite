@@ -84,7 +84,7 @@ pub fn untar(tar: &[u8], dir: &Path) -> Vec<String> {
         let size = octal(&h[124..136]) as usize;
         let typ = h[156];
         let data = &tar[off + 512..(off + 512 + size).min(tar.len())];
-        off += 512 + ((size + 511) / 512) * 512;
+        off += 512 + size.div_ceil(512) * 512;
         match typ {
             b'L' => {
                 long_name = Some(cstr(data));
@@ -105,7 +105,7 @@ pub fn untar(tar: &[u8], dir: &Path) -> Vec<String> {
         let mut name = long_name.take().unwrap_or_else(|| {
             let prefix = cstr(&h[345..500]);
             let n = cstr(&h[0..100]);
-            if prefix.is_empty() { n } else { format!("{}/{}", prefix, n) }
+            if prefix.is_empty() { n } else { format!("{prefix}/{n}") }
         });
         while name.starts_with("./") {
             name = name[2..].to_string();
@@ -166,7 +166,7 @@ pub fn unzip(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
                 flate2::read::DeflateDecoder::new(raw).read_to_end(&mut o).expect("inflate");
                 o
             }
-            m => panic!("zip method {}", m),
+            m => panic!("zip method {m}"),
         };
         out.push((name, data));
     }

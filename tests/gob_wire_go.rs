@@ -37,7 +37,7 @@ fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
 fn check<T: serde::Serialize + serde::de::DeserializeOwned>(name: &str) -> T {
     let (bytes, go) = vector(name);
     let v: T = decode(&bytes);
-    assert_eq!(canon(&serde_json::to_value(&v).unwrap()), canon(&go), "{} decoded from Go bytes", name);
+    assert_eq!(canon(&serde_json::to_value(&v).unwrap()), canon(&go), "{name} decoded from Go bytes");
     v
 }
 
@@ -63,7 +63,7 @@ fn encode<T: serde::Serialize>(vals: &[&T]) -> Vec<u8> {
 }
 
 fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// Rust -> Rust round trip of every type; the bytes are also written to .check/perf/rust_gob.json for the Go side

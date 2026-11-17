@@ -22,7 +22,7 @@ fn vectors() -> serde_json::Map<String, serde_json::Value> {
 }
 
 fn vec_bytes(name: &str) -> Vec<u8> {
-    hex::decode(vectors().get(name).unwrap_or_else(|| panic!("vector {} missing", name)).as_str().unwrap()).unwrap()
+    hex::decode(vectors().get(name).unwrap_or_else(|| panic!("vector {name} missing")).as_str().unwrap()).unwrap()
 }
 
 fn uid(s: &str) -> [u8; 16] {
@@ -371,13 +371,13 @@ fn go_vectors_xl_meta_containers() {
         let go = vec_bytes(name);
         let mut x = xlMetaV2::default();
         for f in fis {
-            x.AddVersion(f).unwrap_or_else(|e| panic!("{}: AddVersion: {:#}", name, e));
+            x.AddVersion(f).unwrap_or_else(|e| panic!("{name}: AddVersion: {e:#}"));
         }
         let mine = x.AppendTo(Vec::new()).unwrap();
         assert_eq!(mine, go, "{}: Rust container differs from Go ({})", name, first_diff(&mine, &go));
         // and Rust must load Go's file and write it back unchanged
         let mut y = xlMetaV2::default();
-        y.Load(&go).unwrap_or_else(|e| panic!("{}: Load of Go file: {:#}", name, e));
+        y.Load(&go).unwrap_or_else(|e| panic!("{name}: Load of Go file: {e:#}"));
         let back = y.AppendTo(Vec::new()).unwrap();
         assert_eq!(back, go, "{}: load->append differs ({})", name, first_diff(&back, &go));
         eprintln!("  proven vs Go bytes: {:<34} {} bytes (full xl.meta)", name, go.len());

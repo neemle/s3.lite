@@ -53,7 +53,7 @@ fn generated_codecs_roundtrip_default_values() {
         ObjectPartInfo, StatInfo, xlMetaV1Object, xlMetaV2DeleteMarker, xlMetaV2Object, xlMetaV2Version,
         xlMetaV2VersionHeader,
     );
-    eprintln!("{} generated types round-tripped (default values)", n);
+    eprintln!("{n} generated types round-tripped (default values)");
 }
 
 #[test]

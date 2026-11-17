@@ -58,7 +58,7 @@ async fn start(port: u16, h: nh::Handler) -> Arc<xhttp::Server> {
     let mut srv = xhttp::NewServer(vec![format!("127.0.0.1:{}", port)]);
     srv.UseHandler(h);
     let srv = Arc::new(srv);
-    let serve = srv.Init(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {}: {}", addr, err)).await.unwrap();
+    let serve = srv.Init(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
     tokio::spawn(async move {
         let _ = serve().await;
     });
@@ -68,7 +68,7 @@ async fn start(port: u16, h: nh::Handler) -> Arc<xhttp::Server> {
 // One request on its own connection; the whole response up to EOF (the server closes: Connection: close).
 async fn get(port: u16, path: &str) -> String {
     let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-    s.write_all(format!("GET {} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", path).as_bytes()).await.unwrap();
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
     let mut out = Vec::new();
     let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
     String::from_utf8_lossy(&out).to_string()
@@ -76,7 +76,7 @@ async fn get(port: u16, path: &str) -> String {
 
 async fn assert_serves(port: u16) {
     let r = get(port, "/healthy").await;
-    assert!(r.starts_with("HTTP/1.1 200") && r.contains("\r\n2\r\nok\r\n"), "server stopped answering after a panic: {:?}", r);
+    assert!(r.starts_with("HTTP/1.1 200") && r.contains("\r\n2\r\nok\r\n"), "server stopped answering after a panic: {r:?}");
 }
 
 async fn panics_keep_the_server_up(port: u16, h: nh::Handler) {
@@ -85,12 +85,12 @@ async fn panics_keep_the_server_up(port: u16, h: nh::Handler) {
     for round in 0..3 {
         for path in ["/panic-async", "/panic-block-on", "/panic-sync", "/panic-unwind-drop"] {
             let r = get(port, path).await;
-            assert!(r.starts_with("HTTP/1.1 500"), "round {} {}: want 500, got {:?}", round, path, r);
+            assert!(r.starts_with("HTTP/1.1 500"), "round {round} {path}: want 500, got {r:?}");
             assert_serves(port).await;
         }
         // The reply had started: the status line is out, the connection is cut, the server keeps serving.
         let r = get(port, "/panic-late").await;
-        assert!(r.starts_with("HTTP/1.1 200") || r.is_empty(), "round {} late panic: {:?}", round, r);
+        assert!(r.starts_with("HTTP/1.1 200") || r.is_empty(), "round {round} late panic: {r:?}");
         assert_serves(port).await;
     }
 }
@@ -123,7 +123,7 @@ async fn concurrent_panics_do_not_stop_other_requests() {
     for c in calls {
         let (path, r) = c.await.unwrap();
         let want = if path == "/ok" { "HTTP/1.1 200" } else { "HTTP/1.1 500" };
-        assert!(r.starts_with(want), "{}: {:?}", path, r);
+        assert!(r.starts_with(want), "{path}: {r:?}");
     }
     assert_serves(port).await;
 }
@@ -135,8 +135,8 @@ async fn an_uninstalled_service_is_answered_503_not_500() {
     let _srv = start(port, s3lite_api::cmd::setCriticalErrorHandler(handler())).await;
     for _ in 0..3 {
         let r = get(port, "/panic-uninitialised").await;
-        assert!(r.starts_with("HTTP/1.1 503"), "want 503, got {:?}", r);
-        assert!(r.contains("XMinioServerNotInitialized"), "{:?}", r);
+        assert!(r.starts_with("HTTP/1.1 503"), "want 503, got {r:?}");
+        assert!(r.contains("XMinioServerNotInitialized"), "{r:?}");
         assert_serves(port).await;
     }
 }
