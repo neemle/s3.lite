@@ -355,9 +355,8 @@ impl serde::Serialize for Timestamp {
 impl<'de> serde::Deserialize<'de> for Timestamp {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Timestamp, D::Error> {
         // Go's UnmarshalJSON treats `null` as a no-op: the value stays the zero time.
-        let s = match <Option<String> as serde::Deserialize>::deserialize(d)? {
-            Some(s) => s,
-            None => return Ok(Timestamp::zero()),
+        let Some(s) = <Option<String> as serde::Deserialize>::deserialize(d)? else {
+            return Ok(Timestamp::zero());
         };
         let t = DateTime::parse_from_rfc3339(&s).map_err(serde::de::Error::custom)?;
         Ok(Timestamp(t.with_timezone(&Utc)))

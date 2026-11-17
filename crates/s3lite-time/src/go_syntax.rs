@@ -148,9 +148,8 @@ pub fn parse_duration_go(orig: &str, limit: u64, extended: bool, prefix: &str) -
         }
         let u = String::from_utf8_lossy(&s[..i]).into_owned();
         s = &s[i..];
-        let unit = match unit_of(&u, extended) {
-            Some(u) => u,
-            None => return Err(format!("{}unknown unit {} in duration {}", prefix, quote(&u), quote(orig))),
+        let Some(unit) = unit_of(&u, extended) else {
+            return Err(format!("{}unknown unit {} in duration {}", prefix, quote(&u), quote(orig)));
         };
         if v > limit / unit {
             // overflow
