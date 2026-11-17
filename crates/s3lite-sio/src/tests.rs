@@ -158,10 +158,10 @@ mod internals {
             w.Close().unwrap();
             w.Close().unwrap();
             assert!(w.write(b"x").is_err());
-            assert_eq!(w.dst, want, "n={}", n);
+            assert_eq!(w.dst, want, "n={n}");
             let mut back = Vec::new();
             stream.DecryptReader(&want[..], &nonce, Some(b"ad")).read_to_end(&mut back).unwrap();
-            assert_eq!(back, plain, "n={}", n);
+            assert_eq!(back, plain, "n={n}");
         }
     }
 }

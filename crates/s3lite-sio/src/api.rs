@@ -192,7 +192,7 @@ impl<'de> Deserialize<'de> for Algorithm {
         match s.as_str() {
             "AES-256-GCM" | "AES_256_GCM" => Ok(Algorithm::AES_256_GCM),
             "ChaCha20Poly1305" | "CHACHA20_POLY1305" | "ChaCha20-Poly1305" => Ok(Algorithm::ChaCha20Poly1305),
-            other => Err(serde::de::Error::custom(format!("sio: unknown algorithm '{}'", other))),
+            other => Err(serde::de::Error::custom(format!("sio: unknown algorithm '{other}'"))),
         }
     }
 }
