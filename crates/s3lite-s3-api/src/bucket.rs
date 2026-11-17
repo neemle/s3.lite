@@ -79,7 +79,7 @@ async fn visible(cx: &Cx, caller: &Caller, all: Vec<BucketInfo>) -> Vec<BucketIn
         Groups: caller.cred.Groups.clone(),
         Action: action,
         BucketName: bucket.to_string(),
-        ConditionValues: getConditionValues(&cx.shim, "", &caller.cred),
+        ConditionValues: getConditionValues(&app().iam, &cx.shim, "", &caller.cred),
         IsOwner: caller.owner,
         ObjectName: String::new(),
         Claims: caller.cred.Claims.clone(),

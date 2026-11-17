@@ -29,6 +29,8 @@ pub const prometheusPublic: &str = "public";
 /// What the metrics endpoints share.
 struct MetricsState {
     tele: &'static TeleState,
+    /// The state a scrape token is authenticated against.
+    app: &'static AppState,
     /// A scrape needs a prometheus bearer token.
     auth: bool,
     v3: metricsV3Server,
@@ -41,7 +43,7 @@ impl MetricsState {
         if !self.auth {
             return None;
         }
-        metricsAuthorize(&r.to_shim()).await.err().map(|err| json_error(&r.ctx, err, r.uri.path()))
+        metricsAuthorize(&AuthCtx::of(self.app), &r.to_shim()).await.err().map(|err| json_error(&r.ctx, err, r.uri.path()))
     }
 }
 
@@ -106,7 +108,7 @@ async fn v3(State(state): Metrics, req: Request) -> Response {
 /// The router of the metrics endpoints.
 pub fn metricsRouter(app: &'static AppState) -> axum::Router {
     let authType: prometheusAuthType = env::Get(EnvPrometheusAuthType, prometheusJWT).to_lowercase();
-    let state = Arc::new(MetricsState { tele: &app.tele, auth: authType != prometheusPublic, v3: newMetricsV3Server(app) });
+    let state = Arc::new(MetricsState { tele: &app.tele, app, auth: authType != prometheusPublic, v3: newMetricsV3Server(app) });
     let path = |p: &str| format!("{sysReservedBucketPath}{p}");
     axum::Router::new()
         .route(&path(prometheusMetricsPathLegacy), any(legacy))
