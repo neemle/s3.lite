@@ -32,13 +32,13 @@ pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &D
     let repl = &app.repl;
     let isPurge = dobj.isVersionPurge();
     let mut versionID = dobj.DeletedObject.DeleteMarkerVersionID.clone();
-    if versionID == "" {
+    if versionID.is_empty() {
         versionID = dobj.DeletedObject.VersionID.clone();
     }
 
     let mut rinfo = dobj.DeletedObject.ReplicationState.targetState(&tgt.ARN);
     rinfo.OpType = dobj.OpType;
-    rinfo.endpoint = tgt.EndpointURL().Host.clone();
+    rinfo.endpoint = tgt.EndpointURL().Host;
     rinfo.secure = tgt.EndpointURL().Scheme == "https";
     // A purge leaves ReplicationStatus empty: the metadata writer interprets
     // that as preserving the entire creation-status block, including targets
@@ -78,7 +78,7 @@ pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &D
             return;
         }
         // early return if already replicated delete marker for existing object replication/ healing delete markers
-        if !isPurge && dobj.DeletedObject.DeleteMarkerVersionID != "" {
+        if !isPurge && !dobj.DeletedObject.DeleteMarkerVersionID.is_empty() {
             // StatObjectPartial hands back the partial object info (ReplicationReady, version id, ...)
             // of a failed HEAD together with the error, like S3 client's StatObject.
             let (toi, err) = tgt.StatObjectPartial(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, s3c::StatObjectOptions {
@@ -116,7 +116,7 @@ pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &D
         let rmErr = tgt.RemoveObject(ctx, &tgt.Bucket, &dobj.DeletedObject.ObjectName, s3c::RemoveObjectOptions {
             VersionID: versionID.clone(),
             Internal: s3c::AdvancedRemoveOptions {
-                ReplicationDeleteMarker: !isPurge && dobj.DeletedObject.DeleteMarkerVersionID != "",
+                ReplicationDeleteMarker: !isPurge && !dobj.DeletedObject.DeleteMarkerVersionID.is_empty(),
                 ReplicationMTime: dobj.DeletedObject.DeleteMarkerMTime.Time.unwrap_or_default(),
                 ReplicationStatus: s3c::ReplicationStatusReplica,
                 ReplicationRequest: true, // always set this to distinguish between `mc mirror` replication and serverside
@@ -147,7 +147,7 @@ pub async fn replicateDeleteToTarget(app: &'static AppState, ctx: &Ctx, dobj: &D
     if isPurge {
         completed = rinfo.VersionPurgeStatus == *replication::VersionPurgeComplete;
     }
-    if completed && tgt.ResetID != "" && dobj.OpType == replication::ExistingObjectReplicationType {
+    if completed && !tgt.ResetID.is_empty() && dobj.OpType == replication::ExistingObjectReplicationType {
         // http.TimeFormat
         rinfo.ResyncTimestamp = format!("{};{}", UTCNow().format("%a, %d %b %Y %H:%M:%S GMT"), tgt.ResetID);
     }
@@ -173,23 +173,23 @@ pub fn getCopyObjMetadata(oi: &ObjectInfo, sc: &str) -> HashMap<String, String> 
         meta.insert(k.clone(), v.clone());
     }
 
-    if oi.ContentEncoding != "" {
+    if !oi.ContentEncoding.is_empty() {
         meta.insert(xhttp::ContentEncoding.to_string(), oi.ContentEncoding.clone());
     }
 
-    if oi.ContentType != "" {
+    if !oi.ContentType.is_empty() {
         meta.insert(xhttp::ContentType.to_string(), oi.ContentType.clone());
     }
 
     meta.insert(xhttp::AmzObjectTagging.to_string(), oi.UserTags.clone());
     meta.insert(xhttp::AmzTagDirective.to_string(), "REPLACE".to_string());
 
-    if sc == "" {
+    if sc.is_empty() {
         sc = oi.StorageClass.clone();
     }
     // drop non standard storage classes for tiering from replication
-    if sc != "" && (sc == storageclass::RRS || sc == storageclass::STANDARD) {
-        meta.insert(xhttp::AmzStorageClass.to_string(), sc.clone());
+    if !sc.is_empty() && (sc == storageclass::RRS || sc == storageclass::STANDARD) {
+        meta.insert(xhttp::AmzStorageClass.to_string(), sc);
     }
 
     meta.insert(xhttp::SrvSourceETag.to_string(), oi.ETag.clone());
@@ -222,7 +222,7 @@ impl<'a> caseInsensitiveMap<'a> {
     /// Lookup map entry case insensitively.
     pub fn Lookup(&self, key: &str) -> (String, bool) {
         let m = self.0;
-        if m.len() == 0 {
+        if m.is_empty() {
             return ("".to_string(), false);
         }
         for k in [
@@ -241,11 +241,11 @@ impl<'a> caseInsensitiveMap<'a> {
 /// replicationTaggingTimestamp carries a recorded removal even when tags are
 /// empty. Only legacy nonempty tags use ModTime; absence is not a tombstone.
 pub fn replicationTaggingTimestamp(objInfo: &ObjectInfo) -> Result<Timestamp> {
-    let (stamp, ok) = caseInsensitiveMap(&objInfo.UserDefined).Lookup(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp));
+    let (stamp, ok) = caseInsensitiveMap(&objInfo.UserDefined).Lookup(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}"));
     if ok {
         return parseRFC3339Nano(&stamp);
     }
-    if objInfo.UserTags != "" {
+    if !objInfo.UserTags.is_empty() {
         return Ok(objInfo.ModTime);
     }
     Ok(Timestamp::default())
@@ -283,7 +283,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
         }
     }
     let mut isMP = objInfo.isMultipart();
-    if objInfo.Checksum.len() > 0 {
+    if !objInfo.Checksum.is_empty() {
         // Add encrypted CRC to metadata for SSE-C objects.
         if isSSEC {
             meta.insert(ReplicationSsecChecksumHeader.to_string(), base64::engine::general_purpose::STANDARD.encode(&objInfo.Checksum));
@@ -300,7 +300,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
         }
     }
 
-    if sc == "" && (objInfo.StorageClass == storageclass::STANDARD || objInfo.StorageClass == storageclass::RRS) {
+    if sc.is_empty() && (objInfo.StorageClass == storageclass::STANDARD || objInfo.StorageClass == storageclass::RRS) {
         sc = objInfo.StorageClass.clone();
     }
     let mut putOpts = s3c::PutObjectOptions {
@@ -319,7 +319,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
         },
         ..Default::default()
     };
-    if objInfo.UserTags != ""
+    if !objInfo.UserTags.is_empty()
         && let Ok(tag) = tags::ParseObjectTags(&objInfo.UserTags) {
             putOpts.UserTags = tag.ToMap();
         }
@@ -345,11 +345,11 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
     }
     // A removed retention is stored as an empty or absent mode and date; it is
     // sent as a value-less update that still carries its ordering timestamp.
-    if hasRetainDate && retainDateStr != "" {
+    if hasRetainDate && !retainDateStr.is_empty() {
         let rdate = amztime::ISO8601Parse(&retainDateStr)?;
         putOpts.RetainUntilDate = rdate;
     }
-    let retainTmstampStr = objInfo.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp));
+    let retainTmstampStr = objInfo.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"));
     let hasRetainTmstamp = retainTmstampStr.is_some();
     if hasMode || hasRetainDate || hasRetainTmstamp {
         // Send the ordering timestamp whenever the version carries one, even for a
@@ -367,7 +367,7 @@ pub async fn putReplicationOpts(ctx: &Ctx, sc: &str, objInfo: &ObjectInfo) -> Re
         putOpts.LegalHold = s3c::LegalHoldStatus(lhold);
         // set legalhold timestamp in opts
         let mut lholdTimestamp = objInfo.ModTime;
-        if let Some(lholdTmstampStr) = objInfo.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp)) {
+        if let Some(lholdTmstampStr) = objInfo.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}")) {
             lholdTimestamp = parseRFC3339Nano(lholdTmstampStr)?;
         }
         putOpts.Internal.LegalholdTimestamp = lholdTimestamp;

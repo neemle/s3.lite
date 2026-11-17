@@ -113,7 +113,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
         let mut userMeta: HashMap<String, String> = HashMap::from([
             (xhttp::SrvReplicationActualObjectSize.to_string(), objInfo.UserDefined.get(&format!("{}{}", ReservedMetadataPrefix, "actual-size")).cloned().unwrap_or_default()),
         ]);
-        if isSSEC && objInfo.UserDefined.get(ReplicationSsecChecksumHeader).map_or("", std::string::String::as_str) != "" {
+        if isSSEC && !objInfo.UserDefined.get(ReplicationSsecChecksumHeader).map_or("", std::string::String::as_str).is_empty() {
             userMeta.insert(ReplicationSsecChecksumHeader.to_string(), objInfo.UserDefined[ReplicationSsecChecksumHeader].clone());
         }
 

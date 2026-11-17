@@ -162,8 +162,7 @@ pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock:
     let Ok(status) = parseRestoreObjStatus(
         oi.UserDefined
             .get(xhttp::AmzRestore)
-            .map(std::string::String::as_str)
-            .unwrap_or(""),
+            .map_or("", std::string::String::as_str),
     ) else {
         return false;
     };

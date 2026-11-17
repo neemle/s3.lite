@@ -101,13 +101,12 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
     };
 
     let Some(mut h) = config::HelpSubSysMap.read().get(subSys).cloned() else {
-        return Err(config::Errorf(&format!("unknown sub-system {}", subSys)));
+        return Err(config::Errorf(&format!("unknown sub-system {subSys}")));
     };
     if !key.is_empty() {
         let Some(value) = helpLookup(&h, key) else {
             return Err(config::Errorf(&format!(
-                "unknown key {} for sub-system {}",
-                key, subSys
+                "unknown key {key} for sub-system {subSys}"
             )));
         };
         h = config::HelpKVS(vec![value]);

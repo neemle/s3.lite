@@ -46,7 +46,7 @@ pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: Replicat
             Ok(Some(cfg)) => cfg,
             res => {
                 if let Err(err) = res {
-                    replLogOnceIf(&ctx, err, &format!("get-replication-config-{}", bucket), &[]);
+                    replLogOnceIf(&ctx, err, &format!("get-replication-config-{bucket}"), &[]);
                 }
                 sendEventTo(app, eventArgs {
                     EventName: event::ObjectReplicationNotTracked,
@@ -67,7 +67,7 @@ pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: Replicat
         });
         // Lock the object name before starting replication.
         // Use separate lock that doesn't collide with regular objects.
-        let lk = objectAPI.NewNSLock(&bucket, &[&format!("/[replicate]/{}", object)]);
+        let lk = objectAPI.NewNSLock(&bucket, &[&format!("/[replicate]/{object}")]);
         let lkctx = match lk.GetLock(&ctx, &app.infra.operation_timeout).await {
             Err(err) => {
                 sendEventTo(app, eventArgs {
@@ -91,20 +91,25 @@ pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: Replicat
         let mut futs = Vec::new();
         for tgtArn in tgtArns.iter() {
             let tgt = repl.bucket_target_sys.GetRemoteTargetClient(&bucket, tgtArn);
-            let tgt = match tgt {
-                None => {
-                    replLogOnceIf(&ctx, anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtArn), tgtArn, &[]);
-                    sendEventTo(app, eventArgs {
+            let Some(tgt) = tgt else {
+                replLogOnceIf(
+                    &ctx,
+                    anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtArn),
+                    tgtArn,
+                    &[],
+                );
+                sendEventTo(
+                    app,
+                    eventArgs {
                         EventName: event::ObjectReplicationNotTracked,
                         BucketName: bucket.clone(),
                         Object: ri.ToObjectInfo(),
                         UserAgent: "Internal: [Replication]".to_string(),
                         Host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
-                    });
-                    continue;
-                }
-                Some(t) => t,
+                    },
+                );
+                continue;
             };
             let ctx_ref = &ctx;
             let ri_ref = &ri;
@@ -142,11 +147,11 @@ pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: Replicat
                 VersionID: ri.VersionID.clone(),
                 EvalMetadataFn: Some(evalMetadataFnSync(move |oi: &mut ObjectInfo, gerr: Option<Error>| -> (ReplicateDecision, Option<Error>) {
                     let dsc = ReplicateDecision::default();
-                    oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus), newReplStatusInternal_c.clone());
-                    oi.UserDefined.insert(format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp), rfc3339Nano(&UTCNow()));
+                    oi.UserDefined.insert(format!("{ReservedMetadataPrefixLower}{ReplicationStatus}"), newReplStatusInternal_c.clone());
+                    oi.UserDefined.insert(format!("{ReservedMetadataPrefixLower}{ReplicationTimestamp}"), rfc3339Nano(&UTCNow()));
                     oi.UserDefined.insert(xhttp::AmzBucketReplicationStatus.to_string(), rinfos_c.ReplicationStatus().0);
                     for rinfo in rinfos_c.Targets.iter() {
-                        if rinfo.ResyncTimestamp != "" {
+                        if !rinfo.ResyncTimestamp.is_empty() {
                             oi.UserDefined.insert(targetResetHeader(&rinfo.Arn), rinfo.ResyncTimestamp.clone());
                         }
                     }
@@ -156,7 +161,7 @@ pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: Replicat
             };
 
             let uobjInfo = objectAPI.PutObjectMetadata(&ctx, &bucket, &object, popts).await.unwrap_or_default();
-            if uobjInfo.Name != "" {
+            if !uobjInfo.Name.is_empty() {
                 objInfo = uobjInfo;
             }
 

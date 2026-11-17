@@ -18,7 +18,7 @@ pub trait ActiveWorkerStatUpdate {
 
 impl ActiveWorkerStatUpdate for ActiveWorkerStat {
     fn update(&mut self, repl: &ReplState) {
-        let curr = repl.replication_pool.GetNonBlocking().map(|pool| pool.ActiveWorkers() as i32).unwrap_or(0);
+        let curr = repl.replication_pool.GetNonBlocking().map_or(0, |pool| pool.ActiveWorkers() as i32);
         self.update_from(curr);
     }
 }

@@ -68,10 +68,7 @@ impl ReplicationPool {
                     return;
                 }
                 e = async { saveRx.lock().await.recv().await } => {
-                    let e = match e {
-                        None => return,
-                        Some(e) => e,
-                    };
+                    let Some(e) = e else { return };
                     entries.insert(e.versionID.clone(), e);
 
                     if entries.len() >= mrfMaxEntries {
@@ -194,9 +191,22 @@ impl ReplicationPool {
         let localDrives = p.app.infra.drives.snapshot();
 
         for localDrive in localDrives.iter().flatten() {
-            let rc = match localDrive.ReadFileStream(&p.ctx, StoragePath::new(p.objLayer.sys_dirs().meta().to_string(), pathJoin(&[&replicationMRFDir, &format!("{}.bin", p.app.rt.local_node_name_hex.read())])), 0, -1).await {
-                Err(_) => continue,
-                Ok(rc) => rc,
+            let Ok(rc) = localDrive
+                .ReadFileStream(
+                    &p.ctx,
+                    StoragePath::new(
+                        p.objLayer.sys_dirs().meta().to_string(),
+                        pathJoin(&[
+                            &replicationMRFDir,
+                            &format!("{}.bin", p.app.rt.local_node_name_hex.read()),
+                        ]),
+                    ),
+                    0,
+                    -1,
+                )
+                .await
+            else {
+                continue;
             };
 
             mrfRec = match loadMRF(rc).await {

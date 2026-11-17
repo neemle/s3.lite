@@ -244,11 +244,17 @@ pub async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj: Delete
                 continue;
             }
             let tgtClnt = repl.bucket_target_sys.GetRemoteTargetClient(&bucket, &tgtEntry.Arn);
-            let tgtClnt = match tgtClnt {
-                None => {
-                    // Skip stale targets if any and log them to be missing at least once.
-                    replLogOnceIf(&ctx, anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtEntry.Arn), &tgtEntry.Arn, &[]);
-                    sendEventTo(app, eventArgs {
+            let Some(tgtClnt) = tgtClnt else {
+                // Skip stale targets if any and log them to be missing at least once.
+                replLogOnceIf(
+                    &ctx,
+                    anyhow!("failed to get target for bucket:{} arn:{}", bucket, tgtEntry.Arn),
+                    &tgtEntry.Arn,
+                    &[],
+                );
+                sendEventTo(
+                    app,
+                    eventArgs {
                         EventName: event::ObjectReplicationNotTracked,
                         BucketName: bucket.clone(),
                         Object: ObjectInfo {
@@ -261,10 +267,9 @@ pub async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj: Delete
                         UserAgent: "Internal: [Replication]".to_string(),
                         Host: app.rt.local_node_name.read().clone(),
                         ..Default::default()
-                    });
-                    continue;
-                }
-                Some(c) => c,
+                    },
+                );
+                continue;
             };
             let ctx_ref = &ctx;
             let dobj_ref = &dobj;

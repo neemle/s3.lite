@@ -138,7 +138,7 @@ pub async fn scheduleReplication(app: &'static AppState, ctx: &Ctx, oi: ObjectIn
     let repl = &app.repl;
     let tgtStatuses = replicationStatusesMap(&oi.ReplicationStatusInternal);
     let purgeStatuses = versionPurgeStatusesMap(&oi.VersionPurgeStatusInternal);
-    let tm = parseRFC3339Nano(oi.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationTimestamp)).map_or("", std::string::String::as_str)).unwrap_or_default();
+    let tm = parseRFC3339Nano(oi.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ReplicationTimestamp}")).map_or("", std::string::String::as_str)).unwrap_or_default();
     let mut rstate = oi.ReplicationState();
     rstate.ReplicateDecisionStr = dsc.String();
     let asz = oi.GetActualSize().unwrap_or_default();

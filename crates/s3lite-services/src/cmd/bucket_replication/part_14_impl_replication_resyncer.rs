@@ -34,9 +34,8 @@ impl replicationResyncer {
         let s = self;
         let app = s.app;
         let repl = &app.repl;
-        let (ctx, cancel) = match s.registerResync(ctx, &opts).await {
-            None => return,
-            Some(v) => v,
+        let Some((ctx, cancel)) = s.registerResync(ctx, &opts).await else {
+            return;
         };
         // TODO(port): Go `defer` blocks are emulated by running the body in an async block and running the deferred code after it (LIFO).
         // deferred #1 (runs last): cancel(nil); delete(s.cancelResyncs, opts)
@@ -92,12 +91,17 @@ impl replicationResyncer {
                     return;
                 }
                 let tgt = repl.bucket_target_sys.GetRemoteTargetClient(&opts.bucket, &opts.arn);
-                let tgt = match tgt {
-                    None => {
-                        replLogIf(&ctx, anyhow!("replication resync failed for {} - target could not be created for arn {}", opts.bucket, opts.arn), &[]);
-                        return;
-                    }
-                    Some(tgt) => tgt,
+                let Some(tgt) = tgt else {
+                    replLogIf(
+                        &ctx,
+                        anyhow!(
+                            "replication resync failed for {} - target could not be created for arn {}",
+                            opts.bucket,
+                            opts.arn
+                        ),
+                        &[],
+                    );
+                    return;
                 };
                 // mark resync status as resync started
                 if !heal && s.markStatus(ResyncStarted, &opts, objectAPI.clone()).await != ResyncStarted {

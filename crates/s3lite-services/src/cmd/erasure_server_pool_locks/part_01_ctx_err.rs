@@ -238,7 +238,7 @@ pub async fn getNSLocks(ctx: &Ctx, locks: Vec<nsLockRequest<'_>>, timeout: &dyna
         }
         let Some(e) = err else {
             timeout.LogSuccess(start.elapsed());
-            if hs.len() == 0 {
+            if hs.is_empty() {
                 return Ok((
                     LockContext {
                         ctx: ctx.clone(),
