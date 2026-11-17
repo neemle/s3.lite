@@ -167,7 +167,7 @@ async fn a_failed_put_removes_the_record_it_just_tried_to_write() {
     gw.state.lock().fail_path = Some(("/v3/kv/put".into(), "no space".into()));
     let s = store(&gw, &["example.com"], &["10.0.0.1"]).await;
     let err = s.Put("b").await.unwrap_err().to_string();
-    assert_eq!(err, "etcdserver: no space");
+    assert_eq!(err, "no space");
     let deletes = gw.calls("/v3/kv/deleterange");
     assert_eq!(
         deletes.len(),
@@ -175,7 +175,7 @@ async fn a_failed_put_removes_the_record_it_just_tried_to_write() {
         "the clean-up before the write and the roll-back after the failure"
     );
     assert!(
-        deletes[1].body.get("range_end").is_none(),
+        deletes[1].body["range_end"] == "",
         "the roll-back deletes exactly the one key"
     );
 }
