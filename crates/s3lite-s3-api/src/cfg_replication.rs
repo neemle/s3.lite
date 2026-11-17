@@ -19,7 +19,7 @@ use s3s::dto::{
 };
 use s3s::{S3Request, S3Response, S3Result};
 
-/// The elements of the stored document that s3s' replication documents do not know (none: the `minio` feature of s3s
+/// The elements of the stored document that s3s' replication documents do not know (none: the extension feature of s3s
 /// carries `DeleteReplication`, the switch that replicates deletes of versions).
 const OURS: [&str; 0] = [];
 
