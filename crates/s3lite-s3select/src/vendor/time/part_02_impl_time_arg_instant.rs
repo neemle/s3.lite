@@ -78,14 +78,26 @@ pub fn UnixMicro(us: i64) -> Time {
     Unix(us.div_euclid(1_000_000), us.rem_euclid(1_000_000) * 1000)
 }
 
+/// The fields of `time.Date` (any of them may be out of range: Go normalises them).
+#[derive(Debug, Clone, Copy)]
+pub struct DateFields {
+    pub year: i32,
+    pub month: i32,
+    pub day: i32,
+    pub hour: i32,
+    pub min: i32,
+    pub sec: i32,
+    pub nsec: i32,
+}
+
 /// time.Date(year, month, day, hour, min, sec, nsec, loc) -- Go normalises out-of-range fields.
-pub fn Date(year: i32, month: i32, day: i32, hour: i32, min: i32, sec: i32, nsec: i32, _loc: Location) -> Time {
-    let m0 = month - 1;
-    let y = year + m0.div_euclid(12);
+pub fn Date(f: DateFields, _loc: Location) -> Time {
+    let m0 = f.month - 1;
+    let y = f.year + m0.div_euclid(12);
     let mo = m0.rem_euclid(12) as u32 + 1;
     let base = NaiveDate::from_ymd_opt(y, mo, 1).unwrap_or_default();
-    let secs = (day as i64 - 1) * 86400 + hour as i64 * 3600 + min as i64 * 60 + sec as i64;
-    let nanos_total = secs as i128 * 1_000_000_000 + nsec as i128;
+    let secs = (f.day as i64 - 1) * 86400 + f.hour as i64 * 3600 + f.min as i64 * 60 + f.sec as i64;
+    let nanos_total = secs as i128 * 1_000_000_000 + f.nsec as i128;
     let start = base.and_hms_opt(0, 0, 0).unwrap();
     let dt = DateTime::<Utc>::from_naive_utc_and_offset(start, Utc);
     Time(dt + chrono::Duration::nanoseconds(nanos_total.clamp(i64::MIN as i128, i64::MAX as i128) as i64))
@@ -96,7 +108,16 @@ pub fn AddDate(t: impl TimeArg, years: i64, months: i64, days: i64) -> Time {
     let t = t.as_time();
     let y = t.year() as i64 + years;
     let m = t.month() as i64 + months;
-    Date(y as i32, m as i32, t.day() as i32 + days as i32, t.hour() as i32, t.minute() as i32, t.second() as i32, t.nanosecond() as i32, UTC)
+    let fields = DateFields {
+        year: y as i32,
+        month: m as i32,
+        day: t.day() as i32 + days as i32,
+        hour: t.hour() as i32,
+        min: t.minute() as i32,
+        sec: t.second() as i32,
+        nsec: t.nanosecond() as i32,
+    };
+    Date(fields, UTC)
 }
 
 /// time.Sleep

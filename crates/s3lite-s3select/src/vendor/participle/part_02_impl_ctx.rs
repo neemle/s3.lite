@@ -130,15 +130,11 @@ impl<'a> Ctx<'a> {
         }
         let first = self.p_AliasedExpression()?;
         let mut exprs = vec![Box::new(first)];
-        loop {
-            let next = self.attempt(|c| {
-                c.lit(",")?;
-                c.p_AliasedExpression()
-            });
-            match next {
-                Some(e) => exprs.push(Box::new(e)),
-                None => break,
-            }
+        while let Some(e) = self.attempt(|c| {
+            c.lit(",")?;
+            c.p_AliasedExpression()
+        }) {
+            exprs.push(Box::new(e));
         }
         Some(SelectExpression { All: false, Expressions: exprs })
     }
@@ -246,28 +242,31 @@ impl<'a> Ctx<'a> {
     // "(" @@ ( "," @@ )* ")" | "[" @@ ( "," @@ )* "]"
     pub(super) fn p_ListExpr(&mut self) -> Option<ListExpr> {
         for (open, close) in [("(", ")"), ("[", "]")] {
-            let r = self.attempt(|c| {
-                c.lit(open)?;
-                let first = c.p_Expression()?;
-                let mut elems = vec![Box::new(first)];
-                loop {
-                    let n = c.attempt(|c| {
-                        c.lit(",")?;
-                        c.p_Expression()
-                    });
-                    match n {
-                        Some(e) => elems.push(Box::new(e)),
-                        None => break,
-                    }
-                }
-                c.lit(close)?;
-                Some(elems)
-            });
-            if let Some(elems) = r {
+            if let Some(elems) = self.attempt(|c| c.p_BracketedExpressions(open, close)) {
                 return Some(ListExpr { Elements: elems });
             }
         }
         None
+    }
+
+    // open @@ ( "," @@ )* close
+    fn p_BracketedExpressions(&mut self, open: &str, close: &str) -> Option<Vec<Box<Expression>>> {
+        self.lit(open)?;
+        let first = self.p_Expression()?;
+        let mut elems = vec![Box::new(first)];
+        self.p_CommaExpressions(&mut elems);
+        self.lit(close)?;
+        Some(elems)
+    }
+
+    // ( "," @@ )* appended to `dst`
+    pub(super) fn p_CommaExpressions(&mut self, dst: &mut Vec<Box<Expression>>) {
+        while let Some(e) = self.attempt(|c| {
+            c.lit(",")?;
+            c.p_Expression()
+        }) {
+            dst.push(Box::new(e));
+        }
     }
 
     // @@ ( "AND" @@ )*

@@ -3,315 +3,329 @@ use crate::prelude::*;
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Timelike, Utc, TimeZone, Weekday as CWeekday};
 use super::*;
 
+/// The fields collected while parsing, with Go's "not set" marker (-1) for month, day and yearday.
+struct ParsedTime {
+    year: i64,
+    month: i64,
+    day: i64,
+    yday: i64,
+    hour: i64,
+    min: i64,
+    sec: i64,
+    nsec: i64,
+    pm_set: bool,
+    am_set: bool,
+    offset_secs: i64,
+}
+
+impl ParsedTime {
+    fn new() -> Self {
+        ParsedTime { year: 0, month: -1, day: -1, yday: -1, hour: 0, min: 0, sec: 0, nsec: 0, pm_set: false, am_set: false, offset_secs: 0 }
+    }
+
+    /// Combines the collected fields into a time (UTC).
+    fn resolve(mut self, value: &str) -> Result<Time> {
+        if self.pm_set && self.hour < 12 {
+            self.hour += 12;
+        } else if self.am_set && self.hour == 12 {
+            self.hour = 0;
+        }
+        if self.yday >= 0 && self.month < 0 {
+            let nd = NaiveDate::from_yo_opt(self.year as i32, self.yday as u32)
+                .ok_or_else(|| anyhow!("parsing time {}: day-of-year out of range", goTimeQuote(value)))?;
+            self.month = nd.month() as i64;
+            self.day = nd.day() as i64;
+        }
+        let month = if self.month < 0 { 1 } else { self.month };
+        let day = if self.day < 0 { 1 } else { self.day };
+        let date = NaiveDate::from_ymd_opt(self.year as i32, month as u32, day as u32)
+            .ok_or_else(|| anyhow!("parsing time {}: day out of range", goTimeQuote(value)))?;
+        let ndt = date
+            .and_hms_nano_opt(self.hour as u32, self.min as u32, self.sec as u32, self.nsec as u32)
+            .ok_or_else(|| anyhow!("parsing time {}: time out of range", goTimeQuote(value)))?;
+        let utc = DateTime::<Utc>::from_naive_utc_and_offset(ndt, Utc);
+        Ok(Time(utc - chrono::Duration::seconds(self.offset_secs)))
+    }
+}
+
+/// How a zone layout element is written.
+struct ZoneSpec {
+    elem: &'static str,
+    /// `Z` stands for UTC
+    is_z: bool,
+    colon: bool,
+    seconds: bool,
+    short: bool,
+}
+
+fn zone_spec(tok: &Tok) -> ZoneSpec {
+    let (elem, is_z, colon, seconds, short) = match tok {
+        Tok::ISO8601TZ => ("Z0700", true, false, false, false),
+        Tok::ISO8601ColonTZ => ("Z07:00", true, true, false, false),
+        Tok::ISO8601SecondsTZ => ("Z070000", true, false, true, false),
+        Tok::ISO8601ShortTZ => ("Z07", true, false, false, true),
+        Tok::ISO8601ColonSecondsTZ => ("Z07:00:00", true, true, true, false),
+        Tok::NumTZ => ("-0700", false, false, false, false),
+        Tok::NumShortTZ => ("-07", false, false, false, true),
+        Tok::NumColonTZ => ("-07:00", false, true, false, false),
+        Tok::NumSecondsTz => ("-070000", false, false, true, false),
+        _ => ("-07:00:00", false, true, true, false),
+    };
+    ZoneSpec { elem, is_z, colon, seconds, short }
+}
+
+/// The state of one `Parse`: the unparsed rest of the value and the fields parsed so far.
+struct Parser<'a> {
+    layout: &'a str,
+    value: &'a str,
+    /// the unparsed rest of `value`
+    v: &'a str,
+    /// the unparsed rest of `value` when the current layout element started (for the error messages)
+    before: &'a str,
+    t: ParsedTime,
+}
+
+impl<'a> Parser<'a> {
+    fn bad(&self, elem: &str) -> Error {
+        parse_err(self.layout, self.value, elem, self.before)
+    }
+
+    fn out_of_range(&self, what: &str) -> Error {
+        anyhow!("parsing time {}: {what} out of range", goTimeQuote(self.value))
+    }
+
+    /// Consumes `min..=max` digits.
+    fn number(&mut self, min: usize, max: usize, elem: &str) -> Result<i64> {
+        let Some((n, r)) = take_digits(self.v, min, max) else { return Err(self.bad(elem)) };
+        self.v = r;
+        Ok(n)
+    }
+
+    /// Consumes a one or two digit number (exactly two when `zero_padded`) that must satisfy `valid`.
+    fn bounded(&mut self, zero_padded: bool, elem: &str, what: &str, valid: impl Fn(i64) -> bool) -> Result<i64> {
+        let (mn, mx) = if zero_padded { (2, 2) } else { (1, 2) };
+        let n = self.number(mn, mx, elem)?;
+        if !valid(n) {
+            return Err(self.out_of_range(what));
+        }
+        Ok(n)
+    }
+
+    /// Consumes a month or weekday name; returns its index in `tab`.
+    fn name(&mut self, tab: &[&str], short: bool, elem: &str) -> Result<usize> {
+        let Some((i, r)) = lookup_name(tab, short, self.v) else { return Err(self.bad(elem)) };
+        self.v = r;
+        Ok(i)
+    }
+
+    fn literal(&mut self, s: &str) -> Result<()> {
+        let Some(rest) = self.v.strip_prefix(s) else { return Err(parse_err(self.layout, self.value, s, self.v)) };
+        self.v = rest;
+        Ok(())
+    }
+
+    fn skip_spaces(&mut self, all: bool) {
+        while self.v.starts_with(' ') {
+            self.v = &self.v[1..];
+            if !all {
+                break;
+            }
+        }
+    }
+
+    fn has_frac_sep(&self) -> bool {
+        self.v.starts_with('.') || self.v.starts_with(',')
+    }
+
+    /// Consumes `.ddd` (any number of digits) and returns it as nanoseconds.
+    fn take_fraction(&mut self) -> i64 {
+        let b = self.v.as_bytes();
+        let j = (1..b.len()).find(|&j| !b[j].is_ascii_digit()).unwrap_or(b.len());
+        let nsec = frac_to_nanos(&self.v[1..j]);
+        self.v = &self.v[j..];
+        nsec
+    }
+
+    fn second(&mut self, zero_padded: bool, next: Option<&Tok>) -> Result<()> {
+        self.t.sec = self.bounded(zero_padded, "05", "second", |n| n < 60)?;
+        // fractional seconds in the value but not in the layout
+        let layout_has_frac = matches!(next, Some(Tok::FracZero(..)) | Some(Tok::FracNine(..)));
+        if !layout_has_frac && self.v.len() >= 2 && self.has_frac_sep() && is_digit_at(self.v.as_bytes(), 1) {
+            self.t.nsec = self.take_fraction();
+        }
+        Ok(())
+    }
+
+    fn am_pm(&mut self) -> Result<()> {
+        if self.v.len() < 2 {
+            return Err(self.bad("PM"));
+        }
+        let p = &self.v[..2];
+        if p.eq_ignore_ascii_case("PM") {
+            self.t.pm_set = true;
+        } else if p.eq_ignore_ascii_case("AM") {
+            self.t.am_set = true;
+        } else {
+            return Err(self.bad("PM"));
+        }
+        self.v = &self.v[2..];
+        Ok(())
+    }
+
+    /// A zone abbreviation (`MST`): 3..5 upper-case letters like Go ("GMT+3" style is not supported).
+    /// UTC/GMT are zero offset; other abbreviations have unknown offsets (Go fabricates a location): offset 0.
+    fn zone_abbreviation(&mut self) -> Result<()> {
+        let n = self.v.bytes().take_while(u8::is_ascii_uppercase).count();
+        if !(3..=5).contains(&n) {
+            return Err(self.bad("MST"));
+        }
+        self.v = &self.v[n..];
+        Ok(())
+    }
+
+    /// Consumes `[:]dd` of a zone offset.
+    fn zone_field(&self, r: &mut &'a str, colon: bool, elem: &str) -> Result<i64> {
+        if colon {
+            *r = (*r).strip_prefix(':').ok_or_else(|| self.bad(elem))?;
+        }
+        let (n, rest) = take_digits(*r, 2, 2).ok_or_else(|| self.bad(elem))?;
+        *r = rest;
+        Ok(n)
+    }
+
+    /// A numeric zone offset (`Z07:00`, `-0700`, ...).
+    fn zone_offset(&mut self, tok: &Tok) -> Result<()> {
+        let z = zone_spec(tok);
+        if z.is_z && self.v.starts_with('Z') {
+            self.v = &self.v[1..];
+            self.t.offset_secs = 0;
+            return Ok(());
+        }
+        let sign = match self.v.as_bytes().first() {
+            Some(b'+') => 1i64,
+            Some(b'-') => -1i64,
+            _ => return Err(self.bad(z.elem)),
+        };
+        let mut r = &self.v[1..];
+        let hh = self.zone_field(&mut r, false, z.elem)?;
+        let (mut mm, mut ss) = (0, 0);
+        if !z.short {
+            mm = self.zone_field(&mut r, z.colon, z.elem)?;
+            if z.seconds {
+                ss = self.zone_field(&mut r, z.colon, z.elem)?;
+            }
+        }
+        if hh > 24 || mm > 60 || ss > 60 {
+            return Err(self.out_of_range_zone());
+        }
+        self.t.offset_secs = sign * (hh * 3600 + mm * 60 + ss);
+        self.v = r;
+        Ok(())
+    }
+
+    fn out_of_range_zone(&self) -> Error {
+        anyhow!("parsing time {}: time zone offset out of range", goTimeQuote(self.value))
+    }
+
+    /// `.000`: exactly `n` digits.
+    fn frac_zero(&mut self, n: usize) -> Result<()> {
+        let b = self.v.as_bytes();
+        if !self.has_frac_sep() || b.len() < 1 + n || !b[1..1 + n].iter().all(u8::is_ascii_digit) {
+            return Err(self.bad(".000"));
+        }
+        self.t.nsec = frac_to_nanos(&self.v[1..1 + n]);
+        self.v = &self.v[1 + n..];
+        Ok(())
+    }
+
+    /// `.999`: optional.
+    fn frac_nine(&mut self) {
+        if self.has_frac_sep() {
+            self.t.nsec = self.take_fraction();
+        }
+    }
+
+    fn month_number(&mut self, zero_padded: bool) -> Result<()> {
+        self.t.month = self.bounded(zero_padded, "01", "month", |n| (1..=12).contains(&n))?;
+        Ok(())
+    }
+
+    fn hour12_number(&mut self, zero_padded: bool) -> Result<()> {
+        self.t.hour = self.bounded(zero_padded, "03", "hour", |n| n <= 12)?;
+        Ok(())
+    }
+
+    fn minute_number(&mut self, zero_padded: bool) -> Result<()> {
+        self.t.min = self.bounded(zero_padded, "04", "minute", |n| n < 60)?;
+        Ok(())
+    }
+
+    fn year2(&mut self) -> Result<()> {
+        let n = self.number(2, 2, "06")?;
+        self.t.year = if n >= 69 { 1900 + n } else { 2000 + n };
+        Ok(())
+    }
+
+    fn year_day(&mut self, tok: &Tok) -> Result<()> {
+        if *tok == Tok::UnderYearDay {
+            self.skip_spaces(true);
+        }
+        self.t.yday = self.number(3, 3, "002")?;
+        Ok(())
+    }
+
+    fn day(&mut self, tok: &Tok) -> Result<()> {
+        if *tok == Tok::UnderDay {
+            self.skip_spaces(false);
+        }
+        let (mn, mx) = if *tok == Tok::ZeroDay { (2, 2) } else { (1, 2) };
+        self.t.day = self.number(mn, mx, "02")?;
+        Ok(())
+    }
+
+    /// Consumes the value text of one layout element; `next` is the following layout element.
+    fn step(&mut self, tok: &Tok, next: Option<&Tok>) -> Result<()> {
+        self.before = self.v;
+        match tok {
+            Tok::Lit(s) => self.literal(s),
+            Tok::LongYear => self.number(4, 4, "2006").map(|n| self.t.year = n),
+            Tok::Year => self.year2(),
+            Tok::Month => self.name(&LONG_MONTHS, true, "Jan").map(|i| self.t.month = i as i64 + 1),
+            Tok::LongMonth => self.name(&LONG_MONTHS, false, "January").map(|i| self.t.month = i as i64 + 1),
+            Tok::NumMonth | Tok::ZeroMonth => self.month_number(*tok == Tok::ZeroMonth),
+            Tok::WeekDay => self.name(&LONG_DAYS, true, "Mon").map(drop),
+            Tok::LongWeekDay => self.name(&LONG_DAYS, false, "Monday").map(drop),
+            Tok::Day | Tok::UnderDay | Tok::ZeroDay => self.day(tok),
+            Tok::UnderYearDay | Tok::ZeroYearDay => self.year_day(tok),
+            Tok::Hour => self.bounded(true, "15", "hour", |n| n < 24).map(|n| self.t.hour = n),
+            Tok::Hour12 | Tok::ZeroHour12 => self.hour12_number(*tok == Tok::ZeroHour12),
+            Tok::Minute | Tok::ZeroMinute => self.minute_number(*tok == Tok::ZeroMinute),
+            Tok::Second | Tok::ZeroSecond => self.second(*tok == Tok::ZeroSecond, next),
+            Tok::PM | Tok::Pm => self.am_pm(),
+            Tok::TZ => self.zone_abbreviation(),
+            Tok::FracZero(n, _) => self.frac_zero(*n),
+            Tok::FracNine(..) => Ok(self.frac_nine()),
+            Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ
+            | Tok::NumTZ | Tok::NumShortTZ | Tok::NumColonTZ | Tok::NumSecondsTz | Tok::NumColonSecondsTZ => self.zone_offset(tok),
+        }
+    }
+
+    fn finish(self) -> Result<Time> {
+        if !self.v.is_empty() {
+            return Err(anyhow!("parsing time {}: extra text: {}", goTimeQuote(self.value), goTimeQuote(self.v)));
+        }
+        self.t.resolve(self.value)
+    }
+}
+
 /// time.Parse(layout, value) -- result is always UTC.
 pub fn Parse(layout: &str, value: &str) -> Result<Time> {
     let toks = tokenize(layout);
-    let mut v = value;
-    let mut year: i64 = 0;
-    let mut month: i64 = -1;
-    let mut day: i64 = -1;
-    let mut yday: i64 = -1;
-    let mut hour: i64 = 0;
-    let mut min: i64 = 0;
-    let mut sec: i64 = 0;
-    let mut nsec: i64 = 0;
-    let mut pm_set = false;
-    let mut am_set = false;
-    let mut offset_secs: i64 = 0;
-    let mut z_set = false;
-
-    let mut idx = 0;
-    while idx < toks.len() {
-        let tok = &toks[idx];
-        idx += 1;
-        let before = v;
-        macro_rules! bad {
-            ($e:expr_2021) => {
-                return Err(parse_err(layout, value, $e, before))
-            };
-        }
-        match tok {
-            Tok::Lit(s) => {
-                if !v.starts_with(s.as_str()) {
-                    return Err(parse_err(layout, value, s, v));
-                }
-                v = &v[s.len()..];
-            }
-            Tok::LongYear => match take_digits(v, 4, 4) {
-                Some((n, r)) => {
-                    year = n;
-                    v = r;
-                }
-                None => bad!("2006"),
-            },
-            Tok::Year => match take_digits(v, 2, 2) {
-                Some((n, r)) => {
-                    year = if n >= 69 { 1900 + n } else { 2000 + n };
-                    v = r;
-                }
-                None => bad!("06"),
-            },
-            Tok::Month => match lookup_name(&LONG_MONTHS, true, v) {
-                Some((i, r)) => {
-                    month = i as i64 + 1;
-                    v = r;
-                }
-                None => bad!("Jan"),
-            },
-            Tok::LongMonth => match lookup_name(&LONG_MONTHS, false, v) {
-                Some((i, r)) => {
-                    month = i as i64 + 1;
-                    v = r;
-                }
-                None => bad!("January"),
-            },
-            Tok::NumMonth | Tok::ZeroMonth => {
-                let (mn, mx) = if *tok == Tok::ZeroMonth { (2, 2) } else { (1, 2) };
-                match take_digits(v, mn, mx) {
-                    Some((n, r)) if (1..=12).contains(&n) => {
-                        month = n;
-                        v = r;
-                    }
-                    Some(_) => return Err(anyhow!("parsing time {}: month out of range", goTimeQuote(value))),
-                    None => bad!("01"),
-                }
-            }
-            Tok::WeekDay => match lookup_name(&LONG_DAYS, true, v) {
-                Some((_, r)) => v = r,
-                None => bad!("Mon"),
-            },
-            Tok::LongWeekDay => match lookup_name(&LONG_DAYS, false, v) {
-                Some((_, r)) => v = r,
-                None => bad!("Monday"),
-            },
-            Tok::Day | Tok::UnderDay | Tok::ZeroDay => {
-                if *tok == Tok::UnderDay && v.starts_with(' ') {
-                    v = &v[1..];
-                }
-                let (mn, mx) = if *tok == Tok::ZeroDay { (2, 2) } else { (1, 2) };
-                match take_digits(v, mn, mx) {
-                    Some((n, r)) => {
-                        day = n;
-                        v = r;
-                    }
-                    None => bad!("02"),
-                }
-            }
-            Tok::UnderYearDay | Tok::ZeroYearDay => {
-                while *tok == Tok::UnderYearDay && v.starts_with(' ') {
-                    v = &v[1..];
-                }
-                match take_digits(v, 3, 3) {
-                    Some((n, r)) => {
-                        yday = n;
-                        v = r;
-                    }
-                    None => bad!("002"),
-                }
-            }
-            Tok::Hour => match take_digits(v, 2, 2) {
-                Some((n, r)) if n < 24 => {
-                    hour = n;
-                    v = r;
-                }
-                Some(_) => return Err(anyhow!("parsing time {}: hour out of range", goTimeQuote(value))),
-                None => bad!("15"),
-            },
-            Tok::Hour12 | Tok::ZeroHour12 => {
-                let (mn, mx) = if *tok == Tok::ZeroHour12 { (2, 2) } else { (1, 2) };
-                match take_digits(v, mn, mx) {
-                    Some((n, r)) if n <= 12 => {
-                        hour = n;
-                        v = r;
-                    }
-                    Some(_) => return Err(anyhow!("parsing time {}: hour out of range", goTimeQuote(value))),
-                    None => bad!("03"),
-                }
-            }
-            Tok::Minute | Tok::ZeroMinute => {
-                let (mn, mx) = if *tok == Tok::ZeroMinute { (2, 2) } else { (1, 2) };
-                match take_digits(v, mn, mx) {
-                    Some((n, r)) if n < 60 => {
-                        min = n;
-                        v = r;
-                    }
-                    Some(_) => return Err(anyhow!("parsing time {}: minute out of range", goTimeQuote(value))),
-                    None => bad!("04"),
-                }
-            }
-            Tok::Second | Tok::ZeroSecond => {
-                let (mn, mx) = if *tok == Tok::ZeroSecond { (2, 2) } else { (1, 2) };
-                match take_digits(v, mn, mx) {
-                    Some((n, r)) if n < 60 => {
-                        sec = n;
-                        v = r;
-                    }
-                    Some(_) => return Err(anyhow!("parsing time {}: second out of range", goTimeQuote(value))),
-                    None => bad!("05"),
-                }
-                // fractional seconds in the value but not in the layout
-                let layout_has_frac = matches!(toks.get(idx), Some(Tok::FracZero(..)) | Some(Tok::FracNine(..)));
-                if !layout_has_frac && v.len() >= 2 && (v.starts_with('.') || v.starts_with(',')) && is_digit_at(v.as_bytes(), 1) {
-                    let b = v.as_bytes();
-                    let mut j = 1;
-                    while j < b.len() && b[j].is_ascii_digit() {
-                        j += 1;
-                    }
-                    // only if the layout doesn't continue with a literal digit
-                    let digits = &v[1..j];
-                    nsec = frac_to_nanos(digits);
-                    v = &v[j..];
-                }
-            }
-            Tok::PM | Tok::Pm => {
-                if v.len() >= 2 {
-                    let p = &v[..2];
-                    if p.eq_ignore_ascii_case("PM") {
-                        pm_set = true;
-                        v = &v[2..];
-                    } else if p.eq_ignore_ascii_case("AM") {
-                        am_set = true;
-                        v = &v[2..];
-                    } else {
-                        bad!("PM");
-                    }
-                } else {
-                    bad!("PM");
-                }
-            }
-            Tok::TZ => {
-                let b = v.as_bytes();
-                let mut n = 0;
-                while n < b.len() && b[n].is_ascii_uppercase() {
-                    n += 1;
-                }
-                if !(3..=5).contains(&n) {
-                    // "GMT+3" style not supported; accept 3..5 upper-case letters like Go
-                    bad!("MST");
-                }
-                let name = &v[..n];
-                // UTC/GMT are zero offset; other abbreviations have unknown offsets (Go fabricates a location): offset 0.
-                v = &v[n..];
-            }
-            Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ | Tok::NumTZ | Tok::NumShortTZ | Tok::NumColonTZ | Tok::NumSecondsTz | Tok::NumColonSecondsTZ => {
-                let elem: &str = match tok {
-                    Tok::ISO8601TZ => "Z0700",
-                    Tok::ISO8601ColonTZ => "Z07:00",
-                    Tok::ISO8601SecondsTZ => "Z070000",
-                    Tok::ISO8601ShortTZ => "Z07",
-                    Tok::ISO8601ColonSecondsTZ => "Z07:00:00",
-                    Tok::NumTZ => "-0700",
-                    Tok::NumShortTZ => "-07",
-                    Tok::NumColonTZ => "-07:00",
-                    Tok::NumSecondsTz => "-070000",
-                    _ => "-07:00:00",
-                };
-                let is_z = matches!(tok, Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ);
-                if is_z && v.starts_with('Z') {
-                    v = &v[1..];
-                    offset_secs = 0;
-                    z_set = true;
-                    continue;
-                }
-                let (colon, seconds, short) = match tok {
-                    Tok::ISO8601TZ | Tok::NumTZ => (false, false, false),
-                    Tok::ISO8601ColonTZ | Tok::NumColonTZ => (true, false, false),
-                    Tok::ISO8601SecondsTZ | Tok::NumSecondsTz => (false, true, false),
-                    Tok::ISO8601ColonSecondsTZ | Tok::NumColonSecondsTZ => (true, true, false),
-                    _ => (false, false, true),
-                };
-                let sign = match v.as_bytes().first() {
-                    Some(b'+') => 1i64,
-                    Some(b'-') => -1i64,
-                    _ => bad!(elem),
-                };
-                let mut r = &v[1..];
-                let Some((hh, r1)) = take_digits(r, 2, 2) else { bad!(elem) };
-                r = r1;
-                let mut mm = 0;
-                let mut ss = 0;
-                if !short {
-                    if colon {
-                        if !r.starts_with(':') {
-                            bad!(elem);
-                        }
-                        r = &r[1..];
-                    }
-                    let (m, r2) = match take_digits(r, 2, 2) {
-                        Some((m, r2)) => (m, r2),
-                        None => bad!(elem),
-                    };
-                    mm = m;
-                    r = r2;
-                    if seconds {
-                        if colon {
-                            if !r.starts_with(':') {
-                                bad!(elem);
-                            }
-                            r = &r[1..];
-                        }
-                        let Some((s2, r3)) = take_digits(r, 2, 2) else { bad!(elem) };
-                        ss = s2;
-                        r = r3;
-                    }
-                }
-                if hh > 24 || mm > 60 || ss > 60 {
-                    return Err(anyhow!("parsing time {}: time zone offset out of range", goTimeQuote(value)));
-                }
-                offset_secs = sign * (hh * 3600 + mm * 60 + ss);
-                z_set = true;
-                v = r;
-            }
-            Tok::FracZero(n, _) | Tok::FracNine(n, _) => {
-                let is_nine = matches!(tok, Tok::FracNine(..));
-                if !v.is_empty() && (v.starts_with('.') || v.starts_with(',')) {
-                    let b = v.as_bytes();
-                    if is_nine {
-                        let mut j = 1;
-                        while j < b.len() && b[j].is_ascii_digit() {
-                            j += 1;
-                        }
-                        nsec = frac_to_nanos(&v[1..j]);
-                        v = &v[j..];
-                    } else {
-                        if v.len() < 1 + *n || !v.as_bytes()[1..1 + *n].iter().all(u8::is_ascii_digit) {
-                            bad!(".000");
-                        }
-                        nsec = frac_to_nanos(&v[1..1 + *n]);
-                        v = &v[1 + *n..];
-                    }
-                } else if is_nine {
-                    // optional
-                } else {
-                    bad!(".000");
-                }
-            }
-        }
+    let mut p = Parser { layout, value, v: value, before: value, t: ParsedTime::new() };
+    for (idx, tok) in toks.iter().enumerate() {
+        p.step(tok, toks.get(idx + 1))?;
     }
-    if !v.is_empty() {
-        return Err(anyhow!("parsing time {}: extra text: {}", goTimeQuote(value), goTimeQuote(v)));
-    }
-    if pm_set && hour < 12 {
-        hour += 12;
-    } else if am_set && hour == 12 {
-        hour = 0;
-    }
-    if yday >= 0
-        && month < 0 {
-            let nd = NaiveDate::from_yo_opt(year as i32, yday as u32).ok_or_else(|| anyhow!("parsing time {}: day-of-year out of range", goTimeQuote(value)))?;
-            month = nd.month() as i64;
-            day = nd.day() as i64;
-        }
-    if month < 0 {
-        month = 1;
-    }
-    if day < 0 {
-        day = 1;
-    }
-    let date = NaiveDate::from_ymd_opt(year as i32, month as u32, day as u32).ok_or_else(|| anyhow!("parsing time {}: day out of range", goTimeQuote(value)))?;
-    let ndt = date.and_hms_nano_opt(hour as u32, min as u32, sec as u32, nsec as u32).ok_or_else(|| anyhow!("parsing time {}: time out of range", goTimeQuote(value)))?;
-    let utc = DateTime::<Utc>::from_naive_utc_and_offset(ndt, Utc);
-    Ok(Time(utc - chrono::Duration::seconds(offset_secs)))
+    p.finish()
 }
 
 pub(super) fn frac_to_nanos(digits: &str) -> i64 {

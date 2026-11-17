@@ -3,173 +3,112 @@ use crate::prelude::*;
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, Timelike, Utc, TimeZone, Weekday as CWeekday};
 use super::*;
 
+/// Layout elements recognised by their text. For elements sharing a prefix the longer one comes first.
+static PREFIX_TOKENS: &[(&str, Tok)] = &[
+    ("MST", Tok::TZ),
+    ("01", Tok::ZeroMonth),
+    ("02", Tok::ZeroDay),
+    ("03", Tok::ZeroHour12),
+    ("04", Tok::ZeroMinute),
+    ("05", Tok::ZeroSecond),
+    ("06", Tok::Year),
+    ("002", Tok::ZeroYearDay),
+    ("15", Tok::Hour),
+    ("1", Tok::NumMonth),
+    ("2006", Tok::LongYear),
+    ("2", Tok::Day),
+    ("_2", Tok::UnderDay),
+    ("__2", Tok::UnderYearDay),
+    ("3", Tok::Hour12),
+    ("4", Tok::Minute),
+    ("5", Tok::Second),
+    ("PM", Tok::PM),
+    ("pm", Tok::Pm),
+    ("-070000", Tok::NumSecondsTz),
+    ("-07:00:00", Tok::NumColonSecondsTZ),
+    ("-0700", Tok::NumTZ),
+    ("-07:00", Tok::NumColonTZ),
+    ("-07", Tok::NumShortTZ),
+    ("Z070000", Tok::ISO8601SecondsTZ),
+    ("Z07:00:00", Tok::ISO8601ColonSecondsTZ),
+    ("Z0700", Tok::ISO8601TZ),
+    ("Z07:00", Tok::ISO8601ColonTZ),
+    ("Z07", Tok::ISO8601ShortTZ),
+];
+
+/// The month and weekday names: a short name only counts when it is not followed by a lower-case letter.
+static NAME_TOKENS: &[(&str, &str, Tok, Tok)] = &[
+    ("Jan", "January", Tok::Month, Tok::LongMonth),
+    ("Mon", "Monday", Tok::WeekDay, Tok::LongWeekDay),
+];
+
+fn name_token(rest: &str) -> Option<(Tok, usize)> {
+    for (short, long, short_tok, long_tok) in NAME_TOKENS {
+        if rest.starts_with(long) {
+            return Some((long_tok.clone(), long.len()));
+        }
+        if rest.starts_with(short) && !rest[3..].starts_with(|ch: char| ch.is_ascii_lowercase()) {
+            return Some((short_tok.clone(), short.len()));
+        }
+    }
+    None
+}
+
+/// A fractional second: `.000` / `,999` (not followed by another digit).
+fn frac_token(b: &[u8], i: usize) -> Option<(Tok, usize)> {
+    if !matches!(b[i], b'.' | b',') || i + 1 >= b.len() || !matches!(b[i + 1], b'0' | b'9') {
+        return None;
+    }
+    let ch = b[i + 1];
+    let j = (i + 1..b.len()).find(|&j| b[j] != ch).unwrap_or(b.len());
+    // only a fraction if not followed by another digit
+    if is_digit_at(b, j) {
+        return None;
+    }
+    let n = j - (i + 1);
+    let sep = b[i] as char;
+    let tok = if ch == b'0' { Tok::FracZero(n, sep) } else { Tok::FracNine(n, sep) };
+    Some((tok, j - i))
+}
+
+/// The layout element that starts at byte `i` of the layout and its length.
+fn match_token(layout: &str, i: usize) -> Option<(Tok, usize)> {
+    let rest = &layout[i..];
+    name_token(rest)
+        .or_else(|| PREFIX_TOKENS.iter().find(|(p, _)| rest.starts_with(p)).map(|(p, t)| (t.clone(), p.len())))
+        .or_else(|| frac_token(layout.as_bytes(), i))
+}
+
+fn flush_lit(out: &mut Vec<Tok>, lit: &mut String) {
+    if !lit.is_empty() {
+        out.push(Tok::Lit(std::mem::take(lit)));
+    }
+}
+
 pub(super) fn tokenize(layout: &str) -> Vec<Tok> {
-    let b = layout.as_bytes();
     let mut out: Vec<Tok> = Vec::new();
     let mut lit = String::new();
     let mut i = 0usize;
-    macro_rules! flush {
-        () => {
-            if !lit.is_empty() {
-                out.push(Tok::Lit(std::mem::take(&mut lit)));
-            }
-        };
-    }
-    macro_rules! emit {
-        ($t:expr_2021, $n:expr_2021) => {{
-            flush!();
-            out.push($t);
-            i += $n;
-            continue;
-        }};
-    }
-    while i < b.len() {
+    while i < layout.len() {
         let rest = &layout[i..];
-        let c = b[i];
-        match c {
-            b'J' => {
-                if rest.starts_with("Jan") {
-                    if rest.starts_with("January") {
-                        emit!(Tok::LongMonth, 7);
-                    }
-                    if !rest[3..].starts_with(|ch: char| ch.is_ascii_lowercase()) {
-                        emit!(Tok::Month, 3);
-                    }
-                }
-            }
-            b'M' => {
-                if rest.starts_with("Mon") {
-                    if rest.starts_with("Monday") {
-                        emit!(Tok::LongWeekDay, 6);
-                    }
-                    if !rest[3..].starts_with(|ch: char| ch.is_ascii_lowercase()) {
-                        emit!(Tok::WeekDay, 3);
-                    }
-                }
-                if rest.starts_with("MST") {
-                    emit!(Tok::TZ, 3);
-                }
-            }
-            b'0' => {
-                if b.len() >= i + 2 && (b'1'..=b'6').contains(&b[i + 1]) {
-                    let t = match b[i + 1] {
-                        b'1' => Tok::ZeroMonth,
-                        b'2' => Tok::ZeroDay,
-                        b'3' => Tok::ZeroHour12,
-                        b'4' => Tok::ZeroMinute,
-                        b'5' => Tok::ZeroSecond,
-                        _ => Tok::Year,
-                    };
-                    emit!(t, 2);
-                }
-                if rest.starts_with("002") {
-                    emit!(Tok::ZeroYearDay, 3);
-                }
-            }
-            b'1' => {
-                if b.len() >= i + 2 && b[i + 1] == b'5' {
-                    emit!(Tok::Hour, 2);
-                }
-                emit!(Tok::NumMonth, 1);
-            }
-            b'2' => {
-                if rest.starts_with("2006") {
-                    emit!(Tok::LongYear, 4);
-                }
-                emit!(Tok::Day, 1);
-            }
-            b'_' => {
-                if b.len() >= i + 2 && b[i + 1] == b'2' {
-                    if rest.starts_with("_2006") {
-                        // "_" followed by year
-                        lit.push('_');
-                        i += 1;
-                        flush!();
-                        out.push(Tok::LongYear);
-                        i += 4;
-                        continue;
-                    }
-                    emit!(Tok::UnderDay, 2);
-                }
-                if rest.starts_with("__2") {
-                    emit!(Tok::UnderYearDay, 3);
-                }
-            }
-            b'3' => emit!(Tok::Hour12, 1),
-            b'4' => emit!(Tok::Minute, 1),
-            b'5' => emit!(Tok::Second, 1),
-            b'P' => {
-                if rest.starts_with("PM") {
-                    emit!(Tok::PM, 2);
-                }
-            }
-            b'p' => {
-                if rest.starts_with("pm") {
-                    emit!(Tok::Pm, 2);
-                }
-            }
-            b'-' => {
-                if rest.starts_with("-070000") {
-                    emit!(Tok::NumSecondsTz, 7);
-                }
-                if rest.starts_with("-07:00:00") {
-                    emit!(Tok::NumColonSecondsTZ, 9);
-                }
-                if rest.starts_with("-0700") {
-                    emit!(Tok::NumTZ, 5);
-                }
-                if rest.starts_with("-07:00") {
-                    emit!(Tok::NumColonTZ, 6);
-                }
-                if rest.starts_with("-07") {
-                    emit!(Tok::NumShortTZ, 3);
-                }
-            }
-            b'Z' => {
-                if rest.starts_with("Z070000") {
-                    emit!(Tok::ISO8601SecondsTZ, 7);
-                }
-                if rest.starts_with("Z07:00:00") {
-                    emit!(Tok::ISO8601ColonSecondsTZ, 9);
-                }
-                if rest.starts_with("Z0700") {
-                    emit!(Tok::ISO8601TZ, 5);
-                }
-                if rest.starts_with("Z07:00") {
-                    emit!(Tok::ISO8601ColonTZ, 6);
-                }
-                if rest.starts_with("Z07") {
-                    emit!(Tok::ISO8601ShortTZ, 3);
-                }
-            }
-            b'.' | b','
-                if b.len() >= i + 2 && (b[i + 1] == b'0' || b[i + 1] == b'9') => {
-                    let ch = b[i + 1];
-                    let mut j = i + 1;
-                    while j < b.len() && b[j] == ch {
-                        j += 1;
-                    }
-                    // only a fraction if not followed by another digit
-                    if !is_digit_at(b, j) {
-                        let n = j - (i + 1);
-                        let sep = c as char;
-                        if ch == b'0' {
-                            emit!(Tok::FracZero(n, sep), j - i);
-                        } else {
-                            emit!(Tok::FracNine(n, sep), j - i);
-                        }
-                    }
-                }
-            _ => {}
+        if rest.starts_with("_2006") {
+            // "_" followed by year
+            lit.push('_');
+            flush_lit(&mut out, &mut lit);
+            out.push(Tok::LongYear);
+            i += 5;
+        } else if let Some((tok, n)) = match_token(layout, i) {
+            flush_lit(&mut out, &mut lit);
+            out.push(tok);
+            i += n;
+        } else {
+            // literal char (may be multi-byte)
+            let ch = rest.chars().next().unwrap();
+            lit.push(ch);
+            i += ch.len_utf8();
         }
-        // literal char (may be multi-byte)
-        let ch = rest.chars().next().unwrap();
-        lit.push(ch);
-        i += ch.len_utf8();
     }
-    if !lit.is_empty() {
-        out.push(Tok::Lit(lit));
-    }
+    flush_lit(&mut out, &mut lit);
     out
 }
 
@@ -181,84 +120,117 @@ pub(super) fn pad(n: i64, width: usize) -> String {
     format!("{n:0width$}")
 }
 
+/// The fields of a time as the layout elements print them.
+struct FormatParts {
+    year: i32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    min: u32,
+    sec: u32,
+    nsec: u32,
+    wd: usize,
+    yday: u32,
+}
+
+fn hour12(hour: u32) -> u32 {
+    if hour.is_multiple_of(12) { 12 } else { hour % 12 }
+}
+
+fn format_long_year(year: i32) -> String {
+    if year < 0 { format!("-{}", pad((-year) as i64, 4)) } else { pad(year as i64, 4) }
+}
+
+/// The month, day and year elements; None for any other element.
+fn format_date_tok(tok: &Tok, p: &FormatParts) -> Option<String> {
+    let (month, day, yday) = (p.month, p.day, p.yday);
+    Some(match tok {
+        Tok::LongMonth => LONG_MONTHS[(month - 1) as usize].to_string(),
+        Tok::Month => LONG_MONTHS[(month - 1) as usize][..3].to_string(),
+        Tok::NumMonth => month.to_string(),
+        Tok::ZeroMonth => pad(month as i64, 2),
+        Tok::LongWeekDay => LONG_DAYS[p.wd].to_string(),
+        Tok::WeekDay => LONG_DAYS[p.wd][..3].to_string(),
+        Tok::Day => day.to_string(),
+        Tok::UnderDay => format!("{day:>2}"),
+        Tok::ZeroDay => pad(day as i64, 2),
+        Tok::UnderYearDay => format!("{yday:>3}"),
+        Tok::ZeroYearDay => pad(yday as i64, 3),
+        Tok::LongYear => format_long_year(p.year),
+        Tok::Year => pad((p.year.unsigned_abs() % 100) as i64, 2), // Go: |year| % 100
+        _ => return None,
+    })
+}
+
+/// The hour, minute, second and AM/PM elements; None for any other element.
+fn format_time_tok(tok: &Tok, p: &FormatParts) -> Option<String> {
+    let hour = p.hour;
+    Some(match tok {
+        Tok::Hour => pad(hour as i64, 2),
+        Tok::Hour12 => hour12(hour).to_string(),
+        Tok::ZeroHour12 => pad(hour12(hour) as i64, 2),
+        Tok::Minute => p.min.to_string(),
+        Tok::ZeroMinute => pad(p.min as i64, 2),
+        Tok::Second => p.sec.to_string(),
+        Tok::ZeroSecond => pad(p.sec as i64, 2),
+        Tok::PM => (if hour >= 12 { "PM" } else { "AM" }).to_string(),
+        Tok::Pm => (if hour >= 12 { "pm" } else { "am" }).to_string(),
+        _ => return None,
+    })
+}
+
+/// The zone elements (the time is always UTC); None for any other element.
+fn format_zone_tok(tok: &Tok) -> Option<&'static str> {
+    Some(match tok {
+        Tok::TZ => "UTC",
+        Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ => "Z",
+        Tok::NumTZ => "+0000",
+        Tok::NumSecondsTz => "+000000",
+        Tok::NumShortTZ => "+00",
+        Tok::NumColonTZ => "+00:00",
+        Tok::NumColonSecondsTZ => "+00:00:00",
+        _ => return None,
+    })
+}
+
+fn format_frac_zero(n: usize, sep: char, nsec: u32) -> String {
+    let s = format!("{nsec:09}");
+    let digits = if n <= 9 { s[..n].to_string() } else { format!("{s}{}", "0".repeat(n - 9)) };
+    format!("{sep}{digits}")
+}
+
+fn format_frac_nine(n: usize, sep: char, nsec: u32) -> String {
+    let s = format!("{nsec:09}");
+    let digits = s[..std::cmp::min(n, 9)].trim_end_matches('0');
+    if digits.is_empty() { String::new() } else { format!("{sep}{digits}") }
+}
+
+fn format_tok(tok: &Tok, p: &FormatParts) -> String {
+    match tok {
+        Tok::Lit(s) => s.clone(),
+        Tok::FracZero(n, sep) => format_frac_zero(*n, *sep, p.nsec),
+        Tok::FracNine(n, sep) => format_frac_nine(*n, *sep, p.nsec),
+        _ => format_date_tok(tok, p)
+            .or_else(|| format_time_tok(tok, p))
+            .or_else(|| format_zone_tok(tok).map(str::to_string))
+            .unwrap_or_else(|| unreachable!("layout element without a formatter: {tok:?}")),
+    }
+}
+
 pub(super) fn format_time(t: &Time, layout: &str) -> String {
     let t = &t.0;
-    let year = Datelike::year(t);
-    let month = Datelike::month(t);
-    let day = Datelike::day(t);
-    let hour = Timelike::hour(t);
-    let min = Timelike::minute(t);
-    let sec = Timelike::second(t);
-    let nsec = Timelike::nanosecond(t);
-    let wd = t.weekday().num_days_from_sunday() as usize;
-    let yday = t.ordinal();
-    let mut out = String::new();
-    for tok in tokenize(layout) {
-        match tok {
-            Tok::Lit(s) => out.push_str(&s),
-            Tok::LongMonth => out.push_str(LONG_MONTHS[(month - 1) as usize]),
-            Tok::Month => out.push_str(&LONG_MONTHS[(month - 1) as usize][..3]),
-            Tok::NumMonth => out.push_str(&month.to_string()),
-            Tok::ZeroMonth => out.push_str(&pad(month as i64, 2)),
-            Tok::LongWeekDay => out.push_str(LONG_DAYS[wd]),
-            Tok::WeekDay => out.push_str(&LONG_DAYS[wd][..3]),
-            Tok::Day => out.push_str(&day.to_string()),
-            Tok::UnderDay => out.push_str(&format!("{day:>2}")),
-            Tok::ZeroDay => out.push_str(&pad(day as i64, 2)),
-            Tok::UnderYearDay => out.push_str(&format!("{yday:>3}")),
-            Tok::ZeroYearDay => out.push_str(&pad(yday as i64, 3)),
-            Tok::Hour => out.push_str(&pad(hour as i64, 2)),
-            Tok::Hour12 => {
-                let h = if hour.is_multiple_of(12) { 12 } else { hour % 12 };
-                out.push_str(&h.to_string())
-            }
-            Tok::ZeroHour12 => {
-                let h = if hour.is_multiple_of(12) { 12 } else { hour % 12 };
-                out.push_str(&pad(h as i64, 2))
-            }
-            Tok::Minute => out.push_str(&min.to_string()),
-            Tok::ZeroMinute => out.push_str(&pad(min as i64, 2)),
-            Tok::Second => out.push_str(&sec.to_string()),
-            Tok::ZeroSecond => out.push_str(&pad(sec as i64, 2)),
-            Tok::LongYear => {
-                if year < 0 {
-                    out.push_str(&format!("-{}", pad((-year) as i64, 4)))
-                } else {
-                    out.push_str(&pad(year as i64, 4))
-                }
-            }
-            Tok::Year => out.push_str(&pad((year.unsigned_abs() % 100) as i64, 2)), // Go: |year| % 100
-            Tok::PM => out.push_str(if hour >= 12 { "PM" } else { "AM" }),
-            Tok::Pm => out.push_str(if hour >= 12 { "pm" } else { "am" }),
-            Tok::TZ => out.push_str("UTC"),
-            Tok::ISO8601TZ | Tok::ISO8601ColonTZ | Tok::ISO8601SecondsTZ | Tok::ISO8601ShortTZ | Tok::ISO8601ColonSecondsTZ => out.push('Z'),
-            Tok::NumTZ => out.push_str("+0000"),
-            Tok::NumSecondsTz => out.push_str("+000000"),
-            Tok::NumShortTZ => out.push_str("+00"),
-            Tok::NumColonTZ => out.push_str("+00:00"),
-            Tok::NumColonSecondsTZ => out.push_str("+00:00:00"),
-            Tok::FracZero(n, sep) => {
-                let s = format!("{nsec:09}");
-                out.push(sep);
-                if n <= 9 {
-                    out.push_str(&s[..n]);
-                } else {
-                    out.push_str(&s);
-                    out.push_str(&"0".repeat(n - 9));
-                }
-            }
-            Tok::FracNine(n, sep) => {
-                let s = format!("{nsec:09}");
-                let take = std::cmp::min(n, 9);
-                let digits = s[..take].trim_end_matches('0');
-                if !digits.is_empty() {
-                    out.push(sep);
-                    out.push_str(digits);
-                }
-            }
-        }
-    }
-    out
+    let parts = FormatParts {
+        year: Datelike::year(t),
+        month: Datelike::month(t),
+        day: Datelike::day(t),
+        hour: Timelike::hour(t),
+        min: Timelike::minute(t),
+        sec: Timelike::second(t),
+        nsec: Timelike::nanosecond(t),
+        wd: t.weekday().num_days_from_sunday() as usize,
+        yday: t.ordinal(),
+    };
+    tokenize(layout).iter().map(|tok| format_tok(tok, &parts)).collect()
 }
 
 // ---------------------------------------------------------------------------------------------

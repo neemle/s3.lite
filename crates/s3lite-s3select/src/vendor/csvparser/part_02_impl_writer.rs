@@ -27,27 +27,7 @@ impl<'a> Writer<'a> {
                 self.buf.extend_from_slice(field.as_bytes());
                 continue;
             }
-            // a NUL quote character is an ordinary quote character (S3 Select output with an empty <QuoteCharacter/>)
-            self.put(self.Quote);
-            for c in field.chars() {
-                if c == self.Quote {
-                    self.put(self.QuoteEscape);
-                    self.put(c);
-                } else if c == '\r' {
-                    if !self.UseCRLF {
-                        self.put(c);
-                    }
-                } else if c == '\n' {
-                    if self.UseCRLF {
-                        self.buf.extend_from_slice(b"\r\n");
-                    } else {
-                        self.put(c);
-                    }
-                } else {
-                    self.put(c);
-                }
-            }
-            self.put(self.Quote);
+            self.writeQuoted(field);
         }
         if self.UseCRLF {
             self.buf.extend_from_slice(b"\r\n");
@@ -55,6 +35,31 @@ impl<'a> Writer<'a> {
             self.buf.push(b'\n');
         }
         Ok(())
+    }
+
+    // writeQuoted writes the field in quotes, escaping the quote characters and converting the line breaks.
+    fn writeQuoted(&mut self, field: &str) {
+        // a NUL quote character is an ordinary quote character (S3 Select output with an empty <QuoteCharacter/>)
+        self.put(self.Quote);
+        for c in field.chars() {
+            self.putQuotedChar(c);
+        }
+        self.put(self.Quote);
+    }
+
+    fn putQuotedChar(&mut self, c: char) {
+        if c == self.Quote {
+            self.put(self.QuoteEscape);
+            self.put(c);
+        } else if c == '\r' {
+            if !self.UseCRLF {
+                self.put(c);
+            }
+        } else if c == '\n' && self.UseCRLF {
+            self.buf.extend_from_slice(b"\r\n");
+        } else {
+            self.put(c);
+        }
     }
 
     /// Flush writes any buffered data to the underlying writer.

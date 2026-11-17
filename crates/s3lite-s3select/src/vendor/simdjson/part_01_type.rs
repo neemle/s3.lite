@@ -123,30 +123,34 @@ impl Node {
 
     pub(super) fn marshal(&self, out: &mut Vec<u8>) {
         match self {
-            Node::Object(o) => {
-                out.push(b'{');
-                for (i, (k, v)) in o.iter().enumerate() {
-                    if i > 0 {
-                        out.push(b',');
-                    }
-                    out.extend_from_slice(serde_json::to_string(k).unwrap_or_default().as_bytes());
-                    out.push(b':');
-                    v.marshal(out);
-                }
-                out.push(b'}');
-            }
-            Node::Array(a) => {
-                out.push(b'[');
-                for (i, v) in a.iter().enumerate() {
-                    if i > 0 {
-                        out.push(b',');
-                    }
-                    v.marshal(out);
-                }
-                out.push(b']');
-            }
+            Node::Object(o) => Self::marshal_object(o, out),
+            Node::Array(a) => Self::marshal_array(a, out),
             other => out.extend_from_slice(serde_json::to_string(&other.to_value()).unwrap_or_default().as_bytes()),
         }
+    }
+
+    fn marshal_object(o: &[(String, Arc<Node>)], out: &mut Vec<u8>) {
+        out.push(b'{');
+        for (i, (k, v)) in o.iter().enumerate() {
+            if i > 0 {
+                out.push(b',');
+            }
+            out.extend_from_slice(serde_json::to_string(k).unwrap_or_default().as_bytes());
+            out.push(b':');
+            v.marshal(out);
+        }
+        out.push(b'}');
+    }
+
+    fn marshal_array(a: &[Arc<Node>], out: &mut Vec<u8>) {
+        out.push(b'[');
+        for (i, v) in a.iter().enumerate() {
+            if i > 0 {
+                out.push(b',');
+            }
+            v.marshal(out);
+        }
+        out.push(b']');
     }
 }
 
@@ -215,53 +219,52 @@ pub struct Stream {
 /// ParseNDStream will parse a stream of newline delimited JSON values and send blocks of parsed values on `res`.
 /// The stream is terminated by a Stream with an `EOF` error (or another error).
 pub fn ParseNDStream(r: Arc<dyn ReadCloser>, res: Sender<Stream>, reuse: Option<Receiver<ParsedJson>>) {
-    std::thread::spawn(move || {
-        const target: usize = 1 << 20;
-        let mut pending: Vec<u8> = Vec::new();
-        let mut chunk = vec![0u8; 64 << 10];
-        loop {
-            let n = match r.Read(&mut chunk) {
-                Ok(n) => n,
-                Err(e) => {
-                    let _ = res.send(Stream { Value: None, Error: Some(e) });
-                    return;
-                }
-            };
-            if n == 0 {
-                // EOF: flush whatever is left.
-                if pending.iter().any(|b| !b.is_ascii_whitespace()) {
-                    match Parse(&pending, None) {
-                        Ok(pj) => {
-                            let _ = res.send(Stream { Value: Some(pj), Error: None });
-                        }
-                        Err(e) => {
-                            let _ = res.send(Stream { Value: None, Error: Some(e) });
-                            return;
-                        }
-                    }
-                }
-                let _ = res.send(Stream { Value: None, Error: Some(anyhow!("EOF")) });
+    std::thread::spawn(move || parseNDStreamLoop(&*r, &res));
+}
+
+/// parseNDStreamLoop reads `r` in chunks and sends the parsed blocks of whole lines on `res`.
+fn parseNDStreamLoop(r: &dyn ReadCloser, res: &Sender<Stream>) {
+    const target: usize = 1 << 20;
+    let mut pending: Vec<u8> = Vec::new();
+    let mut chunk = vec![0u8; 64 << 10];
+    loop {
+        let n = match r.Read(&mut chunk) {
+            Ok(n) => n,
+            Err(e) => {
+                let _ = res.send(Stream { Value: None, Error: Some(e) });
                 return;
             }
-            pending.extend_from_slice(&chunk[..n]);
-            if pending.len() >= target
-                && let Some(last) = pending.iter().rposition(|b| *b == b'\n') {
-                    let rest = pending.split_off(last + 1);
-                    let block = std::mem::replace(&mut pending, rest);
-                    match Parse(&block, None) {
-                        Ok(pj) => {
-                            if res.send(Stream { Value: Some(pj), Error: None }).is_err() {
-                                return;
-                            }
-                        }
-                        Err(e) => {
-                            let _ = res.send(Stream { Value: None, Error: Some(e) });
-                            return;
-                        }
-                    }
-                }
+        };
+        if n == 0 {
+            // EOF: flush whatever is left.
+            if pending.iter().any(|b| !b.is_ascii_whitespace()) && !sendParsedBlock(res, &pending) {
+                return;
+            }
+            let _ = res.send(Stream { Value: None, Error: Some(anyhow!("EOF")) });
+            return;
         }
-    });
+        pending.extend_from_slice(&chunk[..n]);
+        if pending.len() >= target
+            && let Some(last) = pending.iter().rposition(|b| *b == b'\n')
+        {
+            let rest = pending.split_off(last + 1);
+            let block = std::mem::replace(&mut pending, rest);
+            if !sendParsedBlock(res, &block) {
+                return;
+            }
+        }
+    }
+}
+
+/// sendParsedBlock parses a block and sends the result (or the parse error); false when the stream must end.
+fn sendParsedBlock(res: &Sender<Stream>, block: &[u8]) -> bool {
+    match Parse(block, None) {
+        Ok(pj) => res.send(Stream { Value: Some(pj), Error: None }).is_ok(),
+        Err(e) => {
+            let _ = res.send(Stream { Value: None, Error: Some(e) });
+            false
+        }
+    }
 }
 
 /// Iter represents a section of JSON. To read values from the Iter use the corresponding accessors.

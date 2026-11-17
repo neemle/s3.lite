@@ -108,16 +108,7 @@ impl<'a> Ctx<'a> {
         let mut args: Vec<Box<Expression>> = Vec::new();
         if let Some(first) = self.attempt(super::part_01_lexer::Ctx::p_Expression) {
             args.push(Box::new(first));
-            loop {
-                let n = self.attempt(|c| {
-                    c.lit(",")?;
-                    c.p_Expression()
-                });
-                match n {
-                    Some(e) => args.push(Box::new(e)),
-                    None => break,
-                }
-            }
+            self.p_CommaExpressions(&mut args);
         }
         self.lit(")")?;
         Some(SimpleArgFunc { FunctionName: name, ArgsList: args })
@@ -155,34 +146,39 @@ impl<'a> Ctx<'a> {
         self.lit("(")?;
         let expr = self.p_PrimaryTerm()?;
         let mut f = SubstringFunc { Expr: Some(Box::new(expr)), ..Default::default() };
-        let alt1 = self.attempt(|c| {
-            c.lit("FROM")?;
-            let from = c.p_Operand()?;
-            let for_ = c.attempt(|c| {
-                c.lit("FOR")?;
-                c.p_Operand()
-            });
-            c.lit(")")?;
-            Some((from, for_))
-        });
-        if let Some((from, for_)) = alt1 {
+        if let Some((from, for_)) = self.attempt(Self::p_SubstringFromForm) {
             f.From = Some(Box::new(from));
             f.For = for_.map(Box::new);
             return Some(f);
         }
-        let (a2, a3) = self.attempt(|c| {
-            c.lit(",")?;
-            let a2 = c.p_Operand()?;
-            let a3 = c.attempt(|c| {
-                c.lit(",")?;
-                c.p_Operand()
-            });
-            c.lit(")")?;
-            Some((a2, a3))
-        })?;
+        let (a2, a3) = self.attempt(Self::p_SubstringArgsForm)?;
         f.Arg2 = Some(Box::new(a2));
         f.Arg3 = a3.map(Box::new);
         Some(f)
+    }
+
+    // "FROM" @@ ("FOR" @@)? ")"
+    fn p_SubstringFromForm(&mut self) -> Option<(Operand, Option<Operand>)> {
+        self.lit("FROM")?;
+        let from = self.p_Operand()?;
+        let for_ = self.attempt(|c| {
+            c.lit("FOR")?;
+            c.p_Operand()
+        });
+        self.lit(")")?;
+        Some((from, for_))
+    }
+
+    // "," @@ ("," @@)? ")"
+    fn p_SubstringArgsForm(&mut self) -> Option<(Operand, Option<Operand>)> {
+        self.lit(",")?;
+        let a2 = self.p_Operand()?;
+        let a3 = self.attempt(|c| {
+            c.lit(",")?;
+            c.p_Operand()
+        });
+        self.lit(")")?;
+        Some((a2, a3))
     }
 
     // "EXTRACT" "(" @( "YEAR":Timeword | ... ) "FROM" @@ ")"

@@ -325,16 +325,12 @@ impl Object {
 
     /// FindKey will return a single named element (the last one if a key is duplicated).
     pub fn FindKey(&self, key: &str, dst: Option<&mut Element>) -> Option<Element> {
-        for (k, v) in self.entries().iter().rev() {
-            if k == key {
-                let e = Element { Name: k.clone(), Type: v.typ(), Iter: Iter::of(v.clone()) };
-                if let Some(d) = dst {
-                    *d = e.clone();
-                }
-                return Some(e);
-            }
+        let (k, v) = self.entries().iter().rev().find(|(k, _)| k == key)?;
+        let e = Element { Name: k.clone(), Type: v.typ(), Iter: Iter::of(v.clone()) };
+        if let Some(d) = dst {
+            *d = e.clone();
         }
-        None
+        Some(e)
     }
 
     /// NextElement sets dst to the next element and returns the name and type.

@@ -51,53 +51,53 @@ pub mod lexer {
         /// Lex the whole input into tokens (a trailing EOF token is appended).
         pub fn Lex(&self, input: &str) -> Result<Vec<Token>> {
             let mut out: Vec<Token> = Vec::new();
-            let mut offset = 0usize;
-            let mut line = 1usize;
-            let mut col = 1usize;
-            while offset < input.len() {
-                let rest = &input[offset..];
-                let Some(caps) = self.re.captures(rest) else {
-                    let ch = rest.chars().next().unwrap_or(' ');
-                    return Err(anyhow!("{}:{}: invalid token {}", line, col, engine::quote_rune(ch)));
-                };
-                // first matched group decides the token type.
-                let mut ttype: Option<String> = None;
-                let mut mlen = 0usize;
-                let mut matched = false;
-                for i in 1..caps.len() {
-                    if let Some(m) = caps.get(i) {
-                        matched = true;
-                        mlen = m.end();
-                        if !self.names[i].is_empty() {
-                            ttype = Some(self.names[i].clone());
-                        }
-                        break;
-                    }
-                }
-                let whole = caps.get(0).unwrap();
-                if !matched {
-                    mlen = whole.end();
-                }
-                if mlen == 0 {
-                    let ch = rest.chars().next().unwrap_or(' ');
-                    return Err(anyhow!("{}:{}: invalid token {}", line, col, engine::quote_rune(ch)));
-                }
+            let mut pos = Position { offset: 0, line: 1, col: 1 };
+            while pos.offset < input.len() {
+                let rest = &input[pos.offset..];
+                let (ttype, mlen) = self.matchToken(rest, &pos)?;
                 let text = &rest[..mlen];
-                if let Some(t) = ttype {
-                    out.push(Token { Type: t, Value: text.to_string(), Offset: offset, Line: line, Column: col });
-                }
-                for ch in text.chars() {
-                    if ch == '\n' {
-                        line += 1;
-                        col = 1;
-                    } else {
-                        col += 1;
-                    }
-                }
-                offset += mlen;
+                out.extend(ttype.map(|t| Token { Type: t, Value: text.to_string(), Offset: pos.offset, Line: pos.line, Column: pos.col }));
+                pos.advance(text);
             }
-            out.push(Token { Type: "EOF".to_string(), Value: String::new(), Offset: offset, Line: line, Column: col });
+            out.push(Token { Type: "EOF".to_string(), Value: String::new(), Offset: pos.offset, Line: pos.line, Column: pos.col });
             Ok(out)
+        }
+
+        /// matchToken matches one token at the start of `rest`: its type (None when it is discarded) and length.
+        fn matchToken(&self, rest: &str, pos: &Position) -> Result<(Option<String>, usize)> {
+            let invalid = || {
+                let ch = rest.chars().next().unwrap_or(' ');
+                anyhow!("{}:{}: invalid token {}", pos.line, pos.col, engine::quote_rune(ch))
+            };
+            let Some(caps) = self.re.captures(rest) else { return Err(invalid()) };
+            // first matched group decides the token type.
+            let (ttype, mlen) = match (1..caps.len()).find_map(|i| caps.get(i).map(|m| (i, m.end()))) {
+                Some((i, end)) => ((!self.names[i].is_empty()).then(|| self.names[i].clone()), end),
+                None => (None, caps.get(0).unwrap().end()),
+            };
+            if mlen == 0 {
+                return Err(invalid());
+            }
+            Ok((ttype, mlen))
+        }
+    }
+
+    /// Position is the offset, line and column the lexer has reached.
+    struct Position {
+        offset: usize,
+        line: usize,
+        col: usize,
+    }
+
+    impl Position {
+        fn advance(&mut self, text: &str) {
+            if text.contains('\n') {
+                self.line += text.matches('\n').count();
+                self.col = 1 + text.chars().rev().take_while(|c| *c != '\n').count();
+            } else {
+                self.col += text.chars().count();
+            }
+            self.offset += text.len();
         }
     }
 

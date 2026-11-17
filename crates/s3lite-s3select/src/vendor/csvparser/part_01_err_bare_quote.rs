@@ -111,12 +111,8 @@ impl Reader {
         loop {
             match self.readRecord() {
                 Ok(r) => records.push(r),
-                Err(e) => {
-                    if is_eof(&e) {
-                        return Ok(records);
-                    }
-                    return Err(e);
-                }
+                Err(e) if is_eof(&e) => return Ok(records),
+                Err(e) => return Err(e),
             }
         }
     }

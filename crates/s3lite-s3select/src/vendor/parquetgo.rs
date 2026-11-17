@@ -172,39 +172,43 @@ fn loadFile(buf: Vec<u8>) -> Result<FileReader> {
     let reader = SerializedFileReader::new(Bytes::from(buf))?;
     let md = reader.metadata();
     let descr = md.file_metadata().schema_descr();
-    let mut columns = Vec::new();
-    for c in descr.columns() {
-        let flat = c.path().parts().join(".");
-        let t = c.self_type();
-        let info = t.get_basic_info();
-        let ct: Option<i32> = {
-            let ct = info.converted_type();
-            if ct == ::parquet::basic::ConvertedType::NONE { None } else { Some(convertedTypeNum(ct)) }
-        };
-        let lt = info.logical_type_ref().and_then(convertLogical);
-        columns.push(Column { flatName: flat, element: Some(parquet::SchemaElement { Name: c.name().to_string(), ConvertedType: ct, LogicalType: lt }) });
-    }
+    let columns = descr.columns().iter().map(columnOf).collect();
     let numRows = md.file_metadata().num_rows();
+    let out = scanRows(&reader)?;
+    Ok(FileReader { columns, rows: out.into_iter(), numRows })
+}
+
+fn columnOf(c: &::parquet::schema::types::ColumnDescPtr) -> Column {
+    let flat = c.path().parts().join(".");
+    let t = c.self_type();
+    let info = t.get_basic_info();
+    let ct: Option<i32> = {
+        let ct = info.converted_type();
+        if ct == ::parquet::basic::ConvertedType::NONE { None } else { Some(convertedTypeNum(ct)) }
+    };
+    let lt = info.logical_type_ref().and_then(convertLogical);
+    Column { flatName: flat, element: Some(parquet::SchemaElement { Name: c.name().to_string(), ConvertedType: ct, LogicalType: lt }) }
+}
+
+// scanRows reads and flattens all the rows.
+fn scanRows(reader: &SerializedFileReader<Bytes>) -> Result<Vec<Result<HashMap<String, Value>>>> {
     let mut out: Vec<Result<HashMap<String, Value>>> = Vec::new();
-    {
-        let iter = reader.get_row_iter(None)?;
-        for row in iter {
-            match row {
-                Ok(row) => {
-                    let mut m = HashMap::new();
-                    flattenRow("", &row, &mut m);
-                    out.push(Ok(m));
-                }
-                // a damaged page keeps failing at the same place: the first error ends the scan (the iterator
-                // would otherwise yield it forever and the loop would grow `out` until the process runs out of memory)
-                Err(e) => {
-                    out.push(Err(e.into()));
-                    break;
-                }
+    for row in reader.get_row_iter(None)? {
+        match row {
+            Ok(row) => {
+                let mut m = HashMap::new();
+                flattenRow("", &row, &mut m);
+                out.push(Ok(m));
+            }
+            // a damaged page keeps failing at the same place: the first error ends the scan (the iterator
+            // would otherwise yield it forever and the loop would grow `out` until the process runs out of memory)
+            Err(e) => {
+                out.push(Err(e.into()));
+                break;
             }
         }
     }
-    Ok(FileReader { columns, rows: out.into_iter(), numRows })
+    Ok(out)
 }
 
 impl FileReader {
