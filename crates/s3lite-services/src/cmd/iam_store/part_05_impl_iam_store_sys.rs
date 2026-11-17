@@ -30,7 +30,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         self.checkIAMRevision(ctx, &mut cache, &getMappedPolicyPath(name, userType, isGroup), policy == "").await?;
 
@@ -92,7 +92,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let err = self.loadPolicyDoc(ctx, policy, &mut cache.iamPolicyDocsMap).await;
         if let Err(e) = &err {
@@ -151,7 +151,7 @@ impl IAMStoreSys {
             return self.PolicyNotificationHandler(ctx, policy).await;
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         self.checkIAMRevision(ctx, &mut cache, &getPolicyDocPath(policy), true).await?;
         let (_, replicated) = iamReplicationTime(ctx);
@@ -255,7 +255,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let mut d: PolicyDoc;
         if let Some(existing) = cache.iamPolicyDocsMap.get(name) {
@@ -276,7 +276,7 @@ impl IAMStoreSys {
     // ListPolicies - fetches all policies from storage and updates cache as well.
     // If bucketName is non-empty, returns policies matching the bucket.
     pub async fn ListPolicies(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, policy::Policy>> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let mut m: HashMap<String, PolicyDoc> = HashMap::new();
         // Keep cache writers serialized, but let authentication use the committed
@@ -314,7 +314,7 @@ impl IAMStoreSys {
     // ListPolicyDocs - fetches all policy docs from storage and updates cache as well.
     // If bucketName is non-empty, returns policy docs matching the bucket.
     pub async fn ListPolicyDocs(&self, ctx: &Ctx, bucketName: &str) -> Result<HashMap<String, PolicyDoc>> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let mut m: HashMap<String, PolicyDoc> = HashMap::new();
         cache.unlockCache();

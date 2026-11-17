@@ -27,7 +27,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let (_, replicated) = iamReplicationTime(ctx);
         if members.len() != 0 {
@@ -100,7 +100,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let mut gi = match cache.iamGroupsMap.get(group) {
             None => return Err(anyhow::Error::new(IamError::NoSuchGroup)),
@@ -221,7 +221,7 @@ impl IAMStoreSys {
     // ListGroups - lists groups. Since this is not going to be a frequent
     // operation, we fetch this info from storage, and refresh the cache as well.
     pub async fn ListGroups(&self, ctx: &Ctx) -> Result<Vec<String>> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         self.updateGroups(ctx, &mut cache).await
     }
@@ -253,7 +253,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         // Load existing policy mapping
         let mut mp = MappedPolicy::default();

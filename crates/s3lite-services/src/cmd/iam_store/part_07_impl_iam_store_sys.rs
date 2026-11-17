@@ -36,7 +36,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         // TODO(port): Go aliases the map (m = cache.iamSTSAccountsMap); borrowck pass may need restructuring
         let m: &mut HashMap<String, UserIdentity> = match userType {
@@ -145,7 +145,7 @@ impl IAMStoreSys {
         if accessKey == "" {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         // The identity record is the commit point. A failure in later cleanup
         // cannot undo its durable revocation or resurrect old dependent grants.
@@ -249,7 +249,7 @@ impl IAMStoreSys {
 
         let ttl = cred.Expiration.saturating_duration_since(&UTCNow()).as_secs_f64() as i64;
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         self.checkIAMRevision(ctx, &mut cache, &getUserIdentityPath(accessKey, stsUser), false).await?;
         let mut u = newUserIdentity(cred.clone());
@@ -285,7 +285,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
         let before = UTCNow();
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
         let secret = getTokenSigningKey()?;
         // Another node may have issued a token whose notification was lost.
         // Enumerate durable identities, retaining cached entries for retrying a
@@ -330,7 +330,7 @@ impl IAMStoreSys {
     // revokeTempUser applies an immutable token's replicated tombstone without
     // touching the parent, its policies, or other (including newer) tokens.
     pub async fn revokeTempUser(&self, ctx: &Ctx, key: &str, expiresAt: Timestamp) -> Result<()> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
         let mut u = UserIdentity { Version: 1, Deleted: true, ExpiresAt: expiresAt, ..Default::default() };
         self.saveUserIdentity(ctx, &mut cache, key, stsUser, &mut u, vec![]).await?;
         cache.iamSTSAccountsMap.remove(key);

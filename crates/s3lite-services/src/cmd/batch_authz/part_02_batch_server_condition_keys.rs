@@ -191,7 +191,7 @@ impl batchJobPrincipal {
         let plugin = auth.iam.authz_plugin();
         let mut snap: Option<batchPolicySnapshot> = None;
         if plugin.is_none() && !args.IsOwner {
-            snap = Some(auth.iam.iam_sys.store().batchSnapshot(&ctx));
+            snap = Some(auth.iam.iam_sys.store().batchSnapshot(&ctx).await);
         }
         let (mut mapped, mut session) = match auth.iam.iam_sys.batchLocalPolicies(self, &args, plugin.is_none(), snap.as_ref()).await {
             Ok(r) => r,
@@ -360,7 +360,7 @@ pub struct batchPolicySnapshot {
     pub ctx: Ctx,
     // Dropped (released) before the writer mutex, as Go's runlock then writeMu.Unlock.
     pub cache: parking_lot::lock_api::ArcRwLockReadGuard<parking_lot::RawRwLock, iamCache>,
-    pub _writeMu: parking_lot::lock_api::ArcMutexGuard<parking_lot::RawMutex, ()>,
+    pub _writeMu: tokio::sync::OwnedMutexGuard<()>,
 }
 
 impl std::ops::Deref for batchPolicySnapshot {
@@ -373,8 +373,8 @@ impl std::ops::Deref for batchPolicySnapshot {
 impl IAMStoreSys {
     // batchSnapshot takes the snapshot (writeMu, then the cache read lock, which is not what
     // IAMStoreSys.lock takes); it is released when it is dropped.
-    pub fn batchSnapshot(self: &Arc<Self>, ctx: &Ctx) -> batchPolicySnapshot {
-        let writeMu = self.writeMu.lock_arc();
+    pub async fn batchSnapshot(self: &Arc<Self>, ctx: &Ctx) -> batchPolicySnapshot {
+        let writeMu = self.writeMu.clone().lock_owned().await;
         let cache = self.IAMStorageAPI.cacheLock().read_arc();
         batchPolicySnapshot { IAMStoreSys: self.clone(), ctx: ctx.clone(), cache, _writeMu: writeMu }
     }
