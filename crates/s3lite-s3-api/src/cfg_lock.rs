@@ -18,7 +18,11 @@ pub(crate) async fn put_object_lock_configuration(
 ) -> S3Result<S3Response<PutObjectLockConfigurationOutput>> {
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("PutBucketObjectLockConfig", &req, &bucket, "")?;
-    let dto = req.input.object_lock_configuration.as_ref().ok_or_else(|| malformed("empty body"))?;
+    let dto = req
+        .input
+        .object_lock_configuration
+        .as_ref()
+        .ok_or_else(|| malformed("empty body"))?;
     let config = parsed(dto)?;
     if let Some(info) = logger::GetReqInfo(&cx.ctx) {
         info.SetTags("retention", &config.to_string()); // audit log tags
@@ -28,9 +32,16 @@ pub(crate) async fn put_object_lock_configuration(
     // No configuration on a bucket that was not created with object lock.
     if let Err(err) = sys.GetObjectLockConfig(&bucket).await {
         let missing = s3lite_errkit::find::<_, BucketObjectLockConfigNotFound>(&err).is_some();
-        return Err(if missing { cx.deny(ErrObjectLockConfigurationNotAllowed) } else { cx.fail(&err) });
+        return Err(if missing {
+            cx.deny(ErrObjectLockConfigurationNotAllowed)
+        } else {
+            cx.fail(&err)
+        });
     }
-    let updated_at = sys.Update(&cx.ctx, &bucket, objectLockConfig, data.clone()).await.map_err(|e| cx.fail(&e))?;
+    let updated_at = sys
+        .Update(&cx.ctx, &bucket, objectLockConfig, data.clone())
+        .await
+        .map_err(|e| cx.fail(&e))?;
     let meta = newSRBucketObjectLockMeta(&bucket, Some(b64(&data)), updated_at);
     crate::cfg_common::site_hook(&cx, meta).await;
     Ok(S3Response::new(PutObjectLockConfigurationOutput::default()))
@@ -51,5 +62,7 @@ pub(crate) async fn get_object_lock_configuration(
     let (config, _) = sys.GetObjectLockConfig(&bucket).await.map_err(|e| cx.fail(&e))?;
     let xml = s3lite_xmlio::marshal(&*config).map_err(|e| cx.fail(&e))?;
     let dto: ObjectLockConfiguration = from_stored_xml(&xml, &[])?;
-    Ok(S3Response::new(GetObjectLockConfigurationOutput { object_lock_configuration: Some(dto) }))
+    Ok(S3Response::new(GetObjectLockConfigurationOutput {
+        object_lock_configuration: Some(dto),
+    }))
 }

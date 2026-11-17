@@ -10,7 +10,9 @@ use s3lite_services::cmd::{
     validateReplicationDestinationOptions,
 };
 use s3lite_services::internal::bucket::replication::{self, Config};
-use s3lite_types::reloc::api_errors::{ErrMalformedXML, ErrReplicationDenyEditError, ErrReplicationNeedsVersioningError};
+use s3lite_types::reloc::api_errors::{
+    ErrMalformedXML, ErrReplicationDenyEditError, ErrReplicationNeedsVersioningError,
+};
 use s3s::dto::{
     DeleteBucketReplicationInput, DeleteBucketReplicationOutput, GetBucketReplicationInput, GetBucketReplicationOutput,
     PutBucketReplicationInput, PutBucketReplicationOutput, ReplicationConfiguration,
@@ -31,14 +33,22 @@ pub(crate) async fn put_bucket_replication(
         return Err(cx.deny(ErrReplicationNeedsVersioningError));
     }
     let config = parsed(&req.input.replication_configuration)?;
-    let opts = validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() };
+    let opts = validateReplicationDestinationOptions {
+        CheckRemoteBucket: true,
+        ..Default::default()
+    };
     let (same_target, api_err) = validateReplicationDestination(cx.state, &cx.ctx, &bucket, &config, Some(&opts)).await;
     if api_err != *noError {
         return Err(from_api(api_err));
     }
     config.Validate(&bucket, same_target).map_err(|e| cx.fail(&e))?;
     let data = s3lite_xmlio::marshal(&config).map_err(|e| cx.fail(&e))?;
-    cx.state.buckets.bucket_metadata_sys.Update(&cx.ctx, &bucket, bucketReplicationConfig, data).await.map_err(|e| cx.fail(&e))?;
+    cx.state
+        .buckets
+        .bucket_metadata_sys
+        .Update(&cx.ctx, &bucket, bucketReplicationConfig, data)
+        .await
+        .map_err(|e| cx.fail(&e))?;
     Ok(S3Response::new(PutBucketReplicationOutput::default()))
 }
 
@@ -48,8 +58,16 @@ fn check_editable(cx: &Cx, req: &S3Request<PutBucketReplicationInput>) -> S3Resu
         return Ok(());
     }
     let root = cx.state.iam.active_cred.read().AccessKey.clone();
-    let caller = req.extensions.get::<Caller>().map(|c| c.cred.AccessKey.clone()).unwrap_or_default();
-    if caller == root { Ok(()) } else { Err(cx.deny(ErrReplicationDenyEditError)) }
+    let caller = req
+        .extensions
+        .get::<Caller>()
+        .map(|c| c.cred.AccessKey.clone())
+        .unwrap_or_default();
+    if caller == root {
+        Ok(())
+    } else {
+        Err(cx.deny(ErrReplicationDenyEditError))
+    }
 }
 
 fn parsed(dto: &ReplicationConfiguration) -> S3Result<Config> {
@@ -63,10 +81,18 @@ pub(crate) async fn get_bucket_replication(
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("GetBucketReplicationConfig", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
-    let (config, _) = cx.state.buckets.bucket_metadata_sys.GetReplicationConfig(&cx.ctx, &bucket).await.map_err(|e| cx.fail(&e))?;
+    let (config, _) = cx
+        .state
+        .buckets
+        .bucket_metadata_sys
+        .GetReplicationConfig(&cx.ctx, &bucket)
+        .await
+        .map_err(|e| cx.fail(&e))?;
     let xml = s3lite_xmlio::marshal(&*config).map_err(|e| cx.fail(&e))?;
     let dto: ReplicationConfiguration = from_stored_xml(&xml, &OURS)?;
-    Ok(S3Response::new(GetBucketReplicationOutput { replication_configuration: Some(dto) }))
+    Ok(S3Response::new(GetBucketReplicationOutput {
+        replication_configuration: Some(dto),
+    }))
 }
 
 /// Removes the configuration and every remote target of the bucket.
@@ -80,12 +106,19 @@ pub(crate) async fn delete_bucket_replication(
         return Err(cx.deny(ErrReplicationDenyEditError));
     }
     let sys = &cx.state.buckets.bucket_metadata_sys;
-    sys.Delete(&cx.ctx, &bucket, bucketReplicationConfig).await.map_err(|e| cx.fail(&e))?;
+    sys.Delete(&cx.ctx, &bucket, bucketReplicationConfig)
+        .await
+        .map_err(|e| cx.fail(&e))?;
     let targets = &cx.state.repl.bucket_target_sys;
     let listed = targets.ListBucketTargets(&cx.ctx, &bucket).map_err(|e| cx.fail(&e))?;
     for target in listed.Targets.iter() {
-        targets.RemoveTarget(&cx.ctx, &bucket, &target.Arn).await.map_err(|e| cx.fail(&e))?;
+        targets
+            .RemoveTarget(&cx.ctx, &bucket, &target.Arn)
+            .await
+            .map_err(|e| cx.fail(&e))?;
     }
-    sys.Delete(&cx.ctx, &bucket, bucketTargetsFile).await.map_err(|e| cx.fail(&e))?;
+    sys.Delete(&cx.ctx, &bucket, bucketTargetsFile)
+        .await
+        .map_err(|e| cx.fail(&e))?;
     Ok(S3Response::new(DeleteBucketReplicationOutput::default()))
 }

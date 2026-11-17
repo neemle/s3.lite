@@ -13,9 +13,17 @@ const LIMIT: u64 = 2 << 20;
 
 /// A PUT of `?lifecycle` or `?cors` to a bucket with a plain body of a known, bounded size.
 pub(crate) fn wants(req: &hyper::Request<Incoming>) -> bool {
-    let sub = req.uri().query().unwrap_or("").split('&').map(|p| p.split('=').next().unwrap_or(""));
+    let sub = req
+        .uri()
+        .query()
+        .unwrap_or("")
+        .split('&')
+        .map(|p| p.split('=').next().unwrap_or(""));
     let config = sub.into_iter().any(|k| k == "lifecycle" || k == "cors");
-    config && req.method() == http::Method::PUT && plain(req.headers()) && length(req.headers()).is_some_and(|n| n <= LIMIT)
+    config
+        && req.method() == http::Method::PUT
+        && plain(req.headers())
+        && length(req.headers()).is_some_and(|n| n <= LIMIT)
 }
 
 fn length(h: &http::HeaderMap) -> Option<u64> {
@@ -24,8 +32,14 @@ fn length(h: &http::HeaderMap) -> Option<u64> {
 
 /// Not aws-chunked: the bytes on the wire are the document.
 fn plain(h: &http::HeaderMap) -> bool {
-    let sha = h.get("x-amz-content-sha256").and_then(|v| v.to_str().ok()).unwrap_or("");
-    let encoding = h.get(http::header::CONTENT_ENCODING).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let sha = h
+        .get("x-amz-content-sha256")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let encoding = h
+        .get(http::header::CONTENT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     !sha.starts_with("STREAMING-") && !encoding.contains("aws-chunked")
 }
 
@@ -52,7 +66,10 @@ pub(crate) async fn capture(req: hyper::Request<Incoming>) -> hyper::Request<Rep
     if complete && bytes.len() as u64 == want {
         parts.extensions.insert(RawBody(Bytes::from(bytes)));
     }
-    let replay = futures::stream::iter(frames.into_iter().map(Ok::<Frame<Bytes>, hyper::Error>))
-        .chain(futures::stream::unfold(body, |mut b| async move { b.frame().await.map(|f| (f, b)) }));
+    let replay =
+        futures::stream::iter(frames.into_iter().map(Ok::<Frame<Bytes>, hyper::Error>))
+            .chain(futures::stream::unfold(body, |mut b| async move {
+                b.frame().await.map(|f| (f, b))
+            }));
     hyper::Request::from_parts(parts, StreamBody::new(replay).boxed_unsync())
 }

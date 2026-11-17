@@ -1,9 +1,9 @@
-//! The steps the bucket configuration operations (policy, lifecycle, encryption, object lock, replication, notification,
-//! CORS) have in common: the bucket check, the bridge between the s3s DTOs and the XML our config parsers and stores
-//! speak, and the site replication hook.
+//! The steps the bucket configuration operations (policy, lifecycle, encryption, object lock, replication,
+//! notification, CORS) have in common: the bucket check, the bridge between the s3s DTOs and the XML our config
+//! parsers and stores speak, and the site replication hook.
 //!
-//! s3s hands an operation the typed DTO, not the request XML. A request DTO is written back to XML with `s3s::xml` and fed
-//! to the parser the old handler used (`to_xml`), so every validation rule stays where it was; a stored config is
+//! s3s hands an operation the typed DTO, not the request XML. A request DTO is written back to XML with `s3s::xml` and
+//! fed to the parser the old handler used (`to_xml`), so every validation rule stays where it was; a stored config is
 //! marshalled by our code and read into the DTO of the answer (`from_stored_xml`).
 use crate::ctx::Cx;
 use crate::errors::from_api;
@@ -13,17 +13,25 @@ use quick_xml::{Reader, Writer};
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_services::cmd::{errorCodeMapExt, replLogIf};
 use s3lite_services::madmin::SRBucketMeta;
-use s3lite_types::reloc::api_errors::{errorCodes, APIError, ErrMalformedXML};
+use s3lite_types::reloc::api_errors::{APIError, ErrMalformedXML, errorCodes};
 use s3s::xml::{Deserialize, Deserializer, Serialize, Serializer};
 use s3s::{S3Error, S3Result};
 
 /// The bucket must exist: the first step after the authorization of every config operation.
 pub(crate) async fn require_bucket(cx: &Cx, bucket: &str) -> S3Result<()> {
-    cx.objects.GetBucketInfo(&cx.ctx, bucket, BucketOptions::default()).await.map(drop).map_err(|e| cx.fail(&e))
+    cx.objects
+        .GetBucketInfo(&cx.ctx, bucket, BucketOptions::default())
+        .await
+        .map(drop)
+        .map_err(|e| cx.fail(&e))
 }
 
 /// An API error of the table with a code and a description of its own (the code travels as a string to the client).
-pub(crate) fn api_error(base: s3lite_types::reloc::api_errors::APIErrorCode, code: Option<&str>, description: String) -> S3Error {
+pub(crate) fn api_error(
+    base: s3lite_types::reloc::api_errors::APIErrorCode,
+    code: Option<&str>,
+    description: String,
+) -> S3Error {
     let mut api: APIError = errorCodes.ToAPIErr(base);
     if let Some(code) = code {
         api.Code = code.to_string();
@@ -40,7 +48,8 @@ pub(crate) fn malformed(reason: &str) -> S3Error {
 /// The request DTO as the XML document the old parser of this configuration reads.
 pub(crate) fn to_xml<T: Serialize>(dto: &T) -> S3Result<Vec<u8>> {
     let mut out = Vec::new();
-    dto.serialize(&mut Serializer::new(&mut out)).map_err(|e| malformed(&e.to_string()))?;
+    dto.serialize(&mut Serializer::new(&mut out))
+        .map_err(|e| malformed(&e.to_string()))?;
     Ok(out)
 }
 
@@ -58,7 +67,10 @@ where
 }
 
 fn internal(reason: &str) -> S3Error {
-    S3Error::with_message(s3s::S3ErrorCode::InternalError, format!("stored configuration is not readable: {reason}"))
+    S3Error::with_message(
+        s3s::S3ErrorCode::InternalError,
+        format!("stored configuration is not readable: {reason}"),
+    )
 }
 
 /// The document without the named elements (and everything inside them), the xml declaration and comments.
@@ -91,5 +103,9 @@ pub(crate) fn b64(data: &[u8]) -> String {
 
 /// The site replication hook of a changed bucket configuration; a failure is logged, the request still succeeds.
 pub(crate) async fn site_hook(cx: &Cx, meta: SRBucketMeta) {
-    replLogIf(&cx.ctx, cx.state.repl.site_replication_sys.BucketMetaHook(meta).await, &[]);
+    replLogIf(
+        &cx.ctx,
+        cx.state.repl.site_replication_sys.BucketMetaHook(meta).await,
+        &[],
+    );
 }

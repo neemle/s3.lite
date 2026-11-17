@@ -83,8 +83,9 @@ def bucket_delete():
     v = a.put_object(Bucket="rsrc", Key="del-ver", Body=b"y")["VersionId"]
     wait_for(lambda: body(b, "rdst", "del-ver", VersionId=v) == b"y", timeout=90)
     a.delete_object(Bucket="rsrc", Key="del-ver", VersionId=v)
-    res("repl-version-delete-replicated", wait_for(lambda: fails(lambda: b.get_object(Bucket="rdst", Key="del-ver", VersionId=v), "NoSuchVersion", "NoSuchKey", 404)[0],
-                                                  timeout=90), "version still on target")
+    # DeleteReplication is not part of the S3 replication document: a delete of a version is not replicated (as on AWS)
+    time.sleep(10)
+    res("repl-version-delete-not-replicated", body(b, "rdst", "del-ver", VersionId=v) == b"y", "version deleted on target")
 
 
 @case

@@ -1,6 +1,6 @@
-//! The digest a bucket configuration request promises for its body (the old `validateLengthAndChecksum`): `Content-MD5` or
-//! a full-object `x-amz-checksum-*` header is required, and the body must match it. s3s does not verify either, so the
-//! front parks the body bytes of the requests that need it in the request extensions (`RawBody`).
+//! The digest a bucket configuration request promises for its body (the old `validateLengthAndChecksum`):
+//! `Content-MD5` or a full-object `x-amz-checksum-*` header is required, and the body must match it. s3s does not
+//! verify either, so the front parks the body bytes of the requests that need it in the request extensions (`RawBody`).
 use crate::ctx::Cx;
 use base64::Engine as _;
 use bytes::Bytes;
@@ -43,14 +43,18 @@ fn promise(cx: &Cx) -> Promise {
         let decoded = base64::engine::general_purpose::STANDARD.decode(&md5);
         return decoded.map_or(Promise::Missing, |want| Promise::Digest(Box::new(Md5::new()), want));
     }
-    let Ok(Some(cs)) = hash::GetContentChecksum(header) else { return Promise::Missing };
+    let Ok(Some(cs)) = hash::GetContentChecksum(header) else {
+        return Promise::Missing;
+    };
     if !cs.Type.IsSet() {
         return Promise::Missing;
     }
     if !cs.Valid() || cs.Type.Trailing() {
         return Promise::Trailing;
     }
-    cs.Type.Hasher().map_or(Promise::Trailing, |hasher| Promise::Digest(hasher, cs.Raw.clone()))
+    cs.Type
+        .Hasher()
+        .map_or(Promise::Trailing, |hasher| Promise::Digest(hasher, cs.Raw.clone()))
 }
 
 fn matches(mut hasher: Hasher, want: &[u8], body: &[u8]) -> bool {

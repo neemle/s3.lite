@@ -2,11 +2,11 @@
 //! configuration must exist (a test key generation proves it); the config is stored as the XML we marshal.
 use crate::cfg_common::{api_error, b64, from_stored_xml, require_bucket, site_hook, to_xml};
 use crate::ctx::Cx;
-use s3lite_services::cmd::{bucketSSEConfig, validateBucketSSEConfig, EncryptionError};
+use s3lite_services::cmd::{EncryptionError, bucketSSEConfig, validateBucketSSEConfig};
 use s3lite_services::internal::bucket::encryption::BucketSSEConfig;
 use s3lite_services::internal::kms;
 use s3lite_services::madmin::{SRBucketMeta, SRBucketMetaTypeSSEConfig};
-use s3lite_types::reloc::api_errors::{errorCodes, ErrKMSNotConfigured, ErrMalformedXML};
+use s3lite_types::reloc::api_errors::{ErrKMSNotConfigured, ErrMalformedXML, errorCodes};
 use s3s::dto::{
     DeleteBucketEncryptionInput, DeleteBucketEncryptionOutput, GetBucketEncryptionInput, GetBucketEncryptionOutput,
     PutBucketEncryptionInput, PutBucketEncryptionOutput, ServerSideEncryptionConfiguration,
@@ -23,7 +23,10 @@ pub(crate) async fn put_bucket_encryption(
     check_kms(&cx, &config).await?;
     let data = s3lite_xmlio::marshal(&config).map_err(|e| cx.fail(&e))?;
     let sys = &cx.state.buckets.bucket_metadata_sys;
-    let updated_at = sys.Update(&cx.ctx, &bucket, bucketSSEConfig, data.clone()).await.map_err(|e| cx.fail(&e))?;
+    let updated_at = sys
+        .Update(&cx.ctx, &bucket, bucketSSEConfig, data.clone())
+        .await
+        .map_err(|e| cx.fail(&e))?;
     // The XML travels base64 encoded so the site replication payload has no encoding trouble.
     let meta = SRBucketMeta {
         Type: SRBucketMetaTypeSSEConfig.to_string(),
@@ -47,13 +50,19 @@ fn parsed(dto: &ServerSideEncryptionConfiguration) -> S3Result<BucketSSEConfig> 
 
 /// The KMS must be configured, and the key named by the rule must exist.
 async fn check_kms(cx: &Cx, config: &BucketSSEConfig) -> S3Result<()> {
-    let Some(kms) = cx.state.cfg.kms.as_ref() else { return Err(cx.deny(ErrKMSNotConfigured)) };
+    let Some(kms) = cx.state.cfg.kms.as_ref() else {
+        return Err(cx.deny(ErrKMSNotConfigured));
+    };
     let key = config.KeyID();
     if key.is_empty() {
         return Ok(());
     }
     let context = kms::Context::from([("s3.lite admin API".to_string(), "ServerInfoHandler".to_string())]);
-    let mut probe = kms::GenerateKeyRequest { Name: key, AssociatedData: context, ..Default::default() };
+    let mut probe = kms::GenerateKeyRequest {
+        Name: key,
+        AssociatedData: context,
+        ..Default::default()
+    };
     match kms.GenerateKey(&mut probe).await {
         Ok(_) => Ok(()),
         Err(e) if s3lite_errkit::has(&e, &kms::ErrKeyNotFound) => {
@@ -69,10 +78,18 @@ pub(crate) async fn get_bucket_encryption(
     let bucket = req.input.bucket.clone();
     let cx = Cx::of("GetBucketEncryption", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
-    let (config, _) = cx.state.buckets.bucket_metadata_sys.GetSSEConfig(&bucket).await.map_err(|e| cx.fail(&e))?;
+    let (config, _) = cx
+        .state
+        .buckets
+        .bucket_metadata_sys
+        .GetSSEConfig(&bucket)
+        .await
+        .map_err(|e| cx.fail(&e))?;
     let xml = s3lite_xmlio::marshal(&*config).map_err(|e| cx.fail(&e))?;
     let dto: ServerSideEncryptionConfiguration = from_stored_xml(&xml, &[])?;
-    Ok(S3Response::new(GetBucketEncryptionOutput { server_side_encryption_configuration: Some(dto) }))
+    Ok(S3Response::new(GetBucketEncryptionOutput {
+        server_side_encryption_configuration: Some(dto),
+    }))
 }
 
 pub(crate) async fn delete_bucket_encryption(
@@ -82,7 +99,10 @@ pub(crate) async fn delete_bucket_encryption(
     let cx = Cx::of("DeleteBucketEncryption", &req, &bucket, "")?;
     require_bucket(&cx, &bucket).await?;
     let sys = &cx.state.buckets.bucket_metadata_sys;
-    let updated_at = sys.Delete(&cx.ctx, &bucket, bucketSSEConfig).await.map_err(|e| cx.fail(&e))?;
+    let updated_at = sys
+        .Delete(&cx.ctx, &bucket, bucketSSEConfig)
+        .await
+        .map_err(|e| cx.fail(&e))?;
     let meta = SRBucketMeta {
         Type: SRBucketMetaTypeSSEConfig.to_string(),
         Bucket: bucket,

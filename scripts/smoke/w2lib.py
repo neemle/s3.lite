@@ -272,10 +272,10 @@ def repl_add(src, remote_url, replicate="delete,delete-marker,metadata-sync", ep
         return _rc(r)
     arn, f = r.json(), set(replicate.split(","))
     on = lambda k: "Enabled" if k in f else "Disabled"  # noqa: E731
-    # raw XML: botocore's model has no DeleteReplication element (the S3 API of the server accepts it)
+    # raw XML (a plain PutBucketReplication document): DeleteReplication, the s3.lite switch for replicating versioned deletes, is not
+    # part of the S3 document the S3 surface accepts, so `delete` in `replicate` has no effect: versioned deletes are not replicated, as on AWS
     xml = (f"<ReplicationConfiguration><Role>{arn}</Role><Rule><ID>smoke-{uuid.uuid4().hex[:8]}</ID><Priority>1</Priority><Status>Enabled</Status>"
            f"<DeleteMarkerReplication><Status>{on('delete-marker')}</Status></DeleteMarkerReplication>"
-           f"<DeleteReplication><Status>{on('delete')}</Status></DeleteReplication>"
            f"<Destination><Bucket>{arn}</Bucket></Destination><Filter><Prefix></Prefix></Filter>"
            f"<ExistingObjectReplication><Status>{on('existing-objects')}</Status></ExistingObjectReplication>"
            f"<SourceSelectionCriteria><ReplicaModifications><Status>{on('metadata-sync')}</Status></ReplicaModifications></SourceSelectionCriteria>"
