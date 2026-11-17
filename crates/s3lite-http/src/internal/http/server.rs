@@ -681,7 +681,7 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
         let mut req = req;
         req.extensions_mut().insert(RemoteAddr(ci.remote.clone()));
         let (head, inner) = serve_front(front.serve(req)).await.into_parts();
-        return hyper::Response::from_parts(head, guardedBody { inner, _guard: guard });
+        return hyper::Response::from_parts(head, guardedBody { inner, _guard: guard, _end: None });
     }
     let (parts, body) = req.into_parts();
     let emptyBody = hyper::body::Body::is_end_stream(&body);
