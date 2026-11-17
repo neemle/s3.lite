@@ -53,17 +53,6 @@ fn helpLookup(h: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
     if ok { Some(v) } else { None }
 }
 
-/// applyDynamicConfigForSubSys applies one sub-system on the process state (see [`ConfigApplier`]).
-pub async fn applyDynamicConfigForSubSys(ctx: &Ctx, objAPI: Option<&dyn ObjectLayer>, s: &config::Config, subSys: &str) -> Result<()> {
-    ConfigApplier::global().applyDynamicConfigForSubSys(ctx, objAPI, s, subSys).await
-}
-
-/// applyDynamicConfig will apply dynamic config values.
-/// Dynamic systems should be in config.SubSystemsDynamic as well.
-pub async fn applyDynamicConfig(ctx: &Ctx, objAPI: Option<&dyn ObjectLayer>, s: &config::Config) -> Result<()> {
-    ConfigApplier::global().applyDynamicConfig(ctx, objAPI, s).await
-}
-
 /// Help - return sub-system level help
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Help {

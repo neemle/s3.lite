@@ -24,12 +24,6 @@ impl RootXlStorageHost {
     pub fn of(app: &'static AppState) -> Self {
         Self { app }
     }
-
-    /// The host over the process state, for the few helpers that run outside any object-layer or scanner context (the
-    /// legacy accessor of step C).
-    pub fn process() -> Self {
-        Self::of(app())
-    }
 }
 
 #[async_trait::async_trait]

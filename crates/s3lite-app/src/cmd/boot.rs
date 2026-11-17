@@ -682,7 +682,7 @@ async fn init_bucket_services(app: App, newObject: &Obj, buckets: &[String]) {
 /// Initialize the batch job pool and its metrics.
 async fn init_batch_jobs(app: App, newObject: &Obj) {
     bootstrapTrace(app, "newBatchJobPool", async {
-        app.batch.batch_job_pool.store(Some(newBatchJobPool(GlobalContext.clone(), newObject.clone(), 100)));
+        app.batch.batch_job_pool.store(Some(newBatchJobPool(GlobalContext.clone(), newObject.clone(), 100, app)));
         *app.batch.batch_jobs_metrics.metrics.write() = HashMap::new(); // globalBatchJobsMetrics = batchJobMetrics{metrics: make(map[string]*batchJobInfo)}
         {
             let newObject = newObject.clone();

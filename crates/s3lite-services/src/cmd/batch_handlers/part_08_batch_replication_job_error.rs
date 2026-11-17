@@ -50,7 +50,7 @@ impl std::error::Error for batchReplicationJobError {}
 
 impl BatchJobReplicateV1 {
     // Validate validates the job definition input
-    pub async fn Validate(&mut self, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Validate(&mut self, repl: &ReplState, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 
@@ -149,7 +149,7 @@ impl BatchJobReplicateV1 {
             &s3c::Options {
                 Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                 Secure: u.Scheme == "https",
-                Transport: getRemoteInstanceTransport(),
+                Transport: repl.instance_transport(),
                 BucketLookup: lookupStyle(&pathStyle),
                 MaxRetries: s3c::NoRetries,
                 ..Default::default()
@@ -206,12 +206,12 @@ impl BatchJobRequest {
 
     // Validate validates the current job, used by 'save()' before
     // persisting the job request
-    pub async fn Validate(&mut self, ctx: &Ctx, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Validate(&mut self, app: &AppState, ctx: &Ctx, o: &dyn ObjectLayer) -> Result<()> {
         let job = self.clone();
         if let Some(r) = self.Replicate.as_mut() {
-            return r.Validate(ctx, &job, o).await;
+            return r.Validate(&app.repl, ctx, &job, o).await;
         } else if let Some(k) = self.KeyRotate.as_ref() {
-            return k.Validate(ctx, &job, o).await;
+            return k.Validate(&app.cfg, ctx, &job, o).await;
         } else if let Some(e) = self.Expire.as_ref() {
             return e.Validate(ctx, &job, o).await;
         }
@@ -246,13 +246,13 @@ impl BatchJobRequest {
         Ok(pathJoin(&[batchJobReportsPrefix, &j.ID, fileName]))
     }
 
-    pub async fn save(&mut self, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
+    pub async fn save(&mut self, app: &AppState, ctx: &Ctx, api: &dyn ObjectLayer) -> Result<()> {
         let j = self;
         if j.Replicate.is_none() && j.KeyRotate.is_none() && j.Expire.is_none() {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        j.Validate(ctx, api).await?;
+        j.Validate(app, ctx, api).await?;
 
         let mut job: Vec<u8> = Vec::new();
         if j.Submitter.is_some() {

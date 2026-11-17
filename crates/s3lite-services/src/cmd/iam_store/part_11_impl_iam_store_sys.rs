@@ -174,15 +174,15 @@ impl IAMStoreSys {
     }
 }
 
-pub fn extractJWTClaims(u: &UserIdentity) -> Result<jwt::MapClaims> {
+pub fn extractJWTClaims(auth: &AuthCtx, u: &UserIdentity) -> Result<jwt::MapClaims> {
     let mut keys: Vec<String> = Vec::with_capacity(3);
 
     // Append credentials secret key itself
     keys.push(u.Credentials.SecretKey.clone());
 
     // Use site-replication credentials if found
-    if app().repl.site_replication_sys.isEnabled() {
-        let secretKey = match getTokenSigningKey() {
+    if auth.repl.site_replication_sys.isEnabled() {
+        let secretKey = match getTokenSigningKey(auth) {
             Err(err) => return Err(anyhow!("{}: {}", TokenKeyError::SigningKeyUnavailable.to_string(), err)),
             Ok(s) => s,
         };

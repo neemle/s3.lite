@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 
 /// Returns parsed target config. If KMS is configured, remote target is decrypted
-pub async fn parseBucketTargetConfig(bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<madmin::BucketTargets>> {
+pub async fn parseBucketTargetConfig(cfg: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<madmin::BucketTargets>> {
     let mut data: Vec<u8>;
     let t: madmin::BucketTargets;
     let mut meta: HashMap<String, String> = HashMap::new();
@@ -25,6 +25,7 @@ pub async fn parseBucketTargetConfig(bucket: &str, cdata: &[u8], cmetadata: &[u8
         rekey_metadata(&mut meta, MetaPrefix::S3lite);
         if crypto::S3.IsEncrypted(&meta) {
             data = decryptBucketMetadata(
+                cfg,
                 cdata,
                 bucket,
                 &meta,

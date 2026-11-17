@@ -138,7 +138,7 @@ impl BatchJobReplicateV1 {
             &s3c::Options {
                 Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                 Secure: u.Scheme == "https",
-                Transport: getRemoteInstanceTransport(),
+                Transport: app.repl.instance_transport(),
                 BucketLookup: lookupStyle(&r.Source.Path),
                 MaxRetries: s3c::NoRetries,
                 ..Default::default()
@@ -279,7 +279,7 @@ impl BatchJobReplicateV1 {
                 let stop = stop.clone();
                 tokio::spawn(async move {
                     // defer wk.Give() -- called at each exit below
-                    let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricReplication, &job.ID, attempts);
+                    let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricReplication, &job.ID, attempts);
                     let mut success = true;
                     match r.ReplicateFromSource(&ctx, &*api, &core, oi.clone(), retry, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
                         Err(err) => {
@@ -336,7 +336,7 @@ impl BatchJobReplicateV1 {
                 if let Err(e) = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await {
                     batchLogIf(&ctx, Some(&e), &[]);
                 }
-                if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
+                if let Err(err) = r.Notify(&app.repl, &GlobalContext, ri.get()).await {
                     batchLogIf(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
                 }
                 return Ok(());
@@ -360,7 +360,7 @@ impl BatchJobReplicateV1 {
                 batchLogIf(&ctx, Some(&e), &[]);
             }
 
-            if let Err(err) = r.Notify(&ctx, ri.get()).await {
+            if let Err(err) = r.Notify(&app.repl, &ctx, ri.get()).await {
                 batchLogIf(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
             }
 

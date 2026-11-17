@@ -264,7 +264,7 @@ pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret:
     };
 
     // If AuthZPlugin is set, return without any further checks.
-    if newGlobalAuthZPluginFn().is_some() {
+    if auth.iam.authz_plugin().is_some() {
         return Ok(claims);
     }
 
@@ -329,7 +329,7 @@ pub fn checkClaimsFromTokenWith(auth: &AuthCtx<'_>, r: &http::Request, cred: &au
     }
     let mut secret = auth.iam.active_cred.read().SecretKey.clone();
     if auth.repl.site_replication_sys.isEnabled() && cred.AccessKey != siteReplicatorSvcAcc {
-        let nsecret = match getTokenSigningKey() {
+        let nsecret = match getTokenSigningKey(auth) {
             Ok(n) => n,
             Err(err) => return (None, toAPIErrorCode(&r.Context(), err)),
         };

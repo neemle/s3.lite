@@ -97,7 +97,7 @@ impl BatchJobRequest {
     }
 }
 
-pub async fn notifyEndpoint(ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token: &str) -> Result<()> {
+pub async fn notifyEndpoint(repl: &ReplState, ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token: &str) -> Result<()> {
     if endpoint.is_empty() {
         return Ok(());
     }
@@ -114,7 +114,7 @@ pub async fn notifyEndpoint(ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token:
         }
         req.Header.Set("Content-Type", "application/json");
 
-        let clnt = http::Client { Transport: getRemoteInstanceTransport(), ..Default::default() };
+        let clnt = http::Client { Transport: repl.instance_transport(), ..Default::default() };
         let resp = clnt.Do(req).await?;
 
         xhttp::DrainBody(Some(Box::new(resp.Body)));
@@ -131,8 +131,8 @@ pub async fn notifyEndpoint(ctx: &Ctx, ri: &batchJobInfo, endpoint: &str, token:
 
 impl BatchJobReplicateV1 {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn Notify(&self, ctx: &Ctx, ri: &batchJobInfo) -> Result<()> {
-        notifyEndpoint(ctx, ri, &self.Flags.Notify.Endpoint, &self.Flags.Notify.Token).await
+    pub async fn Notify(&self, repl: &ReplState, ctx: &Ctx, ri: &batchJobInfo) -> Result<()> {
+        notifyEndpoint(repl, ctx, ri, &self.Flags.Notify.Endpoint, &self.Flags.Notify.Token).await
     }
 }
 

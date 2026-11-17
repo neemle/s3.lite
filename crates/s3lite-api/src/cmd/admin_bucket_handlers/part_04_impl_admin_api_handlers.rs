@@ -479,9 +479,9 @@ impl adminAPIHandlers {
             let mut merged = BucketMetadata::default();
             let mut commitAt = Timestamp::default(); // time.Time zero
             let res: Result<()> = async {
-                let (lockCtx, unlock) = lockBucketMetadata(&ctx, &objectAPI, bucket).await?;
+                let (lockCtx, unlock) = lockBucketMetadata(self.app, &ctx, &objectAPI, bucket).await?;
                 let _unlock = scopeguard::guard(unlock, |u| u());
-                merged = loadBucketMetadataParse(&lockCtx, &objectAPI, bucket, false).await?;
+                merged = loadBucketMetadataParse(self.app, &lockCtx, &objectAPI, bucket, false).await?;
                 ensureBucketMetadataCreated(&lockCtx, &*objectAPI, &mut merged).await?;
                 commitAt = UTCNow();
                 for file in replicatedBucketConfigs.iter() {

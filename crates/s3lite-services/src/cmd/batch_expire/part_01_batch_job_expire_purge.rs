@@ -301,7 +301,7 @@ pub struct BatchJobExpire {
 
 impl BatchJobExpire {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn Notify(&self, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
+    pub async fn Notify(&self, repl: &ReplState, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
         if self.NotificationCfg.Endpoint.is_empty() {
             return Ok(());
         }
@@ -313,7 +313,7 @@ impl BatchJobExpire {
                 req.Header.Set("Authorization", self.NotificationCfg.Token.as_str());
             }
 
-            let Some(clnt) = getRemoteInstanceTransport() else {
+            let Some(clnt) = repl.instance_transport() else {
                 return Err(anyhow!("remote instance transport is not initialized"));
             };
             let resp = clnt.RoundTrip(req).await?;

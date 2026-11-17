@@ -32,7 +32,7 @@ impl RpcClientHost for RootRpcClientHost {
     }
 
     fn cached_auth_token(&self) -> Box<dyn Fn() -> String + Send + Sync> {
-        newCachedAuthToken()
+        newCachedAuthToken(&self.app.iam)
     }
 
     fn meta_prefix(&self) -> MetaPrefix {
@@ -63,9 +63,4 @@ impl RpcClientHost for RootRpcClientHost {
 /// The host of the inter-node clients of the running server over a process state.
 pub fn rpcHostOf(app: &'static AppState) -> Arc<dyn RpcClientHost> {
     Arc::new(RootRpcClientHost::new(app))
-}
-
-/// The host of the inter-node clients over the process state (the legacy accessor of step C).
-pub fn rootRpcHost() -> Arc<dyn RpcClientHost> {
-    rpcHostOf(app())
 }

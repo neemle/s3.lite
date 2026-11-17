@@ -78,18 +78,6 @@ pub fn restartProcess() -> Result<()> {
     Err(cmd.exec().into())
 }
 
-// freezeServices will freeze all incoming S3 API calls.
-// For each call, unfreezeServices must be called once.
-pub fn freezeServices() {
-    app().life.freezeServices()
-}
-
-// unfreezeServices will unfreeze all incoming S3 API calls.
-// For each call, unfreezeServices must be called once.
-pub fn unfreezeServices() {
-    app().life.unfreezeServices()
-}
-
 impl LifeState {
     // freezeServices will freeze all incoming S3 API calls.
     // For each call, unfreezeServices must be called once.

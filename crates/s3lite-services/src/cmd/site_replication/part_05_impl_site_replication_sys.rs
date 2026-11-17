@@ -264,7 +264,7 @@ impl SiteReplicationSys {
                 && u.UpdatedAt > updatedAt {
                     return Ok(());
                 }
-        let secretKey = match getTokenSigningKey() {
+        let secretKey = match getTokenSigningKey(&AuthCtx::of(self.deps().app)) {
             Ok(k) => k,
             Err(err) => return Err(errSRInvalidRequest(err)),
         };

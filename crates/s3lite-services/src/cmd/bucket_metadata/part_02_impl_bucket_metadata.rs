@@ -26,7 +26,7 @@ use super::*;
 impl BucketMetadata {
     // parseAllConfigs will parse all configs and populate the private fields.
     // The first error encountered is returned.
-    pub async fn parseAllConfigs(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn parseAllConfigs(&mut self, cfg: &ConfigState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         if !b.PolicyConfigJSON.is_empty() {
             b.policyConfig = Some(Arc::new(policy::ParseBucketPolicyConfig(&mut std::io::Cursor::new(&b.PolicyConfigJSON), &b.Name)?));
@@ -109,7 +109,7 @@ impl BucketMetadata {
         }
 
         if !b.BucketTargetsConfigJSON.is_empty() {
-            b.bucketTargetConfig = Some(Arc::new(parseBucketTargetConfig(&b.Name, &b.BucketTargetsConfigJSON, &b.BucketTargetsConfigMetaJSON).await?.unwrap_or_default()));
+            b.bucketTargetConfig = Some(Arc::new(parseBucketTargetConfig(cfg, &b.Name, &b.BucketTargetsConfigJSON, &b.BucketTargetsConfigMetaJSON).await?.unwrap_or_default()));
         } else {
             b.bucketTargetConfig = Some(Arc::new(madmin::BucketTargets::default()));
         }
@@ -201,11 +201,11 @@ impl BucketMetadata {
         b.defaultTimestamps();
     }
 
-    pub async fn convertLegacyConfigs(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
+    pub async fn convertLegacyConfigs(&mut self, cfg: &ConfigState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, configs: &HashMap<String, Vec<u8>>) -> Result<()> {
         let b = self;
         b.applyLegacyConfigs(configs);
 
-        b.Save(ctx, objectAPI).await?;
+        b.Save(cfg, ctx, objectAPI).await?;
 
         for legacyFile in configs.keys() {
             let configFile = pathx::join(&[bucketMetaPrefix, &b.Name, legacyFile]);
@@ -267,9 +267,9 @@ impl BucketMetadata {
     }
 
     // Save config to supplied ObjectLayer api.
-    pub async fn Save(&mut self, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn Save(&mut self, cfg: &ConfigState, ctx: &Ctx, api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
-        b.parseAllConfigs(ctx, api).await?;
+        b.parseAllConfigs(cfg, ctx, api).await?;
         if let Some(e) = &b.corsConfigErr {
             return Err(e.error());
         }
@@ -289,27 +289,26 @@ impl BucketMetadata {
     }
 
     // migrate config for remote targets by encrypting data if currently unencrypted and kms is configured.
-    pub async fn migrateTargetConfig(&mut self, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
+    pub async fn migrateTargetConfig(&mut self, app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>) -> Result<()> {
         let b = self;
         // early return if no targets or already encrypted
-        if b.BucketTargetsConfigJSON.is_empty() || app().cfg.kms.is_none() || !b.BucketTargetsConfigMetaJSON.is_empty() {
+        if b.BucketTargetsConfigJSON.is_empty() || app.cfg.kms.is_none() || !b.BucketTargetsConfigMetaJSON.is_empty() {
             return Ok(());
         }
 
         let mut kctx = kms::Context::default();
         kctx.insert(b.Name.clone(), b.Name.clone());
         kctx.insert(bucketTargetsFile.to_string(), bucketTargetsFile.to_string());
-        let (encBytes, metaBytes) = encryptBucketMetadata(ctx, &b.Name, &b.BucketTargetsConfigJSON, kctx).await?;
+        let (encBytes, metaBytes) = encryptBucketMetadata(app, ctx, &b.Name, &b.BucketTargetsConfigJSON, kctx).await?;
 
         b.BucketTargetsConfigJSON = encBytes;
         b.BucketTargetsConfigMetaJSON = metaBytes;
-        b.Save(ctx, objectAPI).await
+        b.Save(&app.cfg, ctx, objectAPI).await
     }
 }
 
 // encrypt bucket metadata if kms is configured.
-pub async fn encryptBucketMetadata(ctx: &Ctx, bucket: &str, input: &[u8], kmsContext: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
-    let st = app();
+pub async fn encryptBucketMetadata(st: &AppState, ctx: &Ctx, bucket: &str, input: &[u8], kmsContext: kms::Context) -> Result<(Vec<u8>, Vec<u8>)> {
     if st.cfg.kms.is_none() {
         let output = input.to_vec();
         return Ok((output, Vec::new()));
@@ -331,15 +330,15 @@ pub async fn encryptBucketMetadata(ctx: &Ctx, bucket: &str, input: &[u8], kmsCon
 }
 
 // decrypt bucket metadata if kms is configured.
-pub async fn decryptBucketMetadata(input: &[u8], bucket: &str, meta: &HashMap<String, String>, kmsContext: kms::Context) -> Result<Vec<u8>> {
-    if app().cfg.kms.is_none() {
+pub async fn decryptBucketMetadata(cfg: &ConfigState, input: &[u8], bucket: &str, meta: &HashMap<String, String>, kmsContext: kms::Context) -> Result<Vec<u8>> {
+    if cfg.kms.is_none() {
         return Err(EncryptionError::KMSNotConfigured.into());
     }
     // the map was persisted with whichever prefix of internal keys its writer used
     let mut meta = meta.clone();
     rekey_metadata(&mut meta, MetaPrefix::S3lite);
     let (keyID, kmsKey, sealedKey) = crypto::S3.ParseMetadata(&meta)?;
-    let extKey = app().cfg.kms.as_ref().unwrap().Decrypt(&kms::DecryptRequest {
+    let extKey = cfg.kms.as_ref().unwrap().Decrypt(&kms::DecryptRequest {
         Name: keyID,
         Ciphertext: kmsKey,
         AssociatedData: kmsContext,

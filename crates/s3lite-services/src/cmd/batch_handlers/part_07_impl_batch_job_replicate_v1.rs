@@ -140,7 +140,7 @@ impl BatchJobReplicateV1 {
             &s3c::Options {
                 Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                 Secure: u.Scheme == "https",
-                Transport: getRemoteInstanceTransport(),
+                Transport: app.repl.instance_transport(),
                 BucketLookup: lookupStyle(&r.Target.Path),
                 MaxRetries: s3c::NoRetries,
                 ..Default::default()
@@ -183,7 +183,7 @@ impl BatchJobReplicateV1 {
                         &s3c::Options {
                             Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
                             Secure: secure,
-                            Transport: getRemoteInstanceTransport(),
+                            Transport: app.repl.instance_transport(),
                             BucketLookup: lookupStyle(&r.Target.Path),
                             MaxRetries: s3c::NoRetries,
                             ..Default::default()
@@ -337,7 +337,7 @@ impl BatchJobReplicateV1 {
                 tokio::spawn(async move {
                     // defer wk.Give() -- called at each exit below
 
-                    let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricReplication, &job.ID, attempts);
+                    let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricReplication, &job.ID, attempts);
                     let mut success = true;
                     match r.ReplicateToTarget(&ctx, &*api, &c, result.clone(), retry, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
                         Err(err) => {
@@ -387,7 +387,7 @@ impl BatchJobReplicateV1 {
                 app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
                 let e = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await.err();
                 batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
-                if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
+                if let Err(err) = r.Notify(&app.repl, &GlobalContext, ri.get()).await {
                     batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.ID), &[]);
                 }
                 return Ok(());
@@ -409,7 +409,7 @@ impl BatchJobReplicateV1 {
             let e = ri.get().updateAfter(&ctx, api, Duration::from_secs(0), &job).await.err();
             batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
 
-            if let Err(err) = r.Notify(&ctx, ri.get()).await {
+            if let Err(err) = r.Notify(&app.repl, &ctx, ri.get()).await {
                 batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.ID), &[]);
             }
 

@@ -46,7 +46,7 @@ impl SiteReplicationSys {
                 return Err(wrapSRErr(err).into());
             }
         }
-        let (_lockCtx, unlock) = match lockBucketMetadata(&GlobalContext, &objectAPI, &item.Bucket).await {
+        let (_lockCtx, unlock) = match lockBucketMetadata(self.deps().app, &GlobalContext, &objectAPI, &item.Bucket).await {
             Ok(u) => u,
             Err(err) => return Err(wrapSRErr(err).into()),
         };

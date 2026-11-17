@@ -34,7 +34,7 @@ fn wire_notifications(app: App) {
 /// The bucket metadata system.
 fn wire_bucket_metadata(app: App) {
     if app.buckets.bucket_metadata_sys.read().is_none() {
-        *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(NewBucketMetadataSys()));
+        *app.buckets.bucket_metadata_sys.write() = Some(Arc::new(NewBucketMetadataSys(app)));
     } else {
         // Reinitialize safely when testing.
         app.buckets.bucket_metadata_sys.read().as_ref().unwrap().Reset();

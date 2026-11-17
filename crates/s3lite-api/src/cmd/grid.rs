@@ -90,7 +90,7 @@ fn gridBlockConnect(start: &tokio_util::sync::CancellationToken) -> tokio::sync:
 pub async fn initGlobalGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
     let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.GridHosts();
-    let authFn: grid::AuthFn = Arc::from(newCachedAuthToken());
+    let authFn: grid::AuthFn = Arc::from(newCachedAuthToken(&app.iam));
     let g = grid::NewManager(ctx, grid::ManagerOptions {
         // Pass Dialer for websocket grid, make sure we do not
         // provide any DriveOPTimeout() function, as that is not
@@ -119,7 +119,7 @@ pub async fn initGlobalGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointSer
 pub async fn initGlobalLockGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
     let ctx: Ctx = ctx.clone();
     let (hosts, local) = eps.GridHosts();
-    let authFn: grid::AuthFn = Arc::from(newCachedAuthToken());
+    let authFn: grid::AuthFn = Arc::from(newCachedAuthToken(&app.iam));
     let g = grid::NewManager(ctx, grid::ManagerOptions {
         // Pass Dialer for websocket grid, make sure we do not
         // provide any DriveOPTimeout() function, as that is not

@@ -180,43 +180,42 @@ pub(super) fn globalDNSCache_LookupHost() -> Option<xhttp::LookupHost> {
     }))
 }
 
-// GetDefaultConnSettings returns default HTTP connection settings.
-pub fn GetDefaultConnSettings() -> xhttp::ConnSettings {
+// connSettingsOf returns the connection settings every transport of the node starts from: the DNS cache, the
+// trusted roots and the TCP options of the runtime state.
+pub fn connSettingsOf(rt: &RuntimeState) -> xhttp::ConnSettings {
     xhttp::ConnSettings {
         LookupHost: globalDNSCache_LookupHost(),
-        DialTimeout: rest::DefaultTimeout,
-        RootCAs: globalRootCertStore().map(|a| (*a).clone()),
-        TCPOptions: app().rt.tcp_options.read().clone(),
+        RootCAs: globalRootCertStore(rt).map(|a| (*a).clone()),
+        TCPOptions: rt.tcp_options.read().clone(),
         ..Default::default()
     }
 }
 
+// GetDefaultConnSettings returns default HTTP connection settings.
+pub fn GetDefaultConnSettings(rt: &RuntimeState) -> xhttp::ConnSettings {
+    xhttp::ConnSettings { DialTimeout: rest::DefaultTimeout, ..connSettingsOf(rt) }
+}
+
 // NewInternodeHTTPTransport returns a transport for internode s3.lite
 // connections.
-pub fn NewInternodeHTTPTransport(maxIdleConnsPerHost: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
+pub fn NewInternodeHTTPTransport(rt: &RuntimeState, maxIdleConnsPerHost: i32) -> Box<dyn Fn() -> Arc<dyn xhttp::RoundTripper> + Send + Sync> {
     xhttp::ConnSettings {
-        LookupHost: globalDNSCache_LookupHost(),
         DialTimeout: rest::DefaultTimeout,
-        RootCAs: globalRootCertStore().map(|a| (*a).clone()),
         CipherSuites: crypto::TLSCiphers(),
         EnableHTTP2: false,
-        TCPOptions: app().rt.tcp_options.read().clone(),
-        ..Default::default()
+        ..connSettingsOf(rt)
     }
     .NewInternodeHTTPTransport(maxIdleConnsPerHost)
 }
 
 // NewHTTPTransportWithClientCerts returns a new http configuration
 // used while communicating with the cloud backends.
-pub async fn NewHTTPTransportWithClientCerts(clientCert: &str, clientKey: &str) -> Arc<dyn xhttp::RoundTripper> {
+pub async fn NewHTTPTransportWithClientCerts(rt: &RuntimeState, clientCert: &str, clientKey: &str) -> Arc<dyn xhttp::RoundTripper> {
     let s = xhttp::ConnSettings {
-        LookupHost: globalDNSCache_LookupHost(),
         DialTimeout: defaultDialTimeout,
-        RootCAs: globalRootCertStore().map(|a| (*a).clone()),
         CipherSuites: crypto::TLSCiphersBackwardCompatible(),
-        TCPOptions: app().rt.tcp_options.read().clone(),
         EnableHTTP2: false,
-        ..Default::default()
+        ..connSettingsOf(rt)
     };
 
     if !clientCert.is_empty() && !clientKey.is_empty() {

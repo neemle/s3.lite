@@ -137,7 +137,7 @@ impl stsAPIHandlers {
             claims.insert(tokenRevokeTypeClaim.to_string(), serde_json::json!(tokenRevokeType));
         }
 
-        let secret = match getTokenSigningKey() {
+        let secret = match getTokenSigningKey(&self.auth()) {
             Ok(s) => s,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);

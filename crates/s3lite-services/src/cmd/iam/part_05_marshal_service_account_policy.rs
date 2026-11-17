@@ -302,8 +302,8 @@ pub fn embeddedServiceAccountPolicy(jwtClaims: &jwt::MapClaims) -> Result<Option
 // record, so that every part of the snapshot is of one revision: a server's
 // cache may hold the account as it was before an edit made through another
 // server.
-pub fn serviceAccountSnapshot(u: UserIdentity) -> Result<madmin::SRSvcAccCreate> {
-    let mut jwtClaims = extractJWTClaims(&u)?;
+pub fn serviceAccountSnapshot(auth: &AuthCtx, u: UserIdentity) -> Result<madmin::SRSvcAccCreate> {
+    let mut jwtClaims = extractJWTClaims(auth, &u)?;
     // Extraction adds a decoded policy for local authorization. Transport only
     // the token's claims, so peers and imports do not sign this derived value.
     jwtClaims.Delete(sessionPolicyNameExtracted.as_str());

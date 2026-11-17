@@ -133,10 +133,6 @@ pub fn newObjectLayerFn() -> Option<Arc<dyn ObjectLayer>> {
     app().infra.objects.clone()
 }
 
-pub fn setObjectLayer(o: Option<Arc<dyn ObjectLayer>>) {
-    *app().infra.objects.write() = o;
-}
-
 /// contextCanceled returns whether a context is canceled.
 pub fn contextCanceled(ctx: &Ctx) -> bool {
     ctx.is_cancelled()
@@ -174,10 +170,10 @@ impl<'a> From<&'a ObjectLayerDeps> for BootTrace<'a> {
     }
 }
 
-/// `bootstrapTraceMsg` over the process state, for the IAM stores that hold no state handle yet (the legacy accessor
-/// of step C).
-pub fn bootstrapTraceMsgLegacy(msg: &str) {
-    bootstrapTraceMsg(app(), msg)
+impl<'a> From<&AuthCtx<'a>> for BootTrace<'a> {
+    fn from(auth: &AuthCtx<'a>) -> Self {
+        Self { tele: auth.tele, rt: auth.rt }
+    }
 }
 
 pub fn bootstrapTraceMsg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
@@ -301,13 +297,13 @@ pub enum PoolOpError {
 }
 
 // getTokenSigningKey returns secret key used to sign JWT session tokens
-pub fn getTokenSigningKey() -> Result<String> {
-    let repl = &app().repl;
-    let secret = app().iam.active_cred.read().SecretKey.clone();
+pub fn getTokenSigningKey(auth: &AuthCtx) -> Result<String> {
+    let repl = auth.repl;
+    let secret = auth.iam.active_cred.read().SecretKey.clone();
     if repl.site_replication_sys.isEnabled() {
         // globalSiteReplicatorCred.Get is async while getTokenSigningKey has ~12 sync callers (IAM store, JWT
         // claim extraction, a batch_authz trait impl): bridged with the shared helper.
-        let secretKey = s3lite_rt::block_on(repl.site_replicator_cred.Get(&app().iam))?;
+        let secretKey = s3lite_rt::block_on(repl.site_replicator_cred.Get(auth.iam))?;
         return Ok(secretKey);
     }
     Ok(secret)
@@ -333,18 +329,6 @@ pub fn cloneDrives(drives: &PLRwLock<HashMap<String, Arc<dyn StorageAPI>>>) -> V
         copyDrives.push(Some(drive.clone()));
     }
     copyDrives
-}
-
-pub fn getRemoteInstanceTransport() -> Option<Arc<dyn http::RoundTripper>> {
-    let rt = app().repl.remote_instance_transport.read().unwrap().clone();
-    if let Some(rt) = rt {
-        return Some(rt);
-    }
-    None
-}
-
-pub fn setRemoteInstanceTransport(tr: Arc<dyn http::RoundTripper>) {
-    *app().repl.remote_instance_transport.write().unwrap() = Some(tr);
 }
 
 // copyRewritesObjectData reports whether the object layer stores new object data
@@ -1100,10 +1084,6 @@ pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
     reduceWriteQuorumErrs(ctx, &mut waited, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
-pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {
-    newHTTPServerOf(app())
-}
-
 /// The HTTP server of `app` (the slot is guarded like the object layer slot).
 pub fn newHTTPServerOf(app: &AppState) -> Option<Arc<xhttp::Server>> {
     let _g = app.infra.obj_layer_mutex.read();
@@ -1185,8 +1165,8 @@ pub fn prepareMultipartChecksumReader(reader: &hash::Reader, metadata: &HashMap<
 // returns it.
 // This is not a critical function, and it is allowed
 // to fail with a ten seconds timeout, returning nil.
-pub async fn getClusterMetaInfo(ctx: &Ctx) -> Vec<u8> {
-    let objectAPI = newObjectLayerFn();
+pub async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
+    let objectAPI = app.infra.objects.clone();
     if objectAPI.is_none() {
         return Vec::new();
     }
@@ -1205,7 +1185,7 @@ pub async fn getClusterMetaInfo(ctx: &Ctx) -> Vec<u8> {
             // defer xioutil.SafeClose(resultCh) -- closed when resultTx drops
 
             let mut ci = madmin::ClusterRegistrationInfo::default();
-            let rt = &app().rt;
+            let rt = &app.rt;
             ci.Info.NoOfServerPools = rt.endpoints.read().len() as i64;
             ci.Info.NoOfServers = totalNodeCount(rt);
             ci.Info.SrvVersion = Version.to_string();
@@ -1399,7 +1379,7 @@ pub fn IsBOSH() -> bool {
 // Check if this is Helm package installation and report helm chart version
 pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
     // Read the file exists.
-    let helmInfoFile = match Open(&RootXlStorageHost::process(), helmInfoFilePath) {
+    let helmInfoFile = match Open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), helmInfoFilePath) {
         Ok(f) => f,
         Err(err) => {
             // Log errors and return "" as s3.lite can be deployed

@@ -159,8 +159,8 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
     };
 
     // allow transport to be HTTP/1.1 for proxying.
-    *app.infra.internode_transport.write() = Some(NewInternodeHTTPTransport(ctxt.MaxIdleConnsPerHost as i32)());
-    *app.repl.remote_target_transport.write() = Some(NewRemoteTargetHTTPTransport(false)());
+    *app.infra.internode_transport.write() = Some(NewInternodeHTTPTransport(&app.rt, ctxt.MaxIdleConnsPerHost as i32)());
+    *app.repl.remote_target_transport.write() = Some(NewRemoteTargetHTTPTransport(&app.rt, false)());
     *app.rt.proxy_endpoints.write() = GetProxyEndpoints(&app.rt.endpoints.read(), app.repl.remote_target_transport.read().clone());
 
     *app.infra.forwarder.write() = Some(Arc::new(handlers::NewForwarder(handlers::Forwarder {

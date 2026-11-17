@@ -40,7 +40,7 @@ pub async fn newErasureSets(ctx: &Ctx, endpoints: PoolEndpoints, storageDisks: V
     let mut erasureLockersMap: HashMap<String, Arc<dyn dsync::NetLocker>> = HashMap::new();
     for endpoint in endpoints.Endpoints.iter() {
         if !erasureLockersMap.contains_key(&endpoint.Host) {
-            erasureLockersMap.insert(endpoint.Host.clone(), newLockAPI(endpoint.clone(), deps.rpc.as_ref(), deps.lock_server));
+            erasureLockersMap.insert(endpoint.Host.clone(), newLockAPI(deps.app, endpoint.clone(), deps.rpc.as_ref(), deps.lock_server));
         }
     }
 

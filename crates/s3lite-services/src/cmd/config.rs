@@ -78,10 +78,6 @@ pub async fn readServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV
     decryptData(ctx, &data, &historyFile).await
 }
 
-pub async fn saveServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
-    saveServerConfigHistoryWith(&app().cfg, ctx, objAPI, kv).await
-}
-
 pub async fn saveServerConfigHistoryWith(cfg: &ConfigState, ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {
     let mut kv = kv;
     let uuidKV = format!("{}{}", mustGetUUID(), kvPrefix);
@@ -93,10 +89,6 @@ pub async fn saveServerConfigHistoryWith(cfg: &ConfigState, ctx: &Ctx, objAPI: &
         ])).await?;
     }
     saveConfig(ctx, &objAPI, &historyFile, &kv).await
-}
-
-pub async fn saveServerConfig<T: Serialize + ?Sized>(ctx: &Ctx, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {
-    saveServerConfigWith(&app().cfg, ctx, objAPI, cfg).await
 }
 
 pub async fn saveServerConfigWith<T: Serialize + ?Sized>(state: &ConfigState, ctx: &Ctx, objAPI: &dyn ObjectLayer, cfg: &T) -> Result<()> {

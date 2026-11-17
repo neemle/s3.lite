@@ -229,7 +229,7 @@ impl dsync::NetLocker for localLocker {
     }
 }
 
-pub fn newLocker() -> localLocker {
+pub fn newLocker(app: &'static AppState) -> localLocker {
     localLocker {
         mutex: PLMutex::new(localLockerState {
             lockMap: HashMap::with_capacity(1000),
@@ -241,5 +241,6 @@ pub fn newLocker() -> localLocker {
         writers: AtomicI32::new(0),
         lastCleanup: PLMutex::new(None),
         locksOverloaded: AtomicI64::new(0),
+        app,
     }
 }

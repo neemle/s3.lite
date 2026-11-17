@@ -181,7 +181,7 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
                 // If scanner takes longer we start at once.
                 scannerTimer.reset_after(Duration::from_nanos(svc.scanner.scanner_cycle.load(Ordering::SeqCst) as u64));
 
-                let stopFn = svc.scanner.scanner_metrics.log(svc.tele, scannerMetricScanCycle, &[]);
+                let stopFn = svc.scanner.scanner_metrics.log(svc.app, scannerMetricScanCycle, &[]);
                 cycleInfo.current = cycleInfo.next;
                 cycleInfo.started = Timestamp::now();
                 svc.scanner.scanner_metrics.setCycle(Some(&cycleInfo));

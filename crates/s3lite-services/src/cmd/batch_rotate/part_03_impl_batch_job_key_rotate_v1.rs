@@ -198,7 +198,7 @@ impl BatchJobKeyRotateV1 {
                 let mut counts = batchCounts::default();
                 let mut attempts: i64 = 1;
                 while attempts <= retryAttempts {
-                    let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricKeyRotation, &job.ID, attempts);
+                    let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricKeyRotation, &job.ID, attempts);
                     let mut err = r.KeyRotate(&ctx, &*apiArc, result.clone(), BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await.err();
                     if let Some(e) = &err
                         && s3lite_errkit::has(e, &errBatchRotateMoving) {
@@ -294,7 +294,7 @@ impl BatchJobKeyRotateV1 {
             batchLogIf(&ctx, Some(&e), &[]);
         }
 
-        if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
+        if let Err(err) = r.Notify(&app.repl, &GlobalContext, ri.get()).await {
             batchLogIf(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
         }
         cancelCause.cancel_with_cause(None);
@@ -326,7 +326,7 @@ impl std::error::Error for batchKeyRotationJobError {}
 
 impl BatchJobKeyRotateV1 {
     // Validate validates the job definition input
-    pub async fn Validate(&self, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
+    pub async fn Validate(&self, cfg: &ConfigState, ctx: &Ctx, job: &BatchJobRequest, o: &dyn ObjectLayer) -> Result<()> {
         let r = self;
         // if r == nil { return nil } -- receiver is never nil in Rust
 
@@ -349,10 +349,10 @@ impl BatchJobKeyRotateV1 {
             }
             return Err(err);
         }
-        if app().cfg.kms.is_none() {
+        if cfg.kms.is_none() {
             return Err(EncryptionError::KMSNotConfigured.into());
         }
-        r.Encryption.Validate().await?;
+        r.Encryption.Validate(cfg).await?;
 
         for tag in r.Flags.Filter.Tags.iter() {
             tag.Validate()?;

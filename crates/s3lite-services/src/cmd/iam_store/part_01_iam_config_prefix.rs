@@ -43,8 +43,8 @@ pub fn getIAMFormatFilePath() -> String {
 
 pub use s3lite_types::reloc::iam::getUserIdentityPath;
 
-pub async fn saveIAMFormat(ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
-    bootstrapTraceMsgLegacy("Load IAM format file");
+pub async fn saveIAMFormat(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
+    bootstrapTraceMsg(auth, "Load IAM format file");
     let mut iamFmt = iamFormat::default();
     let path = getIAMFormatFilePath();
     if let Err(err) = store.loadIAMConfig(ctx, &mut iamFmt, &path).await
@@ -58,7 +58,7 @@ pub async fn saveIAMFormat(ctx: &Ctx, store: &dyn IAMStorageAPI) -> Result<()> {
         return Ok(());
     }
 
-    bootstrapTraceMsgLegacy("Write IAM format file");
+    bootstrapTraceMsg(auth, "Write IAM format file");
     // Save iam format to version 1.
     store.saveIAMConfig(ctx, &newIAMFormatVersion1(), &path, vec![]).await
 }

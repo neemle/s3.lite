@@ -126,7 +126,7 @@ impl peerRESTServer {
         }
         let objAPI = objAPI.unwrap();
 
-        let meta = match loadBucketMetadata(&Ctx::background(), &objAPI, &bucketName).await {
+        let meta = match loadBucketMetadata(self.app, &Ctx::background(), &objAPI, &bucketName).await {
             Ok(m) => m,
             Err(err) => {
                 return (np, grid::NewRemoteErr(Some(&err)));

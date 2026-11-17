@@ -51,14 +51,14 @@ impl BucketMetadataSys {
         }
 
         let notifyCtx = ctx.clone();
-        let (ctx, unlock) = lockBucketMetadata(ctx, &objAPI, bucket).await?;
+        let (ctx, unlock) = lockBucketMetadata(self.app, ctx, &objAPI, bucket).await?;
 
         let err: Result<()> = async {
             let _unlock = scopeguard::guard(unlock, |u| u());
-            let mut meta = match loadBucketMetadataParse(&ctx, &objAPI, bucket, true).await {
+            let mut meta = match loadBucketMetadataParse(self.app, &ctx, &objAPI, bucket, true).await {
                 Ok(m) => m,
                 Err(err) => {
-                    if !app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+                    if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                         // Only single drive mode needs this fallback.
                         newBucketMetadata(bucket)
                     } else {
@@ -346,7 +346,7 @@ impl BucketMetadataSys {
             return Err(RequestError::InvalidArgument.into());
         }
 
-        loadBucketMetadata(ctx, &objAPI, bucket).await
+        loadBucketMetadata(self.app, ctx, &objAPI, bucket).await
     }
 }
 

@@ -147,8 +147,8 @@ pub async fn metricsRequestAuthenticate(req: &http::Request) -> Result<(Option<x
 }
 
 // newCachedAuthToken returns the cached token.
-pub fn newCachedAuthToken() -> Box<dyn Fn() -> String + Send + Sync> {
-    Box::new(|| app().iam.node_auth_token.read().clone())
+pub fn newCachedAuthToken(iam: &'static IamState) -> Box<dyn Fn() -> String + Send + Sync> {
+    Box::new(|| iam.node_auth_token.read().clone())
 }
 
 // AuthTokenError lives in s3lite-rpc-proto (its texts are inter-node wire vocabulary).

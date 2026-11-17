@@ -50,7 +50,7 @@ impl IAMStoreSys {
                     Err(e) => err = Some(e),
                 }
             } else if cred.IsTemp() {
-                let secretKey = match getTokenSigningKey() {
+                let secretKey = match getTokenSigningKey(&self.auth) {
                     Err(_) => continue,
                     Ok(s) => s,
                 };

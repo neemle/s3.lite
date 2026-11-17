@@ -26,7 +26,7 @@ use super::*;
 impl BucketMetadataSys {
     // loadShared loads the metadata of a bucket for the callers that wait on one load (the error is shared with them).
     async fn loadShared(&self, ctx: &Ctx, objAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> (BucketMetadata, Option<s3lite_errkit::Shared>) {
-        match loadBucketMetadata(ctx, objAPI, bucket).await {
+        match loadBucketMetadata(self.app, ctx, objAPI, bucket).await {
             Ok(meta) => (meta, None),
             Err(err) => {
                 // bucket metadata not yet initialized
@@ -100,7 +100,7 @@ impl BucketMetadataSys {
                 tokio::time::sleep(Duration::from_millis(25) + Duration::from_nanos(r)).await;
 
                 let _ = objAPI.HealBucket(ctx, &buckets[index], madmin::HealOpts { Recreate: true, ..Default::default() }).await;
-                let meta = loadBucketMetadata(ctx, &objAPI, &buckets[index]).await?;
+                let meta = loadBucketMetadata(self.app, ctx, &objAPI, &buckets[index]).await?;
                 Ok(meta)
             }
         })).await;
@@ -182,7 +182,7 @@ impl BucketMetadataSys {
                             let bucket = buckets[i].Name.clone();
                             let mut updated = false;
 
-                            let meta = match loadBucketMetadata(ctx, &objAPI, &bucket).await {
+                            let meta = match loadBucketMetadata(self.app, ctx, &objAPI, &bucket).await {
                                 Ok(m) => m,
                                 Err(err) => {
                                     internalLogIf(ctx, err, &[logger::WarningKind]);
@@ -228,7 +228,7 @@ impl BucketMetadataSys {
 
     // Loads bucket metadata for all buckets into BucketMetadataSys.
     pub async fn init(self: &Arc<Self>, ctx: &Ctx, mut buckets: Vec<String>) {
-        let count = app().rt.endpoints.read().ESCount() * 10;
+        let count = self.app.rt.endpoints.read().ESCount() * 10;
         loop {
             if buckets.len() < count {
                 self.concurrentLoad(ctx, &buckets).await;
@@ -243,7 +243,7 @@ impl BucketMetadataSys {
             sys.initialized = true;
         }
 
-        if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
             // Go uses `go sys.refreshBucketsMetadataLoop(ctx)`
             spawnMetadataRefresh(self.clone(), ctx.clone());
         }
@@ -257,15 +257,15 @@ impl BucketMetadataSys {
     }
 }
 
-// NewBucketMetadataSys - creates the bucket metadata system of the process; it reports to the process notifiers.
-pub fn NewBucketMetadataSys() -> BucketMetadataSys {
-    let a = app();
-    NewBucketMetadataSysOver(&a.notify, &a.repl, a.rt.sys_dirs())
+// NewBucketMetadataSys - creates the bucket metadata system of the given state; it reports to its notifiers.
+pub fn NewBucketMetadataSys(app: &'static AppState) -> BucketMetadataSys {
+    NewBucketMetadataSysOver(app, app.rt.sys_dirs())
 }
 
-// NewBucketMetadataSysOver - creates a bucket metadata system that reports to the given notification context.
-pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static ReplState, sys: SysDirs) -> BucketMetadataSys {
+// NewBucketMetadataSysOver - creates a bucket metadata system over the given state and system directory.
+pub fn NewBucketMetadataSysOver(app: &'static AppState, sys: SysDirs) -> BucketMetadataSys {
     BucketMetadataSys {
+        app,
         objAPI: RWMutex::new(None),
         RWMutex: RWMutex::new(BucketMetadataSysData {
             initialized: false,
@@ -273,8 +273,8 @@ pub fn NewBucketMetadataSysOver(notify: &'static NotifyState, repl: &'static Rep
             loadFailed: HashMap::new(),
         }),
         group: Arc::new(BucketLoads::default()),
-        notify,
-        repl,
+        notify: &app.notify,
+        repl: &app.repl,
         sys,
     }
 }

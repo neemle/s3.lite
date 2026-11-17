@@ -14,6 +14,17 @@ use s3lite_rpc_proto::cmd::peer_s3_common::*;
 use std::io::Read;
 use std::sync::Arc;
 
+/// The roundtripper for external (not peer) servers: set by the API config reload, read by the batch jobs and federation.
+impl ReplState {
+    pub fn instance_transport(&self) -> Option<Arc<dyn http::RoundTripper>> {
+        self.remote_instance_transport.read().unwrap().clone()
+    }
+
+    pub fn set_instance_transport(&self, tr: Arc<dyn http::RoundTripper>) {
+        *self.remote_instance_transport.write().unwrap() = Some(tr);
+    }
+}
+
 s3lite_state::state_struct! {
     /// Bucket and site replication, bucket targets, bandwidth monitor, transports.
     pub struct ReplState {

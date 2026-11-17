@@ -186,9 +186,9 @@ impl NotificationSys {
         }
         let nerrs = ng.Wait().await;
         if freeze {
-            freezeServices();
+            self.app.life.freezeServices();
         } else {
-            unfreezeServices();
+            self.app.life.unfreezeServices();
         }
         nerrs
     }

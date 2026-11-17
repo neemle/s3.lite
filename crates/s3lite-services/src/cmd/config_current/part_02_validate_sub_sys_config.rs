@@ -35,8 +35,8 @@ use crate::pkg::env;
 use super::*;
 
 // globalRootCertStore converts globalRootCAs (DER list) into a rustls root store.
-pub fn globalRootCertStore() -> Option<Arc<rustls::RootCertStore>> {
-    let cas = app().rt.root_c_as.read().clone()?;
+pub fn globalRootCertStore(rt: &RuntimeState) -> Option<Arc<rustls::RootCertStore>> {
+    let cas = rt.root_c_as.read().clone()?;
     let mut store = rustls::RootCertStore::empty();
     let ders: Vec<rustls::pki_types::CertificateDer<'static>> = cas.iter().map(|d| rustls::pki_types::CertificateDer::from(d.clone())).collect();
     store.add_parsable_certificates(ders);
@@ -44,14 +44,14 @@ pub fn globalRootCertStore() -> Option<Arc<rustls::RootCertStore>> {
 }
 
 // globalRootCADers is globalRootCAs: the DER certificates of the trusted roots (what the etcd client verifies against).
-pub fn globalRootCADers() -> Option<Vec<Vec<u8>>> {
-    app().rt.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
+pub fn globalRootCADers(rt: &RuntimeState) -> Option<Vec<Vec<u8>>> {
+    rt.root_c_as.read().clone().map(|cas| cas.iter().cloned().collect())
 }
 
 // cfgHTTPClient is the HTTP client (Go: NewHTTPTransport()) handed to config lookups.
-pub fn cfgHTTPClient() -> Option<reqwest::Client> {
+pub fn cfgHTTPClient(rt: &RuntimeState) -> Option<reqwest::Client> {
     let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(5)).pool_idle_timeout(Duration::from_secs(60));
-    if let Some(cas) = app().rt.root_c_as.read().as_ref() {
+    if let Some(cas) = rt.root_c_as.read().as_ref() {
         for der in cas.iter() {
             if let Ok(c) = reqwest::Certificate::from_der(der) {
                 b = b.add_root_certificate(c);
@@ -66,7 +66,8 @@ pub fn drainRespFn() -> Option<Arc<dyn Fn(reqwest::Response) + Send + Sync>> {
     Some(Arc::new(|_resp: reqwest::Response| {}))
 }
 
-pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Config, subSys: &str, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
+pub async fn validateSubSysConfig(app: &AppState, ctx: &Ctx, s: &config::Config, subSys: &str, objAPI: Option<&dyn ObjectLayer>) -> Result<()> {
+    let (cfg, rt) = (&app.cfg, &app.rt);
     let mut subSys = subSys;
     match subSys {
         config::SiteSubSys => {
@@ -96,7 +97,7 @@ pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Conf
             scanner::LookupConfig(s.kv(config::ScannerSubSys, config::Default))?;
         }
         config::EtcdSubSys => {
-            let etcdCfg = etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers())?;
+            let etcdCfg = etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers(rt))?;
             if etcdCfg.Enabled {
                 // connecting is the validation; the client closes when it drops
                 let _ = etcd::New(etcdCfg).await?;
@@ -107,14 +108,14 @@ pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Conf
             let region = cfg.site.read().Region();
             openid::LookupConfig(
                 &mut sc,
-                cfgHTTPClient(),
+                cfgHTTPClient(rt),
                 Some(Arc::new(|| {})),
                 &region,
             ).await?;
         }
         config::IdentityLDAPSubSys => {
             let mut sc = s.clone();
-            let (cfg, lerr) = xldap::Lookup(&mut sc, globalRootCertStore());
+            let (cfg, lerr) = xldap::Lookup(&mut sc, globalRootCertStore(rt));
             if let Some(e) = lerr {
                 return Err(e);
             }
@@ -130,7 +131,7 @@ pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Conf
             let region = cfg.site.read().Region();
             let (_, perr) = idplugin::LookupConfig(
                 s.kv(config::IdentityPluginSubSys, config::Default),
-                cfgHTTPClient(),
+                cfgHTTPClient(rt),
                 drainRespFn(),
                 &region,
             ).await;
@@ -157,7 +158,7 @@ pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Conf
                 // Check if legacy opa is configured.
                 opa::LookupConfig(
                     s.kv(config::PolicyOPASubSys, config::Default),
-                    cfgHTTPClient(),
+                    cfgHTTPClient(rt),
                     drainRespFn(),
                 ).await?;
             }
@@ -174,17 +175,17 @@ pub async fn validateSubSysConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Conf
 
     if config::NotifySubSystems.Contains(subSys) {
         let ctxTargets = ctx.value::<config::TargetsFromConfig>().map(|t| t.0);
-        notify::TestSubSysNotificationTargets(&ctx.to_token(), ctxTargets, s, subSys, cfgHTTPClient()).await?;
+        notify::TestSubSysNotificationTargets(&ctx.to_token(), ctxTargets, s, subSys, cfgHTTPClient(rt)).await?;
     }
 
     if config::LambdaSubSystems.Contains(subSys) {
-        lambda::TestSubSysLambdaTargets(&GlobalContext.to_token(), s, subSys, cfgHTTPClient()).await?;
+        lambda::TestSubSysLambdaTargets(&GlobalContext.to_token(), s, subSys, cfgHTTPClient(rt)).await?;
     }
 
     Ok(())
 }
 
-pub async fn validateConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Config, subSys: &str) -> Result<()> {
+pub async fn validateConfig(app: &AppState, ctx: &Ctx, s: &config::Config, subSys: &str) -> Result<()> {
     let objAPI = newObjectLayerFn();
 
     // We must have a global lock for this so nobody else modifies env while we do.
@@ -196,17 +197,14 @@ pub async fn validateConfig(cfg: &ConfigState, ctx: &Ctx, s: &config::Config, su
     // Enable env values to validate KMS.
     scopeguard::defer! { env::SetEnvOn(); }
     if !subSys.is_empty() {
-        return validateSubSysConfig(cfg, ctx, s, subSys, objAPI.as_deref()).await;
+        return validateSubSysConfig(app, ctx, s, subSys, objAPI.as_deref()).await;
     }
 
     // No sub-system passed. Validate all of them.
     for ss in config::SubSystems.ToSlice() {
-        validateSubSysConfig(cfg, ctx, s, &ss, objAPI.as_deref()).await?;
+        validateSubSysConfig(app, ctx, s, &ss, objAPI.as_deref()).await?;
     }
 
     Ok(())
 }
 
-pub async fn lookupConfigs(s: &mut config::Config, objAPI: Option<&dyn ObjectLayer>) {
-    ConfigApplier::global().lookupConfigs(s, objAPI).await
-}

@@ -317,7 +317,7 @@ impl batchJobSubmitterPtr for Option<batchJobSubmitter> {
             };
             if typ != batchSubmitterUser {
                 // Verify the token as a request would, with the current signing keys.
-                let jwtClaims = match extractJWTClaims(&u) {
+                let jwtClaims = match extractJWTClaims(&auth, &u) {
                     Ok(c) => c,
                     Err(err) => {
                         if s3lite_errkit::has(&err, &TokenKeyError::SigningKeyUnavailable) {

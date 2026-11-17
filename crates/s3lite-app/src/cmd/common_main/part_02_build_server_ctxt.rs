@@ -335,7 +335,7 @@ pub fn parsEnvEntry(envEntry: &str) -> Result<envKV> {
 /// the environment values from a file, in the form "key, value".
 /// in a structured form.
 pub fn srvEnvironFromFile(envConfigFile: &str) -> Result<Vec<envKV>> {
-    let f = Open(&RootXlStorageHost::process(), envConfigFile)?;
+    let f = Open(&s3lite_xl_storage::host::DefaultXlStorageHost::new(), envConfigFile)?;
     // defer f.Close()
     let mut ekvs: Vec<envKV> = Vec::new();
     let scanner = std::io::BufReader::new(f);

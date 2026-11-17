@@ -107,7 +107,7 @@ impl BatchJobKeyRotateV1 {
             }
             let targetKind: Option<&'static dyn crypto::Type> = if targetIsKMS { Some(&crypto::S3KMS) } else { Some(&crypto::S3) };
             if (sseKMS || sseS3) && r.Encryption.Type == ssekms {
-                newKeyContext = r.Encryption.validate().await?;
+                newKeyContext = r.Encryption.validate(&app.cfg).await?;
                 newKeyID = r.Encryption.Key.strip_prefix(crypto::ARNPrefix).unwrap_or(&r.Encryption.Key).to_string();
                 replaceContext = !r.Encryption.Context.is_empty();
             }

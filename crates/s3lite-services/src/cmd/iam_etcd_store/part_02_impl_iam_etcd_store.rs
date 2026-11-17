@@ -144,19 +144,19 @@ impl IAMEtcdStore {
     pub async fn addUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, mut u: UserIdentity, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
         if u.Deleted {
             if userType == stsUser && !u.ExpiresAt.is_zero() && UTCNow().is_after(&u.ExpiresAt) {
-                bestEffortIAMExpiration(ctx, self, &getUserIdentityPath(user, userType)).await;
+                bestEffortIAMExpiration(&self.auth, ctx, self, &getUserIdentityPath(user, userType)).await;
             }
             return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
         if u.Credentials.IsExpired() {
-            bestEffortIAMExpiration(ctx, self, &getUserIdentityPath(user, userType)).await;
+            bestEffortIAMExpiration(&self.auth, ctx, self, &getUserIdentityPath(user, userType)).await;
             return Ok(());
         }
         if u.Credentials.AccessKey.is_empty() {
             u.Credentials.AccessKey = user.to_string();
         }
         if !u.Credentials.SessionToken.is_empty() {
-            let Ok(jwtClaims) = extractJWTClaims(&u) else {
+            let Ok(jwtClaims) = extractJWTClaims(&self.auth, &u) else {
                 // A temporarily unavailable signing key is not proof of expiration.
                 return Ok(());
             };

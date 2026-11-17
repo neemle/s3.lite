@@ -44,12 +44,12 @@ impl SiteReplicationSys {
                 return Err(wrapSRErr(self.annotateErr(makeBucketWithVersion, Err(err)).unwrap_err()).into());
             }
         }
-        let (_lockCtx, unlock) = match lockBucketMetadata(&GlobalContext, &objAPI, bucket).await {
+        let (_lockCtx, unlock) = match lockBucketMetadata(self.deps().app, &GlobalContext, &objAPI, bucket).await {
             Ok(u) => u,
             Err(err) => return Err(wrapSRErr(self.annotateErr(makeBucketWithVersion, Err(err)).unwrap_err()).into()),
         };
         let res: Result<()> = async {
-            let mut meta = loadBucketMetadataParse(&GlobalContext, &objAPI, bucket, true).await?;
+            let mut meta = loadBucketMetadataParse(self.deps().app, &GlobalContext, &objAPI, bucket, true).await?;
             let oldCreated = meta.Created;
             meta.SetCreatedAt(opts.CreatedAt);
             rebaseBucketConfigDefaults(&mut meta, oldCreated);

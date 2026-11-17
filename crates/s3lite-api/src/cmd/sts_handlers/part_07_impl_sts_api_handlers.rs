@@ -139,7 +139,7 @@ impl stsAPIHandlers {
                 claims.insert(k.clone(), v.clone());
             }
         }
-        let secretKey = match getTokenSigningKey() {
+        let secretKey = match getTokenSigningKey(&self.auth()) {
             Ok(s) => s,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);

@@ -112,7 +112,7 @@ impl adminAPIHandlers {
             w.WriteHeader(200);
             let mut stream_ = estream::NewWriter(w);
 
-            if let Err(err) = addInspectDataKey(&mut stream_, publicKey, &getClusterMetaInfo(&ctx).await) {
+            if let Err(err) = addInspectDataKey(&mut stream_, publicKey, &getClusterMetaInfo(self.app, &ctx).await) {
                 bugLogIf(&ctx, stream_.AddError(&err.to_string()).err().unwrap_or_else(|| anyhow!("")), &[]);
                 let _ = stream_.Close(); // defer stream.Close()
                 return;
@@ -166,7 +166,7 @@ impl adminAPIHandlers {
             inspectZipW = ZipOut::new(Box::new(encw_.clone()));
             encw = Some(encw_);
 
-            let b = getClusterMetaInfo(&ctx).await;
+            let b = getClusterMetaInfo(self.app, &ctx).await;
             if b.len() > 0
                 && let Err(e) = embedFileInZip(&mut inspectZipW, "cluster.info", &b, FileMode(0o600)) {
                     adminLogIf(&ctx, &e, &[]);

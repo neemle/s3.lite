@@ -23,7 +23,7 @@ fn bucket_config_file_names_are_the_on_disk_names() {
 #[test]
 fn the_object_layer_accessor_is_empty_until_the_engine_is_installed() {
     assert!(newObjectLayerFn().is_none());
-    setObjectLayer(None);
+    *app().infra.objects.write() = None;
     assert!(newObjectLayerFn().is_none());
 }
 

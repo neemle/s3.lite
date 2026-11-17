@@ -210,7 +210,7 @@ impl IAMStoreSys {
 
     pub async fn saveIAMRevision(&self, ctx: &Ctx, cache: &mut iamWriteGuard<'_>, target: iamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
         self.withIAMStorage(ctx, cache, |ctx| async move {
-            saveIAMRevision(&ctx, self.IAMStorageAPI.as_ref(), target.path, item, target.opts).await
+            saveIAMRevision(&self.auth, &ctx, self.IAMStorageAPI.as_ref(), target, item).await
         }).await
     }
 

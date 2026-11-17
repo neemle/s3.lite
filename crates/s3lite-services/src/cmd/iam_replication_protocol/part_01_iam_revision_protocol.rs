@@ -146,7 +146,7 @@ pub fn iamRevisionDigest(items: &HashMap<String, iamRevision>) -> String {
 impl IAMStoreSys {
     pub fn iamRevisionStatus(&self) -> iamRevisionStatus {
         let store = self;
-        let mut node = app().rt.local_node_name.read().clone();
+        let mut node = self.auth.rt.local_node_name.read().clone();
         if node.is_empty() {
             node = "local".to_string();
         }
@@ -240,7 +240,7 @@ impl SiteReplicationSys {
                         let mut raw = UserIdentity::default();
                         let mut err = store.IAMStorageAPI.loadIAMConfig(ctx, &mut raw, &getUserIdentityPath(&key, svcUser)).await;
                         if err.is_ok() && !raw.Deleted && !raw.Credentials.IsExpired() {
-                            err = extractJWTClaims(&raw).map(|_| ());
+                            err = extractJWTClaims(&store.auth, &raw).map(|_| ());
                         }
                         if let Err(err) = err
                             && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -249,7 +249,7 @@ impl SiteReplicationSys {
                         return (out, Err(anyhow::Error::new(IamRevisionError::StaleUpdate)));
                     }
                 };
-                let snapshot = match serviceAccountSnapshot(u.clone()) {
+                let snapshot = match serviceAccountSnapshot(&store.auth, u.clone()) {
                     Ok(s) => s,
                     Err(err) => return (out, Err(err)),
                 };

@@ -40,13 +40,8 @@ pub struct BatchJobPool {
 }
 
 
-// newBatchJobPool creates a pool of job manifest workers of specified size; the pool of the process: its jobs report to the process batch context.
-pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64) -> Arc<BatchJobPool> {
-    newBatchJobPoolIn(ctx, o, workers, app())
-}
-
-// newBatchJobPoolIn creates a pool whose jobs work on the given state.
-pub fn newBatchJobPoolIn(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
+// newBatchJobPool creates a pool of job manifest workers of specified size whose jobs work on the given state.
+pub fn newBatchJobPool(ctx: Ctx, o: Arc<dyn ObjectLayer>, workers: i64, app: &'static AppState) -> Arc<BatchJobPool> {
     let (jobCh, jobChRx) = tokio::sync::mpsc::channel::<Arc<BatchJobRequest>>(10000);
     let (workerKillCh, workerKillRx) = tokio::sync::mpsc::channel::<()>(std::cmp::max(workers, 1) as usize);
     let jpool = Arc::new(BatchJobPool {
@@ -243,7 +238,7 @@ impl BatchJobPool {
                 continue;
             }
             let (_, nodeIdx) = parseRequestToken(&req.ID);
-            if nodeIdx > -1 && GetProxyEndpointLocalIndex(&app().rt.proxy_endpoints.read()) != nodeIdx as i64 {
+            if nodeIdx > -1 && GetProxyEndpointLocalIndex(&j.app.rt.proxy_endpoints.read()) != nodeIdx as i64 {
                 // This job doesn't belong on this node.
                 continue;
             }

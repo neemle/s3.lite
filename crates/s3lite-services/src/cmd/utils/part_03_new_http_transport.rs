@@ -33,37 +33,31 @@ use super::*;
 
 // NewHTTPTransport returns a new http configuration
 // used while communicating with the cloud backends.
-pub fn NewHTTPTransport() -> xhttp::Transport {
-    NewHTTPTransportWithTimeout(Duration::from_secs(60))
+pub fn NewHTTPTransport(rt: &RuntimeState) -> xhttp::Transport {
+    NewHTTPTransportWithTimeout(rt, Duration::from_secs(60))
 }
 
 // Default values for dial timeout
 pub const defaultDialTimeout: Duration = Duration::from_secs(5);
 
 // NewHTTPTransportWithTimeout allows setting a timeout.
-pub fn NewHTTPTransportWithTimeout(timeout: Duration) -> xhttp::Transport {
+pub fn NewHTTPTransportWithTimeout(rt: &RuntimeState, timeout: Duration) -> xhttp::Transport {
     xhttp::ConnSettings {
-        LookupHost: globalDNSCache_LookupHost(),
         DialTimeout: defaultDialTimeout,
-        RootCAs: globalRootCertStore().map(|a| (*a).clone()),
-        TCPOptions: app().rt.tcp_options.read().clone(),
         CipherSuites: crypto::TLSCiphersBackwardCompatible(),
         EnableHTTP2: false,
-        ..Default::default()
+        ..connSettingsOf(rt)
     }
     .NewHTTPTransportWithTimeout(timeout)
 }
 
 // NewRemoteTargetHTTPTransport returns a new http configuration
 // used while communicating with the remote replication targets.
-pub fn NewRemoteTargetHTTPTransport(insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
+pub fn NewRemoteTargetHTTPTransport(rt: &RuntimeState, insecure: bool) -> Box<dyn Fn() -> Arc<xhttp::Transport> + Send + Sync> {
     xhttp::ConnSettings {
-        LookupHost: globalDNSCache_LookupHost(),
-        RootCAs: globalRootCertStore().map(|a| (*a).clone()),
         CipherSuites: crypto::TLSCiphersBackwardCompatible(),
-        TCPOptions: app().rt.tcp_options.read().clone(),
         EnableHTTP2: false,
-        ..Default::default()
+        ..connSettingsOf(rt)
     }
     .NewRemoteTargetHTTPTransport(insecure)
 }

@@ -24,7 +24,7 @@ impl IAMStoreSys {
         let ctx = withIAMExpirationCleanup(ctx);
         let bootstrapTraceMsgFirstTime = |s: &str| {
             if firstTime {
-                bootstrapTraceMsgLegacy(s);
+                bootstrapTraceMsg(&self.auth, s);
             }
         };
         bootstrapTraceMsgFirstTime("loading IAM data");

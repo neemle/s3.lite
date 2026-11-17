@@ -245,7 +245,7 @@ pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &st
 }
 
 // TODO(port): Go returns (b, err) with both populated; Rust returns Result<BucketMetadata> (b dropped on error).
-pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+pub async fn loadBucketMetadataParse(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     let (mut b, err) = readBucketMetadata(ctx, objectAPI, bucket).await;
     b.Name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
     match err {
@@ -264,7 +264,7 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
 
         if !configs.is_empty() {
             if !bucketMetadataLockHeld(ctx, bucket) {
-                match loadBucketMetadataParseUnderLock(ctx, objectAPI, bucket, parse).await {
+                match loadBucketMetadataParseUnderLock(app, ctx, objectAPI, bucket, parse).await {
                     Ok(migrated) => {
                         return Ok(migrated);
                     }
@@ -277,14 +277,14 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
                     }
                 }
             } else {
-                b.convertLegacyConfigs(ctx, objectAPI, &configs).await?;
+                b.convertLegacyConfigs(&app.cfg, ctx, objectAPI, &configs).await?;
             }
         }
     }
 
     if parse {
         // nothing to update, parse and proceed.
-        b.parseAllConfigs(ctx, objectAPI).await?;
+        b.parseAllConfigs(&app.cfg, ctx, objectAPI).await?;
     }
     if b.corsConfigErr.is_some() {
         // Keep the rest of the bucket metadata available so an operator can
@@ -294,8 +294,8 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
     }
 
     // migrate unencrypted remote targets
-    if !b.BucketTargetsConfigJSON.is_empty() && app().cfg.kms.is_some() && b.BucketTargetsConfigMetaJSON.is_empty() && !bucketMetadataLockHeld(ctx, bucket) {
-        match loadBucketMetadataParseUnderLock(ctx, objectAPI, bucket, parse).await {
+    if !b.BucketTargetsConfigJSON.is_empty() && app.cfg.kms.is_some() && b.BucketTargetsConfigMetaJSON.is_empty() && !bucketMetadataLockHeld(ctx, bucket) {
+        match loadBucketMetadataParseUnderLock(app, ctx, objectAPI, bucket, parse).await {
             Ok(migrated) => {
                 return Ok(migrated);
             }
@@ -308,13 +308,13 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
             }
         }
     }
-    b.migrateTargetConfig(ctx, objectAPI).await?;
+    b.migrateTargetConfig(app, ctx, objectAPI).await?;
 
     Ok(b)
 }
 
-pub async fn loadBucketMetadataParseUnderLock(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
-    let (ctx, unlock) = match lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &app().buckets.bucket_metadata_migration_timeout).await {
+pub async fn loadBucketMetadataParseUnderLock(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
+    let (ctx, unlock) = match lockBucketMetadataWithTimeout(&app.buckets, ctx, objectAPI, bucket, &app.buckets.bucket_metadata_migration_timeout).await {
         Ok(v) => v,
         Err(err) => {
             // TODO(port): Go wraps with %w: errors.Is(err, BucketMetadataError::BucketMetadataMigrationLockUnavailable) must hold
@@ -323,13 +323,13 @@ pub async fn loadBucketMetadataParseUnderLock(ctx: &Ctx, objectAPI: &Arc<dyn Obj
     };
     let _unlock = scopeguard::guard(unlock, |u| u());
     objectAPI.GetBucketInfo(&ctx, bucket, BucketOptions { NoMetadata: true, ..Default::default() }).await?;
-    Box::pin(loadBucketMetadataParse(&ctx, objectAPI, bucket, parse)).await
+    Box::pin(loadBucketMetadataParse(app, &ctx, objectAPI, bucket, parse)).await
 }
 
 
 // loadBucketMetadata loads and migrates to bucket metadata.
-pub async fn loadBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
-    loadBucketMetadataParse(ctx, objectAPI, bucket, true).await
+pub async fn loadBucketMetadata(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<BucketMetadata> {
+    loadBucketMetadataParse(app, ctx, objectAPI, bucket, true).await
 }
 
 // BucketMetadataError - the bucket metadata system cannot answer yet.

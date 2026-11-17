@@ -109,7 +109,7 @@ impl lockRESTServer {
 // registerLockRESTHandlers - register lock rest router.
 pub fn registerLockRESTHandlers(app: &'static AppState, gm: &grid::Manager) {
     let lockServer = Arc::new(lockRESTServer {
-        ll: Arc::new(newLocker()),
+        ll: Arc::new(newLocker(app)),
     });
 
     // TODO(port): grid handlers are sync closures in the Rust grid port while the localLocker methods are async;

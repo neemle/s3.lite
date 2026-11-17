@@ -127,7 +127,7 @@ pub async fn addOrUpdateIDPHandler(h: &adminAPIHandlers, ctx: &Ctx, w: &mut dyn 
         return;
     }
 
-    if let Err(err) = validateConfig(&h.app.cfg, ctx, &cfg, &subSys).await {
+    if let Err(err) = validateConfig(h.app, ctx, &cfg, &subSys).await {
         if let Some(validationErr) = s3lite_errkit::find::<_, ldap::Validation>(&err) {
             // If we got an LDAP validation error, we need to send appropriate
             // error message back to client (likely mc).

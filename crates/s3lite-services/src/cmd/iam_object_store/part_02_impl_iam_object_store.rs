@@ -201,13 +201,13 @@ impl IAMObjectStore {
 
         if u.Deleted {
             if userType == stsUser && !u.ExpiresAt.is_zero() && UTCNow().is_after(&u.ExpiresAt) {
-                bestEffortIAMExpiration(ctx, iamOS, &getUserIdentityPath(user, userType)).await;
+                bestEffortIAMExpiration(&iamOS.auth, ctx, iamOS, &getUserIdentityPath(user, userType)).await;
             }
             return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));
         }
 
         if u.Credentials.IsExpired() {
-            bestEffortIAMExpiration(ctx, iamOS, &getUserIdentityPath(user, userType)).await;
+            bestEffortIAMExpiration(&iamOS.auth, ctx, iamOS, &getUserIdentityPath(user, userType)).await;
             return (u, Err(anyhow::Error::new(IamError::NoSuchUser)));
         }
 
@@ -216,7 +216,7 @@ impl IAMObjectStore {
         }
 
         if !u.Credentials.SessionToken.is_empty() {
-            let Ok(jwtClaims) = extractJWTClaims(&u) else {
+            let Ok(jwtClaims) = extractJWTClaims(&self.auth, &u) else {
                 // During startup the site signing key may not be available yet.
                 // Reject this load without deleting a credential that has not expired.
                 return (UserIdentity::default(), Err(anyhow::Error::new(IamError::NoSuchUser)));

@@ -132,7 +132,7 @@ impl BatchJobExpire {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
+            let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricExpire, &ri.get().JobID, attempts);
             let result = self.expireVersion(ctx, api.clone(), vc, job, exp, app).await;
             stopFn(exp, result.as_ref().err());
             match result {
@@ -194,7 +194,7 @@ impl BatchJobExpire {
             if ctx.is_cancelled() {
                 return Err(anyhow!("context canceled"));
             }
-            let stopFn = app.batch.batch_jobs_metrics.trace(batchJobMetricExpire, &ri.get().JobID, attempts);
+            let stopFn = app.batch.batch_jobs_metrics.trace(app, batchJobMetricExpire, &ri.get().JobID, attempts);
             let latest = matched.clone();
             let purge = Arc::new(parking_lot::Mutex::new(deleteAllResult::default()));
             let mut result: Result<()> = Ok(());

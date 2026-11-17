@@ -41,12 +41,12 @@ pub async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLay
     }
     validateCORSReplicationPayload(configData.as_deref())?;
 
-    let (_lockCtx, unlockFn) = lockBucketMetadata(&GlobalContext, objectAPI, bucket).await?;
+    let (_lockCtx, unlockFn) = lockBucketMetadata(deps.app, &GlobalContext, objectAPI, bucket).await?;
     let mut unlock = Some(unlockFn);
     let res: Result<Timestamp> = async {
         let mut meta: BucketMetadata;
         if local {
-            meta = loadBucketMetadataParse(&GlobalContext, objectAPI, bucket, true).await?;
+            meta = loadBucketMetadataParse(deps.app, &GlobalContext, objectAPI, bucket, true).await?;
         } else {
             let (m, err) = readBucketMetadata(&GlobalContext, objectAPI, bucket).await;
             if let Some(err) = err {

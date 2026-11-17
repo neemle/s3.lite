@@ -91,9 +91,9 @@ impl peerRESTServer {
             let _defer = scopeguard::guard((), |_| ctx.cancel());
             let err;
             if subSys == "" {
-                err = applyDynamicConfig(&ctx, Some(&*objAPI), &srvCfg).await;
+                err = ConfigApplier::new(self.app).applyDynamicConfig(&ctx, Some(&*objAPI), &srvCfg).await;
             } else {
-                err = applyDynamicConfigForSubSys(&ctx, Some(&*objAPI), &srvCfg, &subSys).await;
+                err = ConfigApplier::new(self.app).applyDynamicConfigForSubSys(&ctx, Some(&*objAPI), &srvCfg, &subSys).await;
             }
             if let Err(err) = err {
                 return (np, grid::NewRemoteErr(Some(&err)));

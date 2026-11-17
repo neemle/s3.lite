@@ -158,7 +158,7 @@ pub const federatedInternalAppName: &str = "minio-federated";
 // var getRemoteInstanceClient = func(...)
 pub async fn getRemoteInstanceClient(app: &AppState, r: &Request, host: &str) -> Result<s3client::Core> {
     let cred = getReqAccessCred(r, &app.cfg.site.read().Region()).await;
-    let mut transport = getRemoteInstanceTransport();
+    let mut transport = app.repl.instance_transport();
     if transport.is_none() {
         transport = Some(http::DefaultTransport.clone() as Arc<dyn http::RoundTripper>);
     }

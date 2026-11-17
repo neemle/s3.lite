@@ -17,18 +17,8 @@ use crate::pkg::net as xnet;
 use crate::pkg::quick;
 use crate::domain::kernel::pathx;
 
-/// Save config file to corresponding backend
-pub fn Save<T: Serialize>(configFile: &str, data: &T) -> Result<()> {
-    SaveWith(&app().cfg, configFile, data)
-}
-
 pub fn SaveWith<T: Serialize>(cfg: &ConfigState, configFile: &str, data: &T) -> Result<()> {
     quick::SaveConfig(data, configFile, &cfg.etcd_client.read().clone())
-}
-
-/// Load config from backend
-pub fn Load<T: Serialize + serde::de::DeserializeOwned>(configFile: &str, data: &mut T) -> Result<quick::Config> {
-    LoadWith(&app().cfg, configFile, data)
 }
 
 pub fn LoadWith<T: Serialize + serde::de::DeserializeOwned>(cfg: &ConfigState, configFile: &str, data: &mut T) -> Result<quick::Config> {

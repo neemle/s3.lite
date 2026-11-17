@@ -284,7 +284,7 @@ impl adminAPIHandlers {
         }
 
         //  Validate the incoming job request
-        if let Err(err) = job.Validate(&ctx, &objectAPI).await {
+        if let Err(err) = job.Validate(self.app, &ctx, &objectAPI).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             return;
         }
@@ -293,7 +293,7 @@ impl adminAPIHandlers {
         job.User = user;
         job.Started = Timestamp::now();
 
-        if let Err(err) = job.save(&ctx, &objectAPI).await {
+        if let Err(err) = job.save(self.app, &ctx, &objectAPI).await {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &err), &r.URL);
             return;
         }

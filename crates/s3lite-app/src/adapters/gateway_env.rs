@@ -50,7 +50,7 @@ impl GatewayEnv for RootGatewayEnv {
     }
 
     fn client_transport(&self) -> Arc<dyn RoundTripper> {
-        NewRemoteTargetHTTPTransport(true)() as Arc<dyn RoundTripper>
+        NewRemoteTargetHTTPTransport(&self.app.rt, true)() as Arc<dyn RoundTripper>
     }
 
     fn publish_trace(&self, info: madmin::TraceInfo) {

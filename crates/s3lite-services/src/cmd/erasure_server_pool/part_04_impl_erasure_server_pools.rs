@@ -205,14 +205,14 @@ impl erasureServerPools {
         if self.sys().is_meta_bucket(bucket) {
             let mut meta = newBucketMetadata(bucket);
             meta.SetCreatedAt(opts.CreatedAt);
-            if let Err(err) = meta.Save(&Ctx::background(), &objAPI).await {
+            if let Err(err) = meta.Save(self.deps.cfg, &Ctx::background(), &objAPI).await {
                 return Err(toObjectErr(err, &[bucket]));
             }
             self.deps.buckets.bucket_metadata_sys.Set(bucket, meta);
             return Ok(());
         }
 
-        let (ctx, unlock) = match lockBucketMetadata(ctx, &objAPI, bucket).await {
+        let (ctx, unlock) = match lockBucketMetadata(self.deps.app, ctx, &objAPI, bucket).await {
             Ok(v) => v,
             Err(err) => return Err(toObjectErr(err, &[bucket])),
         };
@@ -220,7 +220,7 @@ impl erasureServerPools {
             // defer unlock() -- invoked after this block
             let mut meta = newBucketMetadata(bucket);
             if opts.ForceCreate {
-                match loadBucketMetadataParse(&ctx, &objAPI, bucket, true).await {
+                match loadBucketMetadataParse(self.deps.app, &ctx, &objAPI, bucket, true).await {
                     Ok(existing) => meta = existing,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -242,7 +242,7 @@ impl erasureServerPools {
             if opts.VersioningEnabled {
                 enablePeerBucketVersioning(&mut meta, opts.LockEnabled)?;
             }
-            meta.Save(&bgContext(&ctx), &objAPI).await?;
+            meta.Save(self.deps.cfg, &bgContext(&ctx), &objAPI).await?;
             self.deps.buckets.bucket_metadata_sys.Set(bucket, meta);
             Ok(())
         }.await;

@@ -17,7 +17,7 @@ fn run<F: std::future::Future>(f: F) -> F::Output {
 #[test]
 fn the_bucket_metadata_system_reports_to_the_notification_context_it_was_given() {
     let st = leaked_state();
-    let sys = NewBucketMetadataSysOver(&st.notify, &st.repl, SysDirs::standard());
+    let sys = NewBucketMetadataSysOver(st, SysDirs::standard());
     assert!(std::ptr::eq(sys.notify, &st.notify));
     assert!(!std::ptr::eq(sys.notify, &app().notify));
 }
@@ -25,7 +25,7 @@ fn the_bucket_metadata_system_reports_to_the_notification_context_it_was_given()
 #[test]
 fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
     let st = leaked_state();
-    st.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(&st.notify, &st.repl, SysDirs::standard()))));
+    st.buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(st, SysDirs::standard()))));
     let versioning = NewBucketVersioningSysOver(&st.buckets.bucket_metadata_sys, &st.rt);
     // the process has no object layer: the bucket's configuration cannot be loaded, the answer is an error, not a panic
     assert!(run(versioning.Get("a-bucket")).is_err());
@@ -34,7 +34,7 @@ fn a_view_reads_the_slot_it_was_given_and_never_the_process_slot() {
 
     // a view over an empty slot names the missing service even when the process has one installed
     let other = leaked_state();
-    app().buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(&app().notify, &app().repl, SysDirs::standard()))));
+    app().buckets.bucket_metadata_sys.svc_set(Some(Arc::new(NewBucketMetadataSysOver(app(), SysDirs::standard()))));
     let versioning = NewBucketVersioningSysOver(&other.buckets.bucket_metadata_sys, &other.rt);
     let payload = catch_unwind(AssertUnwindSafe(|| run(versioning.Get("a-bucket")))).unwrap_err();
     let ni = NotInitialized::from_payload(payload.as_ref()).expect("a typed NotInitialized payload");

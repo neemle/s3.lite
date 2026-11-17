@@ -130,7 +130,7 @@ impl adminAPIHandlers {
                         }
                         // The stored record only: this server's cache may not have
                         // heard of an edit made through another server.
-                        match serviceAccountSnapshot(acc.clone()) {
+                        match serviceAccountSnapshot(&self.auth(), acc.clone()) {
                             Ok(v) => {
                                 svcAccts.insert(user.clone(), v);
                             }

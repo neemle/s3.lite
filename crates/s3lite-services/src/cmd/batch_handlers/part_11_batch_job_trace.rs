@@ -43,7 +43,7 @@ pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemT
     madmin::TraceInfo {
         TraceType: traceType,
         Time: startTime.into(),
-        NodeName: app().rt.local_node_name.read().to_string(),
+        NodeName: String::new(),
         FuncName: funcName,
         Duration: duration,
         Path: format!("{} (versionID={})", info.TraceObjName(), info.TraceVersionID()),
@@ -191,27 +191,23 @@ impl batchJobMetrics {
         self.metrics.write().insert(jobID.to_string(), ri.clone());
     }
 
-    pub fn trace(&self, d: batchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn objTraceInfoer, Option<&Error>) + Send + Sync> {
+    pub fn trace(&self, app: &'static AppState, d: batchJobMetric, job: &str, attempts: i64) -> Box<dyn Fn(&dyn objTraceInfoer, Option<&Error>) + Send + Sync> {
         let startTime = std::time::SystemTime::now();
         let job = job.to_string();
+        let specific = match d {
+            d if d == batchJobMetricReplication => Some(madmin::TraceBatchReplication),
+            d if d == batchJobMetricKeyRotation => Some(madmin::TraceBatchKeyRotation),
+            d if d == batchJobMetricExpire => Some(madmin::TraceBatchExpire),
+            _ => None,
+        };
         Box::new(move |info: &dyn objTraceInfoer, err: Option<&Error>| {
             let duration = startTime.elapsed().unwrap_or_default();
-            if app().tele.trace.NumSubscribers(madmin::TraceBatch) > 0 {
-                app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
-                return;
+            let bus = &app.tele.trace;
+            if bus.NumSubscribers(madmin::TraceBatch) > 0 || specific.is_some_and(|t| bus.NumSubscribers(t) > 0) {
+                let mut ti = batchJobTrace(d, &job, startTime, duration, info, attempts, err);
+                ti.NodeName = app.rt.local_node_name.read().to_string();
+                bus.Publish(ti);
             }
-            if d == batchJobMetricReplication {
-                if app().tele.trace.NumSubscribers(madmin::TraceBatchReplication) > 0 {
-                    app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
-                }
-            } else if d == batchJobMetricKeyRotation {
-                if app().tele.trace.NumSubscribers(madmin::TraceBatchKeyRotation) > 0 {
-                    app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
-                }
-            } else if d == batchJobMetricExpire
-                && app().tele.trace.NumSubscribers(madmin::TraceBatchExpire) > 0 {
-                    app().tele.trace.Publish(batchJobTrace(d, &job, startTime, duration, info, attempts, err));
-                }
         })
     }
 }

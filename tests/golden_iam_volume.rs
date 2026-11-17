@@ -378,10 +378,10 @@ fn bucket_metadata_bin_from_go() {
             let k = s3lite_api::internal::kms::ParseSecretKey("iam-test-key:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").unwrap();
             *app().cfg.kms.write() = Some(std::sync::Arc::from(k));
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-            let dec = rt.block_on(decryptBucketMetadata(&bm.BucketTargetsConfigJSON, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
+            let dec = rt.block_on(decryptBucketMetadata(&app().cfg, &bm.BucketTargetsConfigJSON, "data1", &meta, s3lite_api::internal::kms::Context::from([("data1".to_string(), "data1".to_string()), ("bucket-targets.json".to_string(), "bucket-targets.json".to_string())]))).expect("decrypt");
             eprintln!("decrypted targets: {}", String::from_utf8_lossy(&dec));
             let targets = rt
-                .block_on(parseBucketTargetConfig("data1", &bm.BucketTargetsConfigJSON, &bm.BucketTargetsConfigMetaJSON))
+                .block_on(parseBucketTargetConfig(&app().cfg, "data1", &bm.BucketTargetsConfigJSON, &bm.BucketTargetsConfigMetaJSON))
                 .unwrap_or_else(|e| panic!("decrypt bucket targets: {e:#}"))
                 .expect("targets");
             assert_eq!(targets.Targets.len(), 1);

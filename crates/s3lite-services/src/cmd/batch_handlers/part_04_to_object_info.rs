@@ -115,7 +115,7 @@ impl BatchJobReplicateV1 {
                     let grInfo = gr.lock().ObjInfo.clone();
                     // Each entry is a decision of its own, for the submitter as it is,
                     // on the metadata of all copies of the version.
-                    let logical = match batchAuthoritativeRead(uploadCtx, objAPI, &r.Source.Bucket, &entry.Name, grInfo.clone()).await {
+                    let logical = match batchAuthoritativeRead(&app.infra, uploadCtx, objAPI, ObjRef { bucket: &r.Source.Bucket, object: &entry.Name }, grInfo.clone()).await {
                         Ok(l) => l,
                         Err(lerr) => {
                             // Not sent: the batch goes to the per-object path.
@@ -308,7 +308,7 @@ impl BatchJobReplicateV1 {
             let objInfo = rd.ObjInfo.clone();
             // Authorize the version as it is read, with the metadata of all its
             // copies.
-            let logical = batchAuthoritativeRead(ctx, api, &srcBucket, &srcObject, objInfo.clone()).await?;
+            let logical = batchAuthoritativeRead(&app.infra, ctx, api, ObjRef { bucket: &srcBucket, object: &srcObject }, objInfo.clone()).await?;
             // What is sent comes from the opened copy; both it and the version as
             // all copies describe it must be authorized.
             let mut reqs = r.pushAuthzRequests(&objInfo);

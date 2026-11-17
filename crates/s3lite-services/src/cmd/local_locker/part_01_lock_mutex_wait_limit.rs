@@ -75,6 +75,8 @@ pub struct localLocker {
     pub writers: AtomicI32,
     pub lastCleanup: PLMutex<Option<Timestamp>>, // atomic.Pointer[time.Time]
     pub locksOverloaded: AtomicI64,
+    // The state the locker names itself from (`String()` is the local endpoint host).
+    pub app: &'static AppState,
 }
 
 impl localLocker {
@@ -88,7 +90,7 @@ impl localLocker {
     }
 
     pub fn String(&self) -> String {
-        crate::envs::types_env::withEndpointCtx(app(), |srv| app().rt.endpoints.read().Localhost(srv))
+        crate::envs::types_env::withEndpointCtx(self.app, |srv| self.app.rt.endpoints.read().Localhost(srv))
     }
 
     pub fn canTakeLock(&self, st: &localLockerState, resources: &[String]) -> bool {

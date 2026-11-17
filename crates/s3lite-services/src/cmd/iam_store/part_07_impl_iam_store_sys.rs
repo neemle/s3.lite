@@ -245,7 +245,7 @@ impl IAMStoreSys {
 
         self.checkIAMRevision(ctx, &mut cache, &getUserIdentityPath(accessKey, stsUser), false).await?;
         let mut u = newUserIdentity(cred.clone());
-        let claims = extractJWTClaims(&u)?;
+        let claims = extractJWTClaims(&self.auth, &u)?;
         u.Credentials.Claims = claims.Map().into_iter().collect();
         self.checkIAMParentRevision(ctx, &mut cache, &u.Credentials).await?;
 
@@ -278,7 +278,7 @@ impl IAMStoreSys {
         }
         let before = UTCNow();
         let mut cache = self.lock().await;
-        let secret = getTokenSigningKey()?;
+        let secret = getTokenSigningKey(&self.auth)?;
         // Another node may have issued a token whose notification was lost.
         // Enumerate durable identities, retaining cached entries for retrying a
         // partially propagated revocation. Do not hold up cached authentication.

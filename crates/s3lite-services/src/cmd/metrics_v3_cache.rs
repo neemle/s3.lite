@@ -29,7 +29,7 @@ pub fn newMetricsCache(app: &'static AppState) -> Arc<metricsCache> {
         memoryMetrics: newMemoryMetricsCache(app),
         cpuMetrics: newCPUMetricsCache(app),
         clusterDriveMetrics: newClusterStorageInfoCache(),
-        nodesUpDown: newNodesUpDownCache(),
+        nodesUpDown: newNodesUpDownCache(&app.notify),
     })
 }
 
@@ -39,10 +39,10 @@ pub struct nodesOnline {
     pub Offline: isize,
 }
 
-pub fn newNodesUpDownCache() -> Arc<cachevalue::Cache<nodesOnline>> {
+pub fn newNodesUpDownCache(notify: &'static NotifyState) -> Arc<cachevalue::Cache<nodesOnline>> {
     let loadNodesUpDown = move || -> Result<nodesOnline> {
         let mut v = nodesOnline::default();
-        let (online, offline) = app().notify.notification_sys.GetPeerOnlineCount();
+        let (online, offline) = notify.notification_sys.GetPeerOnlineCount();
         v.Online = online as isize;
         v.Offline = offline as isize;
         Ok(v)

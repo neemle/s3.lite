@@ -95,7 +95,7 @@ impl erasureServerPools {
         // Take the metadata writer lock before deleting anything. Failure or
         // cancellation must leave both the bucket and its metadata intact.
         let objAPI: Arc<dyn ObjectLayer> = self.arc();
-        let (ctx, unlock) = match lockBucketMetadata(ctx, &objAPI, bucket).await {
+        let (ctx, unlock) = match lockBucketMetadata(self.deps.app, ctx, &objAPI, bucket).await {
             Ok(v) => v,
             Err(err) => return Err(toObjectErr(err, &[bucket])),
         };

@@ -90,7 +90,7 @@ impl IAMSys {
             return Err(IamError::NoSuchAccount.into());
         }
 
-        let jwtClaims = extractJWTClaims(&acc)?;
+        let jwtClaims = extractJWTClaims(&self.auth, &acc)?;
 
         Ok((acc, jwtClaims))
     }
@@ -278,7 +278,7 @@ impl IAMSys {
                     }
                     jwtClaims = r;
                 } else {
-                    let Ok(secretKey) = getTokenSigningKey() else { continue };
+                    let Ok(secretKey) = getTokenSigningKey(&self.auth) else { continue };
                     jwtClaims = auth::ExtractClaims(&cred.SessionToken, &secretKey);
                 }
                 let Ok(jwtClaims) = jwtClaims else {

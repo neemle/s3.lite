@@ -212,8 +212,10 @@ impl ObjectLayerDeps {
 
     /// [`ObjectLayerDeps::standalone`] over the given system directory name.
     pub fn standalone_with(sys: SysDirs) -> Arc<Self> {
-        let a = app();
-        let rt = leakedRuntime(&sys);
+        // A state of its own (leaked: a test layer lives as long as the process); the hosts, timeouts and pool are the
+        // library defaults instead of the ones of a running node.
+        let a: &'static AppState = Box::leak(Box::new(AppState::new()));
+        let _ = a.rt.set_sys_dirs(sys.clone());
         Arc::new(Self {
             drives: Arc::new(LocalDrives::new()),
             operation_timeout: newOperationTimeout(),
@@ -222,22 +224,15 @@ impl ObjectLayerDeps {
             byte_pool: newShardBufferPool(256),
             engine: Arc::new(DefaultEngineHost),
             rpc: Arc::new(DefaultRpcClientHost),
-            // Own heal and scanner state (leaked: a test layer lives as long as the process).
-            heal: Box::leak(Box::new(HealState::new())),
-            scanner: Box::leak(Box::new(ScannerState::new())),
-            lock_server: Box::leak(Box::new(Svc::new())),
-            grid: Box::leak(Box::new(arc_swap::ArcSwapOption::const_empty())),
+            heal: &a.heal,
+            scanner: &a.scanner,
+            lock_server: &a.infra.lock_server,
+            grid: &a.infra.grid,
             shared_lock_timeout: newSharedLockTimeout(),
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: metacacheManager::new(Arc::new(DefaultMetacacheHost)),
-            // The bucket, lifecycle, notification, tier and replication systems stay the process ones.
+            rt: &a.rt, cfg: &a.cfg, tele: &a.tele, life: &a.life, infra: &a.infra,
             buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
-            // Own state, like the heal and scanner handles above (every field starts at its initial value).
-            rt,
-            cfg: Box::leak(Box::new(ConfigState::new())),
-            tele: Box::leak(Box::new(TeleState::new())),
-            life: Box::leak(Box::new(LifeState::new())),
-            infra: Box::leak(Box::new(InfraState::new())),
             sys,
             app: a,
         })

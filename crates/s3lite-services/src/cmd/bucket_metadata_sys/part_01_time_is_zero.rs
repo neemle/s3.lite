@@ -52,6 +52,8 @@ pub type BucketMetaSlot = &'static Svc<BucketMetadataSys>;
 
 // BucketMetadataSys captures all bucket metadata for a given cluster.
 pub struct BucketMetadataSys {
+    // The state this system works on (config for the target encryption, runtime flags, locks).
+    pub app: &'static AppState,
     pub objAPI: RWMutex<Option<Arc<dyn ObjectLayer>>>,
 
     pub RWMutex: RWMutex<BucketMetadataSysData>,
@@ -174,17 +176,17 @@ impl BucketMetadataSys {
             }
         }
         let notifyCtx = ctx.clone();
-        let (ctx, unlock) = match lockBucketMetadata(ctx, &objAPI, bucket).await {
+        let (ctx, unlock) = match lockBucketMetadata(self.app, ctx, &objAPI, bucket).await {
             Ok(v) => v,
             Err(err) => return (result, Some(err)),
         };
 
         let err: Result<()> = async {
             let _unlock = scopeguard::guard(unlock, |u| u());
-            let mut meta = match loadBucketMetadataParse(&ctx, &objAPI, bucket, parse).await {
+            let mut meta = match loadBucketMetadataParse(self.app, &ctx, &objAPI, bucket, parse).await {
                 Ok(m) => m,
                 Err(err) => {
-                    if !app().rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
+                    if !self.app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) && !self.app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) && s3lite_errkit::has(&err, &StorageError::VolumeNotFound) {
                         // Only single drive mode needs this fallback.
                         newBucketMetadata(bucket)
                     } else {
@@ -236,7 +238,7 @@ impl BucketMetadataSys {
                 let mut kctx = kms::Context::default();
                 kctx.insert(bucket.to_string(), meta.Name.clone());
                 kctx.insert(bucketTargetsFile.to_string(), bucketTargetsFile.to_string());
-                match encryptBucketMetadata(&ctx, &meta.Name, &configData, kctx).await {
+                match encryptBucketMetadata(self.app, &ctx, &meta.Name, &configData, kctx).await {
                     Ok((a, b)) => {
                         meta.BucketTargetsConfigJSON = a;
                         meta.BucketTargetsConfigMetaJSON = b;
@@ -286,20 +288,20 @@ impl BucketMetadataSys {
         // A writer may have queued for metadata.lock before DeleteBucket completed.
         // Recheck the physical bucket under that lock, before recreating metadata.
         objAPI.GetBucketInfo(ctx, &meta.Name, BucketOptions { NoMetadata: true, ..Default::default() }).await?;
-        meta.Save(ctx, objAPI).await?;
+        meta.Save(&self.app.cfg, ctx, objAPI).await?;
         self.Set(&meta.Name, meta.clone());
         Ok(())
     }
 }
 
-pub async fn lockBucketMetadata(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
-    lockBucketMetadataWithTimeout(ctx, objectAPI, bucket, &app().infra.operation_timeout).await
+pub async fn lockBucketMetadata(app: &AppState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
+    lockBucketMetadataWithTimeout(&app.buckets, ctx, objectAPI, bucket, &app.infra.operation_timeout).await
 }
 
 
-pub async fn lockBucketMetadataWithTimeout(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
+pub async fn lockBucketMetadataWithTimeout(buckets: &BucketsState, ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, timeout: &dynamicTimeout) -> Result<(Ctx, Box<dyn FnOnce() + Send>)> {
     let lock = objectAPI.NewNSLock(objectAPI.sys_dirs().meta(), &[&pathJoin(&[bucketMetaPrefix, bucket, "metadata.lock"])]);
-    if let Some(hook) = app().buckets.lock_bucket_metadata_acquire_hook.load_full() {
+    if let Some(hook) = buckets.lock_bucket_metadata_acquire_hook.load_full() {
         (*hook)(bucket);
     }
     let lkctx = lock.GetLock(ctx, timeout).await?;

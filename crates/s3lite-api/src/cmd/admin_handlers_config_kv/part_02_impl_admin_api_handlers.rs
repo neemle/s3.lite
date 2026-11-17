@@ -151,7 +151,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, "").await {
+        if let Err(err) = validateConfig(self.app, &ctx, &cfg, "").await {
             writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
             return;
         }
@@ -276,7 +276,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, "").await {
+        if let Err(err) = validateConfig(self.app, &ctx, &cfg, "").await {
             writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
             return;
         }

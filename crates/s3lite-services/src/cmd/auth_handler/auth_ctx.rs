@@ -18,12 +18,16 @@ pub struct AuthCtx<'a> {
     pub repl: &'a ReplState,
     /// The runtime facts (the system directory name of the deployment).
     pub rt: &'a RuntimeState,
+    /// The infrastructure slots (lock timeouts of the IAM revision writes).
+    pub infra: &'a InfraState,
+    /// The trace bus and counters (bootstrap trace messages).
+    pub tele: &'a TeleState,
 }
 
 impl<'a> AuthCtx<'a> {
     /// The three contexts of one state.
     pub fn of(app: &'a AppState) -> Self {
-        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, rt: &app.rt }
+        AuthCtx { iam: &app.iam, cfg: &app.cfg, buckets: &app.buckets, notify: &app.notify, repl: &app.repl, rt: &app.rt, infra: &app.infra, tele: &app.tele }
     }
 }
 

@@ -163,7 +163,7 @@ impl stsAPIHandlers {
             return false;
         }
 
-        let secret = match getTokenSigningKey() {
+        let secret = match getTokenSigningKey(&self.auth()) {
             Ok(s) => s,
             Err(err) => {
                 sts_err!(ctx, w, ErrSTSInternalError, err);

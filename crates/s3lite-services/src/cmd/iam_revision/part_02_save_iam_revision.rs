@@ -30,7 +30,8 @@ fn setIAMRecordUpdatedAt(item: &mut (dyn Any + Send + Sync), at: &Timestamp) {
 }
 
 // Update the caller's record with the persisted revision before it is cached.
-pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, item: &mut (dyn Any + Send + Sync), opts: Vec<options>) -> Result<()> {
+pub async fn saveIAMRevision(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, target: iamRevisionTarget<'_>, item: &mut (dyn Any + Send + Sync)) -> Result<()> {
+    let iamRevisionTarget { path, opts } = target;
     let mut opts = opts;
     let mut ctx = ctx.with_timeout(defaultContextTimeout); let cancel = ctx.clone();
     let _cancel = scopeguard::guard((), |_| cancel.cancel());
@@ -42,7 +43,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
     if let Some(s) = store.as_any().downcast_ref::<IAMObjectStore>() {
         let api = s.objAPI.as_ref().unwrap();
         let lock = api.NewNSLock(api.sys_dirs().meta(), &[&(path.to_string() + ".revision-lock")]);
-        let lc = lock.GetLock(&ctx, &app().infra.operation_timeout).await?;
+        let lc = lock.GetLock(&ctx, &auth.infra.operation_timeout).await?;
         let lock2 = lock.clone();
         let lc2 = lc.clone();
         _lockGuard = Some(Box::new(scopeguard::guard((), move |_| {
@@ -111,7 +112,7 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             current.Credentials.AccessKey = op.accessKey.clone();
         }
         if !current.Credentials.SessionToken.is_empty() {
-            let claims = extractJWTClaims(&current)?;
+            let claims = extractJWTClaims(auth, &current)?;
             current.Credentials.Claims = claims.Map().into_iter().collect();
         }
         if current.Credentials.Description.is_empty() {
@@ -317,10 +318,10 @@ pub async fn saveIAMRevision(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str, i
             }
         } else {
             if !v.Credentials.SessionToken.is_empty() && v.Credentials.Claims.is_empty() {
-                let claims = extractJWTClaims(v)?;
+                let claims = extractJWTClaims(auth, v)?;
                 v.Credentials.Claims = claims.Map().into_iter().collect();
             }
-            checkIAMParentRevision(&AuthCtx::global(), &ctx, store, &v.Credentials).await?;
+            checkIAMParentRevision(auth, &ctx, store, &v.Credentials).await?;
         }
     }
     if let Some(v) = item.downcast_mut::<GroupInfo>()

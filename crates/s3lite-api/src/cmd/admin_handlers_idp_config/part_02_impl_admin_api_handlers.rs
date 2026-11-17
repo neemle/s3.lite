@@ -269,7 +269,7 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
         }
-        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, &subSys).await {
+        if let Err(err) = validateConfig(self.app, &ctx, &cfg, &subSys).await {
             if let Some(validationErr) = s3lite_errkit::find::<_, ldap::Validation>(&err) {
                 // If we got an LDAP validation error, we need to send appropriate
                 // error message back to client (likely mc).
@@ -288,7 +288,7 @@ impl adminAPIHandlers {
 
         let dynamic = config::SubSystemsDynamic.Contains(&subSys);
         if dynamic {
-            applyDynamic(&ctx, &*objectAPI, &cfg, &subSys, r, w).await;
+            applyDynamic(self.app, &ctx, &*objectAPI, &cfg, &subSys, r, w).await;
         }
     }
 }

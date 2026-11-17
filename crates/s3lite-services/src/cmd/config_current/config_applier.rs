@@ -47,13 +47,6 @@ pub struct ConfigApplier<'a> {
     app: &'a AppState,
 }
 
-impl ConfigApplier<'static> {
-    /// The process-wide applier (callers that do not hold one yet; goes away with `app()`).
-    pub fn global() -> ConfigApplier<'static> {
-        ConfigApplier { app: app() }
-    }
-}
-
 impl<'a> ConfigApplier<'a> {
     pub fn new(app: &'a AppState) -> Self {
         ConfigApplier { app }
@@ -124,7 +117,7 @@ impl<'a> ConfigApplier<'a> {
         match subSys {
             config::LoggerWebhookSubSys => apply_logger_webhook(self.app, a).await,
             config::AuditWebhookSubSys => apply_audit_webhook(self.app, a).await,
-            _ => apply_audit_kafka(a).await,
+            _ => apply_audit_kafka(self.app, a).await,
         }
     }
 
@@ -166,7 +159,7 @@ impl<'a> ConfigApplier<'a> {
         if err.is_none() && !dnsURL.is_empty() {
             bootstrapTraceMsg(self.app, "initialize remote bucket DNS store");
             let mut opts = vec![dns::Authentication(dnsUser, dnsPass)];
-            if let Some(rc) = globalRootCertStore() {
+            if let Some(rc) = globalRootCertStore(&self.app.rt) {
                 opts.push(dns::RootCAs(rc));
             }
             match dns::NewOperatorDNS(&dnsURL, opts) {
@@ -182,7 +175,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     async fn lookup_etcd(&self, ctx: &Ctx, s: &config::Config) -> etcd::Config {
-        let etcdCfg = match etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers()) {
+        let etcdCfg = match etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers(&self.app.rt)) {
             Ok(c) => c,
             Err(e) => {
                 configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {e}")), &[]);
@@ -254,7 +247,7 @@ impl<'a> ConfigApplier<'a> {
     }
 
     async fn lookup_targets(&self, ctx: &Ctx, s: &config::Config) {
-        let transport = cfgHTTPClient();
+        let transport = cfgHTTPClient(&self.app.rt);
 
         bootstrapTraceMsg(self.app, "initialize the event notification targets");
         match notify::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
@@ -295,7 +288,7 @@ impl<'a> ConfigApplier<'a> {
         };
         let counts: Vec<isize> = a.driveCounts.iter().map(|x| *x as isize).collect();
         self.app.cfg.api_config.init(self.app, apiConfig.clone(), &counts, a.legacy);
-        setRemoteInstanceTransport(Arc::new(NewHTTPTransportWithTimeout(apiConfig.RemoteTransportDeadline.to_std_deadline())));
+        self.app.repl.set_instance_transport(Arc::new(NewHTTPTransportWithTimeout(&self.app.rt, apiConfig.RemoteTransportDeadline.to_std_deadline())));
     }
 
     fn apply_compress(&self, a: &ApplyArgs<'_>) -> Result<()> {
@@ -438,7 +431,7 @@ async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
             l.UserAgent = userAgent.clone();
-            l.Transport = Some(Arc::new(xhttp::netHttpAdapter(NewHTTPTransportWithClientCerts(&l.ClientCert, &l.ClientKey).await)));
+            l.Transport = Some(Arc::new(xhttp::netHttpAdapter(NewHTTPTransportWithClientCerts(&app.rt, &l.ClientCert, &l.ClientKey).await)));
         }
     }
     // Webhook workers outlive the bounded configuration reload.
@@ -461,7 +454,7 @@ async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
             l.UserAgent = userAgent.clone();
-            l.Transport = Some(Arc::new(xhttp::netHttpAdapter(NewHTTPTransportWithClientCerts(&l.ClientCert, &l.ClientKey).await)));
+            l.Transport = Some(Arc::new(xhttp::netHttpAdapter(NewHTTPTransportWithClientCerts(&app.rt, &l.ClientCert, &l.ClientKey).await)));
         }
     }
 
@@ -472,7 +465,7 @@ async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     }
 }
 
-async fn apply_audit_kafka(a: &ApplyArgs<'_>) {
+async fn apply_audit_kafka(app: &AppState, a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::AuditKafkaSubSys) {
         Ok(c) => c,
         Err(err) => {
@@ -483,7 +476,7 @@ async fn apply_audit_kafka(a: &ApplyArgs<'_>) {
     for (n, l) in loggerCfg.AuditKafka.iter_mut() {
         if l.Enabled {
             if l.TLS.Enable {
-                l.TLS.RootCAs = globalRootCertStore().map(|a| (*a).clone());
+                l.TLS.RootCAs = globalRootCertStore(&app.rt).map(|a| (*a).clone());
             }
             l.LogOnce = Some(configLogOnceFn());
         }

@@ -90,14 +90,14 @@ pub fn batchKeyRotateContext(encoded: &str) -> Result<kms::Context> {
 
 impl BatchJobKeyRotateEncryption {
     // Validate validates input key rotation encryption options.
-    pub async fn Validate(&self) -> Result<()> {
-        self.validate().await?;
+    pub async fn Validate(&self, cfg: &ConfigState) -> Result<()> {
+        self.validate(cfg).await?;
         Ok(())
     }
 
     // validate also returns a fresh context for the actual rotation. Validation's
     // probe entry is added to a separate map, never to the object's context.
-    pub async fn validate(&self) -> Result<kms::Context> {
+    pub async fn validate(&self, cfg: &ConfigState) -> Result<kms::Context> {
         let e = self;
         if e.Type != sses3 && e.Type != ssekms {
             return Err(RequestError::InvalidArgument.into());
@@ -110,10 +110,10 @@ impl BatchJobKeyRotateEncryption {
             return Ok(kms::Context::default());
         }
         let ctx = batchKeyRotateContext(&e.Context)?;
-        if app().cfg.kms.is_some() {
+        if cfg.kms.is_some() {
             let mut probe = ctx.0.clone();
             probe.insert("s3.lite batch API".to_string(), "batchrotate".to_string()); // Context for a test key operation
-            app().cfg.kms
+            cfg.kms
                 .as_ref()
                 .unwrap()
                 .GenerateKey(&mut kms::GenerateKeyRequest { Name: e.Key.clone(), AssociatedData: kms::Context(probe), ..Default::default() })
@@ -192,8 +192,8 @@ pub(super) fn batchRotateIsZero(t: &Timestamp) -> bool {
 
 impl BatchJobKeyRotateV1 {
     // Notify notifies notification endpoint if configured regarding job failure or success.
-    pub async fn Notify(&self, ctx: &Ctx, ri: &batchJobInfo) -> Result<()> {
-        notifyEndpoint(ctx, ri, &self.Flags.Notify.Endpoint, &self.Flags.Notify.Token).await
+    pub async fn Notify(&self, repl: &ReplState, ctx: &Ctx, ri: &batchJobInfo) -> Result<()> {
+        notifyEndpoint(repl, ctx, ri, &self.Flags.Notify.Endpoint, &self.Flags.Notify.Token).await
     }
 }
 
@@ -216,13 +216,14 @@ pub async fn batchAuthoritativeVersion(ctx: &Ctx, api: &dyn ObjectLayer, bucket:
 // batchAuthoritativeRead is batchAuthoritativeVersion for a version that has
 // been opened for reading. It takes the object's read lock itself, since an
 // opened reader may hold none.
-pub async fn batchAuthoritativeRead(ctx: &Ctx, api: &dyn ObjectLayer, bucket: &str, object: &str, obj: ObjectInfo) -> Result<ObjectInfo> {
+pub async fn batchAuthoritativeRead(infra: &InfraState, ctx: &Ctx, api: &dyn ObjectLayer, at: ObjRef<'_>, obj: ObjectInfo) -> Result<ObjectInfo> {
     let z = match api.as_any().downcast_ref::<erasureServerPools>() {
         Some(z) if !z.SinglePool() => z,
         _ => return Ok(obj),
     };
+    let ObjRef { bucket, object } = at;
     let lk = z.NewNSLock(bucket, &encodeDirObject(object));
-    let lkctx = lk.GetRLock(ctx, &app().infra.operation_timeout).await?;
+    let lkctx = lk.GetRLock(ctx, &infra.operation_timeout).await?;
     let res = batchAuthoritativeVersion(&lkctx.Context(), api, bucket, object, obj).await;
     lk.RUnlock(lkctx);
     res

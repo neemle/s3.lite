@@ -170,7 +170,7 @@ impl IAMStoreSys {
         for i in 0..accessKeys.len() {
             accessKeys[i].SecretKey = String::new();
             if accessKeys[i].IsTemp() {
-                let secret = getTokenSigningKey()?;
+                let secret = getTokenSigningKey(&self.auth)?;
                 let claims = match getClaimsFromTokenWithSecret(&accessKeys[i].SessionToken, &secret) {
                     Err(_) => continue, // ignore invalid session tokens
                     Ok(c) => c,
@@ -211,7 +211,7 @@ impl IAMStoreSys {
         });
 
         self.saveUserIdentity(ctx, &mut cache, accessKey, regUser, &mut u, vec![]).await?;
-        cache.updateUserWithClaims(accessKey, u.clone(), &extractJWTClaims)?;
+        cache.updateUserWithClaims(accessKey, u.clone(), &|u| extractJWTClaims(&self.auth, u))?;
 
         Ok(u.UpdatedAt.clone())
     }
@@ -312,7 +312,7 @@ impl IAMStoreSys {
                 self.forgetCachedIdentity(cache, accessKey, userType);
             }
         err?;
-        if let Err(err) = cache.updateUserWithClaims(accessKey, op.UserIdentity.clone(), &extractJWTClaims) {
+        if let Err(err) = cache.updateUserWithClaims(accessKey, op.UserIdentity.clone(), &|u| extractJWTClaims(&self.auth, u)) {
             // Stored but not cached: a lookup loads it.
             self.forgetCachedIdentity(cache, accessKey, userType);
             return Err(err);

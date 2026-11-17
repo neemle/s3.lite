@@ -79,7 +79,7 @@ pub struct scannerMetrics {
 impl scannerMetrics {
     /// log scanner action.
     /// Use for s > scannerMetricStartTrace
-    pub fn log<'a>(&'a self, tele: &'a TeleState, s: scannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
+    pub fn log<'a>(&'a self, app: &'a AppState, s: scannerMetric, paths: &[&str]) -> Box<dyn FnOnce(HashMap<String, String>) + Send + 'a> {
         let p = self;
         let startTime = Timestamp::now();
         let startInstant = std::time::Instant::now();
@@ -92,8 +92,10 @@ impl scannerMetrics {
                 p.latency[s as usize].add(duration);
             }
 
-            if s > scannerMetricStartTrace && tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
-                tele.trace.Publish(scannerTrace(s, startTime.into(), duration, &paths.join(" "), custom));
+            if s > scannerMetricStartTrace && app.tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
+                let mut info = scannerTrace(s, startTime.into(), duration, &paths.join(" "), custom);
+                info.NodeName = app.rt.local_node_name.read().to_string();
+                app.tele.trace.Publish(info);
             }
         })
     }

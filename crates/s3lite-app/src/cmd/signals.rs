@@ -85,7 +85,7 @@ pub async fn handleSignals(app: App, handles: RootHandles) {
         // send signal to various go-routines that they need to quit.
         cancelGlobalContext();
 
-        if let Some(httpServer) = newHTTPServerFn()
+        if let Some(httpServer) = newHTTPServerOf(app)
             && let Err(err) = httpServer.Shutdown()
                 && err.to_string() != "http: Server closed" {
                     shutdownLogIf(&Ctx::background(), Some(&err), &[]);

@@ -223,7 +223,7 @@ impl NotificationSys {
         // defer zipWriter.Close()
         let res = 'body: {
             // Start by embedding cluster info.
-            let b = getClusterMetaInfo(ctx).await;
+            let b = getClusterMetaInfo(self.app, ctx).await;
             if !b.is_empty() {
                 let e = embedFileInZip(&mut zipWriter.lock().unwrap(), "cluster.info", &b, FileMode(0o600));
                 internalLogIf(ctx, e.as_ref().err(), &[]);

@@ -112,20 +112,5 @@ impl IamState {
     }
 }
 
-pub fn newGlobalAuthNPluginFn() -> Option<Arc<idplugin::AuthNPlugin>> {
-    app().iam.authn_plugin()
-}
-
-pub fn newGlobalAuthZPluginFn() -> Option<Arc<polplugin::AuthZPlugin>> {
-    app().iam.authz_plugin()
-}
-
-pub fn setGlobalAuthNPlugin(authn: Option<Arc<idplugin::AuthNPlugin>>) {
-    app().iam.set_authn_plugin(authn)
-}
-
-pub fn setGlobalAuthZPlugin(authz: Option<Arc<polplugin::AuthZPlugin>>) {
-    app().iam.set_authz_plugin(authz)
-}
 
 // errSelfTestFailure lives in s3lite-erasure (cmd::erasure_coding).

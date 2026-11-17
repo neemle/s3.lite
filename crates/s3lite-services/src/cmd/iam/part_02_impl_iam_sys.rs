@@ -147,8 +147,8 @@ impl IAMSys {
             }
 
         if firstTime {
-            bootstrapTraceMsgLegacy(&format!("globalIAMSys.Load(): (duration: {loadDuration:?})"));
-            if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
+            bootstrapTraceMsg(&self.auth, &format!("globalIAMSys.Load(): (duration: {loadDuration:?})"));
+            if self.auth.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 logger::Info("IAM load(startup) finished. (duration: %s)", &[&format!("{loadDuration:?}")]);
             }
         }
@@ -162,7 +162,7 @@ impl IAMSys {
 
     // Init - initializes config system by reading entries from config/iam
     pub async fn Init(self: &Arc<Self>, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, etcdClient: Option<Arc<EtcdClient>>, iamRefreshInterval: Duration) {
-        bootstrapTraceMsgLegacy("IAM initialization started");
+        bootstrapTraceMsg(&self.auth, "IAM initialization started");
         let mut s = {
             let _g = self.auth.cfg.server_config_mu.read();
             self.auth.cfg.server_config.read().clone().unwrap_or_default()
@@ -197,10 +197,10 @@ impl IAMSys {
         loop {
             if !openidInit {
                 // TODO(compile): Go passes xhttp.WithUserAgent(NewHTTPTransport(), getUserAgent(mode)); the config lookups take a
-                // reqwest::Client, so cfgHTTPClient() (config_current) is used and the User-Agent is not applied.
+                // reqwest::Client, so cfgHTTPClient(self.auth.rt) (config_current) is used and the User-Agent is not applied.
                 let siteRegion = self.auth.cfg.site.read().Region(); // do not hold the lock guard across the await
                 match openid::LookupConfig(&mut s,
-                    cfgHTTPClient(), Some(Arc::new(|| {})), &siteRegion).await {
+                    cfgHTTPClient(self.auth.rt), Some(Arc::new(|| {})), &siteRegion).await {
                     Err(err) => {
                         iamLogIf(ctx, Some(&anyhow!("Unable to initialize OpenID: {err}")), &[logger::WarningKind]);
                     }
@@ -214,7 +214,7 @@ impl IAMSys {
 
             if !ldapInit {
                 // Initialize if LDAP is enabled
-                let (ldapConfig, err) = xldap::Lookup(&mut s, globalRootCertStore());
+                let (ldapConfig, err) = xldap::Lookup(&mut s, globalRootCertStore(self.auth.rt));
                 if let Some(err) = err {
                     iamLogIf(ctx, Some(&anyhow!("Unable to load LDAP configuration (LDAP configuration will be disabled!): {err}")), &[logger::WarningKind]);
                 } else {
@@ -227,7 +227,7 @@ impl IAMSys {
             if !authNInit {
                 let siteRegion = self.auth.cfg.site.read().Region(); // do not hold the lock guard across the await
                 let (authNPluginCfg, perr) = idplugin::LookupConfig(s.kv(config::IdentityPluginSubSys, config::Default),
-                    cfgHTTPClient(), drainRespFn(), &siteRegion).await;
+                    cfgHTTPClient(self.auth.rt), drainRespFn(), &siteRegion).await;
                 match perr {
                     Err(err) => {
                         iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthNPlugin: {err}")), &[logger::WarningKind]);
@@ -251,7 +251,7 @@ impl IAMSys {
                 }
                 if authZPluginCfg.URL.is_none() {
                     match opa::LookupConfig(s.kv(config::PolicyOPASubSys, config::Default),
-                        cfgHTTPClient(), drainRespFn()).await {
+                        cfgHTTPClient(self.auth.rt), drainRespFn()).await {
                         Err(err) => {
                             iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin from legacy OPA config: {err}")), &[]);
                         }
@@ -325,7 +325,7 @@ impl IAMSys {
         loop {
             // Migrate IAM configuration, if necessary.
             let iamStore = self.store();
-            if let Err(err) = saveIAMFormat(&retryCtx, &*iamStore.IAMStorageAPI).await {
+            if let Err(err) = saveIAMFormat(&self.auth, &retryCtx, &*iamStore.IAMStorageAPI).await {
                 if configRetriableErrors(Some(&err)) {
                     let retryInterval = Duration::from_secs_f64(r.random::<f64>() * 1.0);
                     logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{retryInterval:?}")]);
@@ -363,7 +363,7 @@ impl IAMSys {
         self.startIAMWatcher(ctx);
         self.startIAMRefresh(ctx, refreshInterval);
 
-        bootstrapTraceMsgLegacy("finishing IAM loading");
+        bootstrapTraceMsg(&self.auth, "finishing IAM loading");
     }
 }
 

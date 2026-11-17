@@ -78,7 +78,7 @@ impl adminAPIHandlers {
             return;
         }
 
-        if let Err(err) = validateConfig(&self.app.cfg, &ctx, &cfg, &subSys).await {
+        if let Err(err) = validateConfig(self.app, &ctx, &cfg, &subSys).await {
             writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminConfigBadJSON), &err.to_string(), &r.URL);
             return;
         }
@@ -103,25 +103,25 @@ impl adminAPIHandlers {
 
         let dynamic = config::SubSystemsDynamic.Contains(&subSys);
         if dynamic {
-            applyDynamic(&ctx, &*objectAPI, &cfg, &subSys, r, w).await;
+            applyDynamic(self.app, &ctx, &*objectAPI, &cfg, &subSys, r, w).await;
             if subSys == config::SubnetSubSys && loggerWebhookProxyDeleted {
                 // Logger webhook proxy deleted, apply the dynamic changes
-                applyDynamic(&ctx, &*objectAPI, &cfg, config::LoggerWebhookSubSys, r, w).await;
+                applyDynamic(self.app, &ctx, &*objectAPI, &cfg, config::LoggerWebhookSubSys, r, w).await;
             }
         }
     }
 }
 
-pub async fn applyDynamic(ctx: &Ctx, objectAPI: &dyn ObjectLayer, cfg: &config::Config, subSys: &str,
+pub async fn applyDynamic(app: &'static AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer, cfg: &config::Config, subSys: &str,
     r: &mut Request, w: &mut dyn xhttp::ResponseWriter,
 ) {
     // Apply dynamic values.
-    if let Err(err) = applyDynamicConfigForSubSys(&GlobalContext, Some(objectAPI), cfg, subSys).await {
+    if let Err(err) = ConfigApplier::new(app).applyDynamicConfigForSubSys(&GlobalContext, Some(objectAPI), cfg, subSys).await {
         writeErrorResponseJSON(ctx, w, toAdminAPIErr(ctx, err), &r.URL);
         return;
     }
     // Go ignores the per-peer errors.
-    let _ = app().notify.notification_sys.SignalConfigReload(subSys).await;
+    let _ = app.notify.notification_sys.SignalConfigReload(subSys).await;
     // Tell the client that dynamic config was applied.
     w.Header().Set(madmin::ConfigAppliedHeader, madmin::ConfigAppliedTrue);
 }
@@ -202,11 +202,11 @@ impl adminAPIHandlers {
         };
 
         if result.Dynamic {
-            applyDynamic(&ctx, &*objectAPI, &result.Cfg, &result.SubSys, r, w).await;
+            applyDynamic(self.app, &ctx, &*objectAPI, &result.Cfg, &result.SubSys, r, w).await;
             // If logger webhook config updated (proxy due to callhome), explicitly dynamically
             // apply the config
             if result.LoggerWebhookCfgUpdated {
-                applyDynamic(&ctx, &*objectAPI, &result.Cfg, config::LoggerWebhookSubSys, r, w).await;
+                applyDynamic(self.app, &ctx, &*objectAPI, &result.Cfg, config::LoggerWebhookSubSys, r, w).await;
             }
         }
 
@@ -229,7 +229,7 @@ pub async fn setConfigKV(app: &AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer,
 
     let tgts = config::ParseConfigTargetID(&mut std::io::Cursor::new(kvBytes))?;
     ctx = ctx.with_value(config::TargetsFromConfig(tgts));
-    if let Err(verr) = validateConfig(&app.cfg, &ctx, &result.Cfg, &result.SubSys).await {
+    if let Err(verr) = validateConfig(app, &ctx, &result.Cfg, &result.SubSys).await {
         return Err(anyhow::Error::new(badConfigErr { Err: verr }));
     }
 

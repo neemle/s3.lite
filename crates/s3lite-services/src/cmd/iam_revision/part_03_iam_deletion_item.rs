@@ -321,7 +321,7 @@ pub fn withIAMExpirationCleanup(ctx: &Ctx) -> Ctx {
     ctx.with_value(Arc::new(iamExpirationCleanupState::default()))
 }
 
-pub async fn bestEffortIAMExpiration(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
+pub async fn bestEffortIAMExpiration(auth: &AuthCtx<'_>, ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) {
     let state = ctx.value::<Arc<iamExpirationCleanupState>>();
     if ctx.err().is_some() || (state.is_some() && state.as_ref().unwrap().failed.load(Ordering::SeqCst)) {
         return;
@@ -331,7 +331,7 @@ pub async fn bestEffortIAMExpiration(ctx: &Ctx, store: &dyn IAMStorageAPI, path:
     // Failure leaves the expired record and its existing version intact.
     // Stop optional reclamation for this load, while still loading healthy
     // users. Healthy cleanup has no per-scan quota that could build a backlog.
-    if let Err(err) = saveIAMRevision(&ctx, store, path, &mut iamExpireIdentity {}, vec![]).await {
+    if let Err(err) = saveIAMRevision(auth, &ctx, store, iamRevisionTarget { path, opts: vec![] }, &mut iamExpireIdentity {}).await {
         if let Some(state) = &state {
             state.failed.store(true, Ordering::SeqCst);
         }

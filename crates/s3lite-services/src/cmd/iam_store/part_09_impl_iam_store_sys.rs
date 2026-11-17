@@ -266,7 +266,7 @@ impl IAMStoreSys {
         self.saveIAMRevision(ctx, &mut cache, iamRevisionTarget { path: &getUserIdentityPath(&u.Credentials.AccessKey, svcUser), opts: vec![] }, &mut create).await?;
         u = create.UserIdentity.clone();
 
-        if let Err(err) = cache.updateUserWithClaims(&u.Credentials.AccessKey, u.clone(), &extractJWTClaims) {
+        if let Err(err) = cache.updateUserWithClaims(&u.Credentials.AccessKey, u.clone(), &|u| extractJWTClaims(&self.auth, u)) {
             // Persistence already replaced the credential. A failed refresh must
             // not leave its superseded secret usable through this node's cache.
             cache.iamUsersMap.remove(&accessKey);
