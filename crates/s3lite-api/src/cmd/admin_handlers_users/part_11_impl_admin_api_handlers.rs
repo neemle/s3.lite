@@ -115,8 +115,8 @@ pub fn mappedPolicyNames(policies: &str) -> Vec<String> {
 
 impl adminAPIHandlers {
 
-    // ImportIAM - imports all IAM info into s3.lite
-    pub async fn importIAM(&self, mut c: AdminCall, apiVer: &str) -> AdminResult {
+    // ImportIAMV2 - PUT /api/v1/iam/import: imports all IAM info (a zip) and reports what it did
+    pub async fn ImportIAMV2(&self, mut c: AdminCall) -> AdminResult {
         // Validate signature, permissions and get current object layer instance.
         c.auth(policy::ImportIAMAction).await?;
         let data = c.body(maxIAMImportSize).await.map_err(|_| c.fail(ErrInvalidRequest))?;
@@ -131,9 +131,6 @@ impl adminAPIHandlers {
             self.importMappings(&c, &mut zr, mapping, &mut res).await?;
         }
 
-        if apiVer != "v2" {
-            return c.ok();
-        }
         let iamr = madmin::ImportIAMResult { Skipped: res.skipped, Removed: res.removed, Added: res.added, Failed: res.failed, ..Default::default() };
         c.ok_json(&iamr)
     }

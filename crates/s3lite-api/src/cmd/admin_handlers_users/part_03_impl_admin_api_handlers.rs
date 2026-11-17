@@ -8,9 +8,9 @@ use crate::prelude::*;
 use super::*;
 
 impl adminAPIHandlers {
-    // SetGroupStatus - PUT /minio/admin/v3/set-group-status?group=mygroup1&status=enabled
+    // SetGroupStatus - PUT /api/v1/groups/{group}/status?status=enabled
     pub async fn SetGroupStatus(&self, c: AdminCall) -> AdminResult {
-        let (group, status) = (c.var("group"), c.var("status"));
+        let (group, status) = (c.var("group"), c.form("status"));
         c.auth(setGroupStatusAdminAction(&status)).await?;
         let enabled = match status.as_str() {
             s if s == statusEnabled => true,
@@ -24,7 +24,7 @@ impl adminAPIHandlers {
     }
 }
 
-// SetUserStatus - PUT /minio/admin/v3/set-user-status?accessKey=<access_key>&status=[enabled|disabled]
+// SetUserStatus - PUT /api/v1/users/{accessKey}/status?status=[enabled|disabled]
 pub fn setUserStatusAdminAction(status: &str) -> policy::AdminAction {
     if madmin::AccountStatus::from(status) == madmin::AccountDisabled {
         return policy::DisableUserAdminAction;
@@ -34,7 +34,7 @@ pub fn setUserStatusAdminAction(status: &str) -> policy::AdminAction {
 
 impl adminAPIHandlers {
     pub async fn SetUserStatus(&self, c: AdminCall) -> AdminResult {
-        let (accessKey, status) = (c.var("accessKey"), c.var("status"));
+        let (accessKey, status) = (c.var("accessKey"), c.form("status"));
         let (_, creds) = c.auth(setUserStatusAdminAction(&status)).await?;
         // you cannot enable or disable yourself.
         if accessKey == creds.AccessKey {
@@ -47,7 +47,7 @@ impl adminAPIHandlers {
         c.ok()
     }
 
-    // AddUser - PUT /minio/admin/v3/add-user?accessKey=<access_key>
+    // AddUser - PUT /api/v1/users/{accessKey}
     pub async fn AddUser(&self, mut c: AdminCall) -> AdminResult {
         let accessKey = c.var("accessKey");
         let (cred, owner) = c.signed().await?;
@@ -59,7 +59,7 @@ impl adminAPIHandlers {
         if !c.is_allowed(args).await {
             return Err(c.fail(ErrAccessDenied));
         }
-        let ureq = self.readUserRequest(&mut c, &cred).await?;
+        let ureq: madmin::AddOrUpdateUserReq = c.json_body(maxEConfigJSONSize).await?;
         // We don't allow internal user creation with LDAP enabled for now.
         if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
             return Err(c.not_allowed());
@@ -94,23 +94,7 @@ impl adminAPIHandlers {
         Ok(())
     }
 
-    /// The user description of the request body, encrypted with the secret key of the caller.
-    async fn readUserRequest(&self, c: &mut AdminCall, cred: &auth::Credentials) -> std::result::Result<madmin::AddOrUpdateUserReq, AdminErr> {
-        let length = c.r.content_length();
-        if length > maxEConfigJSONSize as i64 || length == -1 {
-            // More than maxConfigSize bytes were available
-            return Err(c.fail(ErrAdminConfigTooLarge));
-        }
-        let body = c.body(length as usize).await?;
-        let bad = |err: &Error| {
-            adminLogIf(&c.ctx, err, &[]);
-            c.fail(ErrAdminConfigBadJSON)
-        };
-        let configBytes = madmin::DecryptData(&cred.SecretKey, &body[..]).map_err(|err| bad(&err))?;
-        serde_json::from_slice(&configBytes).map_err(|err| bad(&Error::from(err)))
-    }
-
-    // TemporaryAccountInfo - GET /minio/admin/v3/temporary-account-info
+    // TemporaryAccountInfo - GET /api/v1/temporary-accounts/{accessKey}
     pub async fn TemporaryAccountInfo(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let accessKey = c.var("accessKey");
@@ -135,7 +119,7 @@ impl adminAPIHandlers {
             Expiration: Some(stsAccount.Expiration),
             ..Default::default()
         };
-        c.ok_sealed(&cred.SecretKey, &infoResp)
+        c.ok_json(&infoResp)
     }
 
     /// The policies attached to the parent user of the account and its groups, or those the claims of the caller name, combined.

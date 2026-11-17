@@ -15,7 +15,7 @@ use crate::pkg::policy;
 use super::*;
 
 impl adminAPIHandlers {
-    // ExportIAMHandler - exports all iam info as a zipped file
+    // ExportIAM - GET /api/v1/iam/export: all IAM info as a zipped file
     pub async fn ExportIAM(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ExportIAMAction).await?;
         // The zip of the IAM documents, written whole: a failing file gives an error reply, not a broken zip.
@@ -85,15 +85,5 @@ impl adminAPIHandlers {
         let policyMap = MappedPolicyMap::new();
         self.app.iam.iam_sys.store().loadMappedPolicies(ctx, userType, isGroup, &policyMap).await?;
         Ok(mappedPoliciesToMap(&policyMap))
-    }
-
-    // ImportIAM - imports all IAM info into s3.lite
-    pub async fn ImportIAM(&self, c: AdminCall) -> AdminResult {
-        self.importIAM(c, "").await
-    }
-
-    // ImportIAMV2 - imports all IAM info into s3.lite
-    pub async fn ImportIAMV2(&self, c: AdminCall) -> AdminResult {
-        self.importIAM(c, "v2").await
     }
 }

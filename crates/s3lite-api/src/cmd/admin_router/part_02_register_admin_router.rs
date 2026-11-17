@@ -22,99 +22,6 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 
 	for adminVersion in adminVersions.iter() {
 
-		// -- IAM APIs --
-
-		// Add policy IAM
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-canned-policy")).native(n!(app, adminAPI, AddCannedPolicy)).queries(&["name", "{name:.*}"]);
-
-		// Add user IAM
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/accountinfo")).native(n!(app, adminAPI, AccountInfoHandler));
-
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-user")).native(n!(app, adminAPI, AddUser)).queries(&["accessKey", "{accessKey:.*}"]);
-
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-user-status")).native(n!(app, adminAPI, SetUserStatus)).queries(&["accessKey", "{accessKey:.*}"]).queries(&["status", "{status:.*}"]);
-
-		// Service accounts ops
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/add-service-account")).native(n!(app, adminAPI, AddServiceAccount));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/update-service-account")).native(n!(app, adminAPI, UpdateServiceAccount)).queries(&["accessKey", "{accessKey:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-service-account")).native(n!(app, adminAPI, InfoServiceAccount)).queries(&["accessKey", "{accessKey:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-service-accounts")).native(n!(app, adminAPI, ListServiceAccounts));
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/delete-service-account")).native(n!(app, adminAPI, DeleteServiceAccount)).queries(&["accessKey", "{accessKey:.*}"]);
-
-		// STS accounts ops
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/temporary-account-info")).native(n!(app, adminAPI, TemporaryAccountInfo)).queries(&["accessKey", "{accessKey:.*}"]);
-
-		// Access key (service account/STS) operations
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-access-keys-bulk")).native(n!(app, adminAPI, ListAccessKeysBulk)).queries(&["listType", "{listType:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-access-key")).native(n!(app, adminAPI, InfoAccessKey)).queries(&["accessKey", "{accessKey:.*}"]);
-
-		// Info policy IAM latest
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/info-canned-policy")).native(n!(app, adminAPI, InfoCannedPolicy)).queries(&["name", "{name:.*}"]);
-		// List policies latest
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-canned-policies")).native(n!(app, adminAPI, ListBucketPolicies)).queries(&["bucket", "{bucket:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-canned-policies")).native(n!(app, adminAPI, ListCannedPolicies));
-
-		// Builtin IAM policy associations
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/builtin/policy-entities")).native(n!(app, adminAPI, ListPolicyMappingEntities));
-
-		// Remove policy IAM
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-canned-policy")).native(n!(app, adminAPI, RemoveCannedPolicy)).queries(&["name", "{name:.*}"]);
-
-		// Set user or group policy
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-user-or-group-policy")).native(n!(app, adminAPI, SetPolicyForUserOrGroup)).queries(&["policyName", "{policyName:.*}", "userOrGroup", "{userOrGroup:.*}", "isGroup", "{isGroup:true|false}"]);
-
-		// Attach/Detach policies to/from user or group
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/idp/builtin/policy/{operation}")).native(n!(app, adminAPI, AttachDetachPolicyBuiltin));
-
-		// Remove user IAM
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/remove-user")).native(n!(app, adminAPI, RemoveUser)).queries(&["accessKey", "{accessKey:.*}"]);
-
-		// List users
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).native(n!(app, adminAPI, ListBucketUsers)).queries(&["bucket", "{bucket:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-users")).native(n!(app, adminAPI, ListUsers));
-
-		// User info
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/user-info")).native(n!(app, adminAPI, GetUserInfo)).queries(&["accessKey", "{accessKey:.*}"]);
-		// Add/Remove members from group
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/update-group-members")).native(n!(app, adminAPI, UpdateGroupMembers));
-
-		// Get Group
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/group")).native(n!(app, adminAPI, GetGroup)).queries(&["group", "{group:.*}"]);
-
-		// List Groups
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/groups")).native(n!(app, adminAPI, ListGroups));
-
-		// Set Group Status
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-group-status")).native(n!(app, adminAPI, SetGroupStatus)).queries(&["group", "{group:.*}"]).queries(&["status", "{status:.*}"]);
-
-		// Export IAM info to zipped file
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/export-iam")).native(n!(app, adminAPI, ExportIAM)).no_compress();
-
-		// Import IAM info
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/import-iam")).native(n!(app, adminAPI, ImportIAM)).no_compress();
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/import-iam-v2")).native(n!(app, adminAPI, ImportIAMV2)).no_compress();
-
-		// Identity Provider configuration APIs
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, AddIdentityProviderCfg), &[]));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, UpdateIdentityProviderCfg), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp-config/{type}")).handler(adminMiddleware(h!(adminAPI, ListIdentityProviderCfg), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, GetIdentityProviderCfg), &[]));
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/idp-config/{type}/{name}")).handler(adminMiddleware(h!(adminAPI, DeleteIdentityProviderCfg), &[]));
-
-		// LDAP specific service accounts ops
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/idp/ldap/add-service-account")).native(n!(app, adminAPI, AddServiceAccountLDAP));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/ldap/list-access-keys")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysLDAP), &[])).queries(&["userDN", "{userDN:.*}", "listType", "{listType:.*}"]);
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/ldap/list-access-keys-bulk")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysLDAPBulk), &[])).queries(&["listType", "{listType:.*}"]);
-
-		// LDAP IAM operations
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/ldap/policy-entities")).handler(adminMiddleware(h!(adminAPI, ListLDAPPolicyMappingEntities), &[]));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/idp/ldap/policy/{operation}")).handler(adminMiddleware(h!(adminAPI, AttachDetachPolicyLDAP), &[]));
-
-		// OpenID specific service accounts ops
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/idp/openid/list-access-keys-bulk")).handler(adminMiddleware(h!(adminAPI, ListAccessKeysOpenIDBulk), &[])).queries(&["listType", "{listType:.*}"]);
-
-		// -- END IAM APIs --
-
 		// GetBucketQuotaConfig
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/get-bucket-quota")).handler(
 			adminMiddleware(h!(adminAPI, GetBucketQuotaConfigHandler), &[])).queries(&["bucket", "{bucket:.*}"]);
@@ -169,8 +76,6 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/resync/op")).handler(adminMiddleware(h!(adminAPI, SiteReplicationResyncOp), &[])).queries(&["operation", "{operation:.*}"]);
 		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/state/edit")).handler(adminMiddleware(h!(adminAPI, SRStateEdit), &[]));
 
-		// STS Revocation
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/revoke-tokens/{userProvider}")).native(n!(app, adminAPI, RevokeTokens));
 	}
 
 	// If none of the routes match add default error handler routes

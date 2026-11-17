@@ -15,7 +15,7 @@ use super::*;
 
 impl adminAPIHandlers {
 
-    // RemoveCannedPolicy - DELETE /minio/admin/v3/remove-canned-policy?name=<policy_name>
+    // RemoveCannedPolicy - DELETE /api/v1/policies/{name}
     pub async fn RemoveCannedPolicy(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::DeletePolicyAdminAction).await?;
         let policyName = c.var("name");
@@ -39,7 +39,7 @@ impl adminAPIHandlers {
         c.ok()
     }
 
-    // AddCannedPolicy - PUT /minio/admin/v3/add-canned-policy?name=<policy_name>
+    // AddCannedPolicy - PUT /api/v1/policies/{name}
     pub async fn AddCannedPolicy(&self, mut c: AdminCall) -> AdminResult {
         c.auth(policy::CreatePolicyAdminAction).await?;
         let policyName = c.var("name");
@@ -79,15 +79,12 @@ impl adminAPIHandlers {
 
     // SetPolicyForUserOrGroup - sets a policy on a user or a group.
     //
-    // PUT /minio/admin/v3/set-policy?policy=xxx&user-or-group=?[&is-group]
-    //
-    // Deprecated: This API is replaced by attach/detach policy APIs for specific
-    // type of users (builtin or LDAP).
+    // PUT /api/v1/policy-mappings?policyName=xxx&userOrGroup=xxx&isGroup=true|false
     pub async fn SetPolicyForUserOrGroup(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::AttachPolicyAdminAction).await?;
-        let policyName = c.var("policyName");
-        let mut entityName = c.var("userOrGroup");
-        let isGroup = c.var("isGroup") == "true";
+        let policyName = c.form("policyName");
+        let mut entityName = c.form("userOrGroup");
+        let isGroup = c.form("isGroup") == "true";
         setReqInfoPolicyName(&c.ctx, &policyName);
 
         self.checkPolicyTarget(&c, &entityName, isGroup).await?;
@@ -147,10 +144,10 @@ impl adminAPIHandlers {
         }
     }
 
-    // ListPolicyMappingEntities - GET /minio/admin/v3/idp/builtin/policy-entities?policy=xxx&user=xxx&group=xxx
+    // ListPolicyMappingEntities - GET /api/v1/policy-mappings?policy=xxx&user=xxx&group=xxx
     pub async fn ListPolicyMappingEntities(&self, c: AdminCall) -> AdminResult {
         // Check authorization.
-        let (_, cred) = c.auth([policy::ListGroupsAdminAction, policy::ListUsersAdminAction, policy::ListUserPoliciesAdminAction]).await?;
+        c.auth([policy::ListGroupsAdminAction, policy::ListUsersAdminAction, policy::ListUserPoliciesAdminAction]).await?;
         // Validate API arguments.
         let q = madmin::PolicyEntitiesQuery {
             Users: c.r.form_values("user"),
@@ -160,10 +157,7 @@ impl adminAPIHandlers {
         };
         // Query IAM
         let res = self.app.iam.iam_sys.QueryPolicyEntities(&c.ctx, q).await.map_err(|err| c.fail_err(&err))?;
-        // Encode result and send response.
-        let data = serde_json::to_vec(&res).map_err(failWith(&c))?;
-        let econfigData = madmin::EncryptData(&cred.SecretKey, &data).map_err(failWith(&c))?;
-        c.ok_bytes(econfigData)
+        c.ok_json(&res)
     }
 }
 

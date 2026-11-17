@@ -1,7 +1,7 @@
 //! Helpers of the IAM administration handlers (users, groups, service accounts, access keys) on top of [`AdminCall`]: the
-//! signed caller, policy arguments of the caller, replies sealed with the secret of the caller, and the site replication hook.
+//! signed caller, policy arguments of the caller, the JSON request body, and the site replication hook.
 use super::super::*;
-use super::admin::{AdminCall, AdminErr, AdminResult};
+use super::admin::{AdminCall, AdminErr};
 use crate::internal::auth;
 use crate::madmin;
 use crate::pkg::policy;
@@ -53,10 +53,18 @@ impl AdminCall {
         self.app.iam.iam_sys.IsAllowed(args).await
     }
 
-    /// 200 with the JSON encoding of the value, encrypted with the secret key of the caller.
-    pub fn ok_sealed<T: serde::Serialize>(&self, secret: &str, v: &T) -> AdminResult {
-        let data = serde_json::to_vec(v).map_err(|err| self.fail_err(&Error::from(err)))?;
-        self.ok_bytes(self.or_fail(madmin::EncryptData(secret, &data))?)
+    /// The request body, at most `limit` bytes: a declared length above that is refused as too large.
+    pub async fn body_within(&mut self, limit: usize) -> std::result::Result<bytes::Bytes, AdminErr> {
+        if self.r.content_length() > i64::try_from(limit).unwrap_or(i64::MAX) {
+            return Err(self.fail(ErrAdminConfigTooLarge));
+        }
+        self.body(limit).await
+    }
+
+    /// The JSON request body, at most `limit` bytes: an unreadable one is refused as bad JSON.
+    pub async fn json_body<T: serde::de::DeserializeOwned>(&mut self, limit: usize) -> std::result::Result<T, AdminErr> {
+        let body = self.body_within(limit).await?;
+        serde_json::from_slice(&body).map_err(|err| self.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&Error::from(err)))))
     }
 
     /// Tells the site replication of an IAM change (a failure is logged, not an error of the request).

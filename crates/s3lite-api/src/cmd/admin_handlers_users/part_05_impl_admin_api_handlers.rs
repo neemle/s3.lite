@@ -11,7 +11,7 @@ use super::*;
 type Failable<T> = std::result::Result<T, AdminErr>;
 
 impl adminAPIHandlers {
-    // InfoServiceAccount - GET /minio/admin/v3/info-service-account
+    // InfoServiceAccount - GET /api/v1/service-accounts/{accessKey}
     pub async fn InfoServiceAccount(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let accessKey = c.var("accessKey");
@@ -41,7 +41,7 @@ impl adminAPIHandlers {
             Expiration: Some(svcAccount.Expiration).filter(|exp| !time_IsZero(exp) && *exp != *timeSentinel),
             ..Default::default()
         };
-        c.ok_sealed(&cred.SecretKey, &infoResp)
+        c.ok_json(&infoResp)
     }
 
     /// The policies attached to the parent user of the account and its groups, combined.
@@ -51,7 +51,7 @@ impl adminAPIHandlers {
         c.or_fail(iam.GetCombinedPolicy(&policiesNames).await)
     }
 
-    // ListServiceAccounts - GET /minio/admin/v3/list-service-accounts
+    // ListServiceAccounts - GET /api/v1/service-accounts
     pub async fn ListServiceAccounts(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let selfUser = parent_or_self(&cred).to_string();
@@ -65,10 +65,10 @@ impl adminAPIHandlers {
         let targetAccount = if selfOnly { selfUser } else { user };
         let serviceAccounts = c.or_fail(self.app.iam.iam_sys.ListServiceAccounts(&c.ctx, &targetAccount).await)?;
         let accounts = serviceAccounts.iter().map(serviceAccountInfo).collect();
-        c.ok_sealed(&cred.SecretKey, &madmin::ListServiceAccountsResp { Accounts: accounts, ..Default::default() })
+        c.ok_json(&madmin::ListServiceAccountsResp { Accounts: accounts, ..Default::default() })
     }
 
-    // DeleteServiceAccount - DELETE /minio/admin/v3/delete-service-account
+    // DeleteServiceAccount - DELETE /api/v1/service-accounts/{accessKey}
     pub async fn DeleteServiceAccount(&self, c: AdminCall) -> AdminResult {
         if !self.app.iam.iam_sys.Initialized() {
             return Err(c.fail(ErrServerNotInitialized));
@@ -94,7 +94,7 @@ impl adminAPIHandlers {
         if !svcAccount.ParentUser.is_empty() && svcAccount.ParentUser != self.app.iam.active_cred.read().AccessKey {
             c.iam_hook(deletedServiceAccountItem(&serviceAccount)).await;
         }
-        c.no_content()
+        c.ok()
     }
 
     /// The caller may remove the account of their own, or when the action is allowed; the existence of another user's account

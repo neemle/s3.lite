@@ -22,12 +22,12 @@ pub fn accessKeyListKinds(listType: &str) -> Option<(bool, bool)> {
 }
 
 /// An entry of the access key list.
-fn accessKeyInfo(cred: &auth::Credentials) -> madmin::ServiceAccountInfo {
+pub fn accessKeyInfo(cred: &auth::Credentials) -> madmin::ServiceAccountInfo {
     madmin::ServiceAccountInfo { AccessKey: cred.AccessKey.clone(), Expiration: Some(cred.Expiration), ..Default::default() }
 }
 
 impl adminAPIHandlers {
-    // ListAccessKeysBulk - GET /minio/admin/v3/list-access-keys-bulk
+    // ListAccessKeysBulk - GET /api/v1/access-keys
     pub async fn ListAccessKeysBulk(&self, c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let (isAll, users) = self.bulkRequestedUsers(&c, &cred, owner).await?;
@@ -39,7 +39,7 @@ impl adminAPIHandlers {
                 accessKeyMap.insert(user, accessKeys);
             }
         }
-        c.ok_sealed(&cred.SecretKey, &accessKeyMap)
+        c.ok_json(&accessKeyMap)
     }
 
     /// Whether the request asks for all users, and the users it names (the caller alone without any), after the checks of what

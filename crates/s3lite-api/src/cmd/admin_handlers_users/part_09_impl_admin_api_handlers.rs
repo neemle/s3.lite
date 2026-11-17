@@ -16,37 +16,15 @@ use super::*;
 
 impl adminAPIHandlers {
 
-    // AttachDetachPolicyBuiltin - POST /minio/admin/v3/idp/builtin/policy/{operation}
+    // AttachDetachPolicyBuiltin - POST /api/v1/policy-mappings/{operation}
     pub async fn AttachDetachPolicyBuiltin(&self, mut c: AdminCall) -> AdminResult {
-        let (_, cred) = c.auth([policy::UpdatePolicyAssociationAction, policy::AttachPolicyAdminAction]).await?;
-        if c.r.content_length() > maxEConfigJSONSize as i64 || c.r.content_length() == -1 {
-            // More than maxConfigSize bytes were available
-            return Err(c.fail(ErrAdminConfigTooLarge));
-        }
-        // Ensure body content type is opaque to ensure that request body has not
-        // been interpreted as form data.
-        if c.r.header("content-type") != "application/octet-stream" {
-            return Err(c.fail(ErrBadRequest));
-        }
-        let isAttach = match c.var("operation").as_str() {
-            "attach" => true,
-            "detach" => false,
-            _ => return Err(c.fail(ErrAdminInvalidArgument)),
-        };
-        let encrypted = declaredBody(&mut c).await?;
-        let reqBytes = madmin::DecryptData(&cred.SecretKey, &encrypted[..]).map_err(failWith(&c))?;
-        let par: madmin::PolicyAssociationReq = serde_json::from_slice(&reqBytes).map_err(failWith(&c))?;
+        c.auth([policy::UpdatePolicyAssociationAction, policy::AttachPolicyAdminAction]).await?;
+        let isAttach = isAttachOperation(&c)?;
+        let par: madmin::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
         par.IsValid().map_err(failWith(&c))?;
 
         let (updatedAt, addedOrRemoved) = self.updateBuiltinPolicies(&c, isAttach, par).await?;
-        let mut respBody = madmin::PolicyAssociationResp { UpdatedAt: updatedAt, ..Default::default() };
-        if isAttach {
-            respBody.PoliciesAttached = addedOrRemoved;
-        } else {
-            respBody.PoliciesDetached = addedOrRemoved;
-        }
-        let data = serde_json::to_vec(&respBody).map_err(failWith(&c))?;
-        c.ok_bytes(madmin::EncryptData(&cred.SecretKey, &data).map_err(failWith(&c))?)
+        c.ok_json(&policyAssociationResp(isAttach, updatedAt, addedOrRemoved))
     }
 
     /// Attaches or detaches the policies; the names that were added or removed are tagged on the audit entry.
@@ -64,9 +42,9 @@ impl adminAPIHandlers {
         Ok((updatedAt, addedOrRemoved))
     }
 
-    // RevokeTokens - POST /minio/admin/v3/revoke-tokens/{userProvider}
+    // RevokeTokens - DELETE /api/v1/tokens/{userProvider}
     pub async fn RevokeTokens(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = signedCaller(&c).await?;
+        let (cred, owner) = c.signed().await?;
         let tokenRevokeType = c.form("tokenRevokeType");
         let fullRevoke = c.form("fullRevoke") == "true";
         let isTokenSelfRevoke = c.form("user") == "";
@@ -85,7 +63,7 @@ impl adminAPIHandlers {
         }
         let tokenRevokeType = inferTokenRevokeType(&c, &cred, tokenRevokeType, (isTokenSelfRevoke, fullRevoke))?;
         self.app.iam.iam_sys.RevokeTokens(&c.ctx, &user, &tokenRevokeType).await.map_err(|err| c.fail_err(&err))?;
-        c.no_content()
+        c.ok()
     }
 
     /// Whether the caller may revoke the tokens of the target: the service account removal action (only the explicit
@@ -109,9 +87,9 @@ impl adminAPIHandlers {
         Ok(())
     }
 
-    // InfoAccessKey - GET /minio/admin/v3/info-access-key?access-key=<access-key>
+    // InfoAccessKey - GET /api/v1/access-keys/{accessKey}
     pub async fn InfoAccessKey(&self, c: AdminCall) -> AdminResult {
-        let (cred, owner) = signedCaller(&c).await?;
+        let (cred, owner) = c.signed().await?;
         let accessKey = Some(c.var("accessKey")).filter(|k| !k.is_empty()).unwrap_or_else(|| cred.AccessKey.clone());
         let (u, ok) = self.app.iam.iam_sys.GetUser(&c.ctx, &accessKey).await;
         let targetCred = u.Credentials.clone();
@@ -134,8 +112,7 @@ impl adminAPIHandlers {
             return Err(c.fail(ErrAdminNoSuchAccessKey));
         }
         let infoResp = self.accessKeyInfo(&c, &accessKey, &targetCred).await?;
-        let data = serde_json::to_vec(&infoResp).map_err(failWith(&c))?;
-        c.ok_bytes(madmin::EncryptData(&cred.SecretKey, &data).map_err(failWith(&c))?)
+        c.ok_json(&infoResp)
     }
 
     /// What is known of the access key (a temporary credential or a service account): its policy, expiration and provider.
@@ -191,6 +168,26 @@ impl adminAPIHandlers {
         }
         Err(anyhow::Error::new(IamError::NoSuchAccessKey))
     }
+}
+
+/// Whether the operation of the route attaches (`attach`) or detaches (`detach`) policies.
+pub fn isAttachOperation(c: &AdminCall) -> std::result::Result<bool, AdminErr> {
+    match c.var("operation").as_str() {
+        "attach" => Ok(true),
+        "detach" => Ok(false),
+        _ => Err(c.fail(ErrAdminInvalidArgument)),
+    }
+}
+
+/// The reply of a change of policy associations: the names that were attached or detached, and when.
+pub fn policyAssociationResp(isAttach: bool, updatedAt: Timestamp, names: Vec<String>) -> madmin::PolicyAssociationResp {
+    let mut resp = madmin::PolicyAssociationResp { UpdatedAt: updatedAt, ..Default::default() };
+    if isAttach {
+        resp.PoliciesAttached = names;
+    } else {
+        resp.PoliciesDetached = names;
+    }
+    resp
 }
 
 /// The type of the tokens to revoke: the one of the request, or, for the tokens of an STS caller itself, the one its claims name.

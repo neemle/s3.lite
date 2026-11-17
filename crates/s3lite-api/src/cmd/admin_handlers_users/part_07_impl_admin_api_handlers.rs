@@ -18,7 +18,7 @@ impl adminAPIHandlers {
     // AccountInfoHandler returns usage, permissions and other bucket metadata for incoming us
     pub async fn AccountInfoHandler(&self, c: AdminCall) -> AdminResult {
         let objectAPI = objectLayerOf(&c)?;
-        let (cred, owner) = signedCaller(&c).await?;
+        let (cred, owner) = c.signed().await?;
         // Check if we are asked to return prefix usage
         let enablePrefixUsage = c.form("prefix-usage") == "true";
         let buckets = self.accountBuckets(&c, &objectAPI).await?;
@@ -144,17 +144,9 @@ impl adminAPIHandlers {
         }
     }
 
-    // InfoCannedPolicy - GET /minio/admin/v3/info-canned-policy?name={policyName}
+    // InfoCannedPolicy - GET /api/v1/policies/{name}
     //
-    // Newer API response with policy timestamps is returned with query parameter
-    // `v=2` like:
-    //
-    // GET /minio/admin/v3/info-canned-policy?name={policyName}&v=2
-    //
-    // The newer API will eventually become the default (and only) one. The older
-    // response is to return only the policy JSON. The newer response returns
-    // timestamps along with the policy JSON. Both versions are supported for now,
-    // for smooth transition to new API.
+    // The reply is the policy JSON; with the query parameter `v=2` it carries the policy timestamps as well.
     pub async fn InfoCannedPolicy(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::GetPolicyAdminAction).await?;
         let name = c.var("name");
@@ -176,13 +168,13 @@ impl adminAPIHandlers {
         }
     }
 
-    // ListBucketPolicies - GET /minio/admin/v3/list-canned-policies?bucket={bucket}
+    // ListBucketPolicies - GET /api/v1/policies?bucket={bucket}
     pub async fn ListBucketPolicies(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ListUserPoliciesAdminAction).await?;
-        self.listPoliciesReply(&c, &c.var("bucket")).await
+        self.listPoliciesReply(&c, &c.form("bucket")).await
     }
 
-    // ListCannedPolicies - GET /minio/admin/v3/list-canned-policies
+    // ListCannedPolicies - GET /api/v1/policies
     pub async fn ListCannedPolicies(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ListUserPoliciesAdminAction).await?;
         self.listPoliciesReply(&c, "").await

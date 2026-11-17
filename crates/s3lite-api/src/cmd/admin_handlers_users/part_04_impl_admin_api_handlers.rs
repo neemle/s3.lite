@@ -25,7 +25,7 @@ impl adminAPIHandlers {
     /// Reads and authorizes the request that creates a service account (for the LDAP variant of the API too).
     pub async fn readServiceAccountCall(&self, c: &mut AdminCall, ldap: bool) -> Failable<ServiceAccountCall> {
         let (cred, owner) = c.signed().await?;
-        let mut createReq = self.readCreateRequest(c, &cred).await?;
+        let mut createReq = self.readCreateRequest(c).await?;
         // If the request did not set a TargetUser, the service account is created for the request sender.
         let targetUser = Some(createReq.TargetUser.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| cred.AccessKey.clone());
         let description = Some(createReq.Description.clone()).filter(|d| !d.is_empty()).unwrap_or_else(|| createReq.Comment.clone());
@@ -43,13 +43,9 @@ impl adminAPIHandlers {
         Ok(ServiceAccountCall { cred, opts, createReq, targetUser })
     }
 
-    /// The decrypted and checked request body.
-    async fn readCreateRequest(&self, c: &mut AdminCall, cred: &auth::Credentials) -> Failable<madmin::AddServiceAccountReq> {
-        let length = c.r.content_length().max(0) as usize;
-        let body = c.body(length).await?;
-        let badJSON = |err: &Error| c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(err)));
-        let reqBytes = madmin::DecryptData(&cred.SecretKey, &body[..]).map_err(|err| badJSON(&err))?;
-        let mut createReq: madmin::AddServiceAccountReq = serde_json::from_slice(&reqBytes).map_err(|err| badJSON(&Error::from(err)))?;
+    /// The decoded and checked request body.
+    async fn readCreateRequest(&self, c: &mut AdminCall) -> Failable<madmin::AddServiceAccountReq> {
+        let mut createReq: madmin::AddServiceAccountReq = c.json_body(maxEConfigJSONSize).await?;
         if let Some(exp) = createReq.Expiration
             && !time_IsZero(&exp)
         {
@@ -105,22 +101,18 @@ impl adminAPIHandlers {
         Ok(Some(parsed))
     }
 
-    // AddServiceAccount - PUT /minio/admin/v3/add-service-account
+    // AddServiceAccount - PUT /api/v1/service-accounts
     pub async fn AddServiceAccount(&self, mut c: AdminCall) -> AdminResult {
         let ServiceAccountCall { cred, mut opts, createReq, mut targetUser } = self.readServiceAccountCall(&mut c, false).await?;
         if createReq.AccessKey == self.app.iam.active_cred.read().AccessKey {
             return Err(c.fail(ErrAddUserInvalidArgument));
         }
         let targetGroups = self.serviceAccountTarget(&c, &cred, &mut opts, &mut targetUser).await?;
-        let (newCred, _) = c.or_fail(self.app.iam.iam_sys.NewServiceAccount(&c.ctx, &targetUser, targetGroups, opts.clone()).await)?;
-        let createResp = madmin::AddServiceAccountResp {
-            Credentials: madmin::Credentials { AccessKey: newCred.AccessKey.clone(), SecretKey: newCred.SecretKey.clone(), Expiration: newCred.Expiration, ..Default::default() },
-            ..Default::default()
-        };
-        let reply = c.ok_sealed(&cred.SecretKey, &createResp)?;
+        let (newCred, updatedAt) = c.or_fail(self.app.iam.iam_sys.NewServiceAccount(&c.ctx, &targetUser, targetGroups, opts.clone()).await)?;
+        let reply = c.ok_json(&addServiceAccountResp(&newCred))?;
         // Call hook for cluster-replication if the service account is not for a root user.
         if newCred.ParentUser != self.app.iam.active_cred.read().AccessKey {
-            c.iam_hook(newServiceAccountItem(&newCred, &opts, &createReq)).await;
+            c.iam_hook(newServiceAccountItem(&newCred, &opts, &createReq, updatedAt)).await;
         }
         Ok(reply)
     }
@@ -152,7 +144,7 @@ impl adminAPIHandlers {
     }
 
     /// The account is for the request sender: a real user, not derived credentials.
-    fn ownServiceAccount(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut newServiceAccountOpts, targetUser: &mut String) -> Failable<Vec<String>> {
+    pub fn ownServiceAccount(&self, c: &AdminCall, cred: &auth::Credentials, opts: &mut newServiceAccountOpts, targetUser: &mut String) -> Failable<Vec<String>> {
         if cred.IsServiceAccount() || cred.IsTemp() {
             if cred.ParentUser.is_empty() {
                 return Err(c.fail_err(&anyhow!("service accounts cannot be generated for temporary credentials without parent")));
@@ -187,7 +179,7 @@ impl adminAPIHandlers {
         Ok(groups)
     }
 
-    // UpdateServiceAccount - POST /minio/admin/v3/update-service-account
+    // UpdateServiceAccount - POST /api/v1/service-accounts/{accessKey}
     pub async fn UpdateServiceAccount(&self, mut c: AdminCall) -> AdminResult {
         let (cred, owner) = c.signed().await?;
         let accessKey = c.var("accessKey");
@@ -195,7 +187,7 @@ impl adminAPIHandlers {
             return Err(c.fail(ErrInvalidRequest));
         }
         let (svcAccount, _) = c.or_fail(self.app.iam.iam_sys.GetServiceAccount(&c.ctx, &accessKey).await)?;
-        let updateReq = self.readUpdateRequest(&mut c, &cred).await?;
+        let updateReq = self.readUpdateRequest(&mut c).await?;
         self.authorizeUpdate(&c, (&cred, owner), &svcAccount, &updateReq).await?;
         let opts = self.updateOptions(&c, &updateReq, &svcAccount)?;
         let updatedAt = c.or_fail(self.app.iam.iam_sys.UpdateServiceAccount(&c.ctx, &accessKey, opts).await)?;
@@ -204,16 +196,12 @@ impl adminAPIHandlers {
         if svcAccount.ParentUser != self.app.iam.active_cred.read().AccessKey {
             c.iam_hook(updatedServiceAccountItem(&accessKey, updatedAt)).await;
         }
-        c.no_content()
+        c.ok()
     }
 
-    /// The decrypted and validated update request.
-    async fn readUpdateRequest(&self, c: &mut AdminCall, cred: &auth::Credentials) -> Failable<madmin::UpdateServiceAccountReq> {
-        let length = c.r.content_length().max(0) as usize;
-        let body = c.body(length).await?;
-        let badJSON = |err: &Error| c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(err)));
-        let reqBytes = madmin::DecryptData(&cred.SecretKey, &body[..]).map_err(|err| badJSON(&err))?;
-        let updateReq: madmin::UpdateServiceAccountReq = serde_json::from_slice(&reqBytes).map_err(|err| badJSON(&Error::from(err)))?;
+    /// The decoded and validated update request.
+    async fn readUpdateRequest(&self, c: &mut AdminCall) -> Failable<madmin::UpdateServiceAccountReq> {
+        let updateReq: madmin::UpdateServiceAccountReq = c.json_body(maxEConfigJSONSize).await?;
         // Since this validation would happen client side as well, only a generic error message is sent.
         updateReq.Validate().map_err(|_| c.fail(ErrAdminResourceInvalidArgument))?;
         Ok(updateReq)
@@ -255,8 +243,16 @@ impl adminAPIHandlers {
     }
 }
 
+/// The reply of a created service account: its credentials.
+pub fn addServiceAccountResp(newCred: &auth::Credentials) -> madmin::AddServiceAccountResp {
+    madmin::AddServiceAccountResp {
+        Credentials: madmin::Credentials { AccessKey: newCred.AccessKey.clone(), SecretKey: newCred.SecretKey.clone(), Expiration: newCred.Expiration, ..Default::default() },
+        ..Default::default()
+    }
+}
+
 /// The site replication item of a new service account.
-fn newServiceAccountItem(newCred: &auth::Credentials, opts: &newServiceAccountOpts, createReq: &madmin::AddServiceAccountReq) -> madmin::SRIAMItem {
+pub fn newServiceAccountItem(newCred: &auth::Credentials, opts: &newServiceAccountOpts, createReq: &madmin::AddServiceAccountReq, updatedAt: Timestamp) -> madmin::SRIAMItem {
     let create = madmin::SRSvcAccCreate {
         Parent: newCred.ParentUser.clone(),
         AccessKey: newCred.AccessKey.clone(),
@@ -273,6 +269,7 @@ fn newServiceAccountItem(newCred: &auth::Credentials, opts: &newServiceAccountOp
     madmin::SRIAMItem {
         Type: madmin::SRIAMItemSvcAcc.to_string(),
         SvcAccChange: Some(madmin::SRSvcAccChange { Create: Some(create), ..Default::default() }),
+        UpdatedAt: updatedAt,
         ..Default::default()
     }
 }

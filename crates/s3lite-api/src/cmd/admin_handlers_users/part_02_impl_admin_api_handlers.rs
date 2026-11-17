@@ -31,7 +31,7 @@ pub fn groupChangeItem(updateReq: madmin::GroupAddRemove, updatedAt: Timestamp) 
 }
 
 impl adminAPIHandlers {
-    // RemoveUser - DELETE /minio/admin/v3/remove-user?accessKey=<access_key>
+    // RemoveUser - DELETE /api/v1/users/{accessKey}
     pub async fn RemoveUser(&self, c: AdminCall) -> AdminResult {
         let (_, cred) = c.auth(policy::DeleteUserAdminAction).await?;
         let accessKey = c.var("accessKey");
@@ -49,16 +49,16 @@ impl adminAPIHandlers {
         c.ok()
     }
 
-    // ListBucketUsers - GET /minio/admin/v3/list-users?bucket={bucket}
+    // ListBucketUsers - GET /api/v1/users?bucket={bucket}
     pub async fn ListBucketUsers(&self, c: AdminCall) -> AdminResult {
-        let (_, cred) = c.auth(policy::ListUsersAdminAction).await?;
-        let users = c.or_fail(self.app.iam.iam_sys.ListBucketUsers(&c.ctx, &c.var("bucket")).await)?;
-        c.ok_sealed(&cred.SecretKey, &users)
+        c.auth(policy::ListUsersAdminAction).await?;
+        let users = c.or_fail(self.app.iam.iam_sys.ListBucketUsers(&c.ctx, &c.form("bucket")).await)?;
+        c.ok_json(&users)
     }
 
-    // ListUsers - GET /minio/admin/v3/list-users
+    // ListUsers - GET /api/v1/users
     pub async fn ListUsers(&self, c: AdminCall) -> AdminResult {
-        let (_, cred) = c.auth(policy::ListUsersAdminAction).await?;
+        c.auth(policy::ListUsersAdminAction).await?;
         let iam = &self.app.iam.iam_sys;
         let mut allCredentials = c.or_fail(iam.ListUsers(&c.ctx).await)?;
         // Add ldap users which have mapped policies if in LDAP mode
@@ -67,10 +67,10 @@ impl adminAPIHandlers {
             Err(err) if err_eq!(err, IamError::IAMActionNotAllowed) => {}
             Err(err) => return Err(c.fail_err(&err)),
         }
-        c.ok_sealed(&cred.SecretKey, &allCredentials)
+        c.ok_json(&allCredentials)
     }
 
-    // GetUserInfo - GET /minio/admin/v3/user-info
+    // GetUserInfo - GET /api/v1/users/{accessKey}
     pub async fn GetUserInfo(&self, c: AdminCall) -> AdminResult {
         let name = c.var("accessKey");
         let (cred, owner) = c.signed().await?;
@@ -83,11 +83,11 @@ impl adminAPIHandlers {
         c.ok_json(&userInfo)
     }
 
-    // UpdateGroupMembers - PUT /minio/admin/v3/update-group-members
+    // UpdateGroupMembers - PUT /api/v1/groups/{group}/members
     pub async fn UpdateGroupMembers(&self, mut c: AdminCall) -> AdminResult {
         c.auth(policy::AddUserToGroupAdminAction).await?;
-        let data = c.body(maxGroupUpdateBody).await?;
-        let updReq: madmin::GroupAddRemove = serde_json::from_slice(&data).map_err(|_| c.fail(ErrInvalidRequest))?;
+        let mut updReq: madmin::GroupAddRemove = c.json_body(maxGroupUpdateBody).await?;
+        updReq.Group = c.var("group");
         self.checkGroupMembers(&c, &updReq.Members)?;
         let updatedAt = self.applyGroupUpdate(&c, &updReq).await?;
         c.iam_hook(groupChangeItem(updReq, updatedAt)).await;
@@ -130,14 +130,14 @@ impl adminAPIHandlers {
         c.or_fail(iam.AddUsersToGroup(&c.ctx, &updReq.Group, updReq.Members.clone()).await)
     }
 
-    // GetGroup - /minio/admin/v3/group?group=mygroup1
+    // GetGroup - GET /api/v1/groups/{group}
     pub async fn GetGroup(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::GetGroupAdminAction).await?;
         let gdesc = c.or_fail(self.app.iam.iam_sys.GetGroupDescription(&c.var("group")).await)?;
         c.ok_json(&gdesc)
     }
 
-    // ListGroups - GET /minio/admin/v3/groups
+    // ListGroups - GET /api/v1/groups
     pub async fn ListGroups(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::ListGroupsAdminAction).await?;
         let groups = c.or_fail(self.app.iam.iam_sys.ListGroups(&c.ctx).await)?;
@@ -145,7 +145,7 @@ impl adminAPIHandlers {
     }
 }
 
-// SetGroupStatus - PUT /minio/admin/v3/set-group-status?group=mygroup1&status=enabled
+// SetGroupStatus - PUT /api/v1/groups/{group}/status?status=enabled
 pub fn setGroupStatusAdminAction(status: &str) -> policy::AdminAction {
     if madmin::GroupStatus::from(status) == madmin::GroupDisabled {
         return policy::DisableGroupAdminAction;
