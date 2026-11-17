@@ -5191,6 +5191,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-sysio",
  "s3lite-time",
+ "s3lite-tlskit",
  "s3lite-types",
  "s3lite-urlkit",
  "s3lite-xl-storage",
@@ -5259,6 +5260,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-sysio",
  "s3lite-time",
+ "s3lite-tlskit",
  "s3lite-types",
  "s3lite-urlkit",
  "s3lite-xl-storage",
@@ -5332,6 +5334,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-sysio",
  "s3lite-time",
+ "s3lite-tlskit",
  "s3lite-types",
  "s3lite-xl-storage",
  "scopeguard",
@@ -5434,6 +5437,7 @@ dependencies = [
  "s3lite-s3client",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "serde",
  "serde_json",
  "serde_yaml_ng",
@@ -5479,6 +5483,7 @@ dependencies = [
  "s3lite-s3client",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "s3lite-types",
  "s3lite-urlkit",
  "serde",
@@ -5526,6 +5531,7 @@ dependencies = [
  "s3lite-sio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5629,6 +5635,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "hmac 0.12.1",
+ "jsonwebtoken",
  "once_cell",
  "parking_lot 0.12.5",
  "reqwest",
@@ -5642,6 +5649,7 @@ dependencies = [
  "s3lite-logger",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "scopeguard",
  "serde",
  "serde_json",
@@ -5719,7 +5727,6 @@ dependencies = [
  "hyper",
  "hyper-util",
  "indexmap",
- "jsonwebtoken",
  "libc",
  "md-5 0.10.6",
  "once_cell",
@@ -5745,6 +5752,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "s3lite-urlkit",
  "serde",
  "serde_json",
@@ -5757,7 +5765,6 @@ dependencies = [
  "tokio-util",
  "url",
  "uuid",
- "x509-parser 0.16.0",
 ]
 
 [[package]]
@@ -5871,6 +5878,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "s3lite-urlkit",
  "serde",
  "socket2 0.5.10",
@@ -5918,6 +5926,7 @@ dependencies = [
  "s3lite-s3client",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -6038,6 +6047,7 @@ dependencies = [
  "s3lite-rt",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -6446,6 +6456,7 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "http",
+ "jsonwebtoken",
  "lz4_flex",
  "md-5 0.10.6",
  "mime",
@@ -6495,6 +6506,7 @@ dependencies = [
  "s3lite-sysio",
  "s3lite-testkit",
  "s3lite-time",
+ "s3lite-tlskit",
  "s3lite-types",
  "s3lite-urlkit",
  "s3lite-xl-storage",
@@ -6571,6 +6583,16 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "s3lite-tlskit"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "rustls 0.23.46",
+ "s3lite-time",
+ "x509-parser 0.16.0",
 ]
 
 [[package]]
