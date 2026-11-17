@@ -1056,6 +1056,23 @@ def object_tagging_roundtrip_and_acl():
 
 
 @case
+def put_with_version_id_query():
+    """A replication target is written with PUT ?versionId=<id>: the write path of s3s serves the shape (a caller that is
+    not a trusted replication peer is refused, never answered with a routing error of the old router)."""
+    vb = B + "-vq"
+    s3.create_bucket(Bucket=vb)
+    s3.put_bucket_versioning(Bucket=vb, VersioningConfiguration={"Status": "Enabled"})
+    def add_query(params, **_):
+        params["url"] += ("&" if "?" in params["url"] else "?") + "versionId=00000000-0000-0000-0000-000000000001"
+    s3.meta.events.register("before-call.s3.PutObject", add_query)
+    try:
+        code, status = error_of(lambda: s3.put_object(Bucket=vb, Key="vq/k", Body=b"x"))
+    finally:
+        s3.meta.events.unregister("before-call.s3.PutObject", add_query)
+    check("put-version-id-query-is-an-access-decision", (code, status) in (("AccessDenied", 403), (None, 0)), (code, status))
+
+
+@case
 def cleanup():
     n = 0
     for pg in s3.get_paginator("list_objects_v2").paginate(Bucket=B):
