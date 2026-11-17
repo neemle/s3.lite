@@ -363,12 +363,6 @@
    "regions": [0, 83],
    "branches": [0, 0]
   },
-  "crates/s3lite-api/src/cmd/bucket_handlers/part_05_impl_object_api_handlers.rs": {
-   "lines": [0, 640],
-   "functions": [0, 6],
-   "regions": [0, 302],
-   "branches": [0, 0]
-  },
   "crates/s3lite-api/src/cmd/bucket_handlers/part_06_impl_object_api_handlers.rs": {
    "lines": [0, 276],
    "functions": [0, 16],
@@ -709,12 +703,6 @@
    "lines": [0, 4],
    "functions": [0, 2],
    "regions": [0, 3],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-api/src/cmd/postpolicyform.rs": {
-   "lines": [8, 230],
-   "functions": [1, 13],
-   "regions": [6, 174],
    "branches": [0, 0]
   },
   "crates/s3lite-api/src/cmd/rebalance_admin.rs": {

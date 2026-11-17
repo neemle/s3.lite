@@ -219,27 +219,3 @@ impl objectAPIHandlers {
         });
     }
 }
-
-// multipartReader is just like https://pkg.go.dev/net/http#Request.MultipartReader but
-// rejects multipart/mixed as its not supported in S3 API.
-pub fn multipartReader(r: &mut Request) -> Result<multer::Multipart<'static>> {
-    let v = r.Header.Get("Content-Type");
-    if v == "" {
-        return Err(anyhow::Error::new(http::ErrNotMultipart.clone()));
-    }
-    if r.Body.is_none() {
-        return Err(anyhow!("missing form body"));
-    }
-    let mediaType = match v.parse::<mime::Mime>() {
-        Ok(v) => v,
-        Err(_) => return Err(anyhow::Error::new(http::ErrNotMultipart.clone())),
-    };
-    if mediaType.essence_str() != mime::MULTIPART_FORM_DATA.essence_str() {
-        return Err(anyhow::Error::new(http::ErrNotMultipart.clone()));
-    }
-    let boundary = match multer::parse_boundary(&v) {
-        Ok(b) => b,
-        Err(_) => return Err(anyhow::Error::new(http::ErrMissingBoundary.clone())),
-    };
-    Ok(multer::Multipart::new(tokio_util::io::ReaderStream::new(r.Body.clone()), boundary))
-}

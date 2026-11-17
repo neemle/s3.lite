@@ -5,7 +5,7 @@
 //!
 //! # What lives here (stems of [`cmd`])
 //! * S3 API: `object_handlers(_common)`, `object_multipart_handlers`, `object_lambda_handlers`, `bucket_*_handlers`,
-//!   `bucket_replication_handlers`, `acl_handlers`, `s3_zip_handlers`, `postpolicyform`, `listen_notification_handlers`,
+//!   `bucket_replication_handlers`, `acl_handlers`, `s3_zip_handlers`, `listen_notification_handlers`,
 //!   `copy_part_range`, `api_resources`, `crossdomain_xml_handler`, `dummy_handlers`, `api_router` (S3 route table and
 //!   bucket CORS);
 //! * admin API: `admin_handlers*` (users, config-kv, IDP, pools, site replication), `admin_bucket_handlers`,

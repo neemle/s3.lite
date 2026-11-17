@@ -326,7 +326,7 @@ zone = "application"
 cargo = "s3lite-services"
 description = "S3 object/bucket/multipart use cases"
 modules = [
-  "cmd::object_api_common", "cmd::object_api_utils", "cmd::post_policy_fan_out", "cmd::untar",
+  "cmd::object_api_common", "cmd::object_api_utils", "cmd::untar",
 ]
 
 [crates.s3lite-crypto]
@@ -468,7 +468,7 @@ modules = [
   "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::copy_part_range",
   "cmd::crossdomain_xml_handler", "cmd::dummy_handlers", "cmd::listen_notification_handlers",
   "cmd::object_handlers", "cmd::object_handlers_common", "cmd::object_lambda_handlers",
-  "cmd::object_multipart_handlers", "cmd::postpolicyform", "cmd::s3_zip_handlers", "cmd::veeam_sos_api",
+  "cmd::object_multipart_handlers", "cmd::s3_zip_handlers", "cmd::veeam_sos_api",
 ]
 
 [crates.s3lite-admin-api]
@@ -876,11 +876,11 @@ presentation = [
   "cmd::crossdomain_xml_handler", "cmd::veeam_sos_api",
 ]
 validation = [
-  "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string", "cmd::postpolicyform",
+  "cmd::auth_handler", "cmd::auth_handler_unread_tags", "cmd::authtype_string",
   "cmd::copy_part_range", "cmd::api_utils",
 ]
 logic = [
-  "cmd::object_api_common", "cmd::object_api_utils", "cmd::untar", "cmd::post_policy_fan_out",
+  "cmd::object_api_common", "cmd::object_api_utils", "cmd::untar",
 ]
 persistence = []
 
@@ -1461,7 +1461,7 @@ s3lite-api = [
   "cmd::healthcheck_router", "cmd::iam_replication_admin_handlers", "cmd::kms_handlers", "cmd::kms_router",
   "cmd::listen_notification_handlers", "cmd::lock_rest_server", "cmd::metacache_walk_rest", "cmd::metrics_router",
   "cmd::metrics_v3_handler", "cmd::object_handlers", "cmd::object_handlers_common", "cmd::object_lambda_handlers",
-  "cmd::object_multipart_handlers", "cmd::peer_rest_server", "cmd::peer_s3_server", "cmd::postpolicyform",
+  "cmd::object_multipart_handlers", "cmd::peer_rest_server", "cmd::peer_s3_server",
   "cmd::rebalance_admin", "cmd::routers", "cmd::s3_zip_handlers", "cmd::storage_rest_server",
   "cmd::storage_rest_server_guard", "cmd::sts_datatypes", "cmd::sts_errors", "cmd::sts_handlers",
   "cmd::stserrorcode_string", "cmd::tier_handlers", "cmd::update", "cmd::update_notifier",
@@ -1598,7 +1598,7 @@ s3lite-services = [
   "cmd::mrf_gen", "cmd::namespace_lock", "cmd::net", "cmd::notification", "cmd::notification_summary",
   "cmd::object_api_common", "cmd::object_api_input_checks", "cmd::object_api_options", "cmd::object_api_utils",
   "cmd::peer_rest_client", "cmd::peer_s3_client", "cmd::perf_tests", "cmd::policy_strict",
-  "cmd::post_policy_fan_out", "cmd::prepare_storage", "cmd::rebalancemetric_string", "cmd::rebalstatus_string",
+  "cmd::prepare_storage", "cmd::rebalancemetric_string", "cmd::rebalstatus_string",
   "cmd::replica_content", "cmd::replication_trust", "cmd::restore_attempt", "cmd::restore_capability",
   "cmd::restore_stage", "cmd::scannermetric_string", "cmd::service", "cmd::shared_lock", "cmd::signature_v2",
   "cmd::signature_v4", "cmd::signature_v4_parser", "cmd::signature_v4_utils", "cmd::site_replication",

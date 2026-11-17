@@ -121,8 +121,6 @@ pub mod peer_rest_server;
 pub use peer_rest_server::*;
 pub mod peer_s3_server;
 pub use peer_s3_server::*;
-pub mod postpolicyform;
-pub use postpolicyform::*;
 pub mod rebalance_admin;
 pub mod rest_kit;
 pub use rebalance_admin::*;

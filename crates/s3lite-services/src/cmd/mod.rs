@@ -355,8 +355,6 @@ pub mod perf_tests;
 pub use perf_tests::*;
 pub mod policy_strict;
 pub use policy_strict::*;
-pub mod post_policy_fan_out;
-pub use post_policy_fan_out::*;
 pub mod prepare_storage;
 pub use prepare_storage::*;
 pub mod rebalancemetric_string;

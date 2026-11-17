@@ -299,12 +299,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         // HeadBucket
         router.Methods(&[http::MethodHead]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, HeadBucketHandler), &[]));
-        // PostPolicy
-        router.Methods(&[http::MethodPost]).
-            MatcherFunc(|r: &http::Request, _: &mut mux::RouteMatch| -> bool {
-                isRequestPostPolicySignatureV4(r)
-            }).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PostPolicyBucketHandler), &[traceHdrsS3HFlag]));
         // DeleteMultipleObjects
         router.Methods(&[http::MethodPost]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, DeleteMultipleObjectsHandler), &[])).
