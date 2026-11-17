@@ -2,4 +2,5 @@
 #![allow(dead_code)]
 mod erasure;
 mod files;
+pub use erasure::*;
 pub use files::*;
