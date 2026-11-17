@@ -121,4 +121,35 @@ impl Scope {
         let dsc = self.decide_for(object, opts, (&oi, gerr.as_ref())).await;
         (oi, dsc, None)
     }
+
+    /// Arms the retention check of the delete. An unaddressed delete of a locked bucket that does not version must not
+    /// replace a locked version (`RefuseLockedOverwrite`).
+    pub(crate) fn guard_retention(&self, opts: &mut ObjectOptions, version: &str, locked: bool) {
+        let unaddressed = version.is_empty() && !opts.Versioned && !opts.DeleteMarker && locked;
+        if unaddressed {
+            opts.RefuseLockedOverwrite = true;
+        }
+        let guard = Guard { version: version.to_string(), unaddressed, versioned: opts.Versioned, marker: opts.DeleteMarker };
+        opts.SetEvalRetentionBypassFn(self.retention_fn(guard));
+    }
+
+    fn retention_fn(&self, guard: Guard) -> EvalRetentionBypassFn {
+        let scope = self.clone();
+        Arc::new(move |goi: ObjectInfo, gerr: Option<anyhow::Error>| {
+            let (scope, guard) = (scope.clone(), guard.clone());
+            Box::pin(async move { scope.check_retention(&guard, goi, gerr).await })
+        })
+    }
+
+    async fn check_retention(&self, guard: &Guard, goi: ObjectInfo, gerr: Option<anyhow::Error>) -> anyhow::Result<()> {
+        if !guard.applies(gerr.is_some()) {
+            return Ok(());
+        }
+        let version = if guard.version.is_empty() { nullVersionID } else { guard.version.as_str() };
+        let dobj = target(&self.key, version);
+        match enforceRetentionBypassForDelete(&self.ctx, &self.shim, &self.bucket, &dobj, &goi, gerr).await {
+            Err(err) if !isErrObjectNotFound(&err) => Err(err),
+            _ => Ok(()),
+        }
+    }
 }
