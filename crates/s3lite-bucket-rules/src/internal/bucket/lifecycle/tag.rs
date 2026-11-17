@@ -33,43 +33,20 @@ pub fn errUnknownXMLTag() -> anyhow::Error {
 impl xml_Unmarshaler for Tag {
     /// UnmarshalXML - decodes XML data.
     fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        let tag = self;
         let (mut keyAlreadyParsed, mut valueAlreadyParsed) = (false, false);
-        loop {
-            // Read tokens from the XML document in a stream.
-            let t = match d.Token() {
-                Ok(t) => t,
-                Err(err) => {
-                    if xml_IsEOF(&err) {
-                        break;
-                    }
-                    return Err(err);
-                }
+        while let Some(se) = d.NextStart()? {
+            let mut s = String::new();
+            d.DecodeElement(&mut s, &se)?;
+            let (field, alreadyParsed) = match se.Name.Local.as_str() {
+                "Key" => (&mut self.Key, &mut keyAlreadyParsed),
+                "Value" => (&mut self.Value, &mut valueAlreadyParsed),
+                _ => return Err(errUnknownXMLTag()),
             };
-
-            if let xml_Token::StartElement(se) = t {
-                let mut s = String::new();
-                d.DecodeElement(&mut s, &se)?;
-                match se.Name.Local.as_str() {
-                    "Key" => {
-                        if keyAlreadyParsed {
-                            return Err(errDuplicatedXMLTag());
-                        }
-                        tag.Key = s;
-                        keyAlreadyParsed = true;
-                    }
-                    "Value" => {
-                        if valueAlreadyParsed {
-                            return Err(errDuplicatedXMLTag());
-                        }
-                        tag.Value = s;
-                        valueAlreadyParsed = true;
-                    }
-                    _ => {
-                        return Err(errUnknownXMLTag());
-                    }
-                }
+            if *alreadyParsed {
+                return Err(errDuplicatedXMLTag());
             }
+            *field = s;
+            *alreadyParsed = true;
         }
 
         Ok(())

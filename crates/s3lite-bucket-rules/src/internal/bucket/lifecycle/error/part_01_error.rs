@@ -141,40 +141,51 @@ pub fn xml_NewDecoder<R: std::io::Read>(r: R) -> xml_Decoder {
     let mut err = None;
     loop {
         buf.clear();
-        match rd.read_event_into(&mut buf) {
+        let event = match rd.read_event_into(&mut buf) {
             Err(e) => {
                 err = Some(format!("XML syntax error: {}", e));
                 break;
             }
             Ok(Event::Eof) => break,
-            Ok(Event::Start(e)) => {
-                let n = e.local_name().as_ref().to_string();
-                tokens.push(xml_Token::StartElement(xml_Start(&n)));
-            }
-            Ok(Event::End(e)) => {
-                let n = e.local_name().as_ref().to_string();
-                tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
-            }
-            Ok(Event::Empty(e)) => {
-                let n = e.local_name().as_ref().to_string();
-                tokens.push(xml_Token::StartElement(xml_Start(&n)));
-                tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
-            }
-            Ok(Event::Text(t)) => tokens.push(xml_Token::CharData(t.into_inner().into_owned())),
-            Ok(Event::GeneralRef(r)) => match s3lite_gostd::vendor::xmlref::ref_text(&r) {
-                Ok(s) => tokens.push(xml_Token::CharData(s)),
-                Err(e) => {
-                    err = Some(format!("XML syntax error: {}", e));
-                    break;
-                }
-            },
-            Ok(Event::CData(c)) => tokens.push(xml_Token::CharData(c.into_inner().into_owned())),
-            Ok(Event::Comment(_)) => tokens.push(xml_Token::Comment(String::new())),
-            Ok(Event::Decl(_) | Event::PI(_)) => tokens.push(xml_Token::ProcInst),
-            Ok(Event::DocType(_)) => tokens.push(xml_Token::Directive),
+            Ok(event) => event,
+        };
+        if let Err(e) = pushEventTokens(event, &mut tokens) {
+            err = Some(e);
+            break;
         }
     }
     xml_Decoder { tokens, pos: 0, err, barrier: false }
+}
+
+/// Appends the tokens `event` stands for; the error is the syntax error message.
+fn pushEventTokens(event: quick_xml::events::Event, tokens: &mut Vec<xml_Token>) -> std::result::Result<(), String> {
+    use quick_xml::events::Event;
+    match event {
+        Event::Eof => {}
+        Event::Start(e) => {
+            let n = e.local_name().as_ref().to_string();
+            tokens.push(xml_Token::StartElement(xml_Start(&n)));
+        }
+        Event::End(e) => {
+            let n = e.local_name().as_ref().to_string();
+            tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
+        }
+        Event::Empty(e) => {
+            let n = e.local_name().as_ref().to_string();
+            tokens.push(xml_Token::StartElement(xml_Start(&n)));
+            tokens.push(xml_Token::EndElement(xml_EndElement { Name: xml_Start(&n).Name }));
+        }
+        Event::Text(t) => tokens.push(xml_Token::CharData(t.into_inner().into_owned())),
+        Event::GeneralRef(r) => match s3lite_gostd::vendor::xmlref::ref_text(&r) {
+            Ok(s) => tokens.push(xml_Token::CharData(s)),
+            Err(e) => return Err(format!("XML syntax error: {}", e)),
+        },
+        Event::CData(c) => tokens.push(xml_Token::CharData(c.into_inner().into_owned())),
+        Event::Comment(_) => tokens.push(xml_Token::Comment(String::new())),
+        Event::Decl(_) | Event::PI(_) => tokens.push(xml_Token::ProcInst),
+        Event::DocType(_) => tokens.push(xml_Token::Directive),
+    }
+    Ok(())
 }
 
 impl xml_Decoder {
@@ -200,12 +211,8 @@ impl xml_Decoder {
             match self.Token() {
                 Ok(xml_Token::StartElement(se)) => return Ok(Some(se)),
                 Ok(_) => continue,
-                Err(e) => {
-                    if xml_IsEOF(&e) {
-                        return Ok(None);
-                    }
-                    return Err(e);
-                }
+                Err(e) if xml_IsEOF(&e) => return Ok(None),
+                Err(e) => return Err(e),
             }
         }
     }
@@ -223,10 +230,7 @@ impl xml_Decoder {
         let mut out = Vec::new();
         loop {
             if self.pos >= self.tokens.len() {
-                if let Some(e) = &self.err {
-                    return Err(anyhow::anyhow!("{}", e));
-                }
-                return Err(anyhow::anyhow!("XML syntax error: unexpected EOF"));
+                return Err(self.truncatedDocumentError());
             }
             let t = self.tokens[self.pos].clone();
             self.pos += 1;
@@ -239,6 +243,14 @@ impl xml_Decoder {
             if depth == 0 {
                 return Ok(out);
             }
+        }
+    }
+
+    /// The error for a document that ends inside an element.
+    fn truncatedDocumentError(&self) -> anyhow::Error {
+        match &self.err {
+            Some(e) => anyhow::anyhow!("{}", e),
+            None => anyhow::anyhow!("XML syntax error: unexpected EOF"),
         }
     }
 
@@ -268,16 +280,9 @@ impl xml_Decoder {
             self.pos += 1;
             match t {
                 xml_Token::StartElement(_) => depth += 1,
-                xml_Token::EndElement(_) => {
-                    if depth == 0 {
-                        break;
-                    }
-                    depth -= 1;
-                }
-                xml_Token::CharData(c)
-                    if depth == 0 => {
-                        s.push_str(&c);
-                    }
+                xml_Token::EndElement(_) if depth == 0 => break,
+                xml_Token::EndElement(_) => depth -= 1,
+                xml_Token::CharData(c) if depth == 0 => s.push_str(&c),
                 _ => {}
             }
         }

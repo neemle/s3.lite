@@ -94,52 +94,41 @@ impl Evaluator {
     pub fn eval(&self, objs: &[ObjectOpts], now: Timestamp) -> Vec<Event> {
         let mut events: Vec<Event> = vec![Event::default(); objs.len()];
         let mut newerNoncurrentVersions: isize = 0;
-        'loop_: for (i, obj) in objs.iter().enumerate() {
+        for (i, obj) in objs.iter().enumerate() {
             let mut event = self.policy.eval(obj, now, newerNoncurrentVersions);
-            match event.Action {
-                DeleteAllVersionsAction | DelMarkerDeleteAllVersionsAction => {
-                    // Skip if bucket has object locking enabled; To prevent the
-                    // possibility of violating an object retention on one of the
-                    // noncurrent versions of this object.
-                    if self.lockRetention.as_ref().is_some_and(|lr| lr.LockEnabled) {
-                        event = Event::default();
-                    } else {
-                        // No need to evaluate remaining versions' lifecycle
-                        // events after DeleteAllVersionsAction*
-                        events[i] = event;
-                        break 'loop_;
-                    }
-                }
-
-                DeleteVersionAction | DeleteRestoredVersionAction => {
-                    // Defensive code, should never happen
-                    if obj.VersionID == "" {
-                        event.Action = NoneAction;
-                    }
-                    if self.IsObjectLocked(obj) {
-                        event = Event::default();
-                    }
-
-                    if self.IsPendingReplication(obj) {
-                        event = Event::default();
-                    }
-                }
-                _ => {}
+            // Skip if bucket has object locking enabled; To prevent the
+            // possibility of violating an object retention on one of the
+            // noncurrent versions of this object.
+            if event.Action.DeleteAll() && !self.lockRetention.as_ref().is_some_and(|lr| lr.LockEnabled) {
+                // No need to evaluate remaining versions' lifecycle
+                // events after DeleteAllVersionsAction*
+                events[i] = event;
+                break;
             }
-            if !obj.IsLatest {
-                match event.Action {
-                    DeleteVersionAction => {
-                        // this noncurrent version will be expired, nothing to add
-                    }
-                    _ => {
-                        // this noncurrent version will be spared
-                        newerNoncurrentVersions += 1;
-                    }
-                }
+            if event.Action.DeleteAll() {
+                event = Event::default();
+            } else if event.Action.DeleteVersioned() {
+                event = self.guardVersionDelete(obj, event);
+            }
+            // a noncurrent version that will not be expired is spared
+            if !obj.IsLatest && event.Action != DeleteVersionAction {
+                newerNoncurrentVersions += 1;
             }
             events[i] = event;
         }
         events
+    }
+
+    /// The no-op event instead of `event` when deleting this version must not happen.
+    fn guardVersionDelete(&self, obj: &ObjectOpts, mut event: Event) -> Event {
+        // Defensive code, should never happen
+        if obj.VersionID.is_empty() {
+            event.Action = NoneAction;
+        }
+        if self.IsObjectLocked(obj) || self.IsPendingReplication(obj) {
+            return Event::default();
+        }
+        event
     }
 
     /// Eval will return a lifecycle event for each object in objs

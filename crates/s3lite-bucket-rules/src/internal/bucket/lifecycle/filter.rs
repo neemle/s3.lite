@@ -21,6 +21,16 @@ fn tags_ParseObjectTags(s: &str) -> Result<HashMap<String, String>> {
     Ok(m)
 }
 
+/// The predicates a lifecycle Filter can carry; exactly one may be specified.
+#[derive(Clone, Copy)]
+enum Predicate {
+    And,
+    Prefix,
+    Tag,
+    SizeGreaterThan,
+    SizeLessThan,
+}
+
 pub fn errInvalidFilter() -> anyhow::Error {
     Errorf("Filter must have exactly one of Prefix, Tag, or And specified".to_string())
 }
@@ -80,57 +90,47 @@ impl xml_Marshaler for Filter {
 impl xml_Unmarshaler for Filter {
     /// UnmarshalXML - decodes XML data.
     fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        let f = self;
-        f.set = true;
-        loop {
-            // Read tokens from the XML document in a stream.
-            let t = match d.Token() {
-                Ok(t) => t,
-                Err(err) => {
-                    if xml_IsEOF(&err) {
-                        break;
-                    }
-                    return Err(err);
-                }
-            };
-
-            if let xml_Token::StartElement(se) = t {
-                match se.Name.Local.as_str() {
-                    "Prefix" => {
-                        let mut p = Prefix::default();
-                        d.DecodeElement(&mut p, &se)?;
-                        f.Prefix = p;
-                    }
-                    "And" => {
-                        let mut and = And::default();
-                        d.DecodeElement(&mut and, &se)?;
-                        f.And = and;
-                        f.andSet = true;
-                    }
-                    "Tag" => {
-                        let mut tag = Tag::default();
-                        d.DecodeElement(&mut tag, &se)?;
-                        f.Tag = tag;
-                        f.tagSet = true;
-                    }
-                    "ObjectSizeLessThan" => {
-                        let mut sz: i64 = 0;
-                        d.DecodeElement(&mut sz, &se)?;
-                        f.ObjectSizeLessThan = sz;
-                    }
-                    "ObjectSizeGreaterThan" => {
-                        let mut sz: i64 = 0;
-                        d.DecodeElement(&mut sz, &se)?;
-                        f.ObjectSizeGreaterThan = sz;
-                    }
-                    _ => {
-                        return Err(errUnknownXMLTag());
-                    }
-                }
-            }
+        self.set = true;
+        while let Some(se) = d.NextStart()? {
+            self.decodeChild(d, &se)?;
         }
         Ok(())
     }
+}
+
+impl Filter {
+    /// Decodes the child element `se` into the matching predicate of the filter.
+    fn decodeChild(&mut self, d: &mut xml_Decoder, se: &xml_StartElement) -> Result<()> {
+        match se.Name.Local.as_str() {
+            "Prefix" => {
+                let mut p = Prefix::default();
+                d.DecodeElement(&mut p, se)?;
+                self.Prefix = p;
+            }
+            "And" => {
+                let mut and = And::default();
+                d.DecodeElement(&mut and, se)?;
+                self.And = and;
+                self.andSet = true;
+            }
+            "Tag" => {
+                let mut tag = Tag::default();
+                d.DecodeElement(&mut tag, se)?;
+                self.Tag = tag;
+                self.tagSet = true;
+            }
+            "ObjectSizeLessThan" => self.ObjectSizeLessThan = decodeSize(d, se)?,
+            "ObjectSizeGreaterThan" => self.ObjectSizeGreaterThan = decodeSize(d, se)?,
+            _ => return Err(errUnknownXMLTag()),
+        }
+        Ok(())
+    }
+}
+
+fn decodeSize(d: &mut xml_Decoder, se: &xml_StartElement) -> Result<i64> {
+    let mut sz: i64 = 0;
+    d.DecodeElement(&mut sz, se)?;
+    Ok(sz)
 }
 
 impl Filter {
@@ -141,97 +141,69 @@ impl Filter {
 
     /// Validate - validates the filter element
     pub fn Validate(&self) -> Result<()> {
-        let f = self;
-        if f.IsEmpty() {
+        if self.IsEmpty() {
             return Err(errXMLNotWellFormed());
         }
         // A Filter must have exactly one of Prefix, Tag,
         // ObjectSize{LessThan,GreaterThan} or And specified.
-        #[derive(PartialEq, Eq, Clone, Copy)]
-        enum predType {
-            nonePred,
-            prefixPred,
-            andPred,
-            tagPred,
-            sizeLtPred,
-            sizeGtPred,
-        }
-        let mut predCount: usize = 0;
-        let mut pType = predType::nonePred;
-        if !f.And.isEmpty() {
-            pType = predType::andPred;
-            predCount += 1;
-        }
-        if f.Prefix.set {
-            pType = predType::prefixPred;
-            predCount += 1;
-        }
-        if !f.Tag.IsEmpty() {
-            pType = predType::tagPred;
-            predCount += 1;
-        }
-        if f.ObjectSizeGreaterThan != 0 {
-            pType = predType::sizeGtPred;
-            predCount += 1;
-        }
-        if f.ObjectSizeLessThan != 0 {
-            pType = predType::sizeLtPred;
-            predCount += 1;
-        }
-        // Note: S3 supports empty <Filter></Filter>, so predCount == 0 is
+        // Note: S3 supports empty <Filter></Filter>, so having no predicate is
         // valid.
-        if predCount > 1 {
+        let predicates = self.specifiedPredicates();
+        if predicates.len() > 1 {
             return Err(errInvalidFilter());
         }
+        match predicates.first() {
+            Some(&predicate) => self.validatePredicate(predicate),
+            None => Ok(()),
+        }
+    }
 
-        let mut err: Result<()> = Ok(());
-        match pType {
-            predType::nonePred => {
-                // S3 supports empty <Filter></Filter>
-            }
-            predType::prefixPred => {}
-            predType::andPred => {
-                err = f.And.Validate();
-            }
-            predType::tagPred => {
-                err = f.Tag.Validate();
-            }
-            predType::sizeLtPred => {
-                if f.ObjectSizeLessThan < 0 {
-                    err = Err(errXMLNotWellFormed());
-                }
-            }
-            predType::sizeGtPred => {
-                if f.ObjectSizeGreaterThan < 0 {
-                    err = Err(errXMLNotWellFormed());
-                }
+    fn specifiedPredicates(&self) -> Vec<Predicate> {
+        [
+            (!self.And.isEmpty(), Predicate::And),
+            (self.Prefix.set, Predicate::Prefix),
+            (!self.Tag.IsEmpty(), Predicate::Tag),
+            (self.ObjectSizeGreaterThan != 0, Predicate::SizeGreaterThan),
+            (self.ObjectSizeLessThan != 0, Predicate::SizeLessThan),
+        ]
+        .into_iter()
+        .filter_map(|(specified, predicate)| specified.then_some(predicate))
+        .collect()
+    }
+
+    fn validatePredicate(&self, predicate: Predicate) -> Result<()> {
+        match predicate {
+            Predicate::Prefix => Ok(()),
+            Predicate::And => self.And.Validate(),
+            Predicate::Tag => self.Tag.Validate(),
+            Predicate::SizeLessThan if self.ObjectSizeLessThan < 0 => Err(errXMLNotWellFormed()),
+            Predicate::SizeGreaterThan if self.ObjectSizeGreaterThan < 0 => Err(errXMLNotWellFormed()),
+            Predicate::SizeLessThan | Predicate::SizeGreaterThan => Ok(()),
+        }
+    }
+
+    /// The tags an object has to carry to satisfy the filter.
+    // NB: Go's value receiver never persisted cachedTags either; the cache is rebuilt locally.
+    fn requiredTags(&self) -> HashMap<String, String> {
+        if let Some(cached) = &self.cachedTags {
+            return cached.clone();
+        }
+        let mut cache: HashMap<String, String> = HashMap::new();
+        for t in self.And.Tags.iter().chain(std::iter::once(&self.Tag)) {
+            if !t.IsEmpty() {
+                cache.insert(t.Key.clone(), t.Value.clone());
             }
         }
-        err
+        cache
     }
 
     /// TestTags tests if the object tags satisfy the Filter tags requirement,
     /// it returns true if there is no tags in the underlying Filter.
-    // NB: Go's value receiver never persisted cachedTags either; the cache is rebuilt locally.
     pub fn TestTags(&self, userTags: &str) -> bool {
-        let f = self;
-        let cachedTags: HashMap<String, String> = match &f.cachedTags {
-            Some(c) => c.clone(),
-            None => {
-                let mut cache: HashMap<String, String> = HashMap::new();
-                let mut all: Vec<&Tag> = f.And.Tags.iter().collect();
-                all.push(&f.Tag);
-                for t in all {
-                    if !t.IsEmpty() {
-                        cache.insert(t.Key.clone(), t.Value.clone());
-                    }
-                }
-                cache
-            }
-        };
+        let cachedTags = self.requiredTags();
 
         // This filter does not have any tags, always return true
-        if cachedTags.len() == 0 {
+        if cachedTags.is_empty() {
             return true;
         }
 
@@ -244,17 +216,7 @@ impl Filter {
             return false;
         }
 
-        let mut mismatch = false;
-        for (k, cv) in &cachedTags {
-            match tagsMap.get(k) {
-                Some(v) if v == cv => {}
-                _ => {
-                    mismatch = true;
-                    break;
-                }
-            }
-        }
-        !mismatch
+        cachedTags.iter().all(|(k, cv)| tagsMap.get(k) == Some(cv))
     }
 
     /// BySize returns true if sz satisfies one of ObjectSizeGreaterThan,

@@ -145,7 +145,6 @@ impl Lifecycle {
 impl xml_Unmarshaler for Lifecycle {
     /// UnmarshalXML - decodes XML data.
     fn UnmarshalXML(&mut self, d: &mut xml_Decoder, start: &xml_StartElement) -> Result<()> {
-        let lc = self;
         match start.Name.Local.as_str() {
             "LifecycleConfiguration" | "BucketLifecycleConfiguration" => {}
             _ => {
@@ -155,39 +154,35 @@ impl xml_Unmarshaler for Lifecycle {
                 ));
             }
         }
-        loop {
-            // Read tokens from the XML document in a stream.
-            let t = match d.Token() {
-                Ok(t) => t,
-                Err(err) => {
-                    if xml_IsEOF(&err) {
-                        break;
-                    }
-                    return Err(err);
-                }
-            };
+        // Read tokens from the XML document in a stream.
+        while let Some(se) = d.NextStart()? {
+            self.decodeChild(d, start, &se)?;
+        }
+        Ok(())
+    }
+}
 
-            if let xml_Token::StartElement(se) = t {
-                match se.Name.Local.as_str() {
-                    "Rule" => {
-                        let mut r = Rule::default();
-                        d.DecodeElement(&mut r, &se)?;
-                        lc.Rules.push(r);
-                    }
-                    "ExpiryUpdatedAt" => {
-                        let mut t = zeroTime();
-                        d.DecodeElement(&mut t, start)?;
-                        lc.ExpiryUpdatedAt = Some(t);
-                    }
-                    "AccessTierQuota" => {
-                        // Ignore the retired access-tier extension in stored configs.
-                        // PUT uses this parser too, so it also accepts and drops it.
-                        d.Skip()?;
-                    }
-                    _ => {
-                        return Err(anyhow!("expected element type <Rule> but have <{}>", se.Name.Local));
-                    }
-                }
+impl Lifecycle {
+    /// Decodes the child element `se` of the `start` element into the configuration.
+    fn decodeChild(&mut self, d: &mut xml_Decoder, start: &xml_StartElement, se: &xml_StartElement) -> Result<()> {
+        match se.Name.Local.as_str() {
+            "Rule" => {
+                let mut r = Rule::default();
+                d.DecodeElement(&mut r, se)?;
+                self.Rules.push(r);
+            }
+            "ExpiryUpdatedAt" => {
+                let mut t = zeroTime();
+                d.DecodeElement(&mut t, start)?;
+                self.ExpiryUpdatedAt = Some(t);
+            }
+            "AccessTierQuota" => {
+                // Ignore the retired access-tier extension in stored configs.
+                // PUT uses this parser too, so it also accepts and drops it.
+                d.Skip()?;
+            }
+            _ => {
+                return Err(anyhow!("expected element type <Rule> but have <{}>", se.Name.Local));
             }
         }
         Ok(())
@@ -211,56 +206,34 @@ impl xml_Marshaler for Lifecycle {
 impl Lifecycle {
     /// HasActiveRules - returns whether lc has active rules at any level below or at prefix.
     pub fn HasActiveRules(&self, prefix: &str) -> bool {
-        if self.Rules.len() == 0 {
-            return false;
-        }
-        for rule in &self.Rules {
-            if rule.Status == Disabled {
-                continue;
-            }
-
-            if prefix.len() > 0 && rule.GetPrefix().len() > 0 {
-                // we can skip this rule if it doesn't match the tested
-                // prefix.
-                if !prefix.starts_with(&rule.GetPrefix()) && !rule.GetPrefix().starts_with(prefix) {
-                    continue;
-                }
-            }
-
-            if rule.NoncurrentVersionExpiration.NoncurrentDays.0 > 0 {
-                return true;
-            }
-            if rule.NoncurrentVersionExpiration.NewerNoncurrentVersions > 0 {
-                return true;
-            }
-            if !rule.NoncurrentVersionTransition.IsNull() {
-                return true;
-            }
-            if !rule.Expiration.IsDateNull() && rule.Expiration.Date.Time < Timestamp::now() {
-                return true;
-            }
-            if !rule.Expiration.IsDaysNull() {
-                return true;
-            }
-            if rule.Expiration.DeleteMarker.val {
-                return true;
-            }
-            if !rule.DelMarkerExpiration.Empty() {
-                return true;
-            }
-            if !rule.Transition.IsDateNull() && rule.Transition.Date.Time < Timestamp::now() {
-                return true;
-            }
-            if !rule.Transition.IsNull() {
-                // this allows for Transition.Days to be zero.
-                return true;
-            }
-        }
-        false
+        self.Rules.iter().any(|rule| rule.Status != Disabled && ruleCoversPrefix(rule, prefix) && ruleIsActive(rule))
     }
 }
 
-/// ParseLifecycleConfigWithID - parses for a Lifecycle config and assigns
+/// Whether `rule` can apply below or at `prefix`; a rule that cannot is skipped.
+fn ruleCoversPrefix(rule: &Rule, prefix: &str) -> bool {
+    let rulePrefix = rule.GetPrefix();
+    if prefix.is_empty() || rulePrefix.is_empty() {
+        return true;
+    }
+    prefix.starts_with(&rulePrefix) || rulePrefix.starts_with(prefix)
+}
+
+/// Whether `rule` has any action that is in force now.
+fn ruleIsActive(rule: &Rule) -> bool {
+    rule.NoncurrentVersionExpiration.NoncurrentDays.0 > 0
+        || rule.NoncurrentVersionExpiration.NewerNoncurrentVersions > 0
+        || !rule.NoncurrentVersionTransition.IsNull()
+        || (!rule.Expiration.IsDateNull() && rule.Expiration.Date.Time < Timestamp::now())
+        || !rule.Expiration.IsDaysNull()
+        || rule.Expiration.DeleteMarker.val
+        || !rule.DelMarkerExpiration.Empty()
+        || (!rule.Transition.IsDateNull() && rule.Transition.Date.Time < Timestamp::now())
+        // this allows for Transition.Days to be zero.
+        || !rule.Transition.IsNull()
+}
+
+// ParseLifecycleConfigWithID - parses for a Lifecycle config and assigns
 /// unique id to rules with empty ID.
 pub fn ParseLifecycleConfigWithID<R: Read>(r: R) -> Result<Lifecycle> {
     let mut lc = Lifecycle::default();
@@ -300,16 +273,14 @@ impl Lifecycle {
                 return Err(errLifecycleBucketLocked());
             }
         }
-        // Make sure Rule ID is unique
-        for i in 0..self.Rules.len() {
-            if i == self.Rules.len() - 1 {
-                break;
-            }
-            let otherRules = &self.Rules[i + 1..];
-            for otherRule in otherRules {
-                if self.Rules[i].ID == otherRule.ID {
-                    return Err(errLifecycleDuplicateID());
-                }
+        self.checkRuleIDsUnique()
+    }
+
+    /// Make sure Rule ID is unique
+    fn checkRuleIDsUnique(&self) -> Result<()> {
+        for (i, rule) in self.Rules.iter().enumerate() {
+            if self.Rules[i + 1..].iter().any(|otherRule| otherRule.ID == rule.ID) {
+                return Err(errLifecycleDuplicateID());
             }
         }
         Ok(())

@@ -37,18 +37,18 @@ impl xml_Marshaler for NoncurrentVersionExpiration {
     }
 }
 
+// To handle xml with MaxNoncurrentVersions from older s3.lite releases.
+// note: only one of MaxNoncurrentVersions or NewerNoncurrentVersions would be present.
+struct noncurrentExpiration {
+    XMLName: xml_Name,              // `xml:"NoncurrentVersionExpiration"`
+    NoncurrentDays: ExpirationDays, // `xml:"NoncurrentDays,omitempty"`
+    NewerNoncurrentVersions: isize, // `xml:"NewerNoncurrentVersions,omitempty"`
+    MaxNoncurrentVersions: isize,   // `xml:"MaxNoncurrentVersions,omitempty"`
+}
+
 impl xml_Unmarshaler for NoncurrentVersionExpiration {
     /// UnmarshalXML decodes NoncurrentVersionExpiration
     fn UnmarshalXML(&mut self, d: &mut xml_Decoder, startElement: &xml_StartElement) -> Result<()> {
-        // To handle xml with MaxNoncurrentVersions from older s3.lite releases.
-        // note: only one of MaxNoncurrentVersions or NewerNoncurrentVersions would be present.
-        struct noncurrentExpiration {
-            XMLName: xml_Name,                // `xml:"NoncurrentVersionExpiration"`
-            NoncurrentDays: ExpirationDays,   // `xml:"NoncurrentDays,omitempty"`
-            NewerNoncurrentVersions: isize,   // `xml:"NewerNoncurrentVersions,omitempty"`
-            MaxNoncurrentVersions: isize,     // `xml:"MaxNoncurrentVersions,omitempty"`
-        }
-
         let mut val = noncurrentExpiration {
             XMLName: startElement.Name.clone(),
             NoncurrentDays: ExpirationDays::default(),
@@ -70,9 +70,8 @@ impl xml_Unmarshaler for NoncurrentVersionExpiration {
             XMLName: val.XMLName,
             NoncurrentDays: val.NoncurrentDays,
             NewerNoncurrentVersions: val.NewerNoncurrentVersions,
-            set: false,
+            set: true,
         };
-        self.set = true;
         Ok(())
     }
 }

@@ -31,208 +31,214 @@ impl Lifecycle {
     /// eval returns the lifecycle event applicable at the given now. If now is the
     /// zero value of time.Time, it returns the upcoming lifecycle event.
     pub fn eval(&self, obj: &ObjectOpts, now: Timestamp, remainingVersions: isize) -> Event {
-        let mut events: Vec<Event> = Vec::new();
         if isZeroTime(&obj.ModTime) {
             return Event::default();
         }
+        let ctx = EvalCtx { obj, now, remainingVersions };
+        let mut events: Vec<Event> = Vec::new();
 
         // Handle expiry of restored object; NB Restored Objects have expiry set on
         // them as part of RestoreObject API. They aren't governed by lifecycle
         // rules.
-        if !isZeroTime(&obj.RestoreExpires) && now > obj.RestoreExpires {
-            let mut action = DeleteRestoredAction;
-            if !obj.IsLatest {
-                action = DeleteRestoredVersionAction;
-            }
-
-            events.push(Event {
-                Action: action,
-                Due: now,
-                ..Default::default()
-            });
-        }
+        events.extend(restoredExpiryEvent(&ctx));
 
         for rule in self.FilterRules(obj) {
-            if obj.ExpiredObjectDeleteMarker() {
-                if rule.Expiration.DeleteMarker.val {
-                    // Indicates whether s3.lite will remove a delete marker with no noncurrent versions.
-                    // Only latest marker is removed. If set to true, the delete marker will be expired;
-                    // if set to false the policy takes no action. This cannot be specified with Days or
-                    // Date in a Lifecycle Expiration Policy.
-                    events.push(Event {
-                        Action: DeleteVersionAction,
-                        RuleID: rule.ID,
-                        Due: now,
-                        ..Default::default()
-                    });
-                    // No other conflicting actions apply to an expired object delete marker
-                    break;
-                }
-
-                if !rule.Expiration.IsDaysNull() {
-                    // Specifying the Days tag will automatically perform ExpiredObjectDeleteMarker cleanup
-                    // once delete markers are old enough to satisfy the age criteria.
-                    // https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-configuration-examples.html
-                    let expectedExpiry = ExpectedExpiryTime(obj.ModTime, rule.Expiration.Days.0);
-                    if isZeroTime(&now) || now > expectedExpiry {
-                        events.push(Event {
-                            Action: DeleteVersionAction,
-                            RuleID: rule.ID,
-                            Due: expectedExpiry,
-                            ..Default::default()
-                        });
-                        // No other conflicting actions apply to an expired object delete marker
-                        break;
-                    }
-                }
-            }
-
-            // DelMarkerExpiration
-            if obj.IsLatest && obj.DeleteMarker && !rule.DelMarkerExpiration.Empty() {
-                let (due, ok) = rule.DelMarkerExpiration.NextDue(obj);
-                if ok && (isZeroTime(&now) || now > due) {
-                    events.push(Event {
-                        Action: DelMarkerDeleteAllVersionsAction,
-                        RuleID: rule.ID,
-                        Due: due,
-                        ..Default::default()
-                    });
-                }
-                // No other conflicting actions in this rule can apply to an object with current version as DEL marker
-                // Note: There could be other rules with earlier expiration which need to be considered.
-                // See TestDelMarkerExpiration
-                continue;
-            }
-
-            // NoncurrentVersionExpiration
-            if !obj.IsLatest && rule.NoncurrentVersionExpiration.set {
-                let mut retainedEnough = false;
-                let mut oldEnough = false;
-                if rule.NoncurrentVersionExpiration.NewerNoncurrentVersions == 0
-                    || remainingVersions >= rule.NoncurrentVersionExpiration.NewerNoncurrentVersions
-                {
-                    retainedEnough = true;
-                }
-                let expectedExpiry = ExpectedExpiryTime(obj.SuccessorModTime, rule.NoncurrentVersionExpiration.NoncurrentDays.0);
-                if isZeroTime(&now) || now > expectedExpiry {
-                    oldEnough = true;
-                }
-                // > For the deletion to occur, both the <NoncurrentDays> and the <NewerNoncurrentVersions> values must be exceeded.
-                // ref: https://docs.aws.amazon.com/AmazonS3/latest/dev/intro-lifecycle-rules.html#intro-lifecycle-rules-actions
-                if retainedEnough && oldEnough {
-                    events.push(Event {
-                        Action: DeleteVersionAction,
-                        RuleID: rule.ID.clone(),
-                        Due: expectedExpiry,
-                        ..Default::default()
-                    });
-                }
-            }
-
-            if !obj.IsLatest && !rule.NoncurrentVersionTransition.IsNull()
-                && !obj.DeleteMarker && obj.TransitionStatus != TransitionComplete {
-                    // Non current versions should be transitioned if their age exceeds non current days configuration
-                    // https://docs.aws.amazon.com/AmazonS3/latest/dev/intro-lifecycle-rules.html#intro-lifecycle-rules-actions
-                    let (due, ok) = rule.NoncurrentVersionTransition.NextDue(obj);
-                    if ok && (isZeroTime(&now) || now > due) {
-                        events.push(Event {
-                            Action: TransitionVersionAction,
-                            RuleID: rule.ID.clone(),
-                            Due: due,
-                            StorageClass: rule.NoncurrentVersionTransition.StorageClass.clone(),
-                            ..Default::default()
-                        });
-                    }
-                }
-
-            // Remove the object or simply add a delete marker (once) in a versioned bucket
-            if obj.IsLatest && !obj.DeleteMarker {
-                if !rule.Expiration.IsDateNull() {
-                    if isZeroTime(&now) || now > rule.Expiration.Date.Time {
-                        events.push(Event {
-                            Action: DeleteAction,
-                            RuleID: rule.ID.clone(),
-                            Due: rule.Expiration.Date.Time,
-                            ..Default::default()
-                        });
-                    }
-                } else if !rule.Expiration.IsDaysNull() {
-                    let expectedExpiry = ExpectedExpiryTime(obj.ModTime, rule.Expiration.Days.0);
-                    if isZeroTime(&now) || now > expectedExpiry {
-                        let mut event = Event {
-                            Action: DeleteAction,
-                            RuleID: rule.ID.clone(),
-                            Due: expectedExpiry,
-                            ..Default::default()
-                        };
-                        if rule.Expiration.DeleteAll.val {
-                            // Expires all versions of this object once the latest object is old enough.
-                            // This is a s3.lite only extension.
-                            event.Action = DeleteAllVersionsAction;
-                        }
-                        events.push(event);
-                    }
-                }
-
-                if obj.TransitionStatus != TransitionComplete {
-                    let (due, ok) = rule.Transition.NextDue(obj);
-                    if ok && (isZeroTime(&now) || now > due) {
-                        events.push(Event {
-                            Action: TransitionAction,
-                            RuleID: rule.ID.clone(),
-                            Due: due,
-                            StorageClass: rule.Transition.StorageClass,
-                            ..Default::default()
-                        });
-                    }
-                }
+            if let RuleFlow::Stop = collectRuleEvents(&rule, &ctx, &mut events) {
+                break;
             }
         }
-
-        if events.len() > 0 {
-            // slices.SortFunc (Go uses insertion sort for n <= 12, replicated here since the
-            // comparator is not a strict total order and Rust's sort_by may panic on that)
-            let cmp = |a: &Event, b: &Event| -> i32 {
-                // Prefer Expiration over Transition for both current
-                // and noncurrent versions when,
-                // - now is past the expected time to action
-                // - expected time to action is the same for both actions
-                if (now > a.Due && now > b.Due) || a.Due == b.Due {
-                    match a.Action {
-                        DeleteAllVersionsAction | DelMarkerDeleteAllVersionsAction | DeleteAction | DeleteVersionAction => return -1,
-                        _ => {}
-                    }
-                    match b.Action {
-                        DeleteAllVersionsAction | DelMarkerDeleteAllVersionsAction | DeleteAction | DeleteVersionAction => return 1,
-                        _ => {}
-                    }
-                    return -1;
-                }
-
-                // Prefer earlier occurring event
-                if a.Due < b.Due {
-                    return -1;
-                }
-                1
-            };
-            for i in 1..events.len() {
-                let mut j = i;
-                while j > 0 && cmp(&events[j], &events[j - 1]) < 0 {
-                    events.swap(j, j - 1);
-                    j -= 1;
-                }
-            }
-            return events.remove(0);
-        }
-
-        Event {
-            Action: NoneAction,
-            ..Default::default()
-        }
+        earliestEvent(events, now)
     }
 }
 
-/// ExpectedExpiryTime calculates the expiry, transition or restore date/time based on a object modtime.
+/// What the object being evaluated looks like at the moment it is evaluated.
+struct EvalCtx<'a> {
+    obj: &'a ObjectOpts,
+    now: Timestamp,
+    remainingVersions: isize,
+}
+
+/// Whether the remaining rules still need to be looked at.
+enum RuleFlow {
+    Next,
+    Stop,
+}
+
+/// Whether an action due at `due` is ready at `now`; a zero `now` asks for the upcoming event.
+fn isDue(now: Timestamp, due: Timestamp) -> bool {
+    isZeroTime(&now) || now > due
+}
+
+/// An event of `action` caused by `rule`, due at `due`.
+fn ruleEvent(action: Action, rule: &Rule, due: Timestamp) -> Event {
+    Event { Action: action, RuleID: rule.ID.clone(), Due: due, ..Default::default() }
+}
+
+/// Whether `action` removes data (as opposed to transitioning it).
+fn isExpiryAction(action: Action) -> bool {
+    matches!(action, DeleteAllVersionsAction | DelMarkerDeleteAllVersionsAction | DeleteAction | DeleteVersionAction)
+}
+
+fn restoredExpiryEvent(ctx: &EvalCtx) -> Option<Event> {
+    let obj = ctx.obj;
+    let expired = !isZeroTime(&obj.RestoreExpires) && ctx.now > obj.RestoreExpires;
+    let action = if obj.IsLatest { DeleteRestoredAction } else { DeleteRestoredVersionAction };
+    expired.then(|| Event { Action: action, Due: ctx.now, ..Default::default() })
+}
+
+/// Collects the events `rule` triggers for the object into `events`.
+fn collectRuleEvents(rule: &Rule, ctx: &EvalCtx, events: &mut Vec<Event>) -> RuleFlow {
+    let obj = ctx.obj;
+    if obj.ExpiredObjectDeleteMarker()
+        && let Some(event) = expiredDeleteMarkerEvent(rule, ctx)
+    {
+        events.push(event);
+        // No other conflicting actions apply to an expired object delete marker
+        return RuleFlow::Stop;
+    }
+
+    if obj.IsLatest && obj.DeleteMarker && !rule.DelMarkerExpiration.Empty() {
+        events.extend(delMarkerExpirationEvent(rule, ctx));
+        // No other conflicting actions in this rule can apply to an object with current version as DEL marker
+        // Note: There could be other rules with earlier expiration which need to be considered.
+        // See TestDelMarkerExpiration
+        return RuleFlow::Next;
+    }
+
+    events.extend(noncurrentExpirationEvent(rule, ctx));
+    events.extend(noncurrentTransitionEvent(rule, ctx));
+
+    // Remove the object or simply add a delete marker (once) in a versioned bucket
+    if obj.IsLatest && !obj.DeleteMarker {
+        events.extend(currentExpirationEvent(rule, ctx));
+        events.extend(currentTransitionEvent(rule, ctx));
+    }
+    RuleFlow::Next
+}
+
+fn expiredDeleteMarkerEvent(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
+    if rule.Expiration.DeleteMarker.val {
+        // Indicates whether s3.lite will remove a delete marker with no noncurrent versions.
+        // Only latest marker is removed. If set to true, the delete marker will be expired;
+        // if set to false the policy takes no action. This cannot be specified with Days or
+        // Date in a Lifecycle Expiration Policy.
+        return Some(ruleEvent(DeleteVersionAction, rule, ctx.now));
+    }
+    if rule.Expiration.IsDaysNull() {
+        return None;
+    }
+    // Specifying the Days tag will automatically perform ExpiredObjectDeleteMarker cleanup
+    // once delete markers are old enough to satisfy the age criteria.
+    // https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-configuration-examples.html
+    let expectedExpiry = ExpectedExpiryTime(ctx.obj.ModTime, rule.Expiration.Days.0);
+    isDue(ctx.now, expectedExpiry).then(|| ruleEvent(DeleteVersionAction, rule, expectedExpiry))
+}
+
+fn delMarkerExpirationEvent(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
+    let (due, ok) = rule.DelMarkerExpiration.NextDue(ctx.obj);
+    (ok && isDue(ctx.now, due)).then(|| ruleEvent(DelMarkerDeleteAllVersionsAction, rule, due))
+}
+
+fn noncurrentExpirationEvent(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
+    let expiration = &rule.NoncurrentVersionExpiration;
+    if ctx.obj.IsLatest || !expiration.set {
+        return None;
+    }
+    let retainedEnough =
+        expiration.NewerNoncurrentVersions == 0 || ctx.remainingVersions >= expiration.NewerNoncurrentVersions;
+    let expectedExpiry = ExpectedExpiryTime(ctx.obj.SuccessorModTime, expiration.NoncurrentDays.0);
+    let oldEnough = isDue(ctx.now, expectedExpiry);
+    // > For the deletion to occur, both the <NoncurrentDays> and the <NewerNoncurrentVersions> values must be exceeded.
+    // ref: https://docs.aws.amazon.com/AmazonS3/latest/dev/intro-lifecycle-rules.html#intro-lifecycle-rules-actions
+    (retainedEnough && oldEnough).then(|| ruleEvent(DeleteVersionAction, rule, expectedExpiry))
+}
+
+fn noncurrentTransitionEvent(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
+    let obj = ctx.obj;
+    if obj.IsLatest
+        || rule.NoncurrentVersionTransition.IsNull()
+        || obj.DeleteMarker
+        || obj.TransitionStatus == TransitionComplete
+    {
+        return None;
+    }
+    // Non current versions should be transitioned if their age exceeds non current days configuration
+    // https://docs.aws.amazon.com/AmazonS3/latest/dev/intro-lifecycle-rules.html#intro-lifecycle-rules-actions
+    let (due, ok) = rule.NoncurrentVersionTransition.NextDue(obj);
+    (ok && isDue(ctx.now, due)).then(|| Event {
+        StorageClass: rule.NoncurrentVersionTransition.StorageClass.clone(),
+        ..ruleEvent(TransitionVersionAction, rule, due)
+    })
+}
+
+fn currentExpirationEvent(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
+    let expiration = &rule.Expiration;
+    if !expiration.IsDateNull() {
+        let date = expiration.Date.Time;
+        return isDue(ctx.now, date).then(|| ruleEvent(DeleteAction, rule, date));
+    }
+    if expiration.IsDaysNull() {
+        return None;
+    }
+    let expectedExpiry = ExpectedExpiryTime(ctx.obj.ModTime, expiration.Days.0);
+    if !isDue(ctx.now, expectedExpiry) {
+        return None;
+    }
+    // DeleteAll expires all versions of this object once the latest object is old enough.
+    // This is a s3.lite only extension.
+    let action = if expiration.DeleteAll.val { DeleteAllVersionsAction } else { DeleteAction };
+    Some(ruleEvent(action, rule, expectedExpiry))
+}
+
+fn currentTransitionEvent(rule: &Rule, ctx: &EvalCtx) -> Option<Event> {
+    if ctx.obj.TransitionStatus == TransitionComplete {
+        return None;
+    }
+    let (due, ok) = rule.Transition.NextDue(ctx.obj);
+    (ok && isDue(ctx.now, due)).then(|| Event {
+        StorageClass: rule.Transition.StorageClass.clone(),
+        ..ruleEvent(TransitionAction, rule, due)
+    })
+}
+
+/// Comparator of the lifecycle events: expiration first when both are due, otherwise the earlier one.
+fn eventOrder(now: Timestamp, a: &Event, b: &Event) -> i32 {
+    // Prefer Expiration over Transition for both current
+    // and noncurrent versions when,
+    // - now is past the expected time to action
+    // - expected time to action is the same for both actions
+    if (now > a.Due && now > b.Due) || a.Due == b.Due {
+        if isExpiryAction(a.Action) {
+            return -1;
+        }
+        if isExpiryAction(b.Action) {
+            return 1;
+        }
+        return -1;
+    }
+
+    // Prefer earlier occurring event
+    if a.Due < b.Due { -1 } else { 1 }
+}
+
+/// The event to act on first, or the no-op event when there is none.
+fn earliestEvent(mut events: Vec<Event>, now: Timestamp) -> Event {
+    if events.is_empty() {
+        return Event { Action: NoneAction, ..Default::default() };
+    }
+    // slices.SortFunc (Go uses insertion sort for n <= 12, replicated here since the
+    // comparator is not a strict total order and Rust's sort_by may panic on that)
+    for i in 1..events.len() {
+        let mut j = i;
+        while j > 0 && eventOrder(now, &events[j], &events[j - 1]) < 0 {
+            events.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+    events.remove(0)
+}
+
+// ExpectedExpiryTime calculates the expiry, transition or restore date/time based on a object modtime.
 /// The expected transition or restore time is always a midnight time following the object
 /// modification time plus the number of transition/restore days.
 ///

@@ -171,17 +171,7 @@ impl Rule {
         if !self.Filter.Tag.IsEmpty() {
             return self.Filter.Tag.String();
         }
-        if self.Filter.And.Tags.len() != 0 {
-            let mut buf = String::new();
-            for t in &self.Filter.And.Tags {
-                if buf.len() > 0 {
-                    buf.push_str("&");
-                }
-                buf.push_str(&t.String());
-            }
-            return buf;
-        }
-        String::new()
+        self.Filter.And.Tags.iter().map(Tag::String).collect::<Vec<_>>().join("&")
     }
 
     /// Validate - validates the rule element
