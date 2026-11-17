@@ -187,16 +187,27 @@ scenario_repl() {
   for n in ra rb rc rd; do docker volume create "$SMOKE_PREFIX-${n}d" >/dev/null; sm_server $n -v "$SMOKE_PREFIX-${n}d:/data" -- server /data; done
   for n in ra rb rc rd; do sm_ready_api $n || { FAILED=1; return; }; done
   SM_PYENV=(-e BEP=http://$rb:9000 -e HOSTB=$rb)
+  [ "${REPL_ONLY:-}" = site ] || scenario_repl_bucket "$ra" "$rb"
+  scenario_repl_site "$rc" "$rd"
+  docker kill -s TERM "$ra" "$rb" "$rc" "$rd" >/dev/null; timeout 90 docker wait "$ra" "$rb" "$rc" "$rd" >/dev/null
+  for n in ra rb rc rd; do sm_logs $n repl_$n; sm_scan "$SMOKE_OUT/repl_$n.log" || FAILED=1; done
+}
+
+# bucket replication A -> B (the target goes down and comes back)
+scenario_repl_bucket() { # ra rb
+  local ra="$1" rb="$2"
   sm_w2 w2_repl.py "http://$ra:9000" bucket_basic bucket_delete bucket_ilm_expiry bucket_purge_barrier bucket_existing bucket_update bucket_status bucket_down_setup > "$SMOKE_OUT/repl_bucket.txt" 2>&1
   summary "repl/bucket" "$SMOKE_OUT/repl_bucket.txt"
   docker stop -t 10 "$rb" >/dev/null
   sm_w2 w2_repl.py "http://$ra:9000" bucket_down_put > "$SMOKE_OUT/repl_down_put.txt" 2>&1; summary "repl/put-while-target-down" "$SMOKE_OUT/repl_down_put.txt"
   docker start "$rb" >/dev/null; sm_ready_api rb || { FAILED=1; return; }
   sm_w2 w2_repl.py "http://$ra:9000" bucket_down_verify > "$SMOKE_OUT/repl_down_verify.txt" 2>&1; summary "repl/target-back" "$SMOKE_OUT/repl_down_verify.txt"
-  SM_PYENV=(-e BEP=http://$rd:9000 -e HOSTB=$rd)
-  sm_w2 w2_repl.py "http://$rc:9000" site > "$SMOKE_OUT/repl_site.txt" 2>&1; summary "repl/site" "$SMOKE_OUT/repl_site.txt"
-  docker kill -s TERM "$ra" "$rb" "$rc" "$rd" >/dev/null; timeout 90 docker wait "$ra" "$rb" "$rc" "$rd" >/dev/null
-  for n in ra rb rc rd; do sm_logs $n repl_$n; sm_scan "$SMOKE_OUT/repl_$n.log" || FAILED=1; done
+}
+
+# site replication C <-> D (REPL_ONLY=site runs only this part)
+scenario_repl_site() { # rc rd
+  SM_PYENV=(-e BEP=http://$2:9000 -e HOSTB=$2)
+  sm_w2 w2_repl.py "http://$1:9000" site > "$SMOKE_OUT/repl_site.txt" 2>&1; summary "repl/site" "$SMOKE_OUT/repl_site.txt"
 }
 
 scenario_pools() {

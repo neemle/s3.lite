@@ -5,7 +5,7 @@ use crate::convert::ts;
 use crate::ctx::Cx;
 use crate::errors::from_code;
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
-use s3lite_services::cmd::{app, getConditionValues, getSRBucketDeleteOp, isValidLocation};
+use s3lite_services::cmd::{app, getConditionValues, getSRBucketDeleteOp, isValidLocation, replLogIf};
 use s3lite_services::pkg::policy;
 use s3lite_types::cmd::BucketInfo;
 use s3s::dto::{
@@ -54,7 +54,19 @@ pub(crate) async fn delete_bucket(req: S3Request<DeleteBucketInput>) -> S3Result
         ..Default::default()
     };
     cx.objects.DeleteBucket(&cx.ctx, &bucket, opts).await.map_err(|e| cx.fail(&e))?;
+    forget_bucket(&cx, &bucket).await;
     Ok(S3Response::with_status(DeleteBucketOutput::default(), http::StatusCode::NO_CONTENT))
+}
+
+/// What the old handler did once the bucket was gone: the nodes drop the cached bucket metadata (a stale entry makes the
+/// bucket look alive to the site replication checks), the resync state goes and the other sites hear of the delete.
+async fn forget_bucket(cx: &Cx, bucket: &str) {
+    let state = cx.state;
+    state.notify.notification_sys.DeleteBucketMetadata(&cx.ctx, bucket).await;
+    if let Some(pool) = state.repl.replication_pool.Get().await {
+        pool.deleteResyncMetadata(&cx.ctx, bucket).await;
+    }
+    replLogIf(&cx.ctx, state.repl.site_replication_sys.DeleteBucketHook(bucket, false).await, &[]);
 }
 
 pub(crate) async fn list_buckets(req: S3Request<ListBucketsInput>) -> S3Result<S3Response<ListBucketsOutput>> {
