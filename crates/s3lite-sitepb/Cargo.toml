@@ -1,0 +1,37 @@
+[package]
+name = "s3lite-sitepb"
+description = "Site-to-site RPC of site replication: the gRPC service definition (tonic/prost), the request token, the server service over a backend trait and the signed client channel; rank R0"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+http = { workspace = true }
+hyper-util = { workspace = true, features = ["tokio"] }
+prost = { workspace = true }
+rustls = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util", "time"] }
+tokio-rustls = { workspace = true }
+tonic = { workspace = true }
+tonic-prost = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+
+[build-dependencies]
+tonic-prost-build = { workspace = true }
+
+[dev-dependencies]
+bytes = { workspace = true }
+futures = { workspace = true }
+hyper = { workspace = true, features = ["http2", "server"] }
+hyper-util = { workspace = true, features = ["tokio", "server", "service"] }
+tokio = { workspace = true, features = ["full"] }
+
+[lints]
+workspace = true

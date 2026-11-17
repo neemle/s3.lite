@@ -1,0 +1,156 @@
+// Site-to-site calls of site replication: what one s3.lite site asks of another one it is replicated with.
+//
+// Auth: every call carries the metadata `x-site-key` (access key of the caller's site service account), `x-site-time`
+// (unix nanoseconds, at most 15 minutes off) and `x-site-token` (hex HMAC-SHA256 of "<rpc path>\n<time>" with the secret
+// key of that account); see the Rust crate `s3lite-sitepb`.
+//
+// Documents: the large open-ended values (IAM items, bucket metadata, replication state) are `bytes` fields that carry the
+// serde JSON encoding of the Rust struct of that name, exactly as the structs serialize today (madmin::SRBucketMeta,
+// madmin::SRIAMItem, madmin::SRInfo, the iamRevisionBatch of the IAM revision protocol). They are opaque to the RPC layer.
+// The small values (ids, names, endpoints, credentials, flags, counters) are typed fields.
+syntax = "proto3";
+
+package s3lite.site.v1;
+
+service Site {
+  // The identity of the site: the check that an endpoint is the deployment it is said to be.
+  rpc Info(Empty) returns (InfoReply);
+  // Tells the site to join the replication set with the given peers and service account.
+  rpc Join(JoinRequest) returns (Empty);
+  // Updates the endpoint, sync mode or bandwidth of a peer that is already in the set.
+  rpc EditPeer(PeerInfo) returns (Empty);
+  // Removes sites (or all of them) from the replication set of the site.
+  rpc RemovePeer(RemoveRequest) returns (Empty);
+  // Replaces the replication state (the peers) of the site.
+  rpc EditState(StateRequest) returns (Empty);
+  // The metadata the site holds, for the status comparison. The reply document is a madmin::SRInfo.
+  rpc MetaInfo(MetaInfoRequest) returns (Document);
+  // Applies one IAM item (a madmin::SRIAMItem document).
+  rpc ReplicateIamItem(Document) returns (Empty);
+  // The IAM revision protocol: the status of the site's IAM revisions, and a batch of items to apply when one is given.
+  rpc IamRevisions(IamRevisionsRequest) returns (IamRevisionsReply);
+  // Makes, deletes or configures replication of a bucket.
+  rpc BucketOp(BucketOpRequest) returns (Empty);
+  // Applies one bucket metadata change (a madmin::SRBucketMeta document).
+  rpc ReplicateBucketMeta(Document) returns (Empty);
+  // The identity provider settings of the site, which all sites of a set must share. The reply document is a madmin::IDPSettings.
+  rpc IdpSettings(Empty) returns (Document);
+  // Site speed test: the site streams data to every other site of the set for the duration and reports what it measured.
+  rpc NetPerf(NetPerfRequest) returns (NetPerfReply);
+  // Site speed test: the receiving end, it counts and discards what the caller streams until the caller ends the stream.
+  rpc DevNull(stream Chunk) returns (Empty);
+}
+
+message Empty {}
+
+// An opaque document: serde JSON, see above.
+message Document {
+  bytes json = 1;
+}
+
+message Chunk {
+  bytes data = 1;
+}
+
+// An instant: seconds and nanoseconds after the unix epoch (the zero time of the replication structs is year 1).
+message Time {
+  int64 seconds = 1;
+  uint32 nanos = 2;
+}
+
+message InfoReply {
+  string deployment_id = 1;
+}
+
+message BucketBandwidth {
+  uint64 limit_per_bucket = 1;
+  bool is_set = 2;
+  Time updated_at = 3;
+}
+
+// madmin::PeerInfo
+message PeerInfo {
+  string endpoint = 1;
+  string name = 2;
+  string deployment_id = 3;
+  // "enable", "disable" or empty (not set).
+  string sync = 4;
+  BucketBandwidth default_bandwidth = 5;
+  bool replicate_ilm_expiry = 6;
+}
+
+// madmin::SRPeerJoinReq; the peers are keyed by deployment id.
+message JoinRequest {
+  string svc_acct_access_key = 1;
+  string svc_acct_secret_key = 2;
+  string svc_acct_parent = 3;
+  map<string, PeerInfo> peers = 4;
+  Time updated_at = 5;
+}
+
+// madmin::SRRemoveReq
+message RemoveRequest {
+  string requesting_deployment_id = 1;
+  repeated string site_names = 2;
+  bool remove_all = 3;
+}
+
+// madmin::SRStateEditReq
+message StateRequest {
+  map<string, PeerInfo> peers = 1;
+  Time updated_at = 2;
+}
+
+// madmin::SRStatusOptions
+message MetaInfoRequest {
+  bool buckets = 1;
+  bool policies = 2;
+  bool users = 3;
+  bool groups = 4;
+  bool metrics = 5;
+  bool peer_state = 6;
+  bool ilm_expiry_rules = 7;
+  bool show_deleted = 8;
+  string entity = 9;
+  string entity_value = 10;
+}
+
+message IamRevisionsRequest {
+  // The iamRevisionBatch document to apply; empty asks for the status only.
+  bytes batch_json = 1;
+}
+
+message IamRevisionsReply {
+  int64 version = 1;
+  string node = 2;
+  string instance = 3;
+  string digest = 4;
+  // One entry per item of the batch that could not be applied.
+  repeated string errors = 5;
+}
+
+message BucketOpRequest {
+  string bucket = 1;
+  // madmin::BktOp: "make-with-versioning", "configure-replication", "delete-bucket", "force-delete-bucket",
+  // "purge-deleted-bucket".
+  string operation = 2;
+  // make-with-versioning only.
+  bool lock_enabled = 3;
+  bool versioning_enabled = 4;
+  bool force_create = 5;
+  Time created_at = 6;
+}
+
+message NetPerfRequest {
+  int64 duration_nanos = 1;
+}
+
+// madmin::SiteNetPerfNodeResult
+message NetPerfReply {
+  uint64 tx = 1;
+  int64 tx_total_duration_nanos = 2;
+  uint64 rx = 3;
+  int64 rx_total_duration_nanos = 4;
+  uint64 total_conn = 5;
+  string error = 6;
+}
