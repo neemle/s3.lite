@@ -124,6 +124,9 @@ scenario_tls() {
   sm_py_image
   docker run --rm --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro" -v "$SMOKE_PREFIX-tlsc:/certs:ro" -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS     -e REQUESTS_CA_BUNDLE=/certs/public.crt -e AWS_CA_BUNDLE=/certs/public.crt "$SMOKE_PREFIX-py" python -W ignore -u /smoke/chunked_cases.py > "$SMOKE_OUT/tls_chunked.txt" 2>&1
   summary "tls/chunked" "$SMOKE_OUT/tls_chunked.txt"
+  # SSE-C (keys in headers: TLS only) through the write pipeline
+  docker run --rm --network "$SMOKE_NET" -v "$SMOKE_DIR_WIN:/smoke:ro" -v "$SMOKE_PREFIX-tlsc:/certs:ro" -e EP="$ep" -e AK=$SMOKE_USER -e SK=$SMOKE_PASS     -e REQUESTS_CA_BUNDLE=/certs/public.crt -e AWS_CA_BUNDLE=/certs/public.crt "$SMOKE_PREFIX-py" python -W ignore -u /smoke/boto_cases.py write_pipeline > "$SMOKE_OUT/tls_boto.txt" 2>&1
+  summary "tls/boto3 write_pipeline" "$SMOKE_OUT/tls_boto.txt"
   docker kill -s TERM "$host" >/dev/null; timeout 60 docker wait "$host" >/dev/null
   finish tl tls
 }

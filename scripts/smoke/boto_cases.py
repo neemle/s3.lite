@@ -260,6 +260,20 @@ def write_ssec(sse_c):
     check("sse-c-multipart-roundtrip", s3.get_object(Bucket=B, Key="wp/ssec-mp", **sse_c)["Body"].read() == b"".join(chunks))
 
 
+def anonymous_tagged_put():
+    """The request tags of a PUT are part of its authorization: a bucket policy that allows anonymous writes only for
+    objects tagged k=v lets exactly those through."""
+    import json
+    pol = {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"AWS": ["*"]}, "Action": ["s3:PutObject"],
+           "Resource": [f"arn:aws:s3:::{B}/anon/*"], "Condition": {"StringEquals": {"s3:RequestObjectTag/k": "v"}}}]}
+    s3.put_bucket_policy(Bucket=B, Policy=json.dumps(pol))
+    url = f"{EP}/{B}/anon/x"
+    check("anonymous-put-with-matching-tag", requests.put(url, data=b"1", headers={"x-amz-tagging": "k=v"}).status_code == 200)
+    check("anonymous-put-without-tag-denied", requests.put(url, data=b"1").status_code == 403)
+    check("anonymous-put-other-tag-denied", requests.put(url, data=b"1", headers={"x-amz-tagging": "k=other"}).status_code == 403)
+    s3.delete_bucket_policy(Bucket=B)
+
+
 @case
 def write_pipeline():
     """PutObject / multipart through the full write pipeline: SSE-C, tagging header, storage class, preconditions,
@@ -290,6 +304,7 @@ def write_pipeline():
     except ClientError as e:
         check("put-if-match-mismatch", e.response["ResponseMetadata"]["HTTPStatusCode"] == 412, e)
     check("put-md5", s3.put_object(Bucket=B, Key="wp/md5", Body=b"abc", ContentMD5=base64.b64encode(hashlib.md5(b"abc").digest()).decode())["ETag"] == '"' + hashlib.md5(b"abc").hexdigest() + '"')
+    anonymous_tagged_put()
     lb = B + "-wl"
     s3.create_bucket(Bucket=lb, ObjectLockEnabledForBucket=True)
     until = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)
