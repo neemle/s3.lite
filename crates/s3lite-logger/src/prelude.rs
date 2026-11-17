@@ -1,6 +1,6 @@
 //! Shared imports for every moved file (the logger subset of the root prelude: std/anyhow/GoTime lines plus the two
 //! trait imports that belong to this crate).
-#![allow(unused_imports)]
+#![expect(unused_imports, reason = "shorthand module: each file uses a subset")]
 pub use std::collections::{HashMap, HashSet, BTreeMap, VecDeque};
 pub use std::sync::{Arc, Mutex, RwLock};
 pub use std::time::{Duration, SystemTime};
