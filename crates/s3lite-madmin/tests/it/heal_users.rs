@@ -128,7 +128,7 @@ fn policy_associations_are_validated() {
 
 #[test]
 fn iam_error_entities_keep_their_text_on_the_wire() {
-    let e = IAMErrEntity { Name: "alice".into(), Error: anyhow::anyhow!("no such user") };
+    let e = IAMErrEntity { Name: "alice".into(), Error: anyhow::anyhow!("no such user").into() };
     let c = e.clone();
     assert!(c == e);
     assert!(IAMErrEntity::default() == IAMErrEntity::default());
@@ -142,7 +142,7 @@ fn iam_error_entities_keep_their_text_on_the_wire() {
     assert!(back == e);
     assert_eq!(back.Error.to_string(), "no such user");
 
-    let p = IAMErrPolicyEntity { Name: "p".into(), Policies: vec!["a".into(), "b".into()], Error: anyhow::anyhow!("denied") };
+    let p = IAMErrPolicyEntity { Name: "p".into(), Policies: vec!["a".into(), "b".into()], Error: anyhow::anyhow!("denied").into() };
     let pc = p.clone();
     assert!(pc == p && p != IAMErrPolicyEntity::default() && IAMErrPolicyEntity::default() == IAMErrPolicyEntity::default());
     let back: IAMErrPolicyEntity = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();

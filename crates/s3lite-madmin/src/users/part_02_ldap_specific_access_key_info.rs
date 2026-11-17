@@ -298,20 +298,15 @@ pub(super) fn iam_err_str(e: &Error) -> String {
 }
 
 /// IAMErrEntity - represents errored out IAM entity
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct IAMErrEntity {
     pub Name: String,
-    pub Error: Error,
+    pub Error: s3lite_errkit::Shared,
 }
 
 impl Default for IAMErrEntity {
     fn default() -> Self {
-        IAMErrEntity { Name: String::new(), Error: anyhow!("") }
-    }
-}
-impl Clone for IAMErrEntity {
-    fn clone(&self) -> Self {
-        IAMErrEntity { Name: self.Name.clone(), Error: crate::internal::ioutil::OwnedError(&self.Error) }
+        IAMErrEntity { Name: String::new(), Error: anyhow!("").into() }
     }
 }
 impl PartialEq for IAMErrEntity {
@@ -327,26 +322,21 @@ impl Serialize for IAMErrEntity {
 impl<'de> Deserialize<'de> for IAMErrEntity {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let j = IAMErrEntityJson::deserialize(d)?;
-        Ok(IAMErrEntity { Name: j.Name, Error: anyhow!("{}", j.Error) })
+        Ok(IAMErrEntity { Name: j.Name, Error: anyhow!("{}", j.Error).into() })
     }
 }
 
 /// IAMErrPolicyEntity - represents errored out IAM policies for an entity
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct IAMErrPolicyEntity {
     pub Name: String,
     pub Policies: Vec<String>,
-    pub Error: Error,
+    pub Error: s3lite_errkit::Shared,
 }
 
 impl Default for IAMErrPolicyEntity {
     fn default() -> Self {
-        IAMErrPolicyEntity { Name: String::new(), Policies: Vec::new(), Error: anyhow!("") }
-    }
-}
-impl Clone for IAMErrPolicyEntity {
-    fn clone(&self) -> Self {
-        IAMErrPolicyEntity { Name: self.Name.clone(), Policies: self.Policies.clone(), Error: crate::internal::ioutil::OwnedError(&self.Error) }
+        IAMErrPolicyEntity { Name: String::new(), Policies: Vec::new(), Error: anyhow!("").into() }
     }
 }
 impl PartialEq for IAMErrPolicyEntity {
@@ -362,7 +352,7 @@ impl Serialize for IAMErrPolicyEntity {
 impl<'de> Deserialize<'de> for IAMErrPolicyEntity {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let j = IAMErrPolicyEntityJson::deserialize(d)?;
-        Ok(IAMErrPolicyEntity { Name: j.Name, Policies: j.Policies, Error: anyhow!("{}", j.Error) })
+        Ok(IAMErrPolicyEntity { Name: j.Name, Policies: j.Policies, Error: anyhow!("{}", j.Error).into() })
     }
 }
 

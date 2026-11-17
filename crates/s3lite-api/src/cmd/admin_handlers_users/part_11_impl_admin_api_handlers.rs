@@ -148,7 +148,7 @@ impl adminAPIHandlers {
                         }
 
                         match self.app.iam.iam_sys.CreateUser(&ctx, accessKey, ureq.clone()).await { Err(err) => {
-                            failed.Users.push(madmin::IAMErrEntity { Name: accessKey.clone(), Error: err, ..Default::default() });
+                            failed.Users.push(madmin::IAMErrEntity { Name: accessKey.clone(), Error: err.into(), ..Default::default() });
                         } _ => {
                             added.Users.push(accessKey.clone());
                         }}
@@ -203,7 +203,7 @@ impl adminAPIHandlers {
                             }
                         }
                         if let Some(gerr) = gerr {
-                            failed.Groups.push(madmin::IAMErrEntity { Name: group.clone(), Error: gerr, ..Default::default() });
+                            failed.Groups.push(madmin::IAMErrEntity { Name: group.clone(), Error: gerr.into(), ..Default::default() });
                         } else {
                             added.Groups.push(group.clone());
                         }
@@ -302,7 +302,7 @@ impl adminAPIHandlers {
                         };
 
                         match self.app.iam.iam_sys.NewServiceAccount(&ctx, &svcAcctReq.Parent, svcAcctReq.Groups.clone(), opts).await { Err(err) => {
-                            failed.ServiceAccounts.push(madmin::IAMErrEntity { Name: user.clone(), Error: err, ..Default::default() });
+                            failed.ServiceAccounts.push(madmin::IAMErrEntity { Name: user.clone(), Error: err.into(), ..Default::default() });
                         } _ => {
                             added.ServiceAccounts.push(user.clone());
                         }}
@@ -354,7 +354,7 @@ impl adminAPIHandlers {
                             failed.UserPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
                                 Policies: pm.Policies.split(",").map(std::string::ToString::to_string).collect(),
-                                Error: err,
+                                Error: err.into(),
                                 ..Default::default()
                             });
                         } _ => {
@@ -410,7 +410,7 @@ impl adminAPIHandlers {
                             failed.GroupPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: g.clone(),
                                 Policies: pm.Policies.split(",").map(std::string::ToString::to_string).collect(),
-                                Error: err,
+                                Error: err.into(),
                                 ..Default::default()
                             });
                         } _ => {
@@ -481,7 +481,7 @@ impl adminAPIHandlers {
                             failed.STSPolicies.push(madmin::IAMErrPolicyEntity {
                                 Name: u.clone(),
                                 Policies: pm.Policies.split(",").map(std::string::ToString::to_string).collect(),
-                                Error: err,
+                                Error: err.into(),
                                 ..Default::default()
                             });
                         } _ => {
