@@ -500,7 +500,7 @@ def batch():
     res("batch-list-shows-job", rc == 0 and jid in out, out)
     rc, out = batch_describe(jid)
     print("   batch describe of a finished job:", rc, out.replace(chr(10), " | ")[:200])
-    r = admin("GET", "/minio/admin/v3/status-job?jobId=" + __import__("urllib.parse").parse.quote(jid, safe=""))
+    r = admin("GET", f"/api/v1/batch/jobs/{q(jid)}/status")
     res("batch-status-rest", r.status_code == 200 and jid in r.text, f"{r.status_code} {r.text[:200]}")
     blobs = {f"r/{i}": os.urandom(50_000 + i) for i in range(5)}
     for k, v in blobs.items():

@@ -155,13 +155,12 @@ def svcacct_ls(parent, ep=None):  # ENC answer
     return _rc(r, r.decrypted().decode() if r.status_code == 200 else "")
 
 
-def config_set(line, ep=None):  # ENC request, e.g. "api stale_uploads_expiry=36h"
-    return _rc(admin("PUT", f"{A}/set-config-kv", line, ep, enc=True))
+def config_set(line, ep=None):  # e.g. "api stale_uploads_expiry=36h"
+    return _rc(admin("PUT", "/api/v1/config/kv", line, ep))
 
 
-def config_get(subsys, ep=None):  # ENC answer
-    r = admin("GET", f"{A}/get-config-kv?key={q(subsys)}", ep=ep)
-    return _rc(r, r.decrypted().decode() if r.status_code == 200 else "")
+def config_get(subsys, ep=None):
+    return _rc(admin("GET", f"/api/v1/config/kv?key={q(subsys)}", ep=ep))
 
 
 def prometheus_token():
@@ -171,22 +170,22 @@ def prometheus_token():
     return 0, f"bearer_token: {tok}"
 
 
-def tier_add_minio(name, endpoint, access, secret, bucket, prefix="", region="", ep=None):  # ENC request
+def tier_add_minio(name, endpoint, access, secret, bucket, prefix="", region="", ep=None):
     cfg = {"Version": "v1", "Type": "minio", "Name": name, "MinIO": {"Name": name, "Endpoint": endpoint, "AccessKey": access,
                                                                       "SecretKey": secret, "Bucket": bucket, "Prefix": prefix, "Region": region}}
-    return _rc(admin("PUT", f"{A}/tier", json.dumps(cfg), ep, enc=True))
+    return _rc(admin("PUT", "/api/v1/tiers", json.dumps(cfg), ep))
 
 
 def tier_ls(ep=None):
-    return _rc(admin("GET", f"{A}/tier", ep=ep))
+    return _rc(admin("GET", "/api/v1/tiers", ep=ep))
 
 
 def tier_verify(name, ep=None):
-    return _rc(admin("GET", f"{A}/tier/{q(name)}", ep=ep))
+    return _rc(admin("GET", f"/api/v1/tiers/{q(name)}/verify", ep=ep))
 
 
 def tier_rm(name, ep=None):
-    return _rc(admin("DELETE", f"{A}/tier/{q(name)}", ep=ep))
+    return _rc(admin("DELETE", f"/api/v1/tiers/{q(name)}", ep=ep))
 
 
 def quota_set(bucket, size, ep=None):  # size 0 clears
@@ -199,23 +198,23 @@ def quota_info(bucket, ep=None):
 
 
 def batch_start(yaml_path, ep=None):
-    r = admin("POST", f"{A}/start-job", open(yaml_path, "rb").read(), ep)
-    return _rc(r, f"Successfully started '{r.json().get('type')}' job `{r.json().get('id')}`" if r.status_code == 200 else "")
+    r = admin("POST", "/api/v1/batch/jobs", open(yaml_path, "rb").read(), ep)
+    return _rc(r, f"Successfully started '{r.json().get('type')}' job `{r.json().get('id') or r.json().get('jobId')}`" if r.status_code == 200 else "")
 
 
 def batch_list(ep=None):
-    r = admin("GET", f"{A}/list-jobs", ep=ep)
+    r = admin("GET", "/api/v1/batch/jobs", ep=ep)
     if r.status_code != 200:
         return _rc(r)
     rows = []
     for j in r.json().get("jobs") or []:
-        m = (admin("GET", f"{A}/status-job?jobId={q(j['id'])}", ep=ep).json() or {}).get("LastMetric", {})
+        m = (admin("GET", f"/api/v1/batch/jobs/{q(j['id'])}/status", ep=ep).json() or {}).get("LastMetric", {})
         rows.append(f"{j['id']} {j.get('type')} {j.get('user')} {j.get('started')} {'failed' if m.get('failed') else 'complete' if m.get('complete') else 'running'}")
     return 0, "\n".join(rows)
 
 
 def batch_describe(jid, ep=None):
-    return _rc(admin("GET", f"{A}/describe-job?jobId={q(jid)}", ep=ep))
+    return _rc(admin("GET", f"/api/v1/batch/jobs/{q(jid)}", ep=ep))
 
 
 def heal(bucket, deep=True, ep=None, timeout=300):
@@ -233,8 +232,14 @@ def heal(bucket, deep=True, ep=None, timeout=300):
     return 1, "heal did not finish: " + last[:300]
 
 
+def _pool_id(cmdline, ep=None):
+    """the index of the pool with this command line argument (the path variable carries the index, `by-id=true`)"""
+    r = admin("GET", "/api/v1/pools", ep=ep)
+    return next((p["id"] for p in r.json() if p["cmdline"] == cmdline), -1) if r.status_code == 200 else -1
+
+
 def decom_start(pool, ep=None):
-    return _rc(admin("POST", f"{A}/pools/decommission?pool={q(pool)}", ep=ep))
+    return _rc(admin("POST", f"/api/v1/pools/{_pool_id(pool, ep)}/decommission?by-id=true", ep=ep))
 
 
 def _pool_state(p):
@@ -245,14 +250,14 @@ def _pool_state(p):
 
 def decom_status(pool=None, ep=None):
     """one row per pool: `id cmdline Active|Draining|Complete|Failed|Canceled` (the one pool when named)"""
-    r = admin("GET", f"{A}/pools/status?pool={q(pool)}" if pool else f"{A}/pools/list", ep=ep)
+    r = admin("GET", f"/api/v1/pools/{_pool_id(pool, ep)}?by-id=true" if pool else "/api/v1/pools", ep=ep)
     if r.status_code != 200:
         return _rc(r)
     return 0, "\n".join(f"{p['id']} {p['cmdline']} {_pool_state(p)}" for p in ([r.json()] if pool else r.json()))
 
 
 def rebal(action, ep=None):  # start | status | stop
-    return _rc(admin("GET" if action == "status" else "POST", f"{A}/rebalance/{action}", ep=ep))
+    return _rc(admin({"start": "POST", "status": "GET", "stop": "DELETE"}[action], "/api/v1/rebalance", ep=ep))
 
 
 def repl_add(src, remote_url, replicate="delete,delete-marker,metadata-sync", ep=None):
