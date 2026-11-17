@@ -52,7 +52,7 @@ pub fn consoleLog(console: &dyn Logger, msg: &str, args: &[&dyn std::fmt::Displa
         let mut args: Vec<&dyn std::fmt::Display> = args.to_vec();
         let mut msg: &str = msg;
         let orig: &str = msg;
-        if msg.len() != 0 && args.len() == 0 {
+        if !msg.is_empty() && args.is_empty() {
             args.push(&orig);
             msg = "%s";
         }
@@ -61,7 +61,7 @@ pub fn consoleLog(console: &dyn Logger, msg: &str, args: &[&dyn std::fmt::Displa
         let mut args: Vec<&dyn std::fmt::Display> = args.to_vec();
         let mut msg: &str = msg;
         let orig: &str = msg;
-        if msg.len() != 0 && args.len() == 0 {
+        if !msg.is_empty() && args.is_empty() {
             args.push(&orig);
             msg = "%s";
         }
@@ -86,7 +86,7 @@ pub fn Fatal(err: impl AsLogErr, msg: impl AsRef<str>, data: &[&dyn std::fmt::Di
 
 pub fn fatal(err: &Error, msg: &str, data: &[&dyn std::fmt::Display]) {
     let msg: String = if msg == "" {
-        if data.len() > 0 {
+        if !data.is_empty() {
             fmt_Sprint(data)
         } else {
             "a fatal error".to_string()
@@ -145,8 +145,8 @@ impl Logger for fatalMsg {
         // message itself contains some colored text, we needed
         // to use some ANSI control escapes to cursor color state
         // and freely move in the screen.
-        for line in errMsg.split("\n") {
-            if line.len() == 0 {
+        for line in errMsg.split('\n') {
+            if line.is_empty() {
                 // No more text to print, just quit.
                 break;
             }
