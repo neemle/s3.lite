@@ -41,13 +41,6 @@ pub static standardExcludeCompressExtensions: LazyLock<Vec<String>> = LazyLock::
 pub static standardExcludeCompressContentTypes: LazyLock<Vec<String>> = LazyLock::new(|| ["video/*", "audio/*", "application/zip", "application/x-gzip", "application/x-zip-compressed", " application/x-compress", "application/x-spoon"].iter().map(std::string::ToString::to_string).collect());
 
 
-pub fn globalDeploymentID() -> String {
-    let ptr = app().rt.deployment_id_ptr.load_full();
-    match ptr {
-        None => String::new(),
-        Some(p) => (*p).clone(),
-    }
-}
 
 
 

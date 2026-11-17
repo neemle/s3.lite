@@ -154,7 +154,7 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &C
         }
 
         // Send audit for the lifecycle delete operation
-        auditLogLifecycle(ctx, dobj.clone(), ILMExpiry, tags, traceFn.clone());
+        auditLogLifecycle(&app.rt, ctx, dobj.clone(), (ILMExpiry, tags), traceFn.clone());
 
         let mut eventName = ilmExpiryEventName(&opts.VersionID, &dobj);
         match lcEvent.Action {

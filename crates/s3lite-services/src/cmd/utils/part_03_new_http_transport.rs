@@ -123,7 +123,7 @@ pub fn newContext(app: &AppState, r: &mut http::Request, w: &mut dyn xhttp::Resp
     let bucket = vars.get("bucket").cloned().unwrap_or_default();
     let object = likelyUnescapeGeneric(&vars.get("object").cloned().unwrap_or_default(), url::PathUnescape);
     let reqInfo = logger::ReqInfo {
-        DeploymentID: globalDeploymentID(),
+        DeploymentID: app.rt.deployment_id(),
         RequestID: reqID,
         RemoteHost: handlers::GetSourceIP(r),
         Host: getHostName(&app.rt, &r.Host),
