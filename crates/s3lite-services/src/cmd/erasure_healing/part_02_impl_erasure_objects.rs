@@ -75,7 +75,7 @@ impl erasureObjects {
                         &errs, bucket, object, versionID), Some(err));
                 }
 
-                let readQuorum = match objectQuorumFromMeta(ctx, &partsMetadata, &errs, self.defaultParityCount as i64) {
+                let readQuorum = match objectQuorumFromMeta(ctx, &partsMetadata, &mut errs, self.defaultParityCount as i64) {
                     Ok((rq, _)) => rq,
                     Err(err) => {
                         if dryRun {

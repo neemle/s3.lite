@@ -240,13 +240,13 @@ impl erasureObjects {
                 toEncode = Box::new(s3lite_rt::io::ReadAhead::spawn_async(data.clone_reader(), 2, fi.Erasure.BlockSize as usize));
             }
             let enc = erasure.Encode(&GlobalContext, &mut *toEncode, &mut writers, &mut buffer, writeQuorum as i64).await;
-            let closeErrs = closeBitrotWriters(&mut writers).await;
+            let mut closeErrs = closeBitrotWriters(&mut writers).await;
             let n = match enc {
                 Ok(n) => n,
                 Err(erasureErr) => return Err(toObjectErr(erasureErr, &[bucket, object])),
             };
 
-            if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &closeErrs, &g14_ignoredTargets(), writeQuorum as i64) {
+            if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &mut closeErrs, &g14_ignoredTargets(), writeQuorum as i64) {
                 return Err(toObjectErr(closeErr, &[bucket, object]));
             }
 

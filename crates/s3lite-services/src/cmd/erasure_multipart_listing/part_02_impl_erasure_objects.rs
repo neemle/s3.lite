@@ -78,9 +78,9 @@ impl erasureObjects {
                 return Ok((oldest, false, true));
             }
         }
-        let (readQuorum, _) = objectQuorumFromMeta(&s.ctx, &metadata, &errs, self.defaultParityCount as i64)?;
+        let (readQuorum, _) = objectQuorumFromMeta(&s.ctx, &metadata, &mut errs, self.defaultParityCount as i64)?;
         let (_, modTime, etag) = listOnlineDisks(&disks, &metadata, &errs, readQuorum);
-        if let Some(err) = reduceReadQuorumErrs(&s.ctx, &errs, &objectOpIgnoredErrs, readQuorum) {
+        if let Some(err) = reduceReadQuorumErrs(&s.ctx, &mut errs, &objectOpIgnoredErrs, readQuorum) {
             return Err(err);
         }
         let fi = pickValidFileInfo(&s.ctx, &metadata, modTime, &etag, readQuorum)?;

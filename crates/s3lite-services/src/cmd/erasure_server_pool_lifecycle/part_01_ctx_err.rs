@@ -99,9 +99,8 @@ impl erasureObjects {
         }
 
         let quorumMetas: std::cell::RefCell<Vec<FileInfo>> = std::cell::RefCell::new(vec![FileInfo::default(); disks.len()]);
-        let quorumErrs: Vec<Option<Error>> = (0..disks.len()).map(|_| None).collect();
         let merged = match authoritativeHistory(ctx, &metas, &metaVs, metaV, majority, &|ver: &xlMetaV2ShallowVersion, metaV: u8| -> usize {
-            self.versionReadQuorum(ctx, bucket, object, ver, metaV, &mut quorumMetas.borrow_mut(), &quorumErrs)
+            self.versionReadQuorum(ctx, bucket, object, ver, metaV, &mut quorumMetas.borrow_mut())
         }) {
             Ok(m) => m,
             Err(err) => return Err(toObjectErr(err, &[bucket, object])),

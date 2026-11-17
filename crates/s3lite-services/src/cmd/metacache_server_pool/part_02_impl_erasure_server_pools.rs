@@ -215,7 +215,7 @@ impl erasureServerPools {
             if s3lite_errkit::is_stream_end(err) || isAllNotFound(std::slice::from_ref(&g[i])) {
                 return Ok(());
             }
-            Err(shareErr(&mut g[i]).unwrap())
+            Err(s3lite_errkit::share_slot(&mut g[i]).unwrap())
         };
         let mut resolver = |group: Vec<metaCacheEntry>| -> BoxFuture<'_, Result<Option<metaCacheEntry>>> {
             let z2 = z.clone();

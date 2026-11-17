@@ -85,3 +85,18 @@ pub fn dup_io(err: &std::io::Error) -> std::io::Error {
         None => std::io::Error::new(err.kind(), err.to_string()),
     }
 }
+
+/// A copy of the failure held in `slot`, for a second owner: the failure moves behind a [`Shared`] that stays in `slot`
+/// and backs the returned copy as well. Sharing again an error that already is a [`Shared`] adds no wrapper.
+pub fn share_slot(slot: &mut Option<anyhow::Error>) -> Option<anyhow::Error> {
+    slot.take().map(|err| {
+        let shared = err.downcast::<Shared>().unwrap_or_else(Shared::new);
+        *slot = Some(shared.error());
+        shared.error()
+    })
+}
+
+/// [`share_slot`] for every slot (the per-drive errors of a quorum operation).
+pub fn share_slots(slots: &mut [Option<anyhow::Error>]) -> Vec<Option<anyhow::Error>> {
+    slots.iter_mut().map(share_slot).collect()
+}

@@ -124,9 +124,9 @@ pub fn authoritativeHistory(ctx: &Ctx, metas: &[Vec<xlMetaV2ShallowVersion>], me
 impl erasureObjects {
     // versionReadQuorum returns the read quorum of the metadata of ver, as
     // objectQuorumFromMeta derives it when all drives of the set hold it, or
-    // more than the drives when its metadata cannot be read. metaArr and errs
-    // have one entry for each drive; errs stays nil.
-    pub fn versionReadQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, ver: &xlMetaV2ShallowVersion, metaV: u8, metaArr: &mut Vec<FileInfo>, errs: &Vec<Option<Error>>) -> usize {
+    // more than the drives when its metadata cannot be read. metaArr has one entry
+    // for each drive; no drive has an error.
+    pub fn versionReadQuorum(&self, ctx: &Ctx, bucket: &str, object: &str, ver: &xlMetaV2ShallowVersion, metaV: u8, metaArr: &mut Vec<FileInfo>) -> usize {
         let mut v = xlMetaV2Version::default();
         if let Err(_) = v.unmarshalV(metaV, &ver.meta) {
             return metaArr.len() + 1;
@@ -138,7 +138,8 @@ impl erasureObjects {
         for i in 0..metaArr.len() {
             metaArr[i] = fi.clone();
         }
-        match objectQuorumFromMeta(ctx, metaArr, errs, self.defaultParityCount as i64) {
+        let mut errs: Vec<Option<Error>> = (0..metaArr.len()).map(|_| None).collect();
+        match objectQuorumFromMeta(ctx, metaArr, &mut errs, self.defaultParityCount as i64) {
             Ok((readQuorum, _)) => readQuorum as usize,
             Err(_) => metaArr.len() + 1,
         }

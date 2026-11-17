@@ -152,9 +152,9 @@ pub async fn writeAllMetadataWithRevert(ctx: &Ctx, disks: &[Option<Arc<dyn Stora
     }
 
     // Wait for all the routines.
-    let mErrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
+    let mut mErrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
 
-    let err = reduceWriteQuorumErrs(ctx, &mErrs, &objectOpIgnoredErrs, quorum);
+    let err = reduceWriteQuorumErrs(ctx, &mut mErrs, &objectOpIgnoredErrs, quorum);
     if err.is_some() && revert {
         let mut ng = Vec::new();
         for index in 0..disks.len() {
@@ -258,7 +258,7 @@ pub fn listObjectParities(partsMetadata: &[FileInfo], errs: &[Option<Error>]) ->
 // Returns per object readQuorum and writeQuorum
 // readQuorum is the min required disks to read data.
 // writeQuorum is the min required disks to write data.
-pub fn objectQuorumFromMeta(ctx: &Ctx, partsMetaData: &[FileInfo], errs: &[Option<Error>], defaultParityCount: i64) -> Result<(i64, i64)> {
+pub fn objectQuorumFromMeta(ctx: &Ctx, partsMetaData: &[FileInfo], errs: &mut [Option<Error>], defaultParityCount: i64) -> Result<(i64, i64)> {
     // There should be at least half correct entries, if not return failure
     let mut expectedRQuorum = (partsMetaData.len() / 2) as i64;
     if defaultParityCount == 0 {

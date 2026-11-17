@@ -88,7 +88,7 @@ impl erasureObjects {
                 None => false,
                 Some(best) => {
                     best.count >= majority &&
-                        best.count >= er.versionReadQuorum(ctx, bucket, object, &best.ver, best.metaV, &mut vec![FileInfo::default(); n], &(0..n).map(|_| None).collect::<Vec<Option<Error>>>())
+                        best.count >= er.versionReadQuorum(ctx, bucket, object, &best.ver, best.metaV, &mut vec![FileInfo::default(); n])
                 }
             };
             (bestKey, ok)

@@ -54,7 +54,7 @@ impl erasureObjects {
             }, index);
         }
         // return errors if any during deletion
-        match reduceWriteQuorumErrs(&GlobalContext, &g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
+        match reduceWriteQuorumErrs(&GlobalContext, &mut g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
             Some(e) => Err(e),
             None => Ok(()),
         }
@@ -236,7 +236,7 @@ impl erasureObjects {
                     diskErrs[i] = delObjErrs[i][objIndex].take();
                 }
             }
-            let mut err = reduceWriteQuorumErrs(&GlobalContext, &diskErrs, &g14_ignoredTargets(), writeQuorums[objIndex]);
+            let mut err = reduceWriteQuorumErrs(&GlobalContext, &mut diskErrs, &g14_ignoredTargets(), writeQuorums[objIndex]);
             if err.is_none() {
                 dobjects[objIndex].found = true;
             } else if (isErrVersionNotFound(err.as_ref().unwrap()) || isErrObjectNotFound(err.as_ref().unwrap()))
@@ -299,7 +299,7 @@ impl erasureObjects {
             }, index);
         }
 
-        match reduceWriteQuorumErrs(&GlobalContext, &g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
+        match reduceWriteQuorumErrs(&GlobalContext, &mut g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
             Some(e) => Err(e),
             None => Ok(()),
         }
@@ -332,7 +332,7 @@ impl erasureObjects {
         }
 
         // return errors if any during deletion
-        match reduceWriteQuorumErrs(&GlobalContext, &g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
+        match reduceWriteQuorumErrs(&GlobalContext, &mut g.Wait().await, &g14_ignoredTargets(), writeQuorum) {
             Some(e) => Err(e),
             None => Ok(()),
         }

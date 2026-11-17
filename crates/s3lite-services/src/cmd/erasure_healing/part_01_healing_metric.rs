@@ -163,8 +163,8 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
         });
     }
 
-    let gerrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
-    if let Some(err) = reduceReadQuorumErrs(ctx, &gerrs, &s3lite_errkit::as_matchers(&bucketMetadataOpIgnoredErrs[..]), readQuorum) {
+    let mut gerrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
+    if let Some(err) = reduceReadQuorumErrs(ctx, &mut gerrs, &s3lite_errkit::as_matchers(&bucketMetadataOpIgnoredErrs[..]), readQuorum) {
         return Err(err);
     }
 

@@ -22,50 +22,50 @@ fn t(sec: i64) -> Timestamp {
 
 #[test]
 fn reduce_errs_picks_the_most_frequent_answer_and_prefers_success_on_ties() {
-    let errs = vec![
+    let mut errs = vec![
         None,
         some(SE::DiskNotFound),
         some(SE::DiskNotFound),
         None,
         some(SE::FileNotFound),
     ];
-    let (n, e) = reduceErrs(&errs, &[]);
+    let (n, e) = reduceErrs(&mut errs, &[]);
     assert_eq!(n, 2);
     assert!(e.is_none(), "a tie between success and an error is resolved to success");
 
-    let errs = vec![some(SE::DiskNotFound), some(SE::DiskNotFound), None];
-    let (n, e) = reduceErrs(&errs, &[]);
+    let mut errs = vec![some(SE::DiskNotFound), some(SE::DiskNotFound), None];
+    let (n, e) = reduceErrs(&mut errs, &[]);
     assert_eq!(n, 2);
     assert!(SE::DiskNotFound.matches(&e.unwrap()));
 }
 
 #[test]
 fn reduce_errs_skips_ignored_errors() {
-    let errs = vec![
+    let mut errs = vec![
         some(SE::DiskNotFound),
         some(SE::DiskNotFound),
         some(SE::DiskNotFound),
         None,
     ];
-    let (n, e) = reduceErrs(&errs, &objectOpIgnoredErrs);
+    let (n, e) = reduceErrs(&mut errs, &objectOpIgnoredErrs);
     assert_eq!((n, e.is_none()), (1, true), "offline drives do not vote");
 }
 
 #[test]
 fn quorum_reducers_return_the_quorum_error_when_the_vote_is_too_thin() {
-    let errs = vec![
+    let mut errs = vec![
         None,
         None,
         some(SE::FileNotFound),
         some(SE::FileNotFound),
         some(SE::DiskNotFound),
     ];
-    let e = reduceReadQuorumErrs(&ctx(), &errs, &[], 3).expect("2 votes are below quorum 3");
+    let e = reduceReadQuorumErrs(&ctx(), &mut errs, &[], 3).expect("2 votes are below quorum 3");
     assert!(ErasureError::ReadQuorum.matches(&e), "{e:?}");
-    let e = reduceWriteQuorumErrs(&ctx(), &errs, &[], 3).expect("below write quorum");
+    let e = reduceWriteQuorumErrs(&ctx(), &mut errs, &[], 3).expect("below write quorum");
     assert!(ErasureError::WriteQuorum.matches(&e), "{e:?}");
     assert!(
-        reduceReadQuorumErrs(&ctx(), &errs, &[], 2).is_none(),
+        reduceReadQuorumErrs(&ctx(), &mut errs, &[], 2).is_none(),
         "success wins a tie at quorum 2"
     );
 }
@@ -74,7 +74,7 @@ fn quorum_reducers_return_the_quorum_error_when_the_vote_is_too_thin() {
 fn a_cancelled_context_beats_the_vote() {
     let c = ctx();
     c.cancel();
-    let e = reduceReadQuorumErrs(&c, &[None, None, None], &[], 1).expect("cancelled");
+    let e = reduceReadQuorumErrs(&c, &mut [None, None, None], &[], 1).expect("cancelled");
     assert!(s3lite_ctx::is_canceled(&e), "{e:?}");
 }
 
@@ -125,15 +125,15 @@ fn metas(n: usize, data: isize, parity: isize) -> Vec<FileInfo> {
 #[test]
 fn object_quorum_comes_from_the_common_parity() {
     let ms = metas(6, 4, 2);
-    let errs: Vec<Option<anyhow::Error>> = (0..6).map(|_| None).collect();
+    let mut errs: Vec<Option<anyhow::Error>> = (0..6).map(|_| None).collect();
     assert_eq!(listObjectParities(&ms, &errs), vec![2; 6]);
-    let (rq, wq) = objectQuorumFromMeta(&ctx(), &ms, &errs, 2).unwrap();
+    let (rq, wq) = objectQuorumFromMeta(&ctx(), &ms, &mut errs, 2).unwrap();
     assert_eq!((rq, wq), (4, 4));
 
     // an even split adds one to the write quorum
     let ms = metas(4, 2, 2);
-    let errs: Vec<Option<anyhow::Error>> = (0..4).map(|_| None).collect();
-    assert_eq!(objectQuorumFromMeta(&ctx(), &ms, &errs, 2).unwrap(), (2, 3));
+    let mut errs: Vec<Option<anyhow::Error>> = (0..4).map(|_| None).collect();
+    assert_eq!(objectQuorumFromMeta(&ctx(), &ms, &mut errs, 2).unwrap(), (2, 3));
 }
 
 #[test]
@@ -143,21 +143,21 @@ fn object_quorum_fails_without_enough_valid_copies() {
     for i in 0..4 {
         errs[i] = some(SE::FileNotFound);
     }
-    assert!(objectQuorumFromMeta(&ctx(), &ms, &errs, 2).is_err());
+    assert!(objectQuorumFromMeta(&ctx(), &ms, &mut errs, 2).is_err());
 
     // all answers are fine but none carries valid erasure info
     let blank = vec![FileInfo::default(); 6];
-    let none: Vec<Option<anyhow::Error>> = (0..6).map(|_| None).collect();
-    assert!(objectQuorumFromMeta(&ctx(), &blank, &none, 2).is_err());
+    let mut none: Vec<Option<anyhow::Error>> = (0..6).map(|_| None).collect();
+    assert!(objectQuorumFromMeta(&ctx(), &blank, &mut none, 2).is_err());
 }
 
 #[test]
 fn parity_zero_expects_every_copy() {
     let ms = metas(4, 4, 0);
     let mut errs: Vec<Option<anyhow::Error>> = (0..4).map(|_| None).collect();
-    assert_eq!(objectQuorumFromMeta(&ctx(), &ms, &errs, 0).unwrap(), (4, 4));
+    assert_eq!(objectQuorumFromMeta(&ctx(), &ms, &mut errs, 0).unwrap(), (4, 4));
     errs[0] = some(SE::DiskNotFound);
-    assert!(objectQuorumFromMeta(&ctx(), &ms, &errs, 0).is_err());
+    assert!(objectQuorumFromMeta(&ctx(), &ms, &mut errs, 0).is_err());
 }
 
 #[test]

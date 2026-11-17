@@ -123,14 +123,14 @@ impl erasureObjects {
             }
 
             let enc = erasure.Encode(&GlobalContext, &mut *toEncode, &mut writers, &mut buffer, writeQuorum as i64).await;
-            let closeErrs = closeBitrotWriters(&mut writers).await;
+            let mut closeErrs = closeBitrotWriters(&mut writers).await;
             let n = match enc {
                 Ok(n) => n,
                 Err(err) => {
                     return Err(toObjectErr(err, &[bucket, object]));
                 }
             };
-            if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &closeErrs, &objectOpIgnoredErrs, writeQuorum as i64) {
+            if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &mut closeErrs, &objectOpIgnoredErrs, writeQuorum as i64) {
                 return Err(toObjectErr(closeErr, &[bucket, object]));
             }
 
@@ -321,7 +321,7 @@ impl erasureObjects {
             }, index);
         }
 
-        if let Some(err) = reduceReadQuorumErrs(&GlobalContext, &g.Wait().await, &objectOpIgnoredErrs, readQuorum as i64) {
+        if let Some(err) = reduceReadQuorumErrs(&GlobalContext, &mut g.Wait().await, &objectOpIgnoredErrs, readQuorum as i64) {
             return Err(err);
         }
 

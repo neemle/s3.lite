@@ -101,7 +101,7 @@ impl erasureObjects {
             let storageDisks = self.getDisks();
 
             let metaArr: Vec<FileInfo>;
-            let errs: Vec<Option<Error>>;
+            let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
             if srcOpts.VersionID != "" {
@@ -115,7 +115,7 @@ impl erasureObjects {
             }
             let mut metaArr = metaArr;
 
-            let (readQuorum, writeQuorum) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &errs, self.defaultParityCount as i64) {
+            let (readQuorum, writeQuorum) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &mut errs, self.defaultParityCount as i64) {
                 Ok(v) => v,
                 Err(mut err) => {
                     if shouldCheckForDangling(&err, &errs, srcBucket, self.sys()) {

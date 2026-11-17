@@ -341,9 +341,9 @@ impl erasureObjects {
         }
 
         // Wait for all renames to finish.
-        let errs = g.Wait().await;
+        let mut errs = g.Wait().await;
 
-        let err = reduceWriteQuorumErrs(&GlobalContext, &errs, &objectOpIgnoredErrs, writeQuorum as i64);
+        let err = reduceWriteQuorumErrs(&GlobalContext, &mut errs, &objectOpIgnoredErrs, writeQuorum as i64);
         if err.is_some() {
             self.cleanupMultipartPath(&paths).await;
         }

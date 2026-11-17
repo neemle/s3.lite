@@ -11,11 +11,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::errors;
 use super::*;
 
-// clone of an error value (anyhow::Error is not Clone)
-pub fn cloneErr(e: &Option<Error>) -> Option<Error> {
-    e.as_ref().map(|e| OwnedErr(&e))
-}
-
 // The peerS3Client port lives in s3lite-ports (ports::cluster); re-exported here so `cmd::peerS3Client` keeps resolving.
 pub use s3lite_ports::ports::cluster::peerS3Client;
 

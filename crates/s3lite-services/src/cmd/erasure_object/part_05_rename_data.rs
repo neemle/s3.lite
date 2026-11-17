@@ -64,9 +64,9 @@ pub async fn renameData(disks: &Vec<Option<Arc<dyn StorageAPI>>>, srcBucket: &st
     }
 
     // Wait for all renames to finish.
-    let errs = g.Wait().await;
+    let mut errs = g.Wait().await;
 
-    let mut err = reduceWriteQuorumErrs(&GlobalContext, &errs, &g14_ignoredTargets(), writeQuorum);
+    let mut err = reduceWriteQuorumErrs(&GlobalContext, &mut errs, &g14_ignoredTargets(), writeQuorum);
     if err.as_ref().map(|e| s3lite_errkit::has(e, &StorageError::CommitMetaMissing)).unwrap_or(false) {
         // Commit metadata went missing on a quorum of drives; the write
         // did not commit. Return a 503 class error so clients retry
@@ -206,13 +206,13 @@ impl erasureObjects {
 
         let mut toEncode = data.clone_reader();
         let enc = erasure.Encode(&GlobalContext, &mut toEncode, &mut writers, &mut buffer, writeQuorum as i64).await;
-        let closeErrs = closeBitrotWriters(&mut writers).await;
+        let mut closeErrs = closeBitrotWriters(&mut writers).await;
         let n = match enc {
             Ok(n) => n,
             Err(erasureErr) => return Err(toObjectErr(erasureErr, &[self.sys().meta(), key])),
         };
 
-        if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &closeErrs, &g14_ignoredTargets(), writeQuorum as i64) {
+        if let Some(closeErr) = reduceWriteQuorumErrs(&GlobalContext, &mut closeErrs, &g14_ignoredTargets(), writeQuorum as i64) {
             return Err(toObjectErr(closeErr, &[self.sys().meta(), key]));
         }
 

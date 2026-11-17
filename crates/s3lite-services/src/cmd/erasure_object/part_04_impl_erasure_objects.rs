@@ -187,7 +187,7 @@ impl erasureObjects {
             minDisks += 1;
         }
 
-        let calcQuorum = |metaArr: &Vec<FileInfo>, errs: &Vec<Option<Error>>| -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>, Timestamp, String)> {
+        let calcQuorum = |metaArr: &Vec<FileInfo>, errs: &mut Vec<Option<Error>>| -> Result<(FileInfo, Vec<FileInfo>, Vec<Option<Arc<dyn StorageAPI>>>, Timestamp, String)> {
             let (readQuorum, _) = objectQuorumFromMeta(&GlobalContext, metaArr, errs, self.defaultParityCount as i64)?;
             if let Some(e) = reduceReadQuorumErrs(&GlobalContext, errs, &g14_ignoredTargets(), readQuorum) {
                 return Err(e);
@@ -254,7 +254,8 @@ impl erasureObjects {
                     let m = pickLatestQuorumFilesInfo(rawArr, errs, bucket, object, readData, opts.InclFreeVersions);
                     res = calcQuorum(&m, errs);
                 } else {
-                    res = calcQuorum(&g.1, &g.2);
+                    let gm = &mut *g;
+                    res = calcQuorum(&gm.1, &mut gm.2);
                 }
             }
             match res {
@@ -285,7 +286,7 @@ impl erasureObjects {
                 let mut g = rw.lock().unwrap();
                 let m = g.1.clone();
                 // Go shares the errs slice with the still-running reader goroutines (and the MRF check): share each failure instead of taking it.
-                let e2: Vec<Option<Error>> = shareErrs(&mut g.2);
+                let e2: Vec<Option<Error>> = s3lite_errkit::share_slots(&mut g.2);
                 (m, e2)
             };
             // We can only look for dangling if we received all the responses, if we did

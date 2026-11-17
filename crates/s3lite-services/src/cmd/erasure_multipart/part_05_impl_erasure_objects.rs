@@ -164,7 +164,7 @@ pub async fn readParts(disks: &Vec<Option<Arc<dyn StorageAPI>>>, bucket: &str, p
         }, index);
     }
 
-    if let Some(err) = reduceReadQuorumErrs(&GlobalContext, &g.Wait().await, &objectOpIgnoredErrs, readQuorum as i64) {
+    if let Some(err) = reduceReadQuorumErrs(&GlobalContext, &mut g.Wait().await, &objectOpIgnoredErrs, readQuorum as i64) {
         return Err(err);
     }
 

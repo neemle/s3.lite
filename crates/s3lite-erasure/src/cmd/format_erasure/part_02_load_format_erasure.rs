@@ -162,10 +162,10 @@ pub async fn saveFormatErasureAll(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Stor
         }
         writeFormatErasure(storageDisks[index].as_ref(), formats[index].as_ref(), sys).await.err()
     });
-    let errs = futures::future::join_all(futs).await;
+    let mut errs = futures::future::join_all(futs).await;
 
     // Wait for the routines to finish.
-    match reduceWriteQuorumErrs(ctx, &errs, &[], storageDisks.len() as i64) {
+    match reduceWriteQuorumErrs(ctx, &mut errs, &[], storageDisks.len() as i64) {
         Some(err) => Err(err),
         None => Ok(()),
     }

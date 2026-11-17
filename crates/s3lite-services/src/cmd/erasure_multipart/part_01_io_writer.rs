@@ -65,10 +65,10 @@ impl erasureObjects {
             let storageDisks = self.getDisks();
 
             // Read metadata associated with the object from all disks.
-            let (partsMetadata, errs) = readAllFileInfo(&GlobalContext, &storageDisks, bucket, self.sys().multipart(),
+            let (partsMetadata, mut errs) = readAllFileInfo(&GlobalContext, &storageDisks, bucket, self.sys().multipart(),
                 &uploadIDPath, "", false, false).await;
 
-            let (readQuorum, writeQuorum) = objectQuorumFromMeta(&GlobalContext, &partsMetadata, &errs, self.defaultParityCount as i64)?;
+            let (readQuorum, writeQuorum) = objectQuorumFromMeta(&GlobalContext, &partsMetadata, &mut errs, self.defaultParityCount as i64)?;
 
             if readQuorum < 0 {
                 return Err(anyhow::Error::new(ErasureError::ReadQuorum));
@@ -87,9 +87,9 @@ impl erasureObjects {
             let (_, modTime, etag) = listOnlineDisks(&storageDisks, &partsMetadata, &errs, quorum);
 
             let err = if write {
-                reduceWriteQuorumErrs(&GlobalContext, &errs, &objectOpIgnoredErrs, writeQuorum)
+                reduceWriteQuorumErrs(&GlobalContext, &mut errs, &objectOpIgnoredErrs, writeQuorum)
             } else {
-                reduceReadQuorumErrs(&GlobalContext, &errs, &objectOpIgnoredErrs, readQuorum)
+                reduceReadQuorumErrs(&GlobalContext, &mut errs, &objectOpIgnoredErrs, readQuorum)
             };
             if let Some(err) = err {
                 return Err(err);

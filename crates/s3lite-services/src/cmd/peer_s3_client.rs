@@ -130,18 +130,18 @@ impl S3PeerSys {
             }, idx);
         }
 
-        let errs = g.Wait().await;
+        let mut errs = g.Wait().await;
 
         let mut poolErrs: Vec<Option<Error>> = Vec::new();
         for poolIdx in 0..sys.poolsCount {
             let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
             for (i, client) in sys.peerClients.iter().enumerate() {
                 if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
+                    perPoolErrs.push(s3lite_errkit::share_slot(&mut errs[i]));
                 }
             }
             let quorum = perPoolErrs.len() / 2;
-            poolErrs.push(reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, quorum as i64));
+            poolErrs.push(reduceWriteQuorumErrs(ctx, &mut perPoolErrs, &ignored, quorum as i64));
         }
 
         if !opts.Recreate {
@@ -168,23 +168,24 @@ impl S3PeerSys {
             }, idx);
         }
 
-        let errs = g.Wait().await;
+        let mut errs = g.Wait().await;
         let healBucketResults = healBucketResults.lock().clone();
 
         for poolIdx in 0..sys.poolsCount {
             let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
             for (i, client) in sys.peerClients.iter().enumerate() {
                 if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
+                    perPoolErrs.push(s3lite_errkit::share_slot(&mut errs[i]));
                 }
             }
             let quorum = perPoolErrs.len() / 2;
-            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, quorum as i64) {
+            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &mut perPoolErrs, &ignored, quorum as i64) {
                 return Err(poolErr);
             }
         }
 
-        if let Some(healBucketErr) = reduceWriteQuorumErrs(ctx, &errs, &ignored, (errs.len() / 2 + 1) as i64) {
+        let healQuorum = (errs.len() / 2 + 1) as i64;
+        if let Some(healBucketErr) = reduceWriteQuorumErrs(ctx, &mut errs, &ignored, healQuorum) {
             return Err(toObjectErr(healBucketErr, &[bucket]));
         }
 
@@ -229,7 +230,7 @@ impl S3PeerSys {
             }, idx);
         }
 
-        let errs = g.Wait().await;
+        let mut errs = g.Wait().await;
         let nodeBuckets = nodeBuckets.lock().clone();
 
         // The list of buckets in a map to avoid duplication
@@ -239,11 +240,11 @@ impl S3PeerSys {
             let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
             for (i, client) in sys.peerClients.iter().enumerate() {
                 if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
+                    perPoolErrs.push(s3lite_errkit::share_slot(&mut errs[i]));
                 }
             }
             let quorum = perPoolErrs.len() / 2;
-            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, quorum as i64) {
+            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &mut perPoolErrs, &ignored, quorum as i64) {
                 return Err(poolErr);
             }
 
@@ -319,18 +320,18 @@ impl S3PeerSys {
             }, idx);
         }
 
-        let errs = g.Wait().await;
+        let mut errs = g.Wait().await;
         let bucketInfos = bucketInfos.lock().clone();
 
         for poolIdx in 0..sys.poolsCount {
             let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
             for (i, client) in sys.peerClients.iter().enumerate() {
                 if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
+                    perPoolErrs.push(s3lite_errkit::share_slot(&mut errs[i]));
                 }
             }
             let quorum = perPoolErrs.len() / 2;
-            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, quorum as i64) {
+            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &mut perPoolErrs, &ignored, quorum as i64) {
                 return Err(poolErr);
             }
         }
@@ -361,16 +362,17 @@ impl S3PeerSys {
                 client.MakeBucket(&ctx, &bucket, opts).await
             }, idx);
         }
-        let errs = g.Wait().await;
+        let mut errs = g.Wait().await;
 
         for poolIdx in 0..sys.poolsCount {
             let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
             for (i, client) in sys.peerClients.iter().enumerate() {
                 if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
+                    perPoolErrs.push(s3lite_errkit::share_slot(&mut errs[i]));
                 }
             }
-            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, (perPoolErrs.len() / 2 + 1) as i64) {
+            let quorum = (perPoolErrs.len() / 2 + 1) as i64;
+            if let Some(poolErr) = reduceWriteQuorumErrs(ctx, &mut perPoolErrs, &ignored, quorum) {
                 return Err(toObjectErr(poolErr, &[bucket]));
             }
         }
@@ -392,16 +394,17 @@ impl S3PeerSys {
                 client.DeleteBucket(&ctx, &bucket, opts).await
             }, idx);
         }
-        let errs = g.Wait().await;
+        let mut errs = g.Wait().await;
 
         for poolIdx in 0..sys.poolsCount {
             let mut perPoolErrs: Vec<Option<Error>> = Vec::with_capacity(sys.peerClients.len());
             for (i, client) in sys.peerClients.iter().enumerate() {
                 if client.as_ref().unwrap().GetPools().contains(&(poolIdx as i64)) {
-                    perPoolErrs.push(cloneErr(&errs[i]));
+                    perPoolErrs.push(s3lite_errkit::share_slot(&mut errs[i]));
                 }
             }
-            let poolErr = reduceWriteQuorumErrs(ctx, &perPoolErrs, &ignored, (perPoolErrs.len() / 2 + 1) as i64);
+            let quorum = (perPoolErrs.len() / 2 + 1) as i64;
+            let poolErr = reduceWriteQuorumErrs(ctx, &mut perPoolErrs, &ignored, quorum);
             if let Some(poolErr) = poolErr
                 && !s3lite_errkit::has(&poolErr, &StorageError::VolumeNotFound) {
                     if !opts.NoRecreate {

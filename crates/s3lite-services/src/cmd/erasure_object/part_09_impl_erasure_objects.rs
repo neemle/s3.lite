@@ -49,7 +49,7 @@ impl erasureObjects {
             let disks = self.getDisks();
 
             let metaArr: Vec<FileInfo>;
-            let errs: Vec<Option<Error>>;
+            let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
             if opts.VersionID != "" {
@@ -62,7 +62,7 @@ impl erasureObjects {
                 errs = e;
             }
 
-            let (readQuorum, _) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &errs, self.defaultParityCount as i64) {
+            let (readQuorum, _) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &mut errs, self.defaultParityCount as i64) {
                 Ok(v) => v,
                 Err(mut err) => {
                     if shouldCheckForDangling(&err, &errs, bucket, self.sys()) {
@@ -137,7 +137,7 @@ impl erasureObjects {
             let disks = self.getDisks();
 
             let metaArr: Vec<FileInfo>;
-            let errs: Vec<Option<Error>>;
+            let mut errs: Vec<Option<Error>>;
 
             // Read metadata associated with the object from all disks.
             if opts.VersionID != "" {
@@ -150,7 +150,7 @@ impl erasureObjects {
                 errs = e;
             }
 
-            let (readQuorum, _) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &errs, self.defaultParityCount as i64) {
+            let (readQuorum, _) = match objectQuorumFromMeta(&GlobalContext, &metaArr, &mut errs, self.defaultParityCount as i64) {
                 Ok(v) => v,
                 Err(mut err) => {
                     if shouldCheckForDangling(&err, &errs, bucket, self.sys()) {
@@ -226,9 +226,9 @@ impl erasureObjects {
         }
 
         // Wait for all the routines.
-        let mErrs = g.Wait().await;
+        let mut mErrs = g.Wait().await;
 
-        match reduceWriteQuorumErrs(&GlobalContext, &mErrs, &g14_ignoredTargets(), fi.WriteQuorum(self.defaultWQuorum() as isize) as i64) {
+        match reduceWriteQuorumErrs(&GlobalContext, &mut mErrs, &g14_ignoredTargets(), fi.WriteQuorum(self.defaultWQuorum() as isize) as i64) {
             Some(e) => Err(e),
             None => Ok(()),
         }

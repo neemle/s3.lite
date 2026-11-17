@@ -330,7 +330,7 @@ impl erasureObjects {
                     errs[index] = err;
                 }
             }
-            if let Some(err) = reduceWriteQuorumErrs(ctx, &errs, &objectOpIgnoredErrs, writeQuorum as i64) {
+            if let Some(err) = reduceWriteQuorumErrs(ctx, &mut errs, &objectOpIgnoredErrs, writeQuorum as i64) {
                 self.addPartial(bucket, object, versionID);
                 return Err(err);
             }

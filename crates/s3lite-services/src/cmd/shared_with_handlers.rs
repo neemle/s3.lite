@@ -970,7 +970,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
             let bucket = bucket.to_string();
             let beforeState = beforeState.clone();
             let afterState = afterState.clone();
-            let errIndex = cloneErr(&errs[index]);
+            let errIndex = s3lite_errkit::share_slot(&mut errs[index]);
             g.Go(async move {
                 if beforeState.lock()[index] == madmin::DriveStateMissing {
                     let err = localDrive.unwrap().MakeVol(&ctx, bucket.to_string()).await;
@@ -1035,9 +1035,9 @@ pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, o
         }, index);
     }
 
-    let errs = g.Wait().await;
+    let mut errs = g.Wait().await;
     let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    if let Some(err) = reduceReadQuorumErrs(ctx, &errs, &ignored, (localDrives.len() / 2) as i64) {
+    if let Some(err) = reduceReadQuorumErrs(ctx, &mut errs, &ignored, (localDrives.len() / 2) as i64) {
         return Err(err);
     }
 
@@ -1077,9 +1077,9 @@ pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
         }, index);
     }
 
-    let errs = g.Wait().await;
+    let mut errs = g.Wait().await;
     let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    reduceWriteQuorumErrs(ctx, &errs, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
+    reduceWriteQuorumErrs(ctx, &mut errs, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
 pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()> {
@@ -1099,9 +1099,9 @@ pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
         }, index);
     }
 
-    let waited = g.Wait().await;
+    let mut waited = g.Wait().await;
     let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
-    reduceWriteQuorumErrs(ctx, &waited, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
+    reduceWriteQuorumErrs(ctx, &mut waited, &ignored, ((localDrives.len() / 2) + 1) as i64).map_or(Ok(()), Err)
 }
 
 pub fn newHTTPServerFn() -> Option<Arc<xhttp::Server>> {

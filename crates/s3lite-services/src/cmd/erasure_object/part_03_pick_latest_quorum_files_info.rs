@@ -220,9 +220,9 @@ impl erasureObjects {
         // Keep the same latest-version and actual object parity quorum as GET,
         // without its opportunistic dangling deletion or generic NotFound mapping.
         let meta = pickLatestQuorumFilesInfo(&raw, &mut errs, bucket, object, false, false);
-        let qres = objectQuorumFromMeta(&GlobalContext, &meta, &errs, self.defaultParityCount as i64);
+        let qres = objectQuorumFromMeta(&GlobalContext, &meta, &mut errs, self.defaultParityCount as i64);
         let (quorum, qerr) = match qres {
-            Ok((q, _)) => (q, reduceReadQuorumErrs(&GlobalContext, &errs, &g14_ignoredTargets(), q)),
+            Ok((q, _)) => (q, reduceReadQuorumErrs(&GlobalContext, &mut errs, &g14_ignoredTargets(), q)),
             Err(e) => (0, Some(e)),
         };
         if qerr.is_some() {

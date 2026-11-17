@@ -98,53 +98,59 @@ pub fn reduceCommonDataDir(dataDirs: &[String], writeQuorum: i64) -> String {
 // golang's map orders keys. This doesn't affect correctness as long as quorum
 // value is greater than or equal to simple majority, since none of the equally
 // maximal values would occur quorum or more number of times.
-pub fn reduceErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> (i64, Option<Error>) {
-    // map[error]int, keyed by the error's identity (its message), insertion ordered
-    let mut errorCounts: Vec<(Option<String>, Option<Error>, i64)> = Vec::new();
-    fn bump(errorCounts: &mut Vec<(Option<String>, Option<Error>, i64)>, key: Option<String>, err: Option<Error>) {
-        for e in errorCounts.iter_mut() {
-            if e.0 == key {
-                e.2 += 1;
-                return;
-            }
-        }
-        errorCounts.push((key, err, 1));
-    }
-    for err in errs {
-        if let Some(e) = err {
-            if IsErrIgnored(e, ignoredErrs) {
-                continue;
-            }
-            // Errors due to context cancellation may be wrapped - group them by context.Canceled.
-            if s3lite_ctx::is_canceled(e) {
-                bump(&mut errorCounts, Some(s3lite_ctx::CtxError::Canceled.to_string()), Some(anyhow!(s3lite_ctx::CtxError::Canceled.to_string())));
-                continue;
-            }
-            bump(&mut errorCounts, Some(e.to_string()), Some(OwnedErr(&e)));
-        } else {
-            bump(&mut errorCounts, None, None);
-        }
-    }
+// The error a vote stands for: nothing (nil), a context cancellation, or the error in that slot of the input.
+#[derive(Clone, Copy)]
+enum Voted {
+    Nil,
+    Canceled,
+    Slot(usize),
+}
 
-    let mut maxErr: Option<Error> = None;
+// map[error]int, keyed by the error's identity (its message), insertion ordered
+fn tallyErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> Vec<(Option<String>, Voted, i64)> {
+    let mut counts: Vec<(Option<String>, Voted, i64)> = Vec::new();
+    for (i, err) in errs.iter().enumerate() {
+        let (key, voted) = match err {
+            None => (None, Voted::Nil),
+            Some(e) if IsErrIgnored(e, ignoredErrs) => continue,
+            // Errors due to context cancellation may be wrapped - group them by context.Canceled.
+            Some(e) if s3lite_ctx::is_canceled(e) => (Some(s3lite_ctx::CtxError::Canceled.to_string()), Voted::Canceled),
+            Some(e) => (Some(e.to_string()), Voted::Slot(i)),
+        };
+        match counts.iter_mut().find(|c| c.0 == key) {
+            Some(c) => c.2 += 1,
+            None => counts.push((key, voted, 1)),
+        }
+    }
+    counts
+}
+
+// The returned error is a copy of one of the errors in `errs`: that failure moves behind a `Shared` which stays in `errs`.
+pub fn reduceErrs(errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch]) -> (i64, Option<Error>) {
+    let mut maxVoted = Voted::Nil;
     let mut maxCnt: i64 = 0;
-    for (key, err, count) in errorCounts {
+    for (_, voted, count) in tallyErrs(errs, ignoredErrs) {
         if maxCnt < count {
             maxCnt = count;
-            maxErr = err;
+            maxVoted = voted;
         // Prefer `nil` over other error values with the same
         // number of occurrences.
-        } else if maxCnt == count && err.is_none() {
-            maxErr = err;
+        } else if maxCnt == count && matches!(voted, Voted::Nil) {
+            maxVoted = voted;
         }
     }
+    let maxErr = match maxVoted {
+        Voted::Nil => None,
+        Voted::Canceled => Some(anyhow!(s3lite_ctx::CtxError::Canceled.to_string())),
+        Voted::Slot(i) => s3lite_errkit::share_slot(&mut errs[i]),
+    };
     (maxCnt, maxErr)
 }
 
 // reduceQuorumErrs behaves like reduceErrs by only for returning
 // values of maximally occurring errors validated against a generic
 // quorum number that can be read or write quorum depending on usage.
-pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], quorum: i64, quorumErr: ErasureError) -> Option<Error> {
+pub fn reduceQuorumErrs(ctx: &Ctx, errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], quorum: i64, quorumErr: ErasureError) -> Option<Error> {
     if contextCanceled(ctx) {
         return Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
     }
@@ -157,13 +163,13 @@ pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s
 
 // reduceReadQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against readQuorum.
-pub fn reduceReadQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], readQuorum: i64) -> Option<Error> {
+pub fn reduceReadQuorumErrs(ctx: &Ctx, errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], readQuorum: i64) -> Option<Error> {
     reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, ErasureError::ReadQuorum)
 }
 
 // reduceWriteQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against writeQuorum.
-pub fn reduceWriteQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], writeQuorum: i64) -> Option<Error> {
+pub fn reduceWriteQuorumErrs(ctx: &Ctx, errs: &mut [Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], writeQuorum: i64) -> Option<Error> {
     reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, ErasureError::WriteQuorum)
 }
 
