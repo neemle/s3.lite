@@ -221,7 +221,7 @@ def bucket_down_verify():
 @case
 def site():
     user_add("siteuser", "siteuser-secret1")
-    policy_set("readwrite", "siteuser")
+    policy_attach("readwrite", "siteuser")
     a.create_bucket(Bucket="site-pre")
     a.put_object(Bucket="site-pre", Key="pre-existing", Body=b"before")
     rc, out = site_add([("sa", EP), ("sb", BEP)])
@@ -255,21 +255,17 @@ def site():
     user_status("siteuser", False)
     res("site-user-disable-replicated", wait_for(lambda: "disabled" in user_info("siteuser", BEP)[1].lower(), timeout=90),
         user_info("siteuser", BEP)[1])
-    # DOS-86 (upstream #241): a bucket create that is older than the deletion tombstone is a replayed one and must not resurrect the
-    # bucket; a create without a creation time (zero) must not bypass the check either
+    # DOS-86 (upstream #241): a deleted bucket stays deleted on both sites. The replayed stale create itself (an old createdAt arriving at
+    # a site) travels over the site-to-site gRPC link now and cannot be sent from here; this checks the visible half: delete on A, gone on B,
+    # and nothing brings it back while the sites keep exchanging state.
     a.create_bucket(Bucket="site-stale")
     wait_for(lambda: not fails(lambda: b.head_bucket(Bucket="site-stale"))[0], timeout=90)
-    def replay(label, ep, cl, query):
-        r = admin("PUT", f"{A}/site-replication/peer/bucket-ops?bucket=site-stale&operation=make-with-versioning&versioningEnabled=true{query}", ep=ep)
-        res(f"site-stale-create-{label}", fails(lambda: cl.head_bucket(Bucket="site-stale"), "404", "NoSuchBucket")[0],
-            f"answer {r.status_code} {r.text[:150]}, the bucket exists again")
     a.delete_bucket(Bucket="site-stale")
-    replay("old-createdAt-right-after-delete-on-A", EP, a, "&createdAt=2020-01-01T00:00:00Z")
     res("site-stale-bucket-delete-replicated", wait_for(lambda: fails(lambda: b.head_bucket(Bucket="site-stale"), "404", "NoSuchBucket")[0], timeout=90),
         "bucket still on B")
-    for label, query in (("old-createdAt", "&createdAt=2020-01-01T00:00:00Z"), ("no-createdAt", "")):
-        for name, ep, cl in (("A", EP, a), ("B", BEP, b)):
-            replay(f"{label}-after-replicated-delete-on-{name}", ep, cl, query)
+    time.sleep(15)
+    for name, cl in (("A", a), ("B", b)):
+        res(f"site-stale-bucket-stays-deleted-on-{name}", fails(lambda: cl.head_bucket(Bucket="site-stale"), "404", "NoSuchBucket")[0], "the bucket exists again")
     rc, out = site_status()
     res("site-status", rc == 0, out)
     rc, out = site_rm_all()

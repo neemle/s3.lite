@@ -55,7 +55,7 @@ def fails(fn, *codes):
 
 
 class Resp:
-    """what admin() returns: status_code, content (bytes), text, json(), decrypted() for madmin encrypted answers"""
+    """what admin() returns: status_code, content (bytes), text, json()"""
     def __init__(self, status, content):
         self.status_code, self.content = status, content
         self.text = content.decode("utf-8", "replace")
@@ -63,18 +63,10 @@ class Resp:
     def json(self):
         return json.loads(self.content)
 
-    def decrypted(self):
-        import madmin_enc
-        return madmin_enc.decrypt(SK, self.content)
 
-
-def admin(method, path, body=b"", ep=None, enc=False, ctype=None):
-    """One signed admin REST call through admin.sh (curl --aws-sigv4). path may carry a '?query'. enc=True encrypts the body with
-    the secret key (madmin EncryptData): one isolated step, used only by the operations marked ENC below."""
+def admin(method, path, body=b"", ep=None, ctype=None):
+    """One signed admin REST call through admin.sh (curl --aws-sigv4). path may carry a '?query'; bodies and answers are plain."""
     path, _, query = path.partition("?")
-    if enc:
-        import madmin_enc
-        body = madmin_enc.encrypt(SK, body if isinstance(body, bytes) else body.encode())
     with tempfile.TemporaryDirectory() as d:
         args = ["sh", os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin.sh"), method, path, query]
         if body:
@@ -98,61 +90,59 @@ def q(v):
     return urllib.parse.quote(v, safe="")
 
 
-# ---- the admin operations the scenarios use, one function each. Paths are the madmin v3 ones served today. ENC marks the bodies or
-# ---- answers that madmin encrypts with the secret key; everything else is plain. When /api/v1 replaces a family only these change.
-A = "/minio/admin/v3"
+# ---- the admin operations the scenarios use, one function each, all on the /api/v1 REST (plain JSON, SigV4).
 
 
-def user_add(name, secret, ep=None):  # ENC request
-    return _rc(admin("PUT", f"{A}/add-user?accessKey={q(name)}", json.dumps({"secretKey": secret, "status": "enabled"}), ep, enc=True))
+def user_add(name, secret, ep=None):
+    return _rc(admin("PUT", f"/api/v1/users/{q(name)}", json.dumps({"secretKey": secret, "status": "enabled"}), ep))
 
 
 def user_status(name, enabled, ep=None):
-    return _rc(admin("PUT", f"{A}/set-user-status?accessKey={q(name)}&status={'enabled' if enabled else 'disabled'}", ep=ep))
+    return _rc(admin("PUT", f"/api/v1/users/{q(name)}/status?status={'enabled' if enabled else 'disabled'}", ep=ep))
 
 
-def user_ls(ep=None):  # ENC answer
-    r = admin("GET", f"{A}/list-users", ep=ep)
-    return _rc(r, "\n".join(f"{k} {v.get('status', '')}" for k, v in json.loads(r.decrypted()).items()) if r.status_code == 200 else "")
+def user_ls(ep=None):
+    r = admin("GET", "/api/v1/users", ep=ep)
+    return _rc(r, "\n".join(f"{k} {v.get('status', '')}" for k, v in r.json().items()) if r.status_code == 200 else "")
 
 
 def user_info(name, ep=None):
-    return _rc(admin("GET", f"{A}/user-info?accessKey={q(name)}", ep=ep))
+    return _rc(admin("GET", f"/api/v1/users/{q(name)}", ep=ep))
 
 
 def policy_create(name, path, ep=None):
-    return _rc(admin("PUT", f"{A}/add-canned-policy?name={q(name)}", open(path, "rb").read(), ep))
+    return _rc(admin("PUT", f"/api/v1/policies/{q(name)}", open(path, "rb").read(), ep))
 
 
-def policy_set(name, user, ep=None):  # replaces the mapping of the user (the plain set-policy API; attach is an ENC request)
-    return _rc(admin("PUT", f"{A}/set-user-or-group-policy?policyName={q(name)}&userOrGroup={q(user)}&isGroup=false", ep=ep))
+def policy_attach(name, user, ep=None):
+    return _rc(admin("POST", "/api/v1/policy-mappings/attach", json.dumps({"policies": [name], "user": user}), ep))
 
 
 def policy_ls(ep=None):
-    r = admin("GET", f"{A}/list-canned-policies", ep=ep)
+    r = admin("GET", "/api/v1/policies", ep=ep)
     return _rc(r, "\n".join(r.json()) if r.status_code == 200 else "")
 
 
 def group_add(group, *members, ep=None):
-    return _rc(admin("PUT", f"{A}/update-group-members", json.dumps({"group": group, "members": list(members), "isRemove": False, "groupStatus": "enabled"}), ep))
+    return _rc(admin("PUT", f"/api/v1/groups/{q(group)}/members", json.dumps({"group": group, "members": list(members), "isRemove": False, "groupStatus": "enabled"}), ep))
 
 
 def group_ls(ep=None):
-    return _rc(admin("GET", f"{A}/groups", ep=ep))
+    return _rc(admin("GET", "/api/v1/groups", ep=ep))
 
 
 def group_info(group, ep=None):
-    return _rc(admin("GET", f"{A}/group?group={q(group)}", ep=ep))
+    return _rc(admin("GET", f"/api/v1/groups/{q(group)}", ep=ep))
 
 
-def svcacct_add(parent, access, secret, ep=None):  # ENC request and answer
-    r = admin("PUT", f"{A}/add-service-account", json.dumps({"targetUser": parent, "accessKey": access, "secretKey": secret}), ep, enc=True)
-    return _rc(r, r.decrypted().decode() if r.status_code == 200 else "")
+def svcacct_add(parent, access, secret, ep=None):
+    r = admin("PUT", "/api/v1/service-accounts", json.dumps({"targetUser": parent, "accessKey": access, "secretKey": secret}), ep)
+    return _rc(r, r.text if r.status_code == 200 else "")
 
 
-def svcacct_ls(parent, ep=None):  # ENC answer
-    r = admin("GET", f"{A}/list-service-accounts?user={q(parent)}", ep=ep)
-    return _rc(r, r.decrypted().decode() if r.status_code == 200 else "")
+def svcacct_ls(parent, ep=None):
+    r = admin("GET", f"/api/v1/service-accounts?user={q(parent)}", ep=ep)
+    return _rc(r, r.text if r.status_code == 200 else "")
 
 
 def config_set(line, ep=None):  # e.g. "api stale_uploads_expiry=36h"
@@ -190,11 +180,11 @@ def tier_rm(name, ep=None):
 
 def quota_set(bucket, size, ep=None):  # size 0 clears
     body = {"quota": size, "size": size, "quotatype": "hard"} if size else {}
-    return _rc(admin("PUT", f"{A}/set-bucket-quota?bucket={q(bucket)}", json.dumps(body), ep))
+    return _rc(admin("PUT", f"/api/v1/buckets/{q(bucket)}/quota", json.dumps(body), ep))
 
 
 def quota_info(bucket, ep=None):
-    return _rc(admin("GET", f"{A}/get-bucket-quota?bucket={q(bucket)}", ep=ep))
+    return _rc(admin("GET", f"/api/v1/buckets/{q(bucket)}/quota", ep=ep))
 
 
 def batch_start(yaml_path, ep=None):
@@ -261,16 +251,16 @@ def rebal(action, ep=None):  # start | status | stop
 
 
 def repl_add(src, remote_url, replicate="delete,delete-marker,metadata-sync", ep=None):
-    """bucket replication rule: the remote target through the admin API (ENC request, answers the ARN), the rule through the
+    """bucket replication rule: the remote target through the admin API (answers the ARN), the rule through the
     standard PutBucketReplication API"""
     u = urllib.parse.urlparse(remote_url)
     tgt = {"sourcebucket": src, "endpoint": f"{u.hostname}:{u.port}" if u.port else u.hostname, "credentials": {"accessKey": u.username, "secretKey": u.password},
            "targetbucket": u.path.strip("/"), "secure": u.scheme == "https", "api": "s3v4", "path": "auto", "type": "replication",
            "region": "", "replicationSync": False, "healthCheckDuration": 60 * 10**9, "disableProxy": False}
-    r = admin("PUT", f"{A}/set-remote-target?bucket={q(src)}", json.dumps(tgt), ep, enc=True)
+    r = admin("PUT", f"/api/v1/buckets/{q(src)}/replication-targets", json.dumps(tgt), ep)
     if r.status_code != 200:
         return _rc(r)
-    arn, f = r.json(), set(replicate.split(","))
+    arn, f = (r.json().get("arn") if isinstance(r.json(), dict) else r.json()), set(replicate.split(","))
     on = lambda k: "Enabled" if k in f else "Disabled"  # noqa: E731
     # raw XML (a plain PutBucketReplication document): DeleteReplication, the s3.lite switch for replicating versioned deletes, is not
     # part of the S3 document the S3 surface accepts, so `delete` in `replicate` has no effect: versioned deletes are not replicated, as on AWS
@@ -292,13 +282,13 @@ def repl_ls(bucket, ep=None):
         rules = s3client(ep).get_bucket_replication(Bucket=bucket)["ReplicationConfiguration"]["Rules"]
     except Exception as e:  # noqa: BLE001
         return 1, str(e)
-    t = admin("GET", f"{A}/list-remote-targets?bucket={q(bucket)}&type=replication", ep=ep)
+    t = admin("GET", f"/api/v1/buckets/{q(bucket)}/replication-targets?type=replication", ep=ep)
     dest = {x["arn"]: f"{'https' if x.get('secure') else 'http'}://{x['endpoint']}/{x['targetbucket']}" for x in (t.json() if t.status_code == 200 else [])}
     return 0, "\n".join(f"{r['ID']} {r['Status']} {r.get('Priority')} {dest.get(r['Destination']['Bucket'], r['Destination']['Bucket'])}" for r in rules)
 
 
 def repl_resync(bucket, ep=None):
-    t = admin("GET", f"{A}/list-remote-targets?bucket={q(bucket)}&type=replication", ep=ep)
+    t = admin("GET", f"/api/v1/buckets/{q(bucket)}/replication-targets?type=replication", ep=ep)
     arn = t.json()[0]["arn"] if t.status_code == 200 and t.json() else ""
     return _rc(admin("PUT", f"/{bucket}?replication-reset=&arn={q(arn)}", ep=ep))
 

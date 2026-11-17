@@ -36,7 +36,7 @@ def prepare():
     user_add("persistu", "persistu-secret1")
     open("/tmp/pp.json", "w").write(json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": [f"arn:aws:s3:::{B}/*"]}]}))
     res("restart-iam-create", policy_create("persistpol", "/tmp/pp.json")[0] == 0)
-    policy_set("persistpol", "persistu")
+    policy_attach("persistpol", "persistu")
     group_add("persistg", "persistu")
     svcacct_add("persistu", "persistsvc1", "persistsvc-secret1")
     rc, out = config_set("api stale_uploads_expiry=36h")

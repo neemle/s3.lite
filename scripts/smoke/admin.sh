@@ -1,11 +1,10 @@
 #!/bin/sh
-# One signed admin REST call with curl (curl >= 7.75, --aws-sigv4), the single place that talks to /minio/admin/v3 in the smoke suite.
+# One signed admin REST call with curl (curl >= 7.75, --aws-sigv4), the single place that talks to the admin REST (/api/v1) in the smoke suite.
 #   admin.sh METHOD PATH [QUERY] [BODYFILE|-]
 # env: EP (endpoint), AK, SK, optional ADMIN_REGION (us-east-1), ADMIN_CTYPE (application/octet-stream), ADMIN_OUT (file for the
 # response body, default stdout), ADMIN_TIMEOUT (seconds).
 # QUERY is the raw, already percent-encoded query string without the '?'. BODYFILE '-' reads the body from stdin.
 # The response body (binary safe) goes to ADMIN_OUT or stdout, the last stderr line is "HTTP <status>". Exit code = curl's.
-# Bodies that madmin encrypts with the secret key are produced by madmin_enc.py (the caller passes the encrypted file).
 set -u
 m="$1"; p="$2"; q="${3:-}"; b="${4:-}"
 url="$EP$p"; [ -n "$q" ] && url="$url?$q"

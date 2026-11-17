@@ -74,8 +74,8 @@ sm_aws() { # run a bash script file inside the aws-cli image: sm_aws script.sh e
 
 sm_py_image() {
   [ "$(docker image inspect -f '{{index .Config.Labels "smoke.tools"}}' "$SMOKE_PREFIX-py" 2>/dev/null)" = 2 ] && return 0
-  # curl (>= 7.75, --aws-sigv4) for admin.sh; argon2-cffi + cryptography for the few madmin bodies that are encrypted (madmin_enc.py)
-  printf 'FROM python:3.12-slim\nLABEL smoke.tools=2\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null && rm -rf /var/lib/apt/lists/*\nRUN pip install -q --no-cache-dir boto3 requests crc32c paramiko pyjwt cryptography argon2-cffi\n' | docker build -q -t "$SMOKE_PREFIX-py" - >/dev/null
+  # curl (>= 7.75, --aws-sigv4) for admin.sh
+  printf 'FROM python:3.12-slim\nLABEL smoke.tools=2\nRUN apt-get update -qq && apt-get install -y -qq --no-install-recommends curl >/dev/null && rm -rf /var/lib/apt/lists/*\nRUN pip install -q --no-cache-dir boto3 requests crc32c paramiko pyjwt cryptography\n' | docker build -q -t "$SMOKE_PREFIX-py" - >/dev/null
 }
 
 sm_py() { # sm_py script.py endpoint [args...]

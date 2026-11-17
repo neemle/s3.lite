@@ -149,7 +149,7 @@ def lock():
     open("/tmp/lockpol.json", "w").write(json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": [
         "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:GetBucketObjectLockConfiguration"], "Resource": ["arn:aws:s3:::*"]}]}))
     policy_create("lockpol", "/tmp/lockpol.json")
-    policy_set("lockpol", "locku")
+    policy_attach("lockpol", "locku")
     lu = s3client(ak="locku", sk="locku-secret1")
     gv2 = s3.put_object(Bucket="lock-b", Key="gov2", Body=b"g", ObjectLockMode="GOVERNANCE", ObjectLockRetainUntilDate=until)["VersionId"]
     ok, c = fails(lambda: lu.delete_object(Bucket="lock-b", Key="gov2", VersionId=gv2, BypassGovernanceRetention=True), *LOCKERR)
@@ -250,7 +250,7 @@ def sts_assume_role():
     mkb("sts-b")
     s3.put_object(Bucket="sts-b", Key="obj", Body=b"sts")
     user_add("stsu", "stsu-secret123")
-    policy_set("readwrite", "stsu")
+    policy_attach("readwrite", "stsu")
     sts = boto3.client("sts", endpoint_url=EP, aws_access_key_id="stsu", aws_secret_access_key="stsu-secret123", region_name="us-east-1")
     r = sts.assume_role(RoleArn="arn:xxx:xxx:xxx:xxxx", RoleSessionName="smoke", DurationSeconds=900)
     c = r["Credentials"]
@@ -356,7 +356,7 @@ def sftp():
     except paramiko.AuthenticationException:
         res("sftp-wrong-password-refused", True)
     user_add("sftpro", "sftpro-secret1")
-    policy_set("readonly", "sftpro")
+    policy_attach("readonly", "sftpro")
     t3 = paramiko.Transport((HOSTN, 8022))
     t3.connect(username="sftpro", password="sftpro-secret1")
     c3 = paramiko.SFTPClient.from_transport(t3)
