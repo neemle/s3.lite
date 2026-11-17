@@ -51,13 +51,11 @@ impl ReqHead {
     /// The head of a request that is only known as the shim request (the helpers of the old S3 stack): its form values are
     /// the ones the shim carries, the query when it carries none.
     pub fn from_shim(r: &nh::Request) -> ReqHead {
+        let pairs = r.Header.iter().flat_map(|(name, values)| values.iter().map(move |value| (name, value)));
         let mut headers = HeaderMap::new();
-        for (name, values) in r.Header.iter() {
-            let Ok(name) = HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()) else { continue };
-            for value in values {
-                if let Ok(value) = HeaderValue::from_bytes(&HeaderValueBytes(value)) {
-                    headers.append(name.clone(), value);
-                }
+        for (name, value) in pairs {
+            if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()), HeaderValue::from_bytes(&HeaderValueBytes(value))) {
+                headers.append(name, value);
             }
         }
         let (queried, err) = url::ParseQueryPartial(&r.URL.RawQuery);
