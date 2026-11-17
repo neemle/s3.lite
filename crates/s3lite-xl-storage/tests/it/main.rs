@@ -10,5 +10,6 @@ mod files;
 mod healing;
 mod hostile;
 mod oshelpers;
+mod purged_markers;
 mod versions;
 mod volumes;

@@ -207,6 +207,9 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
                     tokio::spawn(async move { storeDataUsageInBackend(&ctx.to_token(), objAPI, results_rx).await });
                 }
                 let mut err = objAPI.NSScanner(&ctx, results_tx, cycleInfo.current as u32, scanMode).await;
+                if let Some(z) = objAPI.as_any().downcast_ref::<erasureServerPools>() {
+                    sweepPurgedMarkers(&ctx, z).await;
+                }
                 if let Err(e) = &err {
                     scannerLogIf(&ctx, &e, &[]);
                 }

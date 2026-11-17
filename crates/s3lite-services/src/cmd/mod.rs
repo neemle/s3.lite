@@ -193,6 +193,8 @@ pub mod erasure_server_pool;
 pub use erasure_server_pool::*;
 pub mod erasure_sets;
 pub use erasure_sets::*;
+pub mod erasure_purge_records;
+pub use erasure_purge_records::*;
 pub mod erasure_version_purge;
 pub use erasure_version_purge::*;
 pub mod erasure;

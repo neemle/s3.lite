@@ -262,7 +262,7 @@ impl erasureServerPools {
         }
         let lkctx = lk.GetLock(&ctx, &self.deps.delete_operation_timeout).await?;
         ctx = lkctx.Context();
-        let res = self.DeleteObject_locked(&ctx, bucket, &object, opts).await;
+        let res = self.deleteObjectWithBarrier(&ctx, bucket, &object, opts).await;
         lk.Unlock(lkctx); // defer lk.Unlock(lkctx)
         res
     }
