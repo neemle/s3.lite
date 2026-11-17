@@ -152,6 +152,15 @@ pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, acti
 }
 
 pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+    authorizeHeadWithTags(auth, ctx, &ReqHead::from_shim(r), action, tags).await
+}
+
+// authorizeHeadWith: authorizeRequestWith for a request given as plain data.
+pub async fn authorizeHeadWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action) -> APIErrorCode {
+    authorizeHeadWithTags(auth, ctx, head, action, TagCtx::default()).await
+}
+
+pub async fn authorizeHeadWithTags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
     let TagCtx { existing: existingTags, request: requestTags } = tags;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -165,9 +174,8 @@ pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
     let bucket = reqInfo.BucketName.get();
     let object = reqInfo.ObjectName.get();
     let versionID = reqInfo.VersionID.get();
-    let head = ReqHead::from_shim(r);
     let conditionValuesForAuth = |locationConstraint: &str, credentials: &auth::Credentials| -> HashMap<String, Vec<String>> {
-        let mut values = getConditionValuesWithTags(auth.iam, &head, locationConstraint, credentials, tags);
+        let mut values = getConditionValuesWithTags(auth.iam, head, locationConstraint, credentials, tags);
         if actionUsesObjectVersion(action) {
             // DeleteObjects carries the effective version ID in each XML object,
             // not in the request query. Keep authorization scoped to that entry.

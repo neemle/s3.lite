@@ -19,14 +19,14 @@ impl AdminCall {
     /// Authenticates the request (SigV4) and authorizes the S3 action on the bucket (the IAM check the S3 handlers made), then
     /// asks for the object layer: an unsigned or unauthorized call is answered before the readiness of the server shows.
     pub async fn auth_bucket(&self, action: policy::Action, bucket: &str) -> std::result::Result<Arc<dyn ObjectLayer>, AdminErr> {
-        let (_, _, err) = validateAdminSignatureWith(&self.auth_ctx(), &self.ctx, &mut self.shim(), "").await;
+        let (_, _, err) = validateAdminSignatureWith(&self.auth_ctx(), &self.ctx, &self.head, "").await;
         if err != ErrNone {
             return Err(self.fail(err));
         }
         if let Some(info) = logger::GetReqInfo(&self.ctx) {
             info.set_bucket_name(bucket.to_string());
         }
-        let err = authorizeRequestWith(&self.auth_ctx(), &self.ctx, &self.shim(), action).await;
+        let err = authorizeHeadWith(&self.auth_ctx(), &self.ctx, &self.head, action).await;
         if err != ErrNone {
             return Err(self.fail(err));
         }
