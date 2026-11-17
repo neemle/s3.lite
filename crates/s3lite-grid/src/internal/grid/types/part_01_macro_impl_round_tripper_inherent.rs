@@ -71,12 +71,12 @@ impl MSS {
             self.0 = None;
             return Ok(bts);
         }
-        let (mut zb0002, rest) = msgp_ReadMapHeaderBytes(bts).map_err(|e| anyhow!("Values: {}", e))?;
+        let (mut zb0002, rest) = msgp_ReadMapHeaderBytes(bts).map_err(|e| anyhow!("Values: {e}"))?;
         bts = rest;
         let mut dst = match self.0.take() {
             None => HashMap::with_capacity(zb0002 as usize),
             Some(mut d) => {
-                if d.len() > 0 {
+                if !d.is_empty() {
                     d.clear();
                 }
                 d
@@ -84,9 +84,9 @@ impl MSS {
         };
         while zb0002 > 0 {
             zb0002 -= 1;
-            let (za0001, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("Values: {}", e))?;
+            let (za0001, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("Values: {e}"))?;
             bts = rest;
-            let (za0002, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("Values/{}: {}", za0001, e))?;
+            let (za0002, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("Values/{za0001}: {e}"))?;
             bts = rest;
             dst.insert(za0001, za0002);
         }
@@ -96,10 +96,7 @@ impl MSS {
 
     // MarshalMsg appends the bytes representation of b to the provided byte slice.
     pub fn MarshalMsg(&self, bytes: Vec<u8>) -> Result<Vec<u8>> {
-        let m = match &self.0 {
-            None => return Ok(msgp_AppendNil(bytes)),
-            Some(m) => m,
-        };
+        let Some(m) = &self.0 else { return Ok(msgp_AppendNil(bytes)) };
         let mut o = msgp_AppendMapHeader(bytes, m.len() as u32);
         for (za0001, za0002) in m.iter() {
             o = msgp_AppendString(o, za0001);
@@ -110,10 +107,7 @@ impl MSS {
 
     // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message.
     pub fn Msgsize(&self) -> usize {
-        let m = match &self.0 {
-            None => return msgp_NilSize,
-            Some(m) => m,
-        };
+        let Some(m) = &self.0 else { return msgp_NilSize };
         let mut s = msgp_MapHeaderSize;
         for (za0001, za0002) in m.iter() {
             s += msgp_StringPrefixSize + za0001.len() + msgp_StringPrefixSize + za0002.len();
@@ -130,11 +124,8 @@ impl MSS {
 
     // ToQuery constructs a URL query string from the MSS, including "?" if there are any keys.
     pub fn ToQuery(&self) -> String {
-        let m = match &self.0 {
-            None => return String::new(),
-            Some(m) => m,
-        };
-        if m.len() == 0 {
+        let Some(m) = &self.0 else { return String::new() };
+        if m.is_empty() {
             return String::new();
         }
         let mut buf = String::new();
@@ -203,10 +194,7 @@ pub fn NewBytesWith(b: Vec<u8>) -> Bytes {
 
 // NewBytesWithCopyOf returns a new byte slice with a copy of the provided content.
 pub fn NewBytesWithCopyOf(b: Option<&[u8]>) -> Bytes {
-    let b = match b {
-        None => return Bytes(None),
-        Some(b) => b,
-    };
+    let Some(b) = b else { return Bytes(None) };
     let mut bb = NewBytesCap(b.len());
     bb.0.as_mut().unwrap().extend_from_slice(b);
     bb
@@ -349,7 +337,7 @@ impl URLValues {
             self.0 = Some(urlValuesPool.Get());
         }
         let u = self.0.as_mut().unwrap();
-        if u.len() > 0 {
+        if !u.is_empty() {
             u.clear();
         }
 
@@ -357,11 +345,11 @@ impl URLValues {
             zb0004 -= 1;
             let (zb0001, rest) = msgp_ReadStringBytes(bts)?;
             bts = rest;
-            let (zb0005, rest) = msgp_ReadArrayHeaderBytes(bts).map_err(|e| anyhow!("{}: {}", zb0001, e))?;
+            let (zb0005, rest) = msgp_ReadArrayHeaderBytes(bts).map_err(|e| anyhow!("{zb0001}: {e}"))?;
             bts = rest;
             let mut zb0002: Vec<String> = Vec::with_capacity(zb0005 as usize);
             for zb0003 in 0..zb0005 as usize {
-                let (s, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("{}/{}: {}", zb0001, zb0003, e))?;
+                let (s, rest) = msgp_ReadStringBytes(bts).map_err(|e| anyhow!("{zb0001}/{zb0003}: {e}"))?;
                 bts = rest;
                 zb0002.push(s);
             }

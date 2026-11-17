@@ -87,7 +87,7 @@ pub fn newConnection(o: connectionParams) -> Arc<Connection> {
     // Record per connection stats.
     {
         let og = o.outgoingBytes.clone();
-        let ob = outBytes.clone();
+        let ob = outBytes;
         c.outgoingBytes = Some(Arc::new(move |n: i64| {
             if let Some(f) = &og {
                 f(n);
@@ -95,7 +95,7 @@ pub fn newConnection(o: connectionParams) -> Arc<Connection> {
             ob.fetch_add(n, Ordering::SeqCst);
         }));
         let ig = o.incomingBytes.clone();
-        let ib = inBytes.clone();
+        let ib = inBytes;
         c.incomingBytes = Some(Arc::new(move |n: i64| {
             if let Some(f) = &ig {
                 f(n);
@@ -294,10 +294,7 @@ impl Connection {
             return Err(errDisconnected());
         }
         let handler = self.handlers.read().streams[h.0 as usize].clone();
-        let handler = match handler {
-            None => return Err(MuxProtoError::UnknownHandler.to_string().into_err()),
-            Some(h) => h,
-        };
+        let Some(handler) = handler else { return Err(MuxProtoError::UnknownHandler.to_string().into_err()) };
 
         let mut requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)> = None;
         let responses: (mpsc::Sender<Response>, mpsc::Receiver<Response>);
@@ -328,14 +325,11 @@ impl Subroute {
             return Err(errDisconnected());
         }
         let handler = self.handlers.read().subStreams.get(&makeZeroSubHandlerID(h)).cloned();
-        let handler = match handler {
-            None => {
-                if debugPrint {
-                    println!("want {:?} {} got {:?}", makeZeroSubHandlerID(h), self.route, self.handlers.read().subStreams.keys().collect::<Vec<_>>());
-                }
-                return Err(MuxProtoError::UnknownHandler.to_string().into_err());
+        let Some(handler) = handler else {
+            if debugPrint {
+                println!("want {:?} {} got {:?}", makeZeroSubHandlerID(h), self.route, self.handlers.read().subStreams.keys().collect::<Vec<_>>());
             }
-            Some(h) => h,
+            return Err(MuxProtoError::UnknownHandler.to_string().into_err());
         };
 
         let mut requests: Option<(mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>, usize)> = None;

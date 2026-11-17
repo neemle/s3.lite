@@ -15,7 +15,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 fn echo() -> SingleHandlerFn {
-    Arc::new(|payload: Vec<u8>| (Some(payload.clone()), None))
+    Arc::new(|payload: Vec<u8>| (Some(payload), None))
 }
 
 fn fail() -> SingleHandlerFn {
@@ -61,7 +61,7 @@ async fn eventually(what: &str, timeout: Duration, mut f: impl FnMut() -> bool) 
     let start = tokio::time::Instant::now();
     while !f() {
         if start.elapsed() > timeout {
-            panic!("timed out waiting for: {}", what);
+            panic!("timed out waiting for: {what}");
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -91,7 +91,7 @@ async fn single_roundtrip_both_directions() {
 
     // 2: the remote handler's error comes back as a RemoteErr with the same text
     let err = to_remote.Request(Ctx::background(), handlerTest2, b"Hello Grid World!").await.unwrap_err();
-    assert_eq!(IsRemoteErr(&err), Some(RemoteErr("Hello Grid World!".to_string())), "{}", err);
+    assert_eq!(IsRemoteErr(&err), Some(RemoteErr("Hello Grid World!".to_string())), "{err}");
 
     // 3: empty payload stays empty (FlagPayloadIsZero), 1 MiB payload is one websocket message
     let resp = to_remote.Request(Ctx::background(), handlerTest, b"").await.unwrap();
@@ -122,7 +122,7 @@ async fn mux_ids_are_sequential_and_released() {
 
     let start = conn.NextID.load(Ordering::SeqCst);
     for i in 0..10u64 {
-        conn.Request(Ctx::background(), handlerTest, format!("req {}", i).as_bytes()).await.unwrap();
+        conn.Request(Ctx::background(), handlerTest, format!("req {i}").as_bytes()).await.unwrap();
         // Connection::newMuxClient hands out NextID+1 for every call; ids are never reused on a connection
         assert_eq!(conn.NextID.load(Ordering::SeqCst), start + i + 1);
         assert_eq!(conn.outgoing.Size(), 0);
@@ -135,7 +135,7 @@ async fn mux_ids_are_sequential_and_released() {
         let conn = conn.clone();
         let n = n.clone();
         tasks.push(tokio::spawn(async move {
-            let payload = format!("concurrent {}", i);
+            let payload = format!("concurrent {i}");
             let r = conn.Request(Ctx::background(), handlerTest, payload.as_bytes()).await.unwrap();
             assert_eq!(r, payload.as_bytes());
             n.fetch_add(1, Ordering::SeqCst);
@@ -200,7 +200,7 @@ async fn stream_roundtrip_and_error() {
         let msg = resp.Err.map(|e| panic!("{}", e)).unwrap_or(()).clone();
         let _ = msg;
         let b = resp.Msg.unwrap();
-        assert_eq!(b, format!("Hello Grid World!{}", n).into_bytes());
+        assert_eq!(b, format!("Hello Grid World!{n}").into_bytes());
         if n == 10 {
             requests.take(); // close(stream.Requests)
             continue;
@@ -216,7 +216,7 @@ async fn stream_roundtrip_and_error() {
     stream.Requests.as_ref().unwrap().send(b" 1".to_vec()).await.unwrap();
     let mut res = stream.responses.recv().await.unwrap();
     let err = res.Err.take().expect("error response");
-    assert_eq!(IsRemoteErr(&err), Some(RemoteErr("Hello Grid World! 1".to_string())), "{}", err);
+    assert_eq!(IsRemoteErr(&err), Some(RemoteErr("Hello Grid World! 1".to_string())), "{err}");
     assert!(stream.responses.recv().await.is_none());
     eventually("muxes released", Duration::from_secs(2), || conn.outgoing.Size() == 0 && conn.inStream.Size() == 0).await;
     assert_no_active(&grid.Managers[1].Connection(&grid.Hosts[0]).unwrap());
@@ -376,7 +376,7 @@ async fn connection_ping_keeps_the_pong_fresh() {
     let first = conn.LastPong.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(3200)).await;
     let later = conn.LastPong.load(Ordering::SeqCst);
-    assert!(later > first, "LastPong not advancing: {} -> {}", first, later);
+    assert!(later > first, "LastPong not advancing: {first} -> {later}");
     assert_eq!(conn.State(), StateConnected);
     let stats = conn.Stats();
     assert_eq!(stats.Connected, 1);
@@ -508,8 +508,8 @@ fn hx(s: &str) -> Vec<u8> {
 
 // connection.go shouldConnect for (local, remote)
 fn should_connect(local: &str, remote: &str) -> bool {
-    let h0 = xxhash_rust::xxh3::xxh3_64(format!("{}{}", local, remote).as_bytes());
-    let h1 = xxhash_rust::xxh3::xxh3_64(format!("{}{}", remote, local).as_bytes());
+    let h0 = xxhash_rust::xxh3::xxh3_64(format!("{local}{remote}").as_bytes());
+    let h1 = xxhash_rust::xxh3::xxh3_64(format!("{remote}{local}").as_bytes());
     if h0 == h1 {
         return local < remote;
     }
@@ -521,7 +521,7 @@ async fn hand_written_client_connects_requests_and_pings() {
     let (hosts, mut listeners) = getHosts(1).unwrap();
     let server_host = hosts[0].clone();
     // a peer name for which the server side must not initiate (the peer dials us)
-    let peer = (0..1000).map(|i| format!("http://peer-{}:9000", i)).find(|p| !should_connect(&server_host, p)).unwrap();
+    let peer = (0..1000).map(|i| format!("http://peer-{i}:9000")).find(|p| !should_connect(&server_host, p)).unwrap();
     let all = vec![server_host.clone(), peer.clone()];
     let (_tx, rx) = tokio::sync::watch::channel(true);
     let m = NewManager(
@@ -548,8 +548,7 @@ async fn hand_written_client_connects_requests_and_pings() {
     let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();
     let key = "dGhlIHNhbXBsZSBub25jZQ==";
     let req = format!(
-        "GET /minio/grid/v1 HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n",
-        addr, key
+        "GET /minio/grid/v1 HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n"
     );
     s.write_all(req.as_bytes()).await.unwrap();
     let mut head = vec![];
@@ -654,7 +653,7 @@ async fn next_message(s: &mut tokio::net::TcpStream, pred: impl Fn(&message) -> 
 async fn rejected_connect_carries_a_reason() {
     let (hosts, mut listeners) = getHosts(1).unwrap();
     let server_host = hosts[0].clone();
-    let peer = (0..1000).map(|i| format!("http://peer-{}:9000", i)).find(|p| !should_connect(&server_host, p)).unwrap();
+    let peer = (0..1000).map(|i| format!("http://peer-{i}:9000")).find(|p| !should_connect(&server_host, p)).unwrap();
     let (_tx, rx) = tokio::sync::watch::channel(true);
     let m = NewManager(
         Ctx::background(),
@@ -679,8 +678,7 @@ async fn rejected_connect_carries_a_reason() {
     async fn try_connect(addr: &str, host: &str, token: &str, time: std::time::SystemTime) -> connectResp {
         let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
         let wsreq = format!(
-            "GET /minio/grid/v1 HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n",
-            addr
+            "GET /minio/grid/v1 HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nAuthorization: Bearer debug\r\nX-Minio-Time: 1\r\n\r\n"
         );
         s.write_all(wsreq.as_bytes()).await.unwrap();
         let mut head = vec![];

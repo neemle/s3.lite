@@ -24,10 +24,7 @@ impl muxServer {
                     return;
                 }
                 r = inbound.recv() => {
-                    let inb = match r {
-                        None => return,
-                        Some(v) => v,
-                    };
+                    let Some(inb) = r else { return };
                     tokio::select! {
                         _ = self.ctx.cancelled() => {
                             return;

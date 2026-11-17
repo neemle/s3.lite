@@ -98,15 +98,12 @@ impl Connection {
             PutByteBuffer(p);
         }
         m.Payload = None;
-        let v = match self.outgoing.Load(&m.MuxID) {
-            None => {
-                if debugPrint {
-                    println!("{} Unblock: Unknown Mux: {}", self.Local, m.MuxID);
-                }
-                // We can expect to receive unblocks for closed muxes
-                return;
+        let Some(v) = self.outgoing.Load(&m.MuxID) else {
+            if debugPrint {
+                println!("{} Unblock: Unknown Mux: {}", self.Local, m.MuxID);
             }
-            Some(v) => v,
+            // We can expect to receive unblocks for closed muxes
+            return;
         };
         v.unblockSend(m.Seq);
     }
@@ -127,18 +124,15 @@ impl Connection {
     }
 
     pub async fn handleMuxClientMsg(&self, ctx: &Ctx, mut m: message) {
-        let v = match self.inStream.Load(&m.MuxID) {
-            None => {
-                if debugPrint {
-                    println!("{} OpMuxClientMsg: Unknown Mux: {}", self.Local, m.MuxID);
-                }
-                gridLogIf(ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: m.MuxID, ..Default::default() }, None).await);
-                if let Some(p) = m.Payload.take() {
-                    PutByteBuffer(p);
-                }
-                return;
+        let Some(v) = self.inStream.Load(&m.MuxID) else {
+            if debugPrint {
+                println!("{} OpMuxClientMsg: Unknown Mux: {}", self.Local, m.MuxID);
             }
-            Some(v) => v,
+            gridLogIf(ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: m.MuxID, ..Default::default() }, None).await);
+            if let Some(p) = m.Payload.take() {
+                PutByteBuffer(p);
+            }
+            return;
         };
         v.message(m);
     }
@@ -147,17 +141,14 @@ impl Connection {
         if debugPrint {
             println!("{} Got mux response: {}", self.Local, m);
         }
-        let v = match self.outgoing.Load(&m.MuxID) {
-            None => {
-                if debugReqs {
-                    println!("{} {} Got response for unknown mux", m.MuxID, self.String());
-                }
-                if let Some(p) = m.Payload.take() {
-                    PutByteBuffer(p);
-                }
-                return;
+        let Some(v) = self.outgoing.Load(&m.MuxID) else {
+            if debugReqs {
+                println!("{} {} Got response for unknown mux", m.MuxID, self.String());
             }
-            Some(v) => v,
+            if let Some(p) = m.Payload.take() {
+                PutByteBuffer(p);
+            }
+            return;
         };
         if m.Flags & FlagPayloadIsErr != Flags(0) {
             v.response(m.Seq, Response { Msg: None, Err: Some(Error::from(RemoteErr(String::from_utf8_lossy(m.Payload.as_deref().unwrap_or(&[])).to_string()))) });
@@ -177,17 +168,14 @@ impl Connection {
         if debugPrint {
             println!("{} Got mux msg: {}", self.Local, m);
         }
-        let v = match self.outgoing.Load(&m.MuxID) {
-            None => {
-                if m.Flags & FlagEOF == Flags(0) {
-                    gridLogIf(ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: m.MuxID, ..Default::default() }, None).await);
-                }
-                if let Some(p) = m.Payload.take() {
-                    PutByteBuffer(p);
-                }
-                return;
+        let Some(v) = self.outgoing.Load(&m.MuxID) else {
+            if m.Flags & FlagEOF == Flags(0) {
+                gridLogIf(ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: m.MuxID, ..Default::default() }, None).await);
             }
-            Some(v) => v,
+            if let Some(p) = m.Payload.take() {
+                PutByteBuffer(p);
+            }
+            return;
         };
         if m.Flags & FlagPayloadIsErr != Flags(0) {
             let rerr = RemoteErr(String::from_utf8_lossy(m.Payload.as_deref().unwrap_or(&[])).to_string());

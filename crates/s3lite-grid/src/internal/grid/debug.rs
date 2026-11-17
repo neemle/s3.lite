@@ -111,7 +111,7 @@ pub async fn SetupTestGridWithRequestTimeout(n: usize, singleRequestTimeout: Opt
             ctx.clone(),
             ManagerOptions {
                 Dialer: Some(ConnectWS(Some(dialer.DialContext()), Arc::new(dummyNewToken), None)),
-                Local: host.clone(),
+                Local: host,
                 Hosts: hosts.clone(),
                 AuthFn: Some(Arc::new(dummyNewToken)),
                 AuthToken: Some(Arc::new(dummyTokenValidate)),
@@ -179,7 +179,7 @@ pub fn getHosts(n: usize) -> Result<(Vec<String>, Vec<std::net::TcpListener>)> {
             Err(err) => match std::net::TcpListener::bind("[::1]:0") {
                 Ok(l) => l,
                 Err(err) => {
-                    return Err(anyhow!("httptest: failed to listen on a port: {}", err));
+                    return Err(anyhow!("httptest: failed to listen on a port: {err}"));
                 }
             },
         };
@@ -200,28 +200,19 @@ pub fn startHTTPServer(listener: std::net::TcpListener, handler: &MuxRouter) -> 
         if listener.set_nonblocking(true).is_err() {
             return;
         }
-        let listener = match tokio::net::TcpListener::from_std(listener) {
-            Ok(l) => l,
-            Err(_) => return,
-        };
+        let Ok(listener) = tokio::net::TcpListener::from_std(listener) else { return };
         loop {
-            let (stream, remote) = match listener.accept().await {
-                Ok(x) => x,
-                Err(_) => return,
-            };
+            let Ok((stream, remote)) = listener.accept().await else { return };
             let routes = routes.clone();
             tokio::spawn(async move {
                 let svc = service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
                     let routes = routes.clone();
                     async move {
                         let h = routes.lock().get(req.uri().path()).cloned();
-                        let h = match h {
-                            Some(h) => h,
-                            None => {
-                                let mut resp = hyper::Response::new(Full::new(bytes::Bytes::new()));
-                                *resp.status_mut() = hyper::StatusCode::NOT_FOUND;
-                                return Ok::<_, std::convert::Infallible>(resp);
-                            }
+                        let Some(h) = h else {
+                            let mut resp = hyper::Response::new(Full::new(bytes::Bytes::new()));
+                            *resp.status_mut() = hyper::StatusCode::NOT_FOUND;
+                            return Ok::<_, std::convert::Infallible>(resp);
                         };
                         let header: HashMap<String, String> =
                             req.headers().iter().map(|(k, v)| (k.as_str().to_string(), String::from_utf8_lossy(v.as_bytes()).into_owned())).collect();
@@ -304,7 +295,7 @@ pub fn dummyTokenValidate(token: &str) -> Result<()> {
     if token == "debug" {
         return Ok(());
     }
-    Err(anyhow!("invalid token. want empty, got {}", token))
+    Err(anyhow!("invalid token. want empty, got {token}"))
 }
 
 pub fn dummyNewToken() -> String {

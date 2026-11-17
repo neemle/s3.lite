@@ -35,26 +35,23 @@ impl muxClient {
                     }
                 }
                 req = requests.recv() => {
-                    let req = match req {
-                        None => {
-                            // Done send EOF
-                            if debugPrint {
-                                println!("Client done, sending EOF to mux {}", self.MuxID.load(Ordering::SeqCst));
-                            }
-                            let mut msg = message {
-                                Op: OpMuxClientMsg,
-                                MuxID: self.MuxID.load(Ordering::SeqCst),
-                                Flags: FlagEOF,
-                                ..Default::default()
-                            };
-                            msg.setZeroPayloadFlag();
-                            let err = self.send(msg);
-                            if let Err(err) = err {
-                                self.addErrorNonBlockingClose(errResp, err);
-                            }
-                            break 'reqLoop;
+                    let Some(req) = req else {
+                        // Done send EOF
+                        if debugPrint {
+                            println!("Client done, sending EOF to mux {}", self.MuxID.load(Ordering::SeqCst));
                         }
-                        Some(r) => r,
+                        let mut msg = message {
+                            Op: OpMuxClientMsg,
+                            MuxID: self.MuxID.load(Ordering::SeqCst),
+                            Flags: FlagEOF,
+                            ..Default::default()
+                        };
+                        msg.setZeroPayloadFlag();
+                        let err = self.send(msg);
+                        if let Err(err) = err {
+                            self.addErrorNonBlockingClose(errResp, err);
+                        }
+                        break 'reqLoop;
                     };
                     // Grab a send token.
                     let outBlock = self.outBlock.lock().clone();

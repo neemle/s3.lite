@@ -165,7 +165,7 @@ fn msgp_skip_value(b: &[u8]) -> Result<&[u8]> {
     use serde::Deserialize;
     let mut rest = b;
     let mut de = rmp_serde::Deserializer::new(&mut rest);
-    serde::de::IgnoredAny::deserialize(&mut de).map_err(|e| anyhow!("msgp: {}", e))?;
+    serde::de::IgnoredAny::deserialize(&mut de).map_err(|e| anyhow!("msgp: {e}"))?;
     drop(de);
     Ok(rest)
 }

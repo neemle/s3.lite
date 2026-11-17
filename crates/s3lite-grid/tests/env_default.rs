@@ -5,7 +5,7 @@ use std::time::Duration;
 
 #[test]
 fn the_defaults_are_the_pool_and_the_sixty_second_deadline() {
-    assert_eq!(defaultSingleRequestTimeout, Duration::from_secs(60));
+    assert_eq!(defaultSingleRequestTimeout, Duration::from_mins(1));
 
     // get: a length 0 buffer, whatever the pool holds
     let mut b = GetByteBuffer();
@@ -18,7 +18,7 @@ fn the_defaults_are_the_pool_and_the_sixty_second_deadline() {
     // GetByteBufferCap honours the requested capacity at every size class
     for want in [0usize, 100, defaultBufferSize, defaultBufferSize + 1, biggerBufMin, maxBufferSize, maxBufferSize + 1, 1 << 20] {
         let b = GetByteBufferCap(want);
-        assert!(b.is_empty(), "want {}", want);
+        assert!(b.is_empty(), "want {want}");
         assert!(b.capacity() >= want, "want {}, got {}", want, b.capacity());
         PutByteBuffer(b);
     }

@@ -61,7 +61,7 @@ async fn a_single_handler_panic_reaches_the_caller_with_its_message() {
     ] {
         let err = conn.Request(Ctx::background(), handlerTest, req).await.unwrap_err();
         assert_eq!(err.to_string(), want);
-        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "the panic travels as a RemoteErr: {:?}", err);
+        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "the panic travels as a RemoteErr: {err:?}");
         // the same connection answers the next call
         assert_eq!(conn.Request(Ctx::background(), handlerTest, b"fine").await.unwrap(), b"fine");
     }
@@ -87,9 +87,9 @@ async fn concurrent_panicking_and_healthy_calls_do_not_disturb_each_other() {
     for c in calls {
         let (i, res) = c.await.unwrap();
         if i % 2 == 0 {
-            assert!(res.unwrap_err().to_string().contains("boom: literal message"), "call {}", i);
+            assert!(res.unwrap_err().to_string().contains("boom: literal message"), "call {i}");
         } else {
-            assert_eq!(res.unwrap(), b"fine", "call {}", i);
+            assert_eq!(res.unwrap(), b"fine", "call {i}");
         }
     }
     // no mux was leaked by the panicking calls

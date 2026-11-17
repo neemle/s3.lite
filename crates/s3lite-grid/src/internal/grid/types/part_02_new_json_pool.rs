@@ -86,10 +86,7 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned + Clone> JSON<T> {
 
     // MarshalMsg implements msgp.Marshaler
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let val = match &self.val {
-            None => return Ok(msgp_AppendNil(b)),
-            Some(v) => v,
-        };
+        let Some(val) = &self.val else { return Ok(msgp_AppendNil(b)) };
         let mut buf = GetByteBuffer();
         buf.truncate(0);
         // enc.Encode appends a trailing newline
@@ -233,10 +230,7 @@ pub struct Array<T: RoundTripper> {
 impl<T: RoundTripper> Array<T> {
     // Msgsize returns the size of the array in bytes.
     pub fn Msgsize(&self) -> usize {
-        let val = match &self.val {
-            None => return msgp_NilSize,
-            Some(v) => v,
-        };
+        let Some(val) = &self.val else { return msgp_NilSize };
         let mut sz = msgp_ArrayHeaderSize;
         for v in val.iter() {
             sz += v.Msgsize();
@@ -278,10 +272,7 @@ impl<T: RoundTripper> Array<T> {
 
     // MarshalMsg implements msgp.Marshaler
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let val = match &self.val {
-            None => return Ok(msgp_AppendNil(b)),
-            Some(v) => v,
-        };
+        let Some(val) = &self.val else { return Ok(msgp_AppendNil(b)) };
         if val.len() as u64 > u32::MAX as u64 {
             return Err(anyhow!("array: length of array exceeds math.MaxUint32"));
         }
@@ -327,7 +318,7 @@ pub const msgp_ArrayHeaderSize: usize = 5;
 pub const msgp_StringPrefixSize: usize = 5;
 
 pub fn msgp_IsNil(b: &[u8]) -> bool {
-    b.len() > 0 && b[0] == 0xc0
+    !b.is_empty() && b[0] == 0xc0
 }
 
 pub fn msgp_AppendNil(mut b: Vec<u8>) -> Vec<u8> {

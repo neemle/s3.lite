@@ -241,10 +241,7 @@ pub fn NewRemoteErrf(args: std::fmt::Arguments) -> Option<RemoteErr> {
 // NewNPErr is a helper to no payload and optional remote error.
 // The error type is not preserved.
 pub fn NewNPErr(err: Option<&Error>) -> (NoPayload, Option<RemoteErr>) {
-    let err = match err {
-        None => return (NoPayload::default(), None),
-        Some(e) => e,
-    };
+    let Some(err) = err else { return (NoPayload::default(), None) };
     let r = RemoteErr(err.to_string());
     (NoPayload::default(), Some(r))
 }

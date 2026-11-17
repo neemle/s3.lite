@@ -17,7 +17,7 @@ fn hx(s: &str) -> Vec<u8> {
 }
 
 fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 // 2023-11-14T22:13:20Z plus 123456789ns: i64 1_700_000_000 = 0x6553f100, u32 123456789 = 0x075bcd15.
@@ -332,7 +332,7 @@ async fn frame_length_encodings() {
     for (len, hdr) in [(125usize, "827d"), (126, "827e007e"), (65535, "827effff"), (65536, "827f0000000000010000")] {
         let mut out: Vec<u8> = Vec::new();
         wsutil::WriteMessage(&mut out, ws::StateServerSide, ws::OpBinary, vec![0xab; len]).await.unwrap();
-        assert_eq!(hex(&out[..hdr.len() / 2]), hdr, "len {}", len);
+        assert_eq!(hex(&out[..hdr.len() / 2]), hdr, "len {len}");
         assert_eq!(out.len(), hdr.len() / 2 + len);
     }
 }
@@ -453,7 +453,7 @@ fn server_reply_and_validation() {
     assert_eq!(accept, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
     let hdrs = wsServerResponseHeaders(&accept);
     assert_eq!(hdrs[0], ("Upgrade".to_string(), "websocket".to_string()));
-    assert_eq!(hdrs[2], ("Sec-WebSocket-Accept".to_string(), accept.clone()));
+    assert_eq!(hdrs[2], ("Sec-WebSocket-Accept".to_string(), accept));
 
     // status codes gobwas picks
     assert_eq!(wsServerHandshake("POST", 1, 1, "h", &good).unwrap_err().status, 405);
@@ -468,7 +468,7 @@ fn server_reply_and_validation() {
     let mut h = good.clone();
     h.insert("sec-websocket-key".into(), "short".into());
     assert_eq!(wsServerHandshake("GET", 1, 1, "h", &h).unwrap_err().status, 400);
-    let mut h = good.clone();
+    let mut h = good;
     h.insert("sec-websocket-version".into(), "8".into());
     let e = wsServerHandshake("GET", 1, 1, "h", &h).unwrap_err();
     assert_eq!(e.status, 426);
@@ -503,10 +503,10 @@ fn should_connect_is_antisymmetric_and_xxh3_of_concatenation() {
     // The rule (connection.go shouldConnect): h0 = xxh3(local+remote), h1 = xxh3(remote+local), connect when h0 < h1.
     // The reverse pair sees the two hashes swapped, so exactly one side initiates.
     for (a, b) in [("http://node1:9000", "http://node2:9000"), ("a", "b"), ("http://10.0.0.1:9000", "http://10.0.0.2:9000")] {
-        let h0 = xxhash_rust::xxh3::xxh3_64(format!("{}{}", a, b).as_bytes());
-        let h1 = xxhash_rust::xxh3::xxh3_64(format!("{}{}", b, a).as_bytes());
+        let h0 = xxhash_rust::xxh3::xxh3_64(format!("{a}{b}").as_bytes());
+        let h1 = xxhash_rust::xxh3::xxh3_64(format!("{b}{a}").as_bytes());
         let ab = h0 < h1;
         let ba = h1 < h0;
-        assert!(ab != ba || h0 == h1, "{} {}", a, b);
+        assert!(ab != ba || h0 == h1, "{a} {b}");
     }
 }

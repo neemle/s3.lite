@@ -44,7 +44,7 @@ impl MsgpPayload {
         self.flag = match b[6] {
             0xc2 => false,
             0xc3 => true,
-            x => anyhow::bail!("bad bool marker {:#x}", x),
+            x => anyhow::bail!("bad bool marker {x:#x}"),
         };
         Ok(&b[7..])
     }
@@ -102,7 +102,7 @@ async fn a_corrupt_request_payload_is_a_remote_error_and_the_node_keeps_serving(
     for junk in [&b""[..], &b"\xc1"[..], &b"\x81\xa4flag\x01"[..], &b"\xdd\xff\xff\xff\xff"[..]] {
         let err = conn.Request(Ctx::background(), handlerTest2, junk).await.unwrap_err();
         assert!(err.to_string().contains("MsgpPayload") || !err.to_string().is_empty(), "{}", err);
-        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "decode failures come back as RemoteErr: {:?}", err);
+        assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "decode failures come back as RemoteErr: {err:?}");
     }
     let ok = msgp_handler().Call(Ctx::background(), Some(&*conn), MsgpPayload { flag: true }).await.unwrap();
     assert!(ok.flag);
@@ -132,7 +132,7 @@ const HANDLER_NAMES: [&str; 82] = [
 fn handler_ids_are_the_frozen_wire_numbers_and_print_their_go_names() {
     assert_eq!(HANDLER_NAMES.len() as u8, handlerLast.0 + 1);
     for (i, name) in HANDLER_NAMES.iter().enumerate() {
-        assert_eq!(HandlerID(i as u8).String(), *name, "id {}", i);
+        assert_eq!(HandlerID(i as u8).String(), *name, "id {i}");
         assert_eq!(format!("{}", HandlerID(i as u8)), *name);
     }
     // the ids the other nodes (and the Go build) use for the first and the last real handler
@@ -208,7 +208,7 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
     // nobody registered StatVol on the remote: it answers with Go's text (the id's stringer name is part of it)
     let err = conn.Request(Ctx::background(), HandlerStatVol, b"x").await.unwrap_err();
     assert_eq!(err.to_string(), "Invalid Handler for type: StatVol");
-    assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "{:?}", err);
+    assert!(s3lite_errkit::find::<_, RemoteErr>(&err).is_some(), "{err:?}");
 
     // a stream needs the handler on the caller too (it takes its channel capacities from its own manager): refused
     // locally as an unknown handler, and (registered locally only) by the remote at connect or on the first response
@@ -244,12 +244,12 @@ async fn an_unregistered_handler_is_refused_by_the_remote_and_the_connection_sur
 // ---------------------------------------------------------------------------
 
 fn corrupt_input_never_panics<T: RoundTripper>(name: &str) {
-    let full = T::default().MarshalMsg(Vec::new()).unwrap_or_else(|e| panic!("{}: default does not encode: {}", name, e));
+    let full = T::default().MarshalMsg(Vec::new()).unwrap_or_else(|e| panic!("{name}: default does not encode: {e}"));
     // the encoding of the default value reads back and consumes everything
     let mut back = T::default();
-    let rest = back.UnmarshalMsg(&full).unwrap_or_else(|e| panic!("{}: own encoding does not decode: {}", name, e));
+    let rest = back.UnmarshalMsg(&full).unwrap_or_else(|e| panic!("{name}: own encoding does not decode: {e}"));
     assert!(rest.is_empty(), "{}: {} bytes left over", name, rest.len());
-    assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), full, "{}: decode/encode is not a fixed point", name);
+    assert_eq!(back.MarshalMsg(Vec::new()).unwrap(), full, "{name}: decode/encode is not a fixed point");
 
     // every strict prefix is an error or a complete value, never a panic
     for n in 0..full.len() {
@@ -316,7 +316,7 @@ fn lock_payloads_of_dsync_are_registered_as_named_maps() {
     let args = LockArgs { UID: "u1".into(), Resources: vec!["bucket/obj".into()], Owner: "node1".into(), Source: "src".into(), Quorum: Some(3) };
     let b = RoundTripper::MarshalMsg(&args, Vec::new()).unwrap();
     // map of 5 entries (UID, Resources, Owner, Source, Quorum), keys are the Go field names
-    assert_eq!(b[0], 0x85, "{:02x?}", b);
+    assert_eq!(b[0], 0x85, "{b:02x?}");
     assert!(b.windows(3).any(|w| w == b"UID"));
     let mut back = LockArgs::default();
     assert!(RoundTripper::UnmarshalMsg(&mut back, &b).unwrap().is_empty());
@@ -326,7 +326,7 @@ fn lock_payloads_of_dsync_are_registered_as_named_maps() {
 
     let resp = LockResp { Code: 1, Err: "boom".into() };
     let b = RoundTripper::MarshalMsg(&resp, Vec::new()).unwrap();
-    assert_eq!(b[0], 0x82, "{:02x?}", b);
+    assert_eq!(b[0], 0x82, "{b:02x?}");
     let mut back = LockResp::default();
     assert!(RoundTripper::UnmarshalMsg(&mut back, &b).unwrap().is_empty());
     assert_eq!(back.Err, "boom");

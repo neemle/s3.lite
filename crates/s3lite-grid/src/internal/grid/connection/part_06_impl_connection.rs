@@ -219,16 +219,13 @@ impl Connection {
                 None => self.handlers.read().stateless[m.Handler.0 as usize].clone(),
                 Some(sub) => self.handlers.read().subStateless.get(sub).cloned(),
             };
-            let handler = match handler {
-                None => {
-                    let mut msg = format!("Invalid Handler for type: {}", m.Handler);
-                    if let Some(sub) = &subID {
-                        msg = format!("Invalid Handler for type: {}", sub.String());
-                    }
-                    gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
-                    return;
+            let Some(handler) = handler else {
+                let mut msg = format!("Invalid Handler for type: {}", m.Handler);
+                if let Some(sub) = &subID {
+                    msg = format!("Invalid Handler for type: {}", sub.String());
                 }
-                Some(h) => h,
+                gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
+                return;
             };
             let _ = self.inStream.LoadOrCompute(m.MuxID, || newMuxStateless(&ctx.clone(), m.clone(), self.clone(), (*handler).clone()));
         } else {
@@ -246,16 +243,13 @@ impl Connection {
                     handler = self.handlers.read().subStreams.get(sub).cloned();
                 }
             }
-            let handler = match handler {
-                None => {
-                    let mut msg = format!("Invalid Handler for type: {}", m.Handler);
-                    if let Some(sub) = &subID {
-                        msg = format!("Invalid Handler for type: {}", sub.String());
-                    }
-                    gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
-                    return;
+            let Some(handler) = handler else {
+                let mut msg = format!("Invalid Handler for type: {}", m.Handler);
+                if let Some(sub) = &subID {
+                    msg = format!("Invalid Handler for type: {}", sub.String());
                 }
-                Some(h) => h,
+                gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
+                return;
             };
 
             // Start a new server handler if none exists.
@@ -281,14 +275,11 @@ impl Connection {
         if let Some(p) = m.Payload {
             PutByteBuffer(p);
         }
-        let v = match self.outgoing.Load(&m.MuxID) {
-            None => {
-                if m.Flags & FlagEOF == Flags(0) {
-                    gridLogIf(ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: m.MuxID, ..Default::default() }, None).await);
-                }
-                return;
+        let Some(v) = self.outgoing.Load(&m.MuxID) else {
+            if m.Flags & FlagEOF == Flags(0) {
+                gridLogIf(ctx, self.queueMsg(message { Op: OpDisconnectClientMux, MuxID: m.MuxID, ..Default::default() }, None).await);
             }
-            Some(v) => v,
+            return;
         };
         if debugPrint {
             println!("{} Mux {} Acknowledged", self.Local, m.MuxID);
@@ -309,16 +300,13 @@ impl Connection {
             None => self.handlers.read().single[m.Handler.0 as usize].clone(),
             Some(sub) => self.handlers.read().subSingle.get(sub).cloned(),
         };
-        let handler = match handler {
-            None => {
-                let mut msg = format!("Invalid Handler for type: {}", m.Handler);
-                if let Some(sub) = &subID {
-                    msg = format!("Invalid Handler for type: {}", sub.String());
-                }
-                gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
-                return;
+        let Some(handler) = handler else {
+            let mut msg = format!("Invalid Handler for type: {}", m.Handler);
+            if let Some(sub) = &subID {
+                msg = format!("Invalid Handler for type: {}", sub.String());
             }
-            Some(h) => h,
+            gridLogIf(ctx, self.queueMsg(m, Some(&muxConnectError { Error: msg })).await);
+            return;
         };
 
         // TODO: This causes allocations, but escape analysis doesn't really show the cause.

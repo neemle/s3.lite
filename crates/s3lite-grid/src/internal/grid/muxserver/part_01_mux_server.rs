@@ -180,9 +180,9 @@ pub fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: Stream
     // Response sender goroutine...
     {
         let m = m.clone();
-        let ctx = ctx.clone();
+        let ctx = ctx;
         let c = c.clone();
-        let handlerErr = handlerErr.clone();
+        let handlerErr = handlerErr;
         let wg = wg.clone();
         let wg_done = wg_done.clone();
         tokio::spawn(async move {
@@ -196,8 +196,8 @@ pub fn newMuxStream(ctx: &Ctx, msg: message, c: Arc<Connection>, handler: Stream
     // Remote aliveness check if needed.
     if msg.DeadlineMS == 0 || msg.DeadlineMS as u128 > (4 * c.connMu.lock().clientPingInterval.as_millis()) as u128 {
         let m = m.clone();
-        let wg = wg.clone();
-        let wg_done = wg_done.clone();
+        let wg = wg;
+        let wg_done = wg_done;
         tokio::spawn(async move {
             wg_wait(&wg, &wg_done).await;
             m.checkRemoteAlive().await;

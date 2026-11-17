@@ -35,10 +35,7 @@ pub struct Stream {
 impl Stream {
     // Send a payload to the remote server.
     pub async fn Send(&self, b: Vec<u8>) -> Result<()> {
-        let Requests = match &self.Requests {
-            None => return Err(anyhow!("stream does not accept requests")),
-            Some(r) => r,
-        };
+        let Some(Requests) = &self.Requests else { return Err(anyhow!("stream does not accept requests")) };
         tokio::select! {
             r = Requests.send(b) => {
                 match r {
@@ -81,12 +78,9 @@ impl Stream {
                         doneCh = false;
                     }
                     resp = self.responses.recv() => {
-                        let resp = match resp {
-                            None => {
-                                done = true;
-                                return Ok(());
-                            }
-                            Some(r) => r,
+                        let Some(resp) = resp else {
+                            done = true;
+                            return Ok(());
                         };
                         let failure = match resp.Err {
                             Some(rerr) => Some(rerr),
@@ -116,7 +110,7 @@ impl Stream {
     // Done will return a channel that will be closed when the stream is done.
     // This mirrors context.Done().
     pub fn Done(&self) -> CancellationToken {
-        self.ctx.to_token().clone()
+        self.ctx.to_token()
     }
 
     // Err will return the error that caused the stream to end.

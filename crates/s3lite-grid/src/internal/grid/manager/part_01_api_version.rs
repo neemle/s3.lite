@@ -129,18 +129,9 @@ pub struct ManagerOptions {
 // NewManager creates a new grid manager
 pub fn NewManager(ctx: Ctx, o: ManagerOptions) -> Result<Arc<Manager>> {
     let mut found = false;
-    let authToken = match o.AuthToken.clone() {
-        None => return Err(anyhow!("grid: AuthToken not set")),
-        Some(a) => a,
-    };
-    let dialer = match o.Dialer.clone() {
-        None => return Err(anyhow!("grid: Dialer not set")),
-        Some(d) => d,
-    };
-    let authFn = match o.AuthFn.clone() {
-        None => return Err(anyhow!("grid: AuthFn not set")),
-        Some(a) => a,
-    };
+    let Some(authToken) = o.AuthToken.clone() else { return Err(anyhow!("grid: AuthToken not set")) };
+    let Some(dialer) = o.Dialer.clone() else { return Err(anyhow!("grid: Dialer not set")) };
+    let Some(authFn) = o.AuthFn.clone() else { return Err(anyhow!("grid: AuthFn not set")) };
     let mut m = Manager {
         ID: uuid::Uuid::new_v4(),
         targets: HashMap::with_capacity(o.Hosts.len()),
@@ -250,11 +241,8 @@ impl Manager {
 
     // will write an OpConnectResponse message to the remote and log it once locally.
     pub(super) async fn writeErr(&self, ctx: &Ctx, remoteAddr: &str, conn: &mut NetConn, err: Option<Error>) {
-        let err = match err {
-            None => return,
-            Some(e) => e,
-        };
-        if err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).map(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof).unwrap_or(false)) {
+        let Some(err) = err else { return };
+        if err.chain().any(|e| s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|io| wsutil::IsEOF(io) || io.kind() == std::io::ErrorKind::UnexpectedEof)) {
             return;
         }
         gridLogOnceIf(ctx, &err, remoteAddr);

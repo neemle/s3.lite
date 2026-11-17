@@ -22,7 +22,7 @@ impl Connection {
             Prefix: "grid".to_string(),
             Local: self.Local.clone(),
             Remote: self.Remote.clone(),
-            Subroute: "".to_string(),
+            Subroute: String::new(),
         }));
     }
 }

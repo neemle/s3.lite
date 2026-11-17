@@ -81,8 +81,8 @@ pub mod wsutil {
         pub async fn Read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
             loop {
                 let hdr = match self.frame {
+                    Some(hdr) => hdr,
                     None => return Err(ioEOF()),
-                    Some(h) => h,
                 };
                 if self.remain == 0 {
                     if hdr.Fin {

@@ -15,7 +15,7 @@ impl message {
         let mut h = match self.UnmarshalMsg(b) {
             Ok(h) => h,
             Err(err) => {
-                return Err(anyhow!("read write: {}", err));
+                return Err(anyhow!("read write: {err}"));
             }
         };
         if self.Payload.as_ref().map(std::vec::Vec::len).unwrap_or(0) == 0 && self.Flags & FlagPayloadIsZero == Flags(0) {
@@ -32,7 +32,7 @@ impl message {
             let got = xxhash_rust::xxh3::xxh3_64(&b[..b.len() - hashLen]) as u32;
             let want = u32::from_le_bytes(h[h.len() - hashLen..].try_into().unwrap());
             if got != want {
-                return Err(anyhow!("crc mismatch: 0x{:08x} (given) != 0x{:08x} (bytes)", want, got));
+                return Err(anyhow!("crc mismatch: 0x{want:08x} (given) != 0x{got:08x} (bytes)"));
             }
             h = &h[..h.len() - hashLen];
         }
@@ -53,7 +53,7 @@ impl message {
     // m.Payload is length 0, but not nil.
     pub fn setZeroPayloadFlag(&mut self) {
         self.Flags &= !FlagPayloadIsZero;
-        if self.Payload.as_ref().map(|p| p.len() == 0).unwrap_or(false) {
+        if self.Payload.as_ref().is_some_and(|p| p.is_empty()) {
             self.Flags |= FlagPayloadIsZero;
         }
     }

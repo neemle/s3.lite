@@ -68,23 +68,23 @@ pub struct wsTarget {
 }
 
 pub fn wsParseURL(raw: &str) -> Result<wsTarget> {
-    let u = url::Url::parse(raw).map_err(|e| anyhow!("ws: invalid url {:?}: {}", raw, e))?;
+    let u = url::Url::parse(raw).map_err(|e| anyhow!("ws: invalid url {raw:?}: {e}"))?;
     let secure = match u.scheme() {
         "ws" => false,
         "wss" => true,
-        s => return Err(anyhow!("ws: unsupported scheme {:?}", s)),
+        s => return Err(anyhow!("ws: unsupported scheme {s:?}")),
     };
     let host = match u.host() {
         Some(url::Host::Domain(d)) => d.to_string(),
         Some(url::Host::Ipv4(a)) => a.to_string(),
         Some(url::Host::Ipv6(a)) => a.to_string(),
-        None => return Err(anyhow!("ws: missing host in {:?}", raw)),
+        None => return Err(anyhow!("ws: missing host in {raw:?}")),
     };
     let port = u.port_or_known_default().unwrap_or(if secure { 443 } else { 80 });
-    let address = if host.contains(':') { format!("[{}]:{}", host, port) } else { format!("{}:{}", host, port) };
-    let hostBracketed = if host.contains(':') { format!("[{}]", host) } else { host.clone() };
+    let address = if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+    let hostBracketed = if host.contains(':') { format!("[{host}]") } else { host.clone() };
     let hostHeader = match u.port() {
-        Some(p) => format!("{}:{}", hostBracketed, p),
+        Some(p) => format!("{hostBracketed}:{p}"),
         None => hostBracketed,
     };
     let mut requestURI = u.path().to_string();

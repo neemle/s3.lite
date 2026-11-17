@@ -139,20 +139,14 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
                             tokio::spawn(async move {
                                 // defer xioutil.SafeClose(inT) => inTx dropped on exit
                                 let inTx = inTx;
-                                let mut in_ = match in_ {
-                                    Some(i) => i,
-                                    None => return,
-                                };
+                                let Some(mut in_) = in_ else { return };
                                 loop {
                                     tokio::select! {
                                         _ = ctx2.cancelled() => {
                                             return;
                                         }
                                         v = in_.recv() => {
-                                            let v = match v {
-                                                None => return,
-                                                Some(v) => v,
-                                            };
+                                            let Some(v) = v else { return };
                                             let mut input = h2.NewRequest();
                                             if let Err(err) = input.UnmarshalMsg(&v) {
                                                 gridLogOnceIf(&ctx2, &err, &err.to_string());
@@ -277,10 +271,7 @@ pub trait Streamer: Send + Sync {
 impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHandler<Payload, Req, Resp> {
     // Call the remove with the request and
     pub async fn Call(&self, ctx: Ctx, c: Option<&dyn Streamer>, payload: Payload) -> Result<TypedStream<Req, Resp>> {
-        let c = match c {
-            None => return Err(ErrDisconnected.clone().into()),
-            Some(c) => c,
-        };
+        let Some(c) = c else { return Err(ErrDisconnected.clone().into()) };
         let mut payloadB: Vec<u8> = Vec::new();
         if self.WithPayload {
             payloadB = payload.MarshalMsg(GetByteBufferCap(payload.Msgsize()))?;
@@ -295,9 +286,8 @@ impl<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper> StreamTypeHan
             let (reqTx, mut reqRx) = mpsc::channel::<Req>(1);
             reqT = Some(reqTx);
             // Request handler
-            let sreq = match stream.Requests.take() {
-                None => return Err(anyhow!("internal error: stream request channel nil")),
-                Some(r) => r,
+            let Some(sreq) = stream.Requests.take() else {
+                return Err(anyhow!("internal error: stream request channel nil"));
             };
             let h = self.clone();
             let ctx2 = ctx.clone();

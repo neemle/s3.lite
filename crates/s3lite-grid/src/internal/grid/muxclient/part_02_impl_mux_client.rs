@@ -54,10 +54,7 @@ impl muxClient {
             // Wait for response or context.
             tokio::select! {
                 v = chRx.recv() => {
-                    let v = match v {
-                        None => { return Err(errDisconnected()); }
-                        Some(v) => v,
-                    };
+                    let Some(v) = v else { return Err(errDisconnected()); };
                     let mut v = v;
                     if debugReqs && v.Err.is_some() {
                         v.Err = Some(anyhow!("{} {} RESP ERR: {}", self.MuxID.load(Ordering::SeqCst), self.parent.String(), v.Err.take().unwrap()));
@@ -107,10 +104,7 @@ impl muxClient {
         let mut dst = msg.MarshalMsg(dst)?;
         if msg.Flags & FlagSubroute != Flags(0) {
             let sub = *self.subroute.lock();
-            let sub = match sub {
-                None => return Err(anyhow!("internal error: subroute not defined on client")),
-                Some(s) => s,
-            };
+            let Some(sub) = sub else { return Err(anyhow!("internal error: subroute not defined on client")) };
             let hid = sub.withHandler(msg.Handler);
             let before = dst.len();
             dst.extend_from_slice(&hid.0);
@@ -168,10 +162,7 @@ impl muxClient {
         if self.init.load(Ordering::SeqCst) {
             return Err(anyhow!("mux client already used"));
         }
-        let (respTx, respRx) = match responses {
-            None => return Err(anyhow!("RequestStream: responses channel is nil")),
-            Some(r) => r,
-        };
+        let Some((respTx, respRx)) = responses else { return Err(anyhow!("RequestStream: responses channel is nil")) };
         self.init.store(true, Ordering::SeqCst);
         let respTx = ChanTx::new(respTx);
         {
@@ -227,7 +218,7 @@ impl muxClient {
         // Deliver responses and send unblocks back to the server.
         {
             let m = self.clone();
-            let rc = responseCh.clone();
+            let rc = responseCh;
             tokio::spawn(async move { m.handleTwowayResponses(rc, respRx).await });
         }
         {
@@ -298,10 +289,7 @@ impl muxClient {
                     return;
                 }
                 resp = respServer.recv() => {
-                    let resp = match resp {
-                        None => { return; }
-                        Some(r) => r,
-                    };
+                    let Some(resp) = resp else { return; };
                     let mut resp = Some(resp);
                     // sendResp:
                     loop {

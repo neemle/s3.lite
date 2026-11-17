@@ -238,14 +238,11 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
     where
         Resp: Default,
     {
-        let c = match c {
-            None => {
-                if self.ignoreNilConn {
-                    return Ok(Resp::default());
-                }
-                return Err(ErrDisconnected.clone().into());
+        let Some(c) = c else {
+            if self.ignoreNilConn {
+                return Ok(Resp::default());
             }
-            Some(c) => c,
+            return Err(ErrDisconnected.clone().into());
         };
         let payload = req.MarshalMsg(GetByteBufferCap(req.Msgsize()))?;
         let mut ctx = ctx;
@@ -362,10 +359,7 @@ pub fn NewStream<Payload: RoundTripper, Req: RoundTripper, Resp: RoundTripper>(
     newReq: Option<Arc<dyn Fn() -> Req + Send + Sync>>,
     newResp: Option<Arc<dyn Fn() -> Resp + Send + Sync>>,
 ) -> StreamTypeHandler<Payload, Req, Resp> {
-    let newResp = match newResp {
-        None => panic!("newResp missing in NewStream"),
-        Some(n) => n,
-    };
+    let Some(newResp) = newResp else { panic!("newResp missing in NewStream") };
 
     let mut s = newStreamHandler::<Payload, Req, Resp>(h);
     if let Some(newReq) = newReq {

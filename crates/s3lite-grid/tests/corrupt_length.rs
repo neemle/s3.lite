@@ -19,10 +19,10 @@ fn hostile_counts() -> Vec<Vec<u8>> {
 #[test]
 fn a_hostile_map_or_array_count_is_an_error_for_the_registered_containers() {
     for junk in hostile_counts() {
-        assert!(MSS::default().UnmarshalMsg(&junk).is_err(), "MSS {:02x?}", junk);
-        assert!(URLValues::default().UnmarshalMsg(&junk).is_err(), "URLValues {:02x?}", junk);
+        assert!(MSS::default().UnmarshalMsg(&junk).is_err(), "MSS {junk:02x?}");
+        assert!(URLValues::default().UnmarshalMsg(&junk).is_err(), "URLValues {junk:02x?}");
         let mut arr = NewArrayOf(MSS::default).New();
-        assert!(arr.UnmarshalMsg(&junk).is_err(), "Array {:02x?}", junk);
+        assert!(arr.UnmarshalMsg(&junk).is_err(), "Array {junk:02x?}");
     }
     // the same inside a value: one URLValues key announcing 2^32-1 strings
     let mut nested = b"\x81\xa1k".to_vec();
@@ -56,7 +56,7 @@ fn header(first: u8, len: u64) -> Vec<u8> {
 async fn a_websocket_frame_header_cannot_announce_more_than_the_cap() {
     for len in [(1u64 << 30) + 1, 1 << 40, 374_139_373_355, u64::MAX >> 1] {
         let r = ws::ReadHeader(&mut &header(0x82, len)[..]).await;
-        assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::InvalidData, "len {}", len);
+        assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::InvalidData, "len {len}");
     }
     let ok = ws::ReadHeader(&mut &header(0x82, 1 << 30)[..]).await.unwrap();
     assert_eq!(ok.Length, 1 << 30);
