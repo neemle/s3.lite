@@ -12,48 +12,18 @@ use crate::internal::color;
 use super::*;
 
 pub fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
-    let mut logKind: &str = admin_types::LogKindError;
-    if !errKind.is_empty() {
-        // if ek, ok := errKind[0].(admin_types.LogKind); ok
-        logKind = errKind[0];
-    }
+    // if ek, ok := errKind[0].(admin_types.LogKind); ok
+    let logKind: &str = errKind.first().copied().unwrap_or(admin_types::LogKindError);
 
-    let req: Arc<ReqInfo> = match GetReqInfo(ctx) {
-        Some(req) => req,
-        None => Arc::new(ReqInfo {
-            API: "SYSTEM".to_string(),
-            RequestID: format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)),
-            ..Default::default()
-        }),
-    };
+    let req = requestOrSystem(ctx);
     let reqTags = req.RLock(); // req.RLock(); defer req.RUnlock()
 
-    let mut API = "SYSTEM".to_string();
-    if req.API != "" {
-        API = req.API.clone();
-    } else if subsystem != "" {
-        API += &(".".to_string() + subsystem);
-    }
-
     // Copy tags. We hold read lock already.
-    let mut tags: HashMap<String, serde_json::Value> = HashMap::with_capacity(reqTags.len());
-    for entry in reqTags.iter() {
-        tags.insert(entry.Key.clone(), serde_json::Value::String(entry.Val.clone()));
-    }
+    let tags: HashMap<String, serde_json::Value> =
+        reqTags.iter().map(|entry| (entry.Key.clone(), serde_json::Value::String(entry.Val.clone()))).collect();
 
     // Get the cause for the Error
-    let mut deploymentID = req.DeploymentID.clone();
-    if req.DeploymentID == "" {
-        deploymentID = DeploymentID();
-    }
-
-    let mut objects: Vec<log::ObjectVersion> = Vec::with_capacity(req.Objects.len());
-    for ov in req.Objects.iter() {
-        objects.push(log::ObjectVersion {
-            ObjectName: ov.ObjectName.clone(),
-            VersionID: ov.VersionID.clone(),
-        });
-    }
+    let deploymentID = if req.DeploymentID == "" { DeploymentID() } else { req.DeploymentID.clone() };
 
     let mut entry = log::Entry {
         DeploymentID: deploymentID,
@@ -63,39 +33,69 @@ pub fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Ve
         RequestID: req.RequestID.clone(),
         UserAgent: req.UserAgent.clone(),
         Time: Timestamp::now(),
-        API: Some(log::API {
-            Name: API,
-            Args: Some(log::Args {
-                Bucket: req.BucketName.get(),
-                Object: req.ObjectName.get(),
-                VersionID: req.VersionID.get(),
-                Objects: objects,
-            }),
-        }),
+        API: Some(log::API { Name: entryAPIName(&req, subsystem), Args: Some(requestArgs(&req)) }),
         ..Default::default()
     };
 
     if let Some(trace) = trace {
-        entry.Trace = Some(log::Trace {
-            Message: message.to_string(),
-            Source: trace,
-            Variables: tags,
-        });
+        entry.Trace = Some(log::Trace { Message: message.to_string(), Source: trace, Variables: tags });
     } else {
         entry.Message = message.to_string();
     }
 
     if anonFlag.load(Ordering::SeqCst) {
-        let args = entry.API.as_mut().unwrap().Args.as_mut().unwrap();
-        args.Bucket = HashString(&args.Bucket);
-        args.Object = HashString(&args.Object);
-        entry.RemoteHost = HashString(&entry.RemoteHost);
-        if let Some(trace) = entry.Trace.as_mut() {
-            trace.Variables = HashMap::new();
-        }
+        anonymizeEntry(&mut entry);
     }
 
     entry
+}
+
+// requestOrSystem is the request info of the context; a context without one logs as the SYSTEM.
+fn requestOrSystem(ctx: &Ctx) -> Arc<ReqInfo> {
+    GetReqInfo(ctx).unwrap_or_else(|| {
+        Arc::new(ReqInfo {
+            API: "SYSTEM".to_string(),
+            RequestID: format!("{:X}", Timestamp::now().timestamp_nanos_opt().unwrap_or(0)),
+            ..Default::default()
+        })
+    })
+}
+
+// entryAPIName is the API of the request, or SYSTEM (qualified by the subsystem) when it has none.
+fn entryAPIName(req: &ReqInfo, subsystem: &str) -> String {
+    if req.API != "" {
+        return req.API.clone();
+    }
+    let mut API = "SYSTEM".to_string();
+    if subsystem != "" {
+        API += &(".".to_string() + subsystem);
+    }
+    API
+}
+
+fn requestArgs(req: &ReqInfo) -> log::Args {
+    let objects: Vec<log::ObjectVersion> = req
+        .Objects
+        .iter()
+        .map(|ov| log::ObjectVersion { ObjectName: ov.ObjectName.clone(), VersionID: ov.VersionID.clone() })
+        .collect();
+    log::Args {
+        Bucket: req.BucketName.get(),
+        Object: req.ObjectName.get(),
+        VersionID: req.VersionID.get(),
+        Objects: objects,
+    }
+}
+
+// anonymizeEntry hashes what identifies the caller and drops the trace variables.
+fn anonymizeEntry(entry: &mut log::Entry) {
+    let args = entry.API.as_mut().unwrap().Args.as_mut().unwrap();
+    args.Bucket = HashString(&args.Bucket);
+    args.Object = HashString(&args.Object);
+    entry.RemoteHost = HashString(&entry.RemoteHost);
+    if let Some(trace) = entry.Trace.as_mut() {
+        trace.Variables = HashMap::new();
+    }
 }
 
 // consoleLogIf prints a detailed error message during

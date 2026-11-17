@@ -71,12 +71,26 @@ impl<I: Clone + Send + 'static> Batch<I> {
         Ok(())
     }
 
+    fn commitPending(&self) -> Result<()> {
+        let mut items = self.items.lock();
+        self.commit(&mut items)
+    }
+
+    // runCommitter commits the pending items every `CommitTimeout` until the batch is closed.
+    fn runCommitter(self: Arc<Self>, quitRx: std::sync::mpsc::Receiver<()>, CommitTimeout: Duration, Log: Option<logger>) {
+        // <-batch.quitCh ends the loop
+        while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = quitRx.recv_timeout(CommitTimeout) {
+            if let Err(err) = self.commitPending()
+                && let Some(Log) = &Log
+            {
+                Log(&Ctx::background(), Some(&err), "", &[]);
+            }
+        }
+    }
+
     // Close commits the pending items and quits the goroutines
     pub fn Close(&self) -> Result<()> {
-        let r = {
-            let mut items = self.items.lock();
-            self.commit(&mut items)
-        };
+        let r = self.commitPending();
         // defer close(b.quitCh)
         self.quitCh.lock().take();
         r
@@ -100,23 +114,7 @@ pub fn NewBatch<I: Clone + Send + 'static>(mut config: BatchConfig<I>) -> Arc<Ba
         let CommitTimeout = config.CommitTimeout;
         let Log = config.Log;
         // goroutine
-        std::thread::spawn(move || {
-            loop {
-                match quitRx.recv_timeout(CommitTimeout) {
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                    // <-batch.quitCh
-                    _ => return,
-                }
-                let err = {
-                    let mut items = batch.items.lock();
-                    batch.commit(&mut items)
-                };
-                if let Err(err) = err
-                    && let Some(Log) = &Log {
-                        Log(&Ctx::background(), Some(&err), "", &[]);
-                    }
-            }
-        });
+        std::thread::spawn(move || batch.runCommitter(quitRx, CommitTimeout, Log));
     }
     batch
 }

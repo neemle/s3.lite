@@ -20,60 +20,45 @@ pub struct logOnceType {
     pub IDMap: parking_lot::Mutex<HashMap<String, onceErr>>,
 }
 
+// Where an error is reported from: the subsystem, the identifier of the related log messages and the error kinds.
+pub struct OnceSite<'a> {
+    pub subsystem: &'a str,
+    pub id: &'a str,
+    pub errKind: &'a [&'a str],
+}
+
 impl logOnceType {
-    pub fn logOnceConsoleIf(&self, ctx: &Ctx, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
-        let Some(err) = err else { return };
-
-        let nerr = unwrapErrs(err);
-        let mut shouldLog = true;
+    pub fn logOnceConsoleIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
+        if let Some(err) = err
+            && self.isNewError(err, site.id)
         {
-            let mut idMap = self.IDMap.lock();
-            match idMap.get(id).cloned() {
-                None => {
-                    idMap.insert(id.to_string(), onceErr { Err: nerr, Count: 1 });
-                }
-                Some(mut prev) => {
-                    if prev.Err == nerr {
-                        // if errors are equal do not log.
-                        prev.Count += 1;
-                        idMap.insert(id.to_string(), prev);
-                        shouldLog = false;
-                    }
-                }
-            }
-        }
-
-        if shouldLog {
-            consoleLogIf(ctx, subsystem, Some(err), errKind);
+            consoleLogIf(ctx, site.subsystem, Some(err), site.errKind);
         }
     }
 
     // One log message per error.
-    pub fn logOnceIf(&self, ctx: &Ctx, subsystem: &str, err: Option<&Error>, id: &str, errKind: &[&str]) {
-        let Some(err) = err else { return };
-
-        let nerr = unwrapErrs(err);
-        let mut shouldLog = true;
+    pub fn logOnceIf(&self, ctx: &Ctx, err: Option<&Error>, site: &OnceSite<'_>) {
+        if let Some(err) = err
+            && self.isNewError(err, site.id)
         {
-            let mut idMap = self.IDMap.lock();
-            match idMap.get(id).cloned() {
-                None => {
-                    idMap.insert(id.to_string(), onceErr { Err: nerr, Count: 1 });
-                }
-                Some(mut prev) => {
-                    if prev.Err == nerr {
-                        // if errors are equal do not log.
-                        prev.Count += 1;
-                        idMap.insert(id.to_string(), prev);
-                        shouldLog = false;
-                    }
-                }
-            }
+            logIf(ctx, site.subsystem, Some(err), site.errKind);
         }
+    }
 
-        if shouldLog {
-            logIf(ctx, subsystem, Some(err), errKind);
+    // isNewError records `err` under `id`; false when the same error was recorded for `id` before (it is counted).
+    fn isNewError(&self, err: &Error, id: &str) -> bool {
+        let nerr = unwrapErrs(err);
+        let mut idMap = self.IDMap.lock();
+        let Some(prev) = idMap.get_mut(id) else {
+            idMap.insert(id.to_string(), onceErr { Err: nerr, Count: 1 });
+            return true;
+        };
+        if prev.Err != nerr {
+            return true;
         }
+        // if errors are equal do not log.
+        prev.Count += 1;
+        false
     }
 
     // Cleanup the map every one hour so that the log message is printed again for the user to notice.
@@ -137,7 +122,7 @@ pub fn LogOnceIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str, errKi
     if logIgnoreError(err) {
         return;
     }
-    logOnce.logOnceIf(ctx, subsystem, err, id, errKind);
+    logOnce.logOnceIf(ctx, err, &OnceSite { subsystem, id, errKind });
 }
 
 // LogOnceConsoleIf - similar to LogOnceIf but exclusively only logs to console target.
@@ -146,5 +131,5 @@ pub fn LogOnceConsoleIf(ctx: &Ctx, subsystem: &str, err: impl AsLogErr, id: &str
     if logIgnoreError(err) {
         return;
     }
-    logOnce.logOnceConsoleIf(ctx, subsystem, err, id, errKind);
+    logOnce.logOnceConsoleIf(ctx, err, &OnceSite { subsystem, id, errKind });
 }

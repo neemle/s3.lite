@@ -86,32 +86,24 @@ pub fn fmt_Sprintf(format: &str, args: &[&dyn std::fmt::Display]) -> String {
             out.push(c);
             continue;
         }
-        while let Some(&n) = it.peek() {
-            if "+-# 0123456789.".contains(n) {
-                it.next();
-            } else {
-                break;
-            }
-        }
+        while it.next_if(|n| "+-# 0123456789.".contains(*n)).is_some() {}
         match it.next() {
             None => out.push_str("%!(NOVERB)"),
             Some('%') => out.push('%'),
             Some(v) => {
-                if ai < args.len() {
-                    let s = args[ai].to_string();
-                    ai += 1;
-                    if v == 'q' {
-                        out.push_str(&format!("{s:?}"));
-                    } else {
-                        out.push_str(&s);
-                    }
-                } else {
-                    out.push_str(&format!("%!{v}(MISSING)"));
-                }
+                out.push_str(&formatVerb(v, args.get(ai)));
+                ai += usize::from(ai < args.len());
             }
         }
     }
     out
+}
+
+// formatVerb renders the argument of one verb; `%q` quotes it, a missing argument is reported in the output.
+fn formatVerb(verb: char, arg: Option<&&dyn std::fmt::Display>) -> String {
+    let Some(arg) = arg else { return format!("%!{verb}(MISSING)") };
+    let s = arg.to_string();
+    if verb == 'q' { format!("{s:?}") } else { s }
 }
 
 // fmt_Sprint - stand-in for fmt.Sprint(args...)
