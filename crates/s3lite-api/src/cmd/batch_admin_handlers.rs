@@ -187,7 +187,7 @@ impl adminAPIHandlers {
                 return;
             }
         };
-        let buf = match serde_yaml::to_string(&out) {
+        let buf = match serde_yaml_ng::to_string(&out) {
             Ok(buf) => buf,
             Err(err) => {
                 let err = Error::from(err);
@@ -226,7 +226,7 @@ impl adminAPIHandlers {
             user = creds.ParentUser.clone();
         }
 
-        let mut job: BatchJobRequest = match serde_yaml::from_slice(&buf) {
+        let mut job: BatchJobRequest = match serde_yaml_ng::from_slice(&buf) {
             Ok(job) => job,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, &Error::from(err)), &r.URL);

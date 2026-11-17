@@ -171,12 +171,12 @@ pub fn ToS3ETag(etag: &str) -> String {
     etag
 }
 
-// globalDNSCache.LookupHost as an xhttp.LookupHost
+// globalDNSCache.lookup_host as an xhttp.LookupHost
 pub(super) fn globalDNSCache_LookupHost() -> Option<xhttp::LookupHost> {
     let c = globalDNSCache.clone();
-    Some(Arc::new(move |ctx, host| {
+    Some(Arc::new(move |_ctx, host| {
         let c = c.clone();
-        Box::pin(async move { c.LookupHost(ctx, &host).await })
+        Box::pin(async move { c.lookup_host(&host).await })
     }))
 }
 

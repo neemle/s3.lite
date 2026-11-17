@@ -69,50 +69,33 @@ impl FileMode {
         FileMode(self.0 & Self::TYPE.0)
     }
 
-    /// The mode of a file as `std::fs` reports it. On Unix the permission, setuid, setgid and sticky bits and the file
-    /// type are translated from `st_mode`; elsewhere only read-only vs. writable, directory and symlink are known.
+    /// The mode of a file as `std::fs` reports it. The permission, setuid, setgid and sticky bits and the file
+    /// type are translated from `st_mode`.
     pub fn from_metadata(md: &std::fs::Metadata) -> FileMode {
-        from_metadata_impl(md)
-    }
-}
-
-#[cfg(unix)]
-fn from_metadata_impl(md: &std::fs::Metadata) -> FileMode {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    let ft = md.file_type();
-    let raw = md.mode();
-    let mut mode = FileMode(raw & 0o777);
-    if ft.is_dir() {
-        mode |= FileMode::DIR;
-    } else if ft.is_symlink() {
-        mode |= FileMode::SYMLINK;
-    } else if ft.is_block_device() {
-        mode |= FileMode::DEVICE;
-    } else if ft.is_char_device() {
-        mode |= FileMode::DEVICE | FileMode::CHAR_DEVICE;
-    } else if ft.is_fifo() {
-        mode |= FileMode::NAMED_PIPE;
-    } else if ft.is_socket() {
-        mode |= FileMode::SOCKET;
-    }
-    for (posix, go) in [(libc::S_ISGID, FileMode::SETGID), (libc::S_ISUID, FileMode::SETUID), (libc::S_ISVTX, FileMode::STICKY)] {
-        if raw & posix as u32 != 0 {
-            mode |= go;
+        use std::os::unix::fs::{FileTypeExt, MetadataExt};
+        let ft = md.file_type();
+        let raw = md.mode();
+        let mut mode = FileMode(raw & 0o777);
+        if ft.is_dir() {
+            mode |= FileMode::DIR;
+        } else if ft.is_symlink() {
+            mode |= FileMode::SYMLINK;
+        } else if ft.is_block_device() {
+            mode |= FileMode::DEVICE;
+        } else if ft.is_char_device() {
+            mode |= FileMode::DEVICE | FileMode::CHAR_DEVICE;
+        } else if ft.is_fifo() {
+            mode |= FileMode::NAMED_PIPE;
+        } else if ft.is_socket() {
+            mode |= FileMode::SOCKET;
         }
+        for (posix, go) in [(libc::S_ISGID, FileMode::SETGID), (libc::S_ISUID, FileMode::SETUID), (libc::S_ISVTX, FileMode::STICKY)] {
+            if raw & posix as u32 != 0 {
+                mode |= go;
+            }
+        }
+        mode
     }
-    mode
-}
-
-#[cfg(not(unix))]
-fn from_metadata_impl(md: &std::fs::Metadata) -> FileMode {
-    let ft = md.file_type();
-    let mut mode = FileMode(if md.permissions().readonly() { 0o444 } else { 0o666 });
-    if ft.is_dir() {
-        mode |= FileMode::DIR | FileMode(0o111);
-    } else if ft.is_symlink() {
-        mode |= FileMode::SYMLINK;
-    }
-    mode
 }
 
 /// Renders the mode like `ls -l` does and like Go's `FileMode.String`: the letters of the type bits (or `-`), then

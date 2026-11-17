@@ -8,7 +8,6 @@ use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::errors;
 use crate::domain::kernel::units;
-use crate::vendor::yaml;
 use crate::madmin;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -268,25 +267,7 @@ pub fn lookupStyle(s: &str) -> s3c::BucketLookupType {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BatchJobPrefix(pub Vec<String>);
 
-// var _ yaml.Unmarshaler = &BatchJobPrefix{}
-
 impl BatchJobPrefix {
-    // UnmarshalYAML - to support prefix field yaml unmarshalling with string or slice of strings
-    pub fn UnmarshalYAML(&mut self, value: &yaml::Node) -> Result<()> {
-        let b = self;
-        // try slice first
-        if let Ok(tmpSlice) = value.Decode::<Vec<String>>() {
-            b.0 = tmpSlice;
-            return Ok(());
-        }
-        // try string
-        if let Ok(tmpStr) = value.Decode::<String>() {
-            b.0 = vec![tmpStr];
-            return Ok(());
-        }
-        Err(anyhow!("unable to decode {}", value.Value))
-    }
-
     // F - return prefix(es) as slice
     pub fn F(&self) -> Vec<String> {
         self.0.clone()

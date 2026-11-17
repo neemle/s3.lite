@@ -197,9 +197,6 @@ pub fn osErrToFileErr(err: impl Into<Option<anyhow::Error>>) -> Option<anyhow::E
     if isSysErrTooManyFiles(&err) {
         return Some(StorageError::TooManyOpenFiles.into());
     }
-    if isSysErrHandleInvalid(&err) {
-        return Some(StorageError::FileNotFound.into());
-    }
     if isSysErrIO(&err) {
         return Some(StorageError::FaultyDisk.into());
     }

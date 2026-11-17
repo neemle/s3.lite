@@ -11,6 +11,7 @@ publish = false
 s3lite-urlkit = { path = "../s3lite-urlkit" }
 thiserror = { workspace = true }
 s3lite-time = { path = "../s3lite-time" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
@@ -22,7 +23,6 @@ bytes = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
-serde_yaml = { workspace = true }
 rmp-serde = { workspace = true }
 rmpv = { workspace = true }
 quick-xml = { workspace = true, features = ["serialize"] }
@@ -52,19 +52,13 @@ libc = { workspace = true }
 indexmap = { workspace = true, features = ["serde"] }
 dyn-clone = { workspace = true }
 dirs = { workspace = true }
-num_cpus = { workspace = true }
 s3lite-sysio = { path = "../s3lite-sysio" }
 subtle = { workspace = true }
 digest = { workspace = true }
-rsa = { workspace = true, optional = true }
 pem = { workspace = true }
-x509-parser = { workspace = true, features = ["verify"] }
-ed25519-dalek = { workspace = true, optional = true }
 aes = { workspace = true }
 cbc = { workspace = true, features = ["alloc"] }
 des = { workspace = true }
-jsonwebtoken = { workspace = true, optional = true }
-blake2 = { workspace = true, optional = true }
 md-5 = { workspace = true }
 
 [dev-dependencies]
@@ -75,9 +69,7 @@ axum = { workspace = true }
 # `default` keeps the root's behaviour unchanged. Lower crates that only want the small shims (context, sync, errors,
 # io, json, ...) depend on this crate with `default-features = false` and never build the heavy client stacks.
 default = ["full"]
-full = ["cloud", "httptest"]
-# OIDC / OAuth2 / self-update clients: vendor::{oauth2, oidc, selfupdate}
-cloud = ["dep:jsonwebtoken", "dep:ed25519-dalek", "dep:blake2", "dep:rsa"]
+full = ["httptest"]
 # net/http/httptest on hyper: vendor::httptest
 httptest = ["dep:hyper", "dep:hyper-util", "dep:http-body-util"]
 

@@ -69,7 +69,7 @@
 //! * `CreateFile` creates the part file exclusively (it never overwrites) and part files are verified against their
 //!   bitrot sums on `ReadFile` (with a `BitrotVerifier`), `VerifyFile` and `CheckParts`.
 //! * Volume names with `.` / `..` / traversal components are rejected (`VolumeNotFound`), too long paths are rejected
-//!   (`FileNameTooLong`; macOS limit 1016 bytes, windows 1024).
+//!   (`FileNameTooLong`).
 //! * Deleting a version of an object that has other versions rewrites its `xl.meta`; deleting the last one removes
 //!   the object directory (moved to `.minio.sys/tmp/.trash` and purged in the background).
 //! * `format.json`: the disk ID (`xl.this`) is read on open and re-read when the file changes; a drive whose position
@@ -79,11 +79,8 @@
 //!   scan of this drive runs.
 //!
 //! # Platform notes
-//! The crate compiles on unix and windows. `os_unix` / `os_windows`, `is_dir_empty_linux` / `_other`,
-//! `os_rename_linux` / `_nolinux`, `os_dirent_*` and `xl_storage_noatime_{supported,notsupported}` keep the `cfg`
-//! gates of the Go build tags (`os_other` stays uncompiled). O_NOATIME and O_DSYNC are used where the platform has
-//! them (unix without macOS and FreeBSD); O_DIRECT is probed per filesystem and only used when the process enables
-//! it. Windows is compile-only: the contract tests run on linux in the dev container.
+//! Linux is the only supported platform. O_NOATIME and O_DSYNC are always used for reads and `xl.meta` writes;
+//! O_DIRECT is probed per filesystem and only used when the process enables it.
 //!
 //! # Panics
 //! No call panics on bad input from the caller or from the disk: every failure is a `StorageError` or the OS error

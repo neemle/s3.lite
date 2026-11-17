@@ -196,7 +196,6 @@ async fn the_rolling_read_limit_applies_when_not_strict_and_can_be_changed() {
 // ports and dialing
 // ---------------------------------------------------------------------------------------------------------------
 
-#[cfg(target_os = "linux")]
 #[test]
 fn a_port_in_use_is_reported_unavailable_and_a_free_one_is_not() {
     let busy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -307,7 +306,6 @@ async fn dialing_a_closed_port_fails_and_a_cancelled_context_aborts() {
     assert!(e.to_string().contains("canceled") || e.to_string().contains("refused") || e.to_string().contains("Connection"), "{e}");
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_internode_dialer_connects_and_applies_the_drive_timeout_to_reads() {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -320,7 +318,6 @@ async fn the_internode_dialer_connects_and_applies_the_drive_timeout_to_reads() 
     assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "a silent drive peer must not block a read forever");
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn the_internode_dialer_reports_a_refused_connection() {
     let dead = {

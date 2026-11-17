@@ -3,7 +3,7 @@
 use crate::common::{parse_reply, reply};
 use s3lite_config::internal::config::LoadX509KeyPair;
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::crypto_tls as tls;
+use s3lite_tlskit::ServerTlsConfig;
 use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::http::{self as xhttp, NewClientConfig, TlsConfig};
 use s3lite_http::pkg::certs::{self, ClientHelloInfo, Manager};
@@ -208,9 +208,9 @@ fn client_config(h2: bool) -> Arc<rustls::ClientConfig> {
 /// An HTTPS server on 127.0.0.1:<ephemeral> whose certificates come from `m`; every request is answered by `h`.
 pub async fn start_https(m: &Manager, h: nh::Handler) -> std::net::SocketAddr {
     let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseHandler(h).UseTLSConfig(Some(tls::Config {
-        GetCertificate: Some(m.GetCertificate()),
-        NextProtos: vec!["http/1.1".to_string()],
+    srv.UseHandler(h).UseTLSConfig(Some(ServerTlsConfig {
+        get_certificate: Some(m.GetCertificate()),
+        alpn_protocols: vec!["http/1.1".to_string()],
         ..Default::default()
     }));
     let srv = Arc::new(srv);
@@ -291,6 +291,6 @@ fn client_configs_advertise_h2_only_when_asked() {
 
 #[test]
 fn a_server_config_needs_a_certificate_source() {
-    let e = xhttp::serverTls::new(&tls::Config::default()).err().expect("must fail");
-    assert!(e.to_string().contains("neither Certificates nor GetCertificate"), "{e}");
+    let e = xhttp::serverTls::new(&ServerTlsConfig::default()).err().expect("must fail");
+    assert!(e.to_string().contains("neither certificate nor get_certificate"), "{e}");
 }

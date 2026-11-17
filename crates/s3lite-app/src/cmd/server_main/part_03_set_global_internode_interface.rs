@@ -38,11 +38,7 @@ pub fn setGlobalInternodeInterface(app: App, interfaceName: &str) {
             if host.parse::<std::net::IpAddr>().is_ok() {
                 ip = host.clone();
             } else {
-                let ctx = Ctx::background().with_timeout(Duration::from_secs(2));
-                let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
-
-                // TODO(port): globalDNSCache.LookupHost is async in Rust
-                let haddrs = s3lite_rt::block_on(globalDNSCache.LookupHost(&ctx, &host));
+                let haddrs = s3lite_rt::block_on(globalDNSCache.lookup_host_within(&host, Duration::from_secs(2)));
                 if let Ok(haddrs) = haddrs {
                     ip = haddrs[0].clone();
                 }
@@ -71,11 +67,7 @@ pub fn getServerListenAddrs(app: App) -> Vec<String> {
     }
     let (host, _) = mustSplitHostPort(&app.rt.srv_addr.read());
     if host != "" {
-        let ctx = Ctx::background().with_timeout(Duration::from_secs(2));
-        let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
-
-        // TODO(port): globalDNSCache.LookupHost is async in Rust
-        let haddrs = s3lite_rt::block_on(globalDNSCache.LookupHost(&ctx, &host));
+        let haddrs = s3lite_rt::block_on(globalDNSCache.lookup_host_within(&host, Duration::from_secs(2)));
         match haddrs {
             Ok(haddrs) => {
                 for addr in haddrs.iter() {

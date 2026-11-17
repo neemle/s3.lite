@@ -3,8 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::mime;
-use crate::vendor::multipart;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::mux;
@@ -224,7 +222,7 @@ impl objectAPIHandlers {
 
 // multipartReader is just like https://pkg.go.dev/net/http#Request.MultipartReader but
 // rejects multipart/mixed as its not supported in S3 API.
-pub fn multipartReader(r: &mut Request) -> Result<multipart::Reader> {
+pub fn multipartReader(r: &mut Request) -> Result<multer::Multipart<'static>> {
     let v = r.Header.Get("Content-Type");
     if v == "" {
         return Err(anyhow::Error::new(http::ErrNotMultipart.clone()));
@@ -232,16 +230,16 @@ pub fn multipartReader(r: &mut Request) -> Result<multipart::Reader> {
     if r.Body.is_none() {
         return Err(anyhow!("missing form body"));
     }
-    let (d, params) = match mime::ParseMediaType(&v) {
+    let mediaType = match v.parse::<mime::Mime>() {
         Ok(v) => v,
         Err(_) => return Err(anyhow::Error::new(http::ErrNotMultipart.clone())),
     };
-    if d != "multipart/form-data" {
+    if mediaType.essence_str() != mime::MULTIPART_FORM_DATA.essence_str() {
         return Err(anyhow::Error::new(http::ErrNotMultipart.clone()));
     }
-    let boundary = match params.get("boundary") {
-        Some(b) => b.clone(),
-        None => return Err(anyhow::Error::new(http::ErrMissingBoundary.clone())),
+    let boundary = match multer::parse_boundary(&v) {
+        Ok(b) => b,
+        Err(_) => return Err(anyhow::Error::new(http::ErrMissingBoundary.clone())),
     };
-    Ok(multipart::NewReader(r.Body.clone(), &boundary))
+    Ok(multer::Multipart::new(tokio_util::io::ReaderStream::new(r.Body.clone()), boundary))
 }

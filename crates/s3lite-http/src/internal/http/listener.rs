@@ -9,23 +9,16 @@ use crate::internal::deadlineconn;
 
 // ---- stand-ins for Go's syscall.RawConn / net.ListenConfig ----
 
-// RawConn - stand-in for syscall.RawConn: the raw socket descriptor (fd on unix, SOCKET on windows).
+// RawConn - stand-in for syscall.RawConn: the raw socket descriptor (the fd).
 pub type RawConn = i64;
 
 // ControlFn - stand-in for net.ListenConfig.Control / net.Dialer.Control
 // func(network, address string, c syscall.RawConn) error
 pub type ControlFn = Arc<dyn Fn(&str, &str, RawConn) -> Result<()> + Send + Sync>;
 
-#[cfg(unix)]
 pub fn raw_conn_of(s: &tokio::net::TcpSocket) -> RawConn {
     use std::os::fd::AsRawFd;
     s.as_raw_fd() as i64
-}
-
-#[cfg(windows)]
-pub fn raw_conn_of(s: &tokio::net::TcpSocket) -> RawConn {
-    use std::os::windows::io::AsRawSocket;
-    s.as_raw_socket() as i64
 }
 
 // net_ListenConfig_Listen - stand-in for (&net.ListenConfig{Control: control}).Listen(ctx, "tcp", address)

@@ -162,5 +162,3 @@ pub const sysConfigBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objna
 pub const dataUsageBucket: &str = concatcp!(s3lite_kernel::domain::kernel::objnames::sysMetaBucket, "/", bucketMetaPrefix);
 // Disk ID of a drive that has no format yet.
 pub const emptyDiskID: &str = "";
-// `std::env::consts::OS` spelling of macOS.
-pub const globalMacOSName: &str = "macos";

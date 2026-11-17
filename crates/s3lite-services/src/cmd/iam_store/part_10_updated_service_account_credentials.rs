@@ -188,7 +188,7 @@ impl IAMStoreSys {
 
     // AddUser - adds/updates long term user account to storage.
     pub async fn AddUser(&self, ctx: &Ctx, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<Timestamp> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         cache.updatedAt = Timestamp::now();
 
@@ -222,7 +222,7 @@ impl IAMStoreSys {
 
     // UpdateUserSecretKey - sets user secret key to storage.
     pub async fn UpdateUserSecretKey(&self, ctx: &Ctx, accessKey: &str, secretKey: &str) -> Result<()> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let secretKey = secretKey.to_string();
         let r = self.editStoredIdentity(ctx, &mut cache, accessKey, regUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
@@ -267,7 +267,7 @@ impl IAMStoreSys {
     // the directory lookup did not compute, is left alone in storage and
     // dropped from the cache. It reports whether it wrote.
     pub async fn RefreshUserGroups(&self, ctx: &Ctx, cred: auth::Credentials, groups: Vec<String>) -> Result<bool> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let mut userType = svcUser;
         if !cred.IsServiceAccount() {

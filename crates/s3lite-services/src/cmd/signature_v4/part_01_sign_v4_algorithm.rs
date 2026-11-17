@@ -57,14 +57,6 @@ pub struct serviceType(pub &'static str);
 pub const serviceS3: serviceType = serviceType("s3");
 pub const serviceSTS: serviceType = serviceType("sts");
 
-// crypto/subtle.ConstantTimeCompare
-pub(super) fn subtle_ConstantTimeCompare(x: &[u8], y: &[u8]) -> i32 {
-    if x.len() != y.len() {
-        return 0;
-    }
-    if bool::from(x.ct_eq(y)) { 1 } else { 0 }
-}
-
 // getCanonicalHeaders generate a list of request headers with their values
 pub fn getCanonicalHeaders(signedHeaders: &http::Header) -> String {
     let mut headers: Vec<String> = Vec::new();
@@ -206,7 +198,7 @@ pub async fn doesPolicySignatureMatch(formValues: &http::Header) -> (auth::Crede
 pub fn compareSignatureV4(sig1: &str, sig2: &str) -> bool {
     // The CTC using []byte(str) works because the hex encoding
     // is unique for a sequence of bytes. See also compareSignatureV2.
-    subtle_ConstantTimeCompare(sig1.as_bytes(), sig2.as_bytes()) == 1
+    bool::from(sig1.as_bytes().ct_eq(sig2.as_bytes()))
 }
 
 // doesPolicySignatureMatch - Verify query headers with post policy
@@ -368,7 +360,7 @@ pub async fn doesPresignedSignatureMatchWith(auth: &AuthCtx<'_>, hashedPayload: 
         return ErrContentSHA256Mismatch;
     }
     // Verify if security token is correct.
-    if token != "" && subtle_ConstantTimeCompare(token.as_bytes(), cred.SessionToken.as_bytes()) != 1 {
+    if token != "" && !bool::from(token.as_bytes().ct_eq(cred.SessionToken.as_bytes())) {
         return ErrInvalidToken;
     }
 

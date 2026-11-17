@@ -54,7 +54,6 @@ fn setrlimit_reports_the_os_error_for_an_unknown_resource() {
     assert_eq!(e.downcast_ref::<std::io::Error>().unwrap().raw_os_error(), Some(libc::EINVAL));
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn max_threads_matches_the_kernel_file() {
     let want: i64 = std::fs::read_to_string("/proc/sys/kernel/threads-max").unwrap().trim().parse().unwrap();
@@ -62,7 +61,6 @@ fn max_threads_matches_the_kernel_file() {
     assert!(want > 0);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn atoi_accepts_signed_decimals_and_surrounding_whitespace() {
     assert_eq!(parseAtoi("123456\n").unwrap(), 123_456);
@@ -72,7 +70,6 @@ fn atoi_accepts_signed_decimals_and_surrounding_whitespace() {
     assert_eq!(parseAtoi("9223372036854775807").unwrap(), i64::MAX);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn atoi_reports_go_style_errors() {
     assert_eq!(err_text(parseAtoi("12abc")), r#"strconv.Atoi: parsing "12abc": invalid syntax"#);

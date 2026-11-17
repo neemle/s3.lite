@@ -64,7 +64,7 @@ impl IAMStoreSys {
         // Re-read every document under the writer lock so a concurrent edit or
         // deletion cannot be overwritten by a stale lazy load. Publish the loaded
         // documents only when the whole selection succeeds.
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
         let mut policies: Vec<String> = Vec::new();
         let mut toMerge: Vec<policy::Policy> = Vec::new();
         let mut loaded: HashMap<String, PolicyDoc> = HashMap::new();
@@ -278,7 +278,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let m: Arc<MappedPolicyMap>;
         if isGroup {
@@ -323,7 +323,7 @@ impl IAMStoreSys {
         self.PolicyMappingNotificationHandler(ctx, accessKey, false, regUser).await?;
         // Temporary credentials are loaded on demand. Invalidate their cached
         // copies; a later request must revalidate them against persisted state.
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
         let keys: Vec<(String, String)> = cache.iamSTSAccountsMap.iter().map(|(k, u)| (k.clone(), u.Credentials.ParentUser.clone())).collect();
         for (key, parent) in keys {
             if parent == accessKey {

@@ -52,8 +52,7 @@ pub const globalSrvDefaultRegion: &str = "";
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/example-walkthroughs-managing-access-example4.html
 pub const globalSrvDefaultOwnerID: &str = "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4";
 // moved down into the kernel `objnames` (R1/R2: the path helpers there need them).
-pub use crate::domain::kernel::objnames::{globalDirSuffix, globalWindowsOSName};
-pub use s3lite_types::reloc::misc::globalMacOSName; // std::env::consts::OS spelling (moved down with the local drive)
+pub use crate::domain::kernel::objnames::globalDirSuffix;
 pub use s3lite_types::cmd::setup_type::{globalSrvModeDistErasure, globalSrvModeErasure, globalSrvModeErasureSD, globalSrvModeFS};
 pub const globalDirSuffixWithSlash: &str = "__XLDIR__/"; // globalDirSuffix + slashSeparator
 

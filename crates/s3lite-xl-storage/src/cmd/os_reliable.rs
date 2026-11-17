@@ -22,10 +22,7 @@ pub fn removeAll(host: &dyn XlStorageHost, dirPath: &str) -> Result<()> {
             // the parents is a file.
             return Err(anyhow::Error::new(StorageError::FileAccessDenied));
         } else if isSysErrPathNotFound(&err) {
-            // This is a special case should be handled only for
-            // windows, because windows API does not return "not a
-            // directory" error message. Handle this specifically
-            // here.
+            // A path error with ENOENT is reported as access denied here.
             return Err(anyhow::Error::new(StorageError::FileAccessDenied));
         }
         return Err(err);
@@ -76,9 +73,7 @@ pub fn mkdirAllErr(err: Result<()>) -> Result<()> {
                 // File path cannot be verified since one of the parents is a file.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else if isSysErrPathNotFound(&err) {
-                // This is a special case should be handled only for
-                // windows, because windows API does not return "not a
-                // directory" error message. Handle this specifically here.
+                // A path error with ENOENT is reported as access denied here.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else {
                 Err(osErrToFileErr(Some(err)).unwrap())
@@ -176,15 +171,10 @@ pub fn renameAllErr(err: Result<()>, srcFilePath: &str, dstFilePath: &str) -> Re
         Ok(()) => Ok(()),
         Err(err) => {
             if isSysErrNotDir(&err) && !osIsNotExist(&err) {
-                // Windows can have both isSysErrNotDir(err) and osIsNotExist(err) returning
-                // true if the source file path contains an non-existent directory. In that case,
-                // we want to return StorageError::FileNotFound instead, which will honored in subsequent
-                // switch cases
+                // A source path below a file (ENOTDIR) is reported as access denied.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else if isSysErrPathNotFound(&err) {
-                // This is a special case should be handled only for
-                // windows, because windows API does not return "not a
-                // directory" error message. Handle this specifically here.
+                // A path error with ENOENT is reported as access denied here.
                 Err(anyhow::Error::new(StorageError::FileAccessDenied))
             } else if isSysErrCrossDevice(&err) {
                 Err(anyhow!("{} ({})->({})", StorageError::CrossDeviceLink, srcFilePath, dstFilePath))

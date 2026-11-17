@@ -96,7 +96,6 @@ fn start_signals(app: App, handles: &RootHandles) {
     spawn_supervised("signal handler", GlobalContext.to_token().clone(), move || handleSignals(app, handles.clone()));
 }
 
-#[cfg(unix)]
 async fn listen_os_signals(app: App) {
     use tokio::signal::unix::{signal, SignalKind};
     let mut sigint = signal(SignalKind::interrupt()).unwrap();
@@ -118,7 +117,6 @@ async fn listen_os_signals(app: App) {
     }
 }
 
-#[cfg(unix)]
 async fn exit_on_sighup() {
     use tokio::signal::unix::{signal, SignalKind};
     let mut sighup = signal(SignalKind::hangup()).unwrap();
@@ -127,14 +125,6 @@ async fn exit_on_sighup() {
         if !s3lite_api::pkg::certs::sighupReloadsCerts() {
             std::process::exit(128 + 1);
         }
-    }
-}
-
-#[cfg(not(unix))]
-async fn listen_os_signals(app: App) {
-    loop {
-        let _ = tokio::signal::ctrl_c().await;
-        let _ = app.life.os_signal_ch.0.try_send(2);
     }
 }
 

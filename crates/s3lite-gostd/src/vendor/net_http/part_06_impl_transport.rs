@@ -50,18 +50,6 @@ impl Transport {
         if self.TLSHandshakeTimeout > Duration::ZERO {
             b = b.connect_timeout(self.TLSHandshakeTimeout.max(Duration::from_secs(10)));
         }
-        if let Some(cfg) = &self.TLSClientConfig {
-            if cfg.InsecureSkipVerify {
-                b = b.danger_accept_invalid_certs(true);
-            }
-            if let Some(pool) = &cfg.RootCAs {
-                for der in pool.certs_der().iter() {
-                    if let Ok(c) = reqwest::Certificate::from_der(der) {
-                        b = b.add_root_certificate(c);
-                    }
-                }
-            }
-        }
         let c = b.build()?;
         *g = Some(c.clone());
         Ok(c)

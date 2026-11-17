@@ -233,30 +233,11 @@ pub enum CryptoHash {
     SHA512,
 }
 
-pub type HashHash = Box<dyn digest::DynDigest + Send>;
-
-impl CryptoHash {
-    pub fn New(&self) -> HashHash {
-        match self {
-            CryptoHash::SHA256 => Box::new(<sha2::Sha256 as digest::Digest>::new()),
-            CryptoHash::SHA384 => Box::new(<sha2::Sha384 as digest::Digest>::new()),
-            CryptoHash::SHA512 => Box::new(<sha2::Sha512 as digest::Digest>::new()),
-        }
-    }
-    pub fn BlockSize(&self) -> usize {
-        match self {
-            CryptoHash::SHA256 => 64,
-            CryptoHash::SHA384 | CryptoHash::SHA512 => 128,
-        }
-    }
-}
-
 // SigningMethodHMAC - Implements the HMAC-SHA family of signing methods signing methods
 // Expects key type of []byte for both signing and validation
 pub struct SigningMethodHMAC {
     pub Name: String,
     pub Hash: CryptoHash,
-    pub HasherPool: bpool::Pool<HashHash>,
 }
 
 // Specific instances for HS256, HS384, HS512
@@ -279,27 +260,20 @@ pub fn init() {
         ..Default::default()
     });
 
-    let mut signers = vec![
+    let signers = vec![
         SigningMethodHMAC {
             Name: "HS256".to_string(),
             Hash: CryptoHash::SHA256,
-            HasherPool: Default::default(),
         },
         SigningMethodHMAC {
             Name: "HS384".to_string(),
             Hash: CryptoHash::SHA384,
-            HasherPool: Default::default(),
         },
         SigningMethodHMAC {
             Name: "HS512".to_string(),
             Hash: CryptoHash::SHA512,
-            HasherPool: Default::default(),
         },
     ];
-    for i in 0..signers.len() {
-        let h = signers[i].Hash;
-        signers[i].HasherPool.New = Some(Box::new(move || h.New()));
-    }
     let _ = hmacSigners.set(signers);
 }
 
@@ -307,99 +281,4 @@ pub(super) fn ensure_init() {
     if hmacSigners.get().is_none() {
         init();
     }
-}
-
-impl SigningMethodHMAC {
-    // HashBorrower allows borrowing hashes and will keep track of them.
-    pub fn HashBorrower(&self) -> HashBorrower<'_> {
-        HashBorrower {
-            pool: &self.HasherPool,
-            borrowed: Vec::with_capacity(2),
-        }
-    }
-}
-
-// HashBorrower keeps track of borrowed hashers and allows to return them all.
-pub struct HashBorrower<'a> {
-    pub pool: &'a bpool::Pool<HashHash>,
-    pub borrowed: Vec<HashHash>,
-}
-
-impl<'a> HashBorrower<'a> {
-    // Borrow a single hasher.
-    pub fn Borrow(&mut self) -> HashHash {
-        let pooled = self.pool.p.lock().pop();
-        let mut hasher = match pooled {
-            Some(h) => h,
-            None => (self.pool.New.as_ref().expect("HasherPool.New not set"))(),
-        };
-        // TODO(port): Go keeps the same hasher in both pool and borrowed list (pointer); here we hand out a
-        // fresh one and return nothing extra.
-        hasher.reset();
-        hasher
-    }
-
-    // ReturnAll will return all borrowed hashes.
-    pub fn ReturnAll(&mut self) {
-        for hasher in self.borrowed.drain(..) {
-            self.pool.p.lock().push(hasher);
-        }
-        self.borrowed = Vec::new();
-    }
-}
-
-// TODO(port): hmac.New(h func() hash.Hash, key []byte) stand-in; returns computed MAC function state.
-pub struct HmacState {
-    pub(super) inner: HashHash,
-    pub(super) outer: HashHash,
-    pub(super) opad: Vec<u8>,
-    pub(super) ipad: Vec<u8>,
-}
-
-pub fn hmac_New(block_size: usize, mut borrow: impl FnMut() -> HashHash, key: &[u8]) -> HmacState {
-    let mut outer = borrow();
-    let mut inner = borrow();
-    let mut key = key.to_vec();
-    if key.len() > block_size {
-        outer.update(&key);
-        key = outer.finalize_reset().to_vec();
-    }
-    let mut ipad = vec![0u8; block_size];
-    let mut opad = vec![0u8; block_size];
-    ipad[..key.len()].copy_from_slice(&key);
-    opad[..key.len()].copy_from_slice(&key);
-    for b in ipad.iter_mut() {
-        *b ^= 0x36;
-    }
-    for b in opad.iter_mut() {
-        *b ^= 0x5c;
-    }
-    inner.update(&ipad);
-    HmacState {
-        inner,
-        outer,
-        opad,
-        ipad,
-    }
-}
-
-impl HmacState {
-    pub fn Write(&mut self, p: &[u8]) {
-        self.inner.update(p);
-    }
-    pub fn Sum(&mut self, _b: Option<&[u8]>) -> Vec<u8> {
-        let in_sum = self.inner.finalize_reset().to_vec();
-        self.outer.reset();
-        self.outer.update(&self.opad);
-        self.outer.update(&in_sum);
-        let out = self.outer.finalize_reset().to_vec();
-        self.inner.reset();
-        self.inner.update(&self.ipad);
-        out
-    }
-}
-
-pub fn hmac_Equal(a: &[u8], b: &[u8]) -> bool {
-    use subtle::ConstantTimeEq;
-    a.len() == b.len() && a.ct_eq(b).into()
 }

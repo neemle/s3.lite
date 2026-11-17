@@ -16,27 +16,18 @@ pub fn ansiEscape(format: &str, args: &[&dyn std::fmt::Display]) {
 }
 
 pub fn ansiMoveRight(n: usize) {
-    if cfg!(windows) {
-        return;
-    }
     if color::IsTerminal() {
         ansiEscape("[%dC", &[&n]);
     }
 }
 
 pub fn ansiSaveAttributes() {
-    if cfg!(windows) {
-        return;
-    }
     if color::IsTerminal() {
         ansiEscape("7", &[]);
     }
 }
 
 pub fn ansiRestoreAttributes() {
-    if cfg!(windows) {
-        return;
-    }
     if color::IsTerminal() {
         ansiEscape("8", &[]);
     }

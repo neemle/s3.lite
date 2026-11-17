@@ -23,7 +23,6 @@ use crate::internal::ioutil as xioutil;
 use crate::vendor::errors;
 use crate::domain::kernel::pathx;
 use s3lite_s2 as s2;
-use crate::vendor::tar;
 use s3lite_ctx::Ctx;
 
 
@@ -149,166 +148,289 @@ impl Read for disconnectReader {
     }
 }
 
-// shares the tar reader between the loop and the (sync) putObject reader
-struct tarBody(Arc<parking_lot::Mutex<tar::Reader>>);
+// Header of one tar entry, as far as the upload callback needs it.
+#[derive(Debug, Clone, Default)]
+pub struct untarHeader {
+    pub Name: String,
+    pub Size: i64,
+    pub ModTime: Timestamp,
+    pub IsDir: bool,
+    pub PAXRecords: HashMap<String, String>,
+}
 
-impl Read for tarBody {
+// Body of one entry: small entries are read ahead, larger ones are streamed in chunks.
+enum entryBody {
+    Small(Vec<u8>),
+    Stream(chunkReader),
+}
+
+struct tarItem {
+    hdr: untarHeader,
+    body: entryBody,
+}
+
+type tarMsg = std::io::Result<tarItem>;
+
+const tarChunk: usize = 128 * 1024;
+const tarChunksInFlight: usize = 4;
+
+// chunkReader is the read half of the channel that carries one large entry from the tar thread.
+struct chunkReader {
+    rx: std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>,
+    cur: std::io::Cursor<Vec<u8>>,
+}
+
+impl Read for chunkReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.lock().read(buf)
+        loop {
+            let n = self.cur.read(buf)?;
+            if n > 0 || buf.is_empty() {
+                return Ok(n);
+            }
+            match self.rx.recv() {
+                Ok(chunk) => self.cur = std::io::Cursor::new(chunk?),
+                Err(_) => return Ok(0),
+            }
+        }
+    }
+}
+
+fn tarWanted(t: tar::EntryType) -> bool {
+    t.is_file() || t.is_dir() || t.is_character_special() || t.is_block_special() || t.is_fifo() || t.is_gnu_sparse()
+}
+
+// parsePaxTime parses a PAX time record "<seconds>[.<fraction>]".
+fn parsePaxTime(s: &str) -> Option<Timestamp> {
+    let (sec, frac) = s.split_once('.').unwrap_or((s, ""));
+    let digits: String = frac.chars().chain(std::iter::repeat('0')).take(9).collect();
+    Timestamp::from_unix(sec.parse().ok()?, digits.parse().ok()?)
+}
+
+fn tarHeaderOf(e: &mut tar::Entry<'_, Box<dyn Read + Send>>) -> std::io::Result<untarHeader> {
+    let mut pax = HashMap::new();
+    if let Some(exts) = e.pax_extensions()? {
+        for x in exts.flatten() {
+            pax.insert(String::from_utf8_lossy(x.key_bytes()).into_owned(), String::from_utf8_lossy(x.value_bytes()).into_owned());
+        }
+    }
+    let secs = e.header().mtime().unwrap_or(0) as i64;
+    let mtime = pax.get("mtime").and_then(|v| parsePaxTime(v)).or_else(|| Timestamp::from_unix(secs, 0));
+    Ok(untarHeader {
+        Name: String::from_utf8_lossy(&e.path_bytes()).into_owned(),
+        Size: e.size() as i64,
+        ModTime: mtime.unwrap_or_default(),
+        IsDir: e.header().entry_type().is_dir(),
+        PAXRecords: pax,
+    })
+}
+
+// pumpEntry forwards the rest of one entry; it stops quietly once the consumer dropped its end.
+fn pumpEntry(e: &mut impl Read, tx: &std::sync::mpsc::SyncSender<std::io::Result<Vec<u8>>>) {
+    loop {
+        let mut chunk = vec![0u8; tarChunk];
+        let msg = match e.read(&mut chunk) {
+            Ok(0) => return,
+            Ok(n) => {
+                chunk.truncate(n);
+                Ok(chunk)
+            }
+            Err(err) => Err(err),
+        };
+        let failed = msg.is_err();
+        if tx.send(msg).is_err() || failed {
+            return;
+        }
+    }
+}
+
+// sendEntry hands one entry to the async side; false means the consumer is gone.
+fn sendEntry(e: &mut tar::Entry<'_, Box<dyn Read + Send>>, tx: &tokio::sync::mpsc::Sender<tarMsg>) -> std::io::Result<bool> {
+    let hdr = tarHeaderOf(e)?;
+    if hdr.Size as usize <= xioutil::MediumBlock {
+        let mut b = vec![0u8; hdr.Size as usize];
+        e.read_exact(&mut b)?;
+        return Ok(tx.blocking_send(Ok(tarItem { hdr, body: entryBody::Small(b) })).is_ok());
+    }
+    let (ctx, crx) = std::sync::mpsc::sync_channel(tarChunksInFlight);
+    let body = entryBody::Stream(chunkReader { rx: crx, cur: std::io::Cursor::new(Vec::new()) });
+    if tx.blocking_send(Ok(tarItem { hdr, body })).is_err() {
+        return Ok(false);
+    }
+    pumpEntry(e, &ctx);
+    Ok(true)
+}
+
+fn produceEntries(r: Box<dyn Read + Send>, tx: &tokio::sync::mpsc::Sender<tarMsg>) -> std::io::Result<()> {
+    let mut archive = tar::Archive::new(r);
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        if tarWanted(entry.header().entry_type()) && !sendEntry(&mut entry, tx)? {
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+// tarThread reads the archive on a blocking thread; the channel closing is the end of the archive.
+fn tarThread(r: Box<dyn Read + Send>, tx: tokio::sync::mpsc::Sender<tarMsg>) {
+    if let Err(e) = produceEntries(r, &tx) {
+        let _ = tx.blocking_send(Err(e));
     }
 }
 
 // func(reader io.Reader, header tar.Header, name string) error
-pub type untarPutObjectFn = Arc<dyn Fn(Box<dyn Read + Send>, tar::Header, String) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+pub type untarPutObjectFn = Arc<dyn Fn(Box<dyn Read + Send>, untarHeader, String) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
-pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObjectFn, o: untarOptions) -> Result<()> {
-    let (f, bf) = peekMagic(r)?;
-    let ctx = ctx.clone();
-    let r: Box<dyn Read + Send> = match f {
-        format::formatGzip => {
-            let gz = flate2::read::MultiGzDecoder::new(bf);
-            // defer gz.Close()
-            Box::new(gz)
-        }
+// decompress wraps the stream into the decoder of the announced compression format.
+fn decompress(f: format, bf: impl Read + Send + 'static) -> Result<Box<dyn Read + Send>> {
+    Ok(match f {
+        format::formatGzip => Box::new(flate2::read::MultiGzDecoder::new(bf)),
         format::formatS2 => Box::new(s2::NewReaderSync(bf)),
         format::formatZstd => {
             // Limit to 16 MiB per stream.
-            // TODO(port): zstd.WithDecoderMaxWindow(16<<20)
             let mut dec = zstd::stream::read::Decoder::new(bf)?;
             dec.window_log_max(24)?;
-            // defer dec.Close()
             Box::new(dec)
         }
         format::formatBZ2 => Box::new(bzip2::read::MultiBzDecoder::new(bf)),
         format::formatLZ4 => Box::new(lz4_flex::frame::FrameDecoder::new(bf)),
         format::formatUnknown => Box::new(bf),
-        _ => {
-            return Err(anyhow!("Unsupported format {}", f));
-        }
-    };
-    let tarReader = Arc::new(parking_lot::Mutex::new(tar::NewReader(r)));
-    let mut n = 0;
-    let asyncWriters = Arc::new(tokio::sync::Semaphore::new(16));
-    let mut wg: tokio::task::JoinSet<()> = tokio::task::JoinSet::new();
+    })
+}
 
-    let asyncErr: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
+// untarName maps an entry to the object name (None: the entry is skipped).
+fn untarName(h: &untarHeader, o: &untarOptions) -> Option<String> {
+    let cleaned = pathx::clean(&h.Name);
+    if cleaned == "." || cleaned == slashSeparator {
+        return None;
+    }
+    let mut name = if h.IsDir {
+        if o.ignoreDirs {
+            return None;
+        }
+        trimLeadingSlash(&pathJoin(&[&h.Name, slashSeparator]))
+    } else {
+        trimLeadingSlash(&cleaned)
+    };
+    if !o.prefixAll.is_empty() {
+        name = pathJoin(&[&o.prefixAll, &name]);
+    }
+    Some(name)
+}
+
+// noteAsyncErr logs the failure of a small upload, or keeps the first one to fail the whole call.
+fn noteAsyncErr(ctx: &Ctx, slot: &parking_lot::Mutex<Option<Error>>, ignoreErrs: bool, err: Error) {
+    if ignoreErrs {
+        s3LogIf(ctx, Some(&err), &[]);
+    } else {
+        slot.lock().get_or_insert(err);
+    }
+}
+
+// untarRun is the state of one untar call: the bounded set of async small uploads and their first error.
+struct untarRun {
+    ctx: Ctx,
+    putObject: untarPutObjectFn,
+    o: untarOptions,
+    asyncWriters: Arc<tokio::sync::Semaphore>,
+    wg: tokio::task::JoinSet<()>,
+    asyncErr: Arc<parking_lot::Mutex<Option<Error>>>,
+    n: usize,
+}
+
+impl untarRun {
+    fn firstErr(&self) -> Option<Error> {
+        self.asyncErr.lock().take()
+    }
+
+    async fn join(&mut self) {
+        while self.wg.join_next().await.is_some() {}
+    }
+
+    // small entries upload concurrently, their bytes are already in memory.
+    async fn putSmall(&mut self, hdr: untarHeader, name: String, data: Vec<u8>) {
+        let permit = self.asyncWriters.clone().acquire_owned().await.unwrap();
+        let (putObject, asyncErr, ctx, ignoreErrs) = (self.putObject.clone(), self.asyncErr.clone(), self.ctx.clone(), self.o.ignoreErrs);
+        self.wg.spawn(async move {
+            let rc = disconnectReader::new(Box::new(std::io::Cursor::new(data)));
+            let rc_handle = rc.r.clone();
+            let res = putObject(Box::new(rc), hdr, name).await;
+            *rc_handle.lock() = None;
+            drop(permit);
+            if let Err(err) = res {
+                noteAsyncErr(&ctx, &asyncErr, ignoreErrs, err);
+            }
+        });
+    }
+
+    // large entries upload synchronously while the tar thread streams them.
+    async fn putLarge(&mut self, mut hdr: untarHeader, name: String, body: chunkReader) -> Result<()> {
+        // If zero or earlier modtime, set to current. Otherwise the resulting objects will be invalid.
+        if hdr.ModTime.timestamp_nanos_opt().unwrap_or(0) <= 0 {
+            hdr.ModTime = Timestamp::now();
+        }
+        let rc = disconnectReader::new(Box::new(body));
+        let rc_handle = rc.r.clone();
+        let res = (self.putObject)(Box::new(rc), hdr, name).await;
+        *rc_handle.lock() = None;
+        match res {
+            Err(err) if self.o.ignoreErrs => {
+                s3LogIf(&self.ctx, Some(&err), &[]);
+                Ok(())
+            }
+            other => other,
+        }
+    }
+
+    async fn handle(&mut self, item: tarItem) -> Result<()> {
+        let tarItem { hdr, body } = item;
+        let Some(name) = untarName(&hdr, &self.o) else { return Ok(()) };
+        self.n += 1;
+        match body {
+            entryBody::Small(data) => self.putSmall(hdr, name, data).await,
+            entryBody::Stream(body) => return self.putLarge(hdr, name, body).await,
+        }
+        Ok(())
+    }
+
+    fn streamErr(&self, err: std::io::Error) -> Error {
+        let extra = if self.n > 0 { format!(" after {} successful object(s)", self.n) } else { String::new() };
+        anyhow!("tar file error: {}{}", err, extra)
+    }
+}
+
+pub async fn untar(ctx: &Ctx, r: Box<dyn Read + Send>, putObject: untarPutObjectFn, o: untarOptions) -> Result<()> {
+    let (f, bf) = peekMagic(r)?;
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<tarMsg>(1);
+    let reader = decompress(f, bf)?;
+    tokio::task::spawn_blocking(move || tarThread(reader, tx));
+    let mut run = untarRun {
+        ctx: ctx.clone(),
+        putObject,
+        o,
+        asyncWriters: Arc::new(tokio::sync::Semaphore::new(16)),
+        wg: tokio::task::JoinSet::new(),
+        asyncErr: Arc::new(parking_lot::Mutex::new(None)),
+        n: 0,
+    };
+    let res = untarLoop(&mut run, &mut rx).await;
+    drop(rx);
+    run.join().await;
+    res?;
+    run.firstErr().map_or(Ok(()), Err)
+}
+
+async fn untarLoop(run: &mut untarRun, rx: &mut tokio::sync::mpsc::Receiver<tarMsg>) -> Result<()> {
     loop {
-        if !o.ignoreErrs {
-            let err = asyncErr.lock().take();
-            if let Some(err) = err {
+        if !run.o.ignoreErrs {
+            if let Some(err) = run.firstErr() {
                 return Err(err);
             }
         }
-
-        let next = tarReader.lock().Next();
-        let mut header = match next {
-            // if no more files are found return
-            Err(err) if s3lite_errkit::is_stream_end(&err) => {
-                while let Some(_) = wg.join_next().await {}
-                return match asyncErr.lock().take() {
-                    Some(e) => Err(e),
-                    None => Ok(()),
-                };
-            }
-
-            // return any other error
-            Err(err) => {
-                while let Some(_) = wg.join_next().await {}
-                let mut extra = String::new();
-                if n > 0 {
-                    extra = format!(" after {} successful object(s)", n);
-                }
-                return Err(anyhow!("tar file error: {}{}", err, extra));
-            }
-
-            // if the header is nil, just skip it (not sure how this happens)
-            Ok(None) => continue,
-            Ok(Some(h)) => h,
-        };
-
-        let mut name = header.Name.clone();
-        let cleaned = pathx::clean(&name);
-        if cleaned == "." || cleaned == slashSeparator {
-            continue;
+        match rx.recv().await {
+            None => return Ok(()),
+            Some(Err(err)) => return Err(run.streamErr(err)),
+            Some(Ok(item)) => run.handle(item).await?,
         }
-
-        match header.Typeflag {
-            tar::TypeDir => {
-                // = directory
-                if o.ignoreDirs {
-                    continue;
-                }
-                name = trimLeadingSlash(&pathJoin(&[&name, slashSeparator]));
-            }
-            tar::TypeReg | tar::TypeChar | tar::TypeBlock | tar::TypeFifo | tar::TypeGNUSparse => {
-                // = regular
-                name = trimLeadingSlash(&pathx::clean(&name));
-            }
-            _ => {
-                // ignore symlink'ed
-                continue;
-            }
-        }
-        if o.prefixAll != "" {
-            name = pathJoin(&[&o.prefixAll, &name]);
-        }
-
-        // Do small files async
-        n += 1;
-        if header.Size <= xioutil::MediumBlock as i64 {
-            let permit = asyncWriters.clone().acquire_owned().await.unwrap(); // asyncWriters <- struct{}{}
-            let mut bufp = xioutil::ODirectPoolMedium.Get();
-            let sz = header.Size as usize;
-            if let Err(err) = tarReader.lock().read_exact(&mut bufp[..sz]) {
-                return Err(err.into());
-            }
-            let entry = header.clone();
-            let putObject = putObject.clone();
-            let asyncErr = asyncErr.clone();
-            let ignoreErrs = o.ignoreErrs;
-            let ctx = ctx.clone();
-            let name = name.clone();
-            // wg.Add(1)
-            wg.spawn(async move {
-                let b = bufp[..sz].to_vec();
-                let rc = disconnectReader::new(Box::new(std::io::Cursor::new(b)));
-                let rc_handle = rc.r.clone();
-                let res = putObject(Box::new(rc), entry, name).await;
-                if let Err(err) = res {
-                    if ignoreErrs {
-                        s3LogIf(&ctx, Some(&err), &[]);
-                    } else {
-                        let mut ae = asyncErr.lock();
-                        if ae.is_none() {
-                            *ae = Some(err);
-                        }
-                    }
-                }
-                // defer: rc.Close(); <-asyncWriters; wg.Done(); xioutil.ODirectPoolMedium.Put(bufp)
-                *rc_handle.lock() = None;
-                drop(permit);
-                xioutil::ODirectPoolMedium.Put(bufp);
-            });
-            continue;
-        }
-
-        // If zero or earlier modtime, set to current.
-        // Otherwise the resulting objects will be invalid.
-        if header.ModTime.timestamp_nanos_opt().unwrap_or(0) <= 0 {
-            header.ModTime = Timestamp::now();
-        }
-
-        // Sync upload.
-        let rc = disconnectReader::new(Box::new(tarBody(tarReader.clone())));
-        let rc_handle = rc.r.clone();
-        if let Err(err) = putObject(Box::new(rc), header.clone(), name).await {
-            *rc_handle.lock() = None; // rc.Close()
-            if o.ignoreErrs {
-                s3LogIf(&ctx, Some(&err), &[]);
-                continue;
-            }
-            return Err(err);
-        }
-        *rc_handle.lock() = None; // rc.Close()
     }
 }

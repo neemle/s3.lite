@@ -44,7 +44,7 @@ fn lookup_builds_an_enabled_configuration_from_the_stored_values() {
     // the TLS settings carry the server name, the legacy-compatible cipher list and no verification bypass
     let tls = l.LDAP.TLS.as_ref().unwrap();
     assert_eq!(tls.ServerName, "127.0.0.1");
-    assert_eq!(tls.CipherSuites, s3lite_gostd::vendor::crypto_tls::TLSCiphersBackwardCompatible());
+    assert_eq!(tls.CipherSuites, s3lite_tlskit::TLSCiphersBackwardCompatible());
     assert!(!tls.InsecureSkipVerify);
 }
 

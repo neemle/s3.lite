@@ -118,7 +118,6 @@ fn listenTCP(host: &str, port: i32, keepAlive: Duration) -> std::io::Result<std:
         Err(_) if host.is_empty() => return listenTCP("0.0.0.0", port, keepAlive),
         Err(e) => return Err(e),
     };
-    #[cfg(unix)]
     sock.set_reuse_address(true)?;
     if host.is_empty() {
         let _ = sock.set_only_v6(false);

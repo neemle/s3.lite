@@ -8,8 +8,7 @@ use crate::madmin;
 use crate::internal::disk;
 use crate::internal::net;
 use s3lite_ctx::Ctx;
-use crate::vendor::gopsutil::cpu as c;
-use crate::vendor::gopsutil::load;
+use super::host_stats;
 
 #[derive(Clone, Default)]
 pub struct collectMetricsOpts {
@@ -96,36 +95,17 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
             CollectedAt: UTCNow(),
             ..Default::default()
         });
-        match c::Times(false) {
+        match host_stats::cpu_times() {
             Err(err) => {
                 m.RealtimeMetrics.Errors.push(format!("{}: {} (cpuTimes)", byHostName, err.to_string()));
             }
             Ok(cm) => {
-                // not collecting per-cpu stats, so there will be only one element
-                if cm.len() == 1 {
-                    m.Aggregated.Metrics.CPU.as_mut().unwrap().TimesStat = Some(cm[0].clone());
-                } else {
-                    m.RealtimeMetrics.Errors.push(format!("{}: Expected one CPU stat, got {}", byHostName, cm.len()));
-                }
+                // not collecting per-cpu stats: the total of all CPUs
+                m.Aggregated.Metrics.CPU.as_mut().unwrap().TimesStat = Some(cm);
             }
         }
-        match c::Counts(true) {
-            Err(err) => {
-                m.RealtimeMetrics.Errors.push(format!("{}: {} (cpuCount)", byHostName, err.to_string()));
-            }
-            Ok(cpuCount) => {
-                m.Aggregated.Metrics.CPU.as_mut().unwrap().CPUCount = cpuCount;
-            }
-        }
-
-        match load::Avg() {
-            Err(err) => {
-                m.RealtimeMetrics.Errors.push(format!("{}: {} (loadStat)", byHostName, err.to_string()));
-            }
-            Ok(loadStat) => {
-                m.Aggregated.Metrics.CPU.as_mut().unwrap().LoadStat = Some(loadStat);
-            }
-        }
+        m.Aggregated.Metrics.CPU.as_mut().unwrap().CPUCount = host_stats::logical_cpus() as i32;
+        m.Aggregated.Metrics.CPU.as_mut().unwrap().LoadStat = Some(host_stats::load_average());
     }
     if types.Contains(madmin::MetricsRPC) {
         let gr = app.infra.grid.load();
@@ -189,7 +169,7 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
             }
         }
 
-        // Linux implementations can fail; BSD stubs return a constant nil error.
+        // The call can fail.
         let st = disk::GetDriveStats(d.Major, d.Minor);
         // Keep the shared cross-platform error handling.
         if let Ok(st) = st {

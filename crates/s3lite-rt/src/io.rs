@@ -5,7 +5,9 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 mod pipe;
+mod readahead;
 pub use pipe::{pipe, spawn_pipe, PipeFinisher, PipeHandle, PipeReader, PipeWriter};
+pub use readahead::ReadAhead;
 
 /// A synchronous reader that is closed explicitly and may be closed from another thread while a read is running (`&self`
 /// on both methods): what an object stream owned by several holders needs. The native form is an `AsyncRead` that is

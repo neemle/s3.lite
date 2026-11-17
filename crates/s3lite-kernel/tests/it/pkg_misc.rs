@@ -194,7 +194,6 @@ fn net_dev_line_add_and_json_names() {
     assert_eq!(d, NetDevLine { Name: "x".into(), ..Default::default() });
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn net_dev_line_from_procfs_device_status() {
     let st = procfs::net::DeviceStatus {

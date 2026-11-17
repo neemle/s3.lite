@@ -22,7 +22,6 @@ use crate::internal::logger;
 use crate::sio;
 use crate::pkg::mimedb;
 use crate::pkg::sync::errgroup;
-use crate::vendor::readahead;
 use crate::vendor::errors;
 use super::*;
 
@@ -238,30 +237,12 @@ impl erasureObjects {
             }
 
             let mut toEncode: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(data.clone_reader());
-            let mut raBufs: Vec<Vec<u8>> = Vec::new();
             if data.Size() >= bigFileThreshold {
                 // We use 2 buffers, so we always have a full buffer of input.
-                let pool = self.deps.byte_pool.clone();
-                let bufA = pool.Get();
-                let bufB = pool.Get();
-                // TODO(port): readahead takes ownership of the buffers (deferred pool.Put(bufA/bufB), ra.Close())
-                let rar = readahead::NewReaderBuffer(data.clone_reader(), vec![bufA[..fi.Erasure.BlockSize as usize].to_vec(), bufB[..fi.Erasure.BlockSize as usize].to_vec()]);
-                match rar {
-                    Ok(ra) => {
-                        toEncode = Box::new(ra);
-                    }
-                    Err(err) => {
-                        bugLogIf(&GlobalContext, &err, &[]);
-                    }
-                }
-                raBufs.push(bufA);
-                raBufs.push(bufB);
+                toEncode = Box::new(s3lite_rt::io::ReadAhead::spawn_async(data.clone_reader(), 2, fi.Erasure.BlockSize as usize));
             }
             let enc = erasure.Encode(&GlobalContext, &mut *toEncode, &mut writers, &mut buffer, writeQuorum as i64).await;
             let closeErrs = closeBitrotWriters(&mut writers).await;
-            for b in raBufs {
-                pool.Put(b);
-            }
             let n = match enc {
                 Ok(n) => n,
                 Err(erasureErr) => return Err(toObjectErr(erasureErr, &[bucket, object])),

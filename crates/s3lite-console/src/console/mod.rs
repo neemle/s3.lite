@@ -21,6 +21,7 @@ pub mod iam_json;
 pub mod iam_port;
 pub mod iam_router;
 pub mod kms_api;
+pub mod login_limiter;
 pub mod multipart;
 pub mod object_api;
 pub mod object_ops_api;

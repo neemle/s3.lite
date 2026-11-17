@@ -1,6 +1,5 @@
 //! Node collectors (health info): they read the real /proc and /sys of the machine running the tests, so the
 //! assertions are about shape and internal consistency, plus the pure text helpers.
-#![cfg(target_os = "linux")]
 use s3lite_madmin::*;
 
 #[test]

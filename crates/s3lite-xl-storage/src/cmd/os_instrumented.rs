@@ -157,8 +157,6 @@ pub fn OpenFile(host: &dyn XlStorageHost, name: &str, flag: i32, perm: FileMode)
 }
 
 // Access captures time taken to call syscall.Access()
-// on windows, plan9 and solaris syscall.Access uses
-// os.Lstat()
 pub fn Access(host: &dyn XlStorageHost, name: &str) -> Result<()> {
     let _defer = scopeguard::guard(updateOSMetrics(host, osMetricAccess, &[name]), |f| f(None));
     access(host, name)

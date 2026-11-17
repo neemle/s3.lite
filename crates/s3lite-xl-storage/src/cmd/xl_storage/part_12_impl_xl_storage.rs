@@ -46,7 +46,7 @@ impl xlStorage {
                 return Ok(());
             }
             // See if directory has a UUID name.
-            let base = pathx::base_os(&name);
+            let base = pathx::base(&name);
             if Uuid::parse_str(&base).is_ok() {
                 foundDirs.insert(base);
             }

@@ -77,9 +77,7 @@ impl xlStorage {
                     // for example such as someone is trying to
                     // upload an object such as `prefix/object/xl.meta`
                     // where `prefix/object` is already an object
-                    if isSysErrNotDir(&err) && std::env::consts::OS != globalWindowsOSName {
-                        // NOTE: On windows the error happens at
-                        // next line and returns appropriate error.
+                    if isSysErrNotDir(&err) {
                         return Err(StorageError::FileAccessDenied.into());
                     }
                     if !osIsNotExist(&err) {

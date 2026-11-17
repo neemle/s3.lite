@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 
 //go:build linux && !appengine
-#[cfg(target_os = "linux")]
 pub fn direntNamlen(dirent: &libc::dirent) -> Result<u64> {
     let fixedHdr: u16 = std::mem::offset_of!(libc::dirent, d_name) as u16;
     // nameBuf := (*[unsafe.Sizeof(dirent.Name)]byte)(unsafe.Pointer(&dirent.Name[0]))

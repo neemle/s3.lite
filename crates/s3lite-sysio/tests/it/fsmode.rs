@@ -53,7 +53,6 @@ fn the_serde_form_is_the_bare_number() {
     assert_eq!(serde_json::from_str::<FileMode>("420").unwrap(), FileMode(0o644));
 }
 
-#[cfg(unix)]
 #[test]
 fn from_metadata_translates_st_mode() {
     use std::os::unix::fs::PermissionsExt;

@@ -93,7 +93,6 @@ pub fn mkdirAllIgnorePerm(path: &str) -> Result<()> {
     // os.MkdirAll(path, 0o700)
     let mut b = std::fs::DirBuilder::new();
     b.recursive(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
         b.mode(0o700);

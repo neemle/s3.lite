@@ -63,7 +63,6 @@ impl NetDevLine {
     }
 }
 
-#[cfg(target_os = "linux")]
 impl From<procfs::net::DeviceStatus> for NetDevLine {
     fn from(d: procfs::net::DeviceStatus) -> Self {
         NetDevLine {

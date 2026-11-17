@@ -21,7 +21,6 @@ use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::net as xnet;
 use crate::vendor::net_http as nethttp;
-use crate::vendor::jwtreq;
 use super::*;
 
 // TODO(port): net/http, mux, golang-jwt request extractor -> placeholders
@@ -118,14 +117,9 @@ pub fn validateStorageRequestToken(token: &str) -> Result<()> {
 
 // Authenticates storage client's requests and validates for skewed time.
 pub fn storageServerRequestValidate(r: &nethttp::Request) -> Result<()> {
-    let token = match jwtreq::AuthorizationHeaderExtractor.ExtractToken(r) {
-        Err(err) => {
-            if err.to_string() == jwtreq::ErrNoTokenInRequest.to_string() {
-                return Err(AuthTokenError::NoAuthToken.into());
-            }
-            return Err(AuthTokenError::MalformedAuth.into());
-        }
-        Ok(t) => t,
+    let token = match authorization_token(r) {
+        None => return Err(AuthTokenError::NoAuthToken.into()),
+        Some(t) => t,
     };
 
     validateStorageRequestToken(&token)?;

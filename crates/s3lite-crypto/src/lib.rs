@@ -25,7 +25,7 @@
 //! * **Streams**: `EncryptSinglePart`, `EncryptMultiPart` (per part key `DerivePartKey(part)`), `DecryptSinglePart`
 //!   (range: skips `offset % 64 KiB` plaintext bytes and stops after `length`).
 //! * Knobs: `LookupAutoEncryption` (`MINIO_KMS_AUTO_ENCRYPTION`, default off), `DARECiphers`; `TLSCiphers` and
-//!   `TLSCiphersBackwardCompatible` are re-exports of `s3lite_gostd::vendor::crypto_tls` (they moved down so that etcd,
+//!   `TLSCiphersBackwardCompatible` are re-exports of `s3lite_tlskit` (they moved down so that etcd,
 //!   idp and the HTTP transports do not need this crate).
 //!
 //! ## `internal::kms` (Go `internal/kms`)

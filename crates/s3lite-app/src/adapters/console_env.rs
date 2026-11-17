@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use s3lite_console::console::backend::BackendError;
 use s3lite_console::env::{ConsoleEnv, UsageSummary};
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::crypto_tls;
+use s3lite_tlskit::{GetCertificateFunc, ServerTlsConfig};
 use std::sync::Arc;
 
 struct RootConsoleEnv {
@@ -44,7 +44,11 @@ impl ConsoleEnv for RootConsoleEnv {
         UsageSummary { buckets: usage.BucketsCount, objects: usage.ObjectsTotalCount, bytes: usage.ObjectsTotalSize }
     }
 
-    fn tls_config(&self, get_cert: crypto_tls::GetCertificateFunc) -> Option<crypto_tls::Config> {
+    fn is_trusted_proxy(&self, ip: &str) -> bool {
+        self.app.iam.iam_sys.as_ref().map(|iam| iam.LDAPConfig.read().IsSTSTrustedProxy(ip)).unwrap_or(false)
+    }
+
+    fn tls_config(&self, get_cert: GetCertificateFunc) -> Option<ServerTlsConfig> {
         newTLSConfig(Some(get_cert))
     }
 }

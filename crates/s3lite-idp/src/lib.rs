@@ -27,8 +27,7 @@
 //!   `GetIAMPolicyClaimName`, `GetUserIDClaim`, `GetUserReadableClaim`, `ProviderEnabled`, `LookupUser`,
 //!   `GetDefaultExpiration` (`MINIO_STS_DURATION` wins over the requested seconds).
 //! * **Keys**: `JWKS::DecodePublicKey` (RSA, EC P-224/256/384/521, Ed25519 as `OKP` + `alg: EdDSA`), `crypto_PublicKey`
-//!   and its `VerifyKey` impl (RSA PKCS#1 v1.5 and PSS; ECDSA/EdDSA are not verified by that legacy entry point,
-//!   `to_jwt_key` feeds the `jwt_v4` verifiers instead). `ecdsa_sha3_contrib::init` / `rsa_sha3_contrib::init` register
+//!   (`to_jwt_key` feeds the `jwt_v4` verifiers). `ecdsa_sha3_contrib::init` / `rsa_sha3_contrib::init` register
 //!   the SHA3 signing methods (called by the root at start-up).
 //! * **Keycloak** (`provider::KeyCloak`): client-credentials login at the token endpoint, user lookup at
 //!   `<admin>/realms/<realm>/users/<id>`; 404 yields a disabled user, 401 yields `ErrAccessTokenExpired`, which
@@ -58,14 +57,13 @@
 //! decision as errors; `opa` reads the legacy `MINIO_IAM_OPA_*` variables before the current ones.
 //!
 //! # Cut edges
-//! * `identity::ldap` -> crypto: the TLS cipher lists `TLSCiphers*` live in `s3lite_gostd::vendor::crypto_tls` (the
-//!   crypto crate re-exports them).
+//! * `identity::ldap` -> crypto: the TLS cipher lists `TLSCiphers*` live in `s3lite_tlskit` (the crypto crate re-exports
+//!   them).
 //! * `identity::plugin` -> logger: uses `s3lite-logger` directly (forward edge).
 //! * `config::policy` -> http: `plugin::LookupConfig` took an `xhttp::ConnSettings` only to overwrite its
 //!   `EnableHTTP2` from the configuration; the parameter is gone (the two callers in the root stopped passing it).
-//! * The `impl VerifyKey for openid::crypto_PublicKey` of the root facade `vendor/jwtgo.rs` moved next to the type
-//!   (`openid/verify_key.rs`); the facade is deleted, `vendor::jwtgo` is the gostd module.
-//! * `vendor::{oidc, oauth2, jwtreq}` are not used by this crate; they stay in `s3lite-gostd` (feature `cloud`).
+//! * The legacy `VerifyKey` entry point of the gostd `jwtgo` shim (RSA only) is deleted with the shim; the `jwt_v4`
+//!   verifiers (`to_jwt_key`) are the only verification path.
 //!
 //! # Global state
 //! The `DefaultKVS`/`Help` statics and `DummyRoleARN` (immutable), the SHA3 signing-method registrations and the

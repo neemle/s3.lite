@@ -6,7 +6,7 @@
 //! Go type named in a type error is derived from what the serde visitor asks for: `int`, `main.Inner`, `[]string`,
 //! `map[string]string`). Differences from Go that remain (the Rust side has serde values instead of reflection): all Rust
 //! integer widths of 64 bits print as the Go `int`, map keys inside the saved JSON follow the serde field order instead
-//! of Go's sorted keys, and YAML files use serde_yaml (the texts of yaml.v3 are not reproduced).
+//! of Go's sorted keys, and YAML files use serde_yaml_ng (the texts of yaml.v3 are not reproduced).
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::prelude::*;
 use once_cell::sync::Lazy;
@@ -220,23 +220,17 @@ fn isYAML(filename: &str) -> bool {
 
 fn marshalFor(filename: &str, v: &serde_json::Value) -> Result<Vec<u8>> {
     if isYAML(filename) {
-        return Ok(serde_yaml::to_string(v)?.into_bytes());
+        return Ok(serde_yaml_ng::to_string(v)?.into_bytes());
     }
     goMarshalIndent(v)
 }
 
 // terminalWidth - pb.GetTerminalWidth: the columns of the terminal on stdout (None when it is not a terminal)
-#[cfg(unix)]
 fn terminalWidth() -> Option<i64> {
     let mut ws = libc::winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
     // SAFETY: ws is a valid out pointer for TIOCGWINSZ.
     let rc = unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut ws) };
     (rc == 0 && ws.ws_col > 0).then_some(ws.ws_col as i64)
-}
-
-#[cfg(not(unix))]
-fn terminalWidth() -> Option<i64> {
-    None
 }
 
 // errorFmt of errorutil.go: "%5d: %s  <<<<"
@@ -320,7 +314,7 @@ fn dropNulls(v: serde_json::Value) -> serde_json::Value {
 /// JSON `null`, which Go decodes as a no-op.
 fn unmarshalFor<T: DeserializeOwned>(filename: &str, b: &[u8], top: Option<&str>) -> Result<Option<T>> {
     if isYAML(filename) {
-        return Ok(Some(serde_yaml::from_slice(b)?));
+        return Ok(Some(serde_yaml_ng::from_slice(b)?));
     }
     let v: serde_json::Value = serde_json::from_slice(b).map_err(|e| goJSONError(b, e))?;
     if v.is_null() {
@@ -416,7 +410,6 @@ fn writeFile(filename: &str, data: &[u8]) -> Result<()> {
 fn mkdirAll0700(dir: &Path) -> std::io::Result<()> {
     let mut b = std::fs::DirBuilder::new();
     b.recursive(true);
-    #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
     b.create(dir)
 }
@@ -424,35 +417,12 @@ fn mkdirAll0700(dir: &Path) -> std::io::Result<()> {
 fn createPrivate(path: &Path) -> std::io::Result<std::fs::File> {
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
-    #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     o.open(path)
 }
 
-// Windows readers expect CRLF, on disk and in etcd.
-#[cfg(windows)]
-fn toNative(data: &[u8]) -> Vec<u8> {
-    String::from_utf8_lossy(data).replace('\n', "\r\n").into_bytes()
-}
-
-#[cfg(not(windows))]
-fn toNative(data: &[u8]) -> Vec<u8> {
-    data.to_vec()
-}
-
-// Remove carriage returns on Windows.
-#[cfg(windows)]
-fn fromNative(b: Vec<u8>) -> Vec<u8> {
-    String::from_utf8_lossy(&b).replace("\r\n", "\n").into_bytes()
-}
-
-#[cfg(not(windows))]
-fn fromNative(b: Vec<u8>) -> Vec<u8> {
-    b
-}
-
 fn saveFileConfig(filename: &str, data: &[u8]) -> Result<()> {
-    writeFile(filename, &toNative(data))
+    writeFile(filename, data)
 }
 
 /// GoOpenError - os.ReadFile's error: "open <path>: <strerror in lower case>" (the io::ErrorKind is kept for IsNotExist).
@@ -471,7 +441,7 @@ pub fn GoOpenError(filename: &str, e: std::io::Error) -> Error {
 }
 
 fn loadFileConfig(filename: &str) -> Result<Vec<u8>> {
-    Ok(fromNative(std::fs::read(filename).map_err(|e| GoOpenError(filename, e))?))
+    Ok(std::fs::read(filename).map_err(|e| GoOpenError(filename, e))?)
 }
 
 // etcdError - the texts of encoding.go for a failed etcd call
@@ -490,15 +460,14 @@ pub fn EtcdErrorFor(endpoints: &[String], err: Error) -> Error {
 }
 
 fn saveFileConfigEtcd(filename: &str, clnt: &Arc<dyn ConfigStore>, data: &[u8]) -> Result<()> {
-    let data = toNative(data);
-    std::str::from_utf8(&data)?;
-    block_on(clnt.put(filename, &data)).map_err(|e| etcdError(clnt, e))?;
+    std::str::from_utf8(data)?;
+    block_on(clnt.put(filename, data)).map_err(|e| etcdError(clnt, e))?;
     Ok(())
 }
 
 fn loadFileConfigEtcd(filename: &str, clnt: &Arc<dyn ConfigStore>) -> Result<Vec<u8>> {
     match block_on(clnt.get(filename)).map_err(|e| etcdError(clnt, e))? {
-        Some(value) => Ok(fromNative(value)),
+        Some(value) => Ok(value),
         None => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "file does not exist").into()),
     }
 }

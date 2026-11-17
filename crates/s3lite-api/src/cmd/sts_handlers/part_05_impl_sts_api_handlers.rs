@@ -76,7 +76,9 @@ impl stsAPIHandlers {
         // defer loginReservation.Cancel()
         let mut loginReservation = scopeguard::guard(loginReservation, |mut lr| lr.Cancel());
 
-        let bindRes = self.app.iam.iam_sys.LDAPConfig.read().Bind(&ldapUsername, &ldapPassword);
+        let (bindUser, bindPassword) = (ldapUsername.clone(), ldapPassword.clone());
+        let ldapConfig: &'static _ = &self.app.iam.iam_sys.LDAPConfig;
+        let bindRes = ldapOffRuntime(ldapConfig, move |c| c.Bind(&bindUser, &bindPassword)).await;
         let (lookupResult, groupDistNames) = match bindRes {
             Ok(v) => v,
             Err(err) => {

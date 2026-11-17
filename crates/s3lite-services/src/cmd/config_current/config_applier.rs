@@ -487,7 +487,7 @@ async fn apply_audit_kafka(a: &ApplyArgs<'_>) {
     for (n, l) in loggerCfg.AuditKafka.iter_mut() {
         if l.Enabled {
             if l.TLS.Enable {
-                l.TLS.RootCAs = globalRootCertPool();
+                l.TLS.RootCAs = globalRootCertStore().map(|a| (*a).clone());
             }
             l.LogOnce = Some(configLogOnceFn());
         }

@@ -35,10 +35,6 @@ pub fn checkBucketAndObjectNames(ctx: &Ctx, bucket: &str, object: &str) -> Resul
     if !IsValidObjectPrefix(object) {
         return Err(ObjectNameInvalid { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
     }
-    if std::env::consts::OS == globalWindowsOSName && object.contains("\\") {
-        // Objects cannot be contain \ in Windows and is listed as `Characters to Avoid`.
-        return Err(ObjectNameInvalid { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into());
-    }
     Ok(())
 }
 

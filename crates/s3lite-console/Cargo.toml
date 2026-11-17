@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-time = { path = "../s3lite-time" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-s3client = { path = "../s3lite-s3client" }
@@ -46,6 +47,7 @@ tokio = { workspace = true, features = ["full"] }
 tokio-rustls = { workspace = true }
 tokio-util = { workspace = true, features = ["io", "codec", "rt"] }
 url = { workspace = true }
+governor = { workspace = true }
 
 [dev-dependencies]
 s3lite-urlkit = { path = "../s3lite-urlkit" }

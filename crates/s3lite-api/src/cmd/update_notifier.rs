@@ -61,21 +61,12 @@ pub fn colorizeUpdateMessage(updateString: &str, newerThan: &str) -> String {
         return "\n".to_string() + &line1InColor + "\n" + &line2InColor + "\n\n";
     }
 
-    let mut topLeftChar = "┏";
-    let mut topRightChar = "┓";
-    let mut bottomLeftChar = "┗";
-    let mut bottomRightChar = "┛";
-    let mut horizBarChar = "━";
-    let mut vertBarChar = "┃";
-    // on windows terminal turn off unicode characters.
-    if std::env::consts::OS == globalWindowsOSName {
-        topLeftChar = "+";
-        topRightChar = "+";
-        bottomLeftChar = "+";
-        bottomRightChar = "+";
-        horizBarChar = "-";
-        vertBarChar = "|";
-    }
+    let topLeftChar = "┏";
+    let topRightChar = "┓";
+    let bottomLeftChar = "┗";
+    let bottomRightChar = "┛";
+    let horizBarChar = "━";
+    let vertBarChar = "┃";
 
     let lines: Vec<String> = vec![
         color::YellowBold(&(topLeftChar.to_string() + &horizBarChar.repeat(maxContentWidth) + topRightChar)),

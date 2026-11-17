@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use parking_lot::Mutex;
 use once_cell::sync::Lazy;
 use regex::Regex;
-use s3lite_gostd::vendor::go_metrics as metrics;
 use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::{units};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
@@ -389,6 +388,41 @@ pub fn exponentialMovingAverage(beta_: f64, previousAvg: f64, incrementAvg: f64)
     (1.0 - beta_) * incrementAvg + beta_ * previousAvg
 }
 
+// RunningStat keeps the mean and the maximum of every value reported so far (the replication queue and worker gauges are
+// sampled every few seconds, so exact all-time figures cost three numbers).
+#[derive(Debug, Default)]
+pub struct RunningStat(Mutex<RunningStatInner>);
+
+#[derive(Debug, Default, Clone, Copy)]
+struct RunningStatInner {
+    count: u64,
+    mean: f64,
+    max: f64,
+}
+
+impl RunningStat {
+    pub fn update(&self, v: f64) {
+        let mut s = self.0.lock();
+        s.count += 1;
+        s.mean += (v - s.mean) / s.count as f64;
+        s.max = if s.count == 1 { v } else { s.max.max(v) };
+    }
+
+    pub fn mean(&self) -> f64 {
+        self.0.lock().mean
+    }
+
+    pub fn max(&self) -> f64 {
+        self.0.lock().max
+    }
+}
+
+impl Clone for RunningStat {
+    fn clone(&self) -> Self {
+        RunningStat(Mutex::new(*self.0.lock()))
+    }
+}
+
 // ActiveWorkerStat is stat for active replication workers
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct ActiveWorkerStat {
@@ -399,7 +433,7 @@ pub struct ActiveWorkerStat {
     #[serde(rename = "max")]
     pub Max: i32,
     #[serde(skip)]
-    pub hist: metrics::Histogram,
+    pub hist: RunningStat,
 }
 
 impl ActiveWorkerStat {
@@ -407,9 +441,9 @@ impl ActiveWorkerStat {
     pub fn update_from(&mut self, curr: i32) {
         let a = self;
         a.Curr = curr;
-        a.hist.Update(a.Curr as i64);
-        a.Avg = a.hist.Mean() as f32;
-        a.Max = a.hist.Max() as i32;
+        a.hist.update(a.Curr as f64);
+        a.Avg = a.hist.mean() as f32;
+        a.Max = a.hist.max() as i32;
     }
 
     pub fn get(&self) -> ActiveWorkerStat {

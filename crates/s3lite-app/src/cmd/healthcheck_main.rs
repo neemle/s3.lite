@@ -107,7 +107,7 @@ pub fn healthcheckTarget(rawURL: &str, address: &str, certsDirArg: &str) -> Resu
         host = "127.0.0.1".to_string();
     }
     let mut scheme = "http";
-    if isFile(&s3lite_api::domain::kernel::pathx::join_os(&[certsDirArg, publicCertFile])) && isFile(&s3lite_api::domain::kernel::pathx::join_os(&[certsDirArg, privateKeyFile])) {
+    if isFile(&s3lite_api::domain::kernel::pathx::join(&[certsDirArg, publicCertFile])) && isFile(&s3lite_api::domain::kernel::pathx::join(&[certsDirArg, privateKeyFile])) {
         scheme = "https";
     }
     return Ok(format!("{}://{}", scheme, net_JoinHostPort(&host, &port)));
@@ -203,7 +203,7 @@ pub fn healthcheckCertsDir(app: App, global: &GlobalArgs) -> String {
         return dir.clone();
     }
     if let Some(dir) = &global.config_dir {
-        return s3lite_api::domain::kernel::pathx::join_os(&[dir.as_str(), certsDir]);
+        return s3lite_api::domain::kernel::pathx::join(&[dir.as_str(), certsDir]);
     }
     app.rt.default_certs_dir.Get()
 }

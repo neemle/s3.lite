@@ -7,7 +7,6 @@ use parking_lot::{Mutex, RwLock as RWMutex};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::vendor::go_metrics as metrics;
 use crate::internal::bucket::replication;
 use super::*;
 
@@ -58,7 +57,6 @@ pub struct ReplicationStats {
     // for bucket replication, continue to use existing cache
     pub Cache: (), // see RWMutex
     pub mostRecentStats: (), // see mostRecentStatsMu
-    pub registry: metrics::Registry,
     pub RWMutex: RWMutex<HashMap<String, BucketReplicationStats>>, // mutex for Cache
     pub mostRecentStatsMu: Mutex<BucketStatsMap>, // mutex for mostRecentStats
 
@@ -350,14 +348,13 @@ impl ReplicationStats {
 
 // NewReplicationStats initialize in-memory replication statistics
 pub fn NewReplicationStats(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) -> Arc<ReplicationStats> {
-    let r = metrics::NewRegistry();
     let rs = ReplicationStats {
         Cache: (),
         mostRecentStats: (),
         RWMutex: RWMutex::new(HashMap::new()),
         mostRecentStatsMu: Mutex::new(BucketStatsMap::default()),
         wlock: RWMutex::new(()),
-        qCache: newQueueCache(&r),
+        qCache: newQueueCache(),
         pCache: newProxyStatsCache(),
         srStats: Arc::new(newSRStats()),
         mrfStats: replicationMRFCounters::default(),
@@ -365,8 +362,7 @@ pub fn NewReplicationStats(ctx: &Ctx, objectAPI: Arc<dyn ObjectLayer>) -> Arc<Re
         wTimer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
         qTimer: tokio::sync::Mutex::new(tokio::time::interval(Duration::from_secs(2))),
 
-        workers: Mutex::new(newActiveWorkerStat(&r)),
-        registry: r,
+        workers: Mutex::new(ActiveWorkerStat::default()),
     };
     let rs = Arc::new(rs);
     let (r1, c1) = (rs.clone(), ctx.clone());

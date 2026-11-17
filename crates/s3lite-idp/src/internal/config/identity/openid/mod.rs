@@ -16,4 +16,3 @@ mod providercfg;
 pub use providercfg::*;
 pub mod rsa_sha3_contrib;
 pub use rsa_sha3_contrib::*;
-mod verify_key;

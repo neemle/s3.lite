@@ -116,7 +116,7 @@ impl IAMStoreSys {
             }
             let mut newCache = newCache.unwrap();
 
-            let mut cache = store.lock();
+            let mut cache = store.lock().await;
 
             if cache.updatedAt.is_after(&loadedAt) {
                 let mut repopulated: Option<iamCache> = None;

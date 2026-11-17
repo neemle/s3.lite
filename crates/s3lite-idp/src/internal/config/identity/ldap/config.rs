@@ -3,7 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;
-use crate::vendor::crypto_tls;
 use crate::internal::pkg::ldap;
 use crate::internal::madmin;
 
@@ -164,7 +163,7 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
             MinVersion: 0x0303,
             NextProtos: vec!["h2".to_string(), "http/1.1".to_string()],
             ClientSessionCache: 100,
-            CipherSuites: crypto_tls::TLSCiphersBackwardCompatible(), // Contains RSA key exchange
+            CipherSuites: s3lite_tlskit::TLSCiphersBackwardCompatible(), // Contains RSA key exchange
             RootCAs: rootCAs,
             InsecureSkipVerify: false,
         }),

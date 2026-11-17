@@ -28,8 +28,8 @@
 //! ## [`jwt`] (Go `internal/jwt`)
 //! The fast HS256/HS384/HS512 verifier used for session tokens and STS tokens: `ParseWithClaims`
 //! (`MapClaims` plus a key callback), `ParseWithStandardClaims`, the unverified parsers, `MapClaims` /
-//! `StandardClaims` with their setters and `Valid`, the HMAC building blocks (`SigningMethodHMAC`,
-//! `HashBorrower`, `hmac_New`, `hmac_Equal`) and the small `jwtgo` / `jsonparser` stand-ins. The verifier
+//! `StandardClaims` with their setters and `Valid`, the HMAC signing methods (`SigningMethodHMAC`, verified with
+//! the `hmac` crate) and the small `jwtgo` / `jsonparser` stand-ins. The verifier
 //! only accepts HMAC methods; every failure is a [`jwt::jwtgo::ValidationError`] (or the signature error)
 //! inside the `anyhow::Error`.
 //!

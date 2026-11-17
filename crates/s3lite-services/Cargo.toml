@@ -15,6 +15,7 @@ s3lite-rt = { path = "../s3lite-rt" }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-time = { path = "../s3lite-time" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-sio = { path = "../s3lite-sio" }
 s3lite-xmlio = { path = "../s3lite-xmlio" }
 s3lite-promkit = { path = "../s3lite-promkit" }
@@ -68,6 +69,7 @@ sha1 = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 md-5 = { workspace = true }
 hmac = { workspace = true }
+jsonwebtoken = { workspace = true }
 crc32fast = { workspace = true }
 xxhash-rust = { workspace = true, features = ["xxh64", "xxh3"] }
 rand = { workspace = true }
@@ -84,6 +86,8 @@ tracing = { workspace = true }
 zstd = { workspace = true }
 flate2 = { workspace = true }
 lz4_flex = { workspace = true }
+tar = { workspace = true }
+zip = { workspace = true }
 glob = { workspace = true }
 csv = { workspace = true }
 parquet = { workspace = true, features = ["snap", "zstd", "flate2"] }
@@ -97,11 +101,7 @@ num_cpus = { workspace = true }
 which = { workspace = true }
 subtle = { workspace = true }
 digest = { workspace = true }
-
-
-
-
-[target.'cfg(target_os = "linux")'.dependencies]
+sysinfo = { workspace = true }
 procfs = { workspace = true }
 
 [dev-dependencies]

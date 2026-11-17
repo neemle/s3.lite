@@ -234,13 +234,13 @@ pub fn NewRequestWithContext<C: http::IntoRequestContext, B: Into<BodyArg>>(ctx:
     }
     // Server-side RequestURI is only the path (+query) for origin-form targets.
     if target.starts_with("https://") {
-        req.TLS = Some(Default::default());
         // Go: tls.ConnectionState{Version: tls.VersionTLS12, HandshakeComplete: true, ServerName: req.Host}
-        let mut cs: super::crypto_tls::ConnectionState = Default::default();
-        cs.Version = 0x0303;
-        cs.HandshakeComplete = true;
-        cs.ServerName = req.Host.clone();
-        req.TLS = Some(cs);
+        req.TLS = Some(s3lite_tlskit::TlsConnInfo {
+            version: 0x0303,
+            handshake_complete: true,
+            server_name: req.Host.clone(),
+            ..Default::default()
+        });
     }
     req.RemoteAddr = "192.0.2.1:1234".to_string();
     req

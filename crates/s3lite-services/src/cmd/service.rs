@@ -65,39 +65,17 @@ pub use crate::domain::kernel::global_context::{cancelGlobalContext, GlobalConte
 // process when successful.
 pub fn restartProcess() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
-    if std::env::consts::OS == globalWindowsOSName {
-        let mut cmd = std::process::Command::new(&args[0]);
-        cmd.args(&args[1..]);
-        cmd.stdout(std::process::Stdio::inherit());
-        cmd.stderr(std::process::Stdio::inherit());
-        cmd.stdin(std::process::Stdio::inherit());
-        cmd.envs(std::env::vars());
-        let err = cmd.status();
-        if let Ok(st) = &err {
-            std::process::exit(0);
-        }
-        return err.map(|_| ()).map_err(|e| e.into());
-    }
-
     // Use the original binary location. This works with symlinks such that if
     // the file it points to has been changed we will use the updated symlink.
     let argv0 = which::which(&args[0])?;
 
     // Invokes the execve system call.
     // Re-uses the same pid. This preserves the pid over multiple server-respawns.
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        let mut cmd = std::process::Command::new(&argv0);
-        cmd.arg0(&args[0]);
-        cmd.args(&args[1..]);
-        let err = cmd.exec();
-        return Err(err.into());
-    }
-    #[cfg(not(unix))]
-    {
-        unreachable!()
-    }
+    use std::os::unix::process::CommandExt;
+    let mut cmd = std::process::Command::new(&argv0);
+    cmd.arg0(&args[0]);
+    cmd.args(&args[1..]);
+    Err(cmd.exec().into())
 }
 
 // freezeServices will freeze all incoming S3 API calls.

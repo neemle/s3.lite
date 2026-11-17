@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
-use crate::vendor::gopsutil::mem;
 use crate::internal::config::api;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;

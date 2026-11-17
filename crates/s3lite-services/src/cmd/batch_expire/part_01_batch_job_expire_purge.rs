@@ -21,7 +21,6 @@ use crate::pkg::policy;
 use crate::pkg::wildcard;
 use crate::pkg::workers;
 use crate::pkg::xtime;
-use crate::vendor::yaml;
 use super::*;
 
 // Copyright (c) 2015-2023 MinIO, Inc.
@@ -116,16 +115,6 @@ pub struct BatchJobExpirePurge {
 }
 
 impl BatchJobExpirePurge {
-    // UnmarshalYAML - BatchJobExpirePurge extends unmarshal to extract line, col
-    pub fn UnmarshalYAML(&mut self, val: &yaml::Node) -> Result<()> {
-        type purge = BatchJobExpirePurge;
-        let tmp: purge = val.Decode()?;
-
-        *self = tmp;
-        (self.line, self.col) = (val.Line, val.Column);
-        Ok(())
-    }
-
     // Validate returns nil if value is valid, ie > 0.
     pub fn Validate(&self) -> Result<()> {
         if self.RetainVersions < 0 {
@@ -165,16 +154,6 @@ pub struct BatchJobExpireFilter {
 }
 
 impl BatchJobExpireFilter {
-    // UnmarshalYAML - BatchJobExpireFilter extends unmarshal to extract line, col
-    // information
-    pub fn UnmarshalYAML(&mut self, value: &yaml::Node) -> Result<()> {
-        type expFilter = BatchJobExpireFilter;
-        let tmp: expFilter = value.Decode()?;
-        *self = tmp;
-        (self.line, self.col) = (value.Line, value.Column);
-        Ok(())
-    }
-
     // Matches returns true if obj matches the filter conditions specified in ef.
     pub fn Matches(&self, obj: &ObjectInfo, now: Timestamp) -> bool {
         if self.Type == BatchJobExpireObject {
@@ -323,16 +302,6 @@ pub struct BatchJobExpire {
 }
 
 impl BatchJobExpire {
-    // UnmarshalYAML - BatchJobExpire extends default unmarshal to extract line, col information.
-    pub fn UnmarshalYAML(&mut self, val: &yaml::Node) -> Result<()> {
-        type expireJob = BatchJobExpire;
-        let tmp: expireJob = val.Decode()?;
-
-        *self = tmp;
-        (self.line, self.col) = (val.Line, val.Column);
-        Ok(())
-    }
-
     // Notify notifies notification endpoint if configured regarding job failure or success.
     pub async fn Notify(&self, ctx: &Ctx, body: Vec<u8>) -> Result<()> {
         if self.NotificationCfg.Endpoint == "" {

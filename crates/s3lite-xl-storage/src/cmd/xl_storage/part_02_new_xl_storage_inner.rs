@@ -103,7 +103,7 @@ pub(super) fn newXLStorageInner(s: &mut xlStorage, ep: &Endpoint, cleanUp: bool)
 
     // Return an error if ODirect is not supported. Single disk will have
     // oDirect off.
-    if s.host.is_erasure_sd() || !disk::ODirectPlatform {
+    if s.host.is_erasure_sd() {
         s.oDirect = false;
     } else {
         match s.checkODirectDiskSupport(&info.FSType) {
@@ -281,10 +281,6 @@ impl xlStorage {
     // StorageError::UnsupportedDisk if there is no O_DIRECT support
     pub fn checkODirectDiskSupport(&self, fsType: &str) -> Result<()> {
         let s = self;
-        if !disk::ODirectPlatform {
-            return Err(StorageError::UnsupportedDisk.into());
-        }
-
         // We know XFS already supports O_DIRECT no need to check.
         if fsType == "XFS" {
             return Ok(());

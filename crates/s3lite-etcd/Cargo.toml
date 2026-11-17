@@ -8,11 +8,13 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+jsonwebtoken = { workspace = true }
 thiserror = { workspace = true }
 s3lite-errkit = { path = "../s3lite-errkit" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-time = { path = "../s3lite-time" }
+s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-config = { path = "../s3lite-config" }
 s3lite-http = { path = "../s3lite-http" }

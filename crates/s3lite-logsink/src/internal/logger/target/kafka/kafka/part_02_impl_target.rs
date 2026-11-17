@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use crossbeam_channel::{bounded, Receiver, Sender};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::crypto_tls as tls;
 use tokio_util::task::TaskTracker;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger::target::loggertypes as types;

@@ -10,10 +10,8 @@ use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::gopsutil::cpu as gopsutilcpu;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
-use crate::vendor::selfupdate;
 use super::*;
 
 pub async fn downloadReleaseURL(app: &'static AppState, u: &url::URL, timeout: Duration, mode: &str) -> Result<String> {
@@ -243,14 +241,8 @@ pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8]
 
     let mut u = u.clone();
     let transport = getUpdateTransport(app, Duration::from_secs(30));
-    // TODO(port): selfupdate (selfupdate) has no crate mapping; vendor placeholder
-    let mut opts = selfupdate::Options {
-        Hash: selfupdate::SHA256,
-        Checksum: sha256Sum.to_vec(),
-        ..Default::default()
-    };
 
-    if let Err(err) = opts.CheckPermissions() {
+    if let Err(err) = checkBinaryPermissions() {
         return Err(Error::new(AdminError {
             Code: AdminUpdateApplyFailure.to_string(),
             Message: format!("server update failed with: {}, do not restart the servers yet", err),
@@ -259,20 +251,23 @@ pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8]
     }
 
     let minisignPubkey = env::Get(envMinisignPubKey, defaultMinisignPubkey);
+    let mut signature: Option<Vec<u8>> = None;
     if minisignPubkey != "" {
-        let mut v = selfupdate::NewVerifier();
         u.Path = pathx::dir(&u.Path) + slashSeparator + releaseInfo + ".minisig";
-        if let Err(err) = v.LoadFromURL(&u.String(), &minisignPubkey, transport) {
-            return Err(Error::new(AdminError {
-                Code: AdminUpdateApplyFailure.to_string(),
-                Message: format!("signature loading failed for {} with {}", u.String(), err),
-                StatusCode: 500,
-            }));
+        match downloadSignature(&transport, &u.String()).await {
+            Ok(sig) => signature = Some(sig),
+            Err(err) => {
+                return Err(Error::new(AdminError {
+                    Code: AdminUpdateApplyFailure.to_string(),
+                    Message: format!("signature loading failed for {} with {}", u.String(), err),
+                    StatusCode: 500,
+                }));
+            }
         }
-        opts.Verifier = Some(v);
     }
 
-    if let Err(err) = selfupdate::PrepareAndCheckBinary(reader, opts) {
+    let verify = signature.as_deref().map(|sig| (minisignPubkey.as_str(), sig));
+    if let Err(err) = stageBinary(reader, sha256Sum, verify) {
         if let Some(denied) = binaryIoError(&err) {
             return Err(denied);
         }
@@ -290,7 +285,7 @@ pub async fn verifyBinary(app: &'static AppState, u: &url::URL, expected: (&[u8]
 // carry the bare io error, so the directory is the one of the running binary).
 fn binaryIoError(err: &Error) -> Option<Error> {
     let ioErr = err.chain().find_map(|e| e.downcast_ref::<std::io::Error>())?;
-    let dir = std::env::current_exe().map(|p| pathx::dir_os(&p.to_string_lossy())).unwrap_or_default();
+    let dir = std::env::current_exe().map(|p| pathx::dir(&p.to_string_lossy())).unwrap_or_default();
     Some(Error::new(AdminError {
         Code: AdminUpdateApplyFailure.to_string(),
         Message: format!("Unable to update the binary at {}: {}", dir, ioErr),
@@ -319,16 +314,7 @@ pub fn commitBinary(app: &'static AppState) -> Result<()> {
     // defer updateInProgress.Store(0)
     let _guard = scopeGuardStore0(&app.life);
 
-    let opts = selfupdate::Options::default();
-
-    if let Err(err) = selfupdate::CommitBinary(opts) {
-        if let Some(rerr) = selfupdate::RollbackError(&err) {
-            return Err(Error::new(AdminError {
-                Code: AdminUpdateApplyFailure.to_string(),
-                Message: format!("Failed to rollback from bad update: {}", rerr),
-                StatusCode: 500,
-            }));
-        }
+    if let Err(err) = commitStagedBinary() {
         if let Some(denied) = binaryIoError(&err) {
             return Err(denied);
         }

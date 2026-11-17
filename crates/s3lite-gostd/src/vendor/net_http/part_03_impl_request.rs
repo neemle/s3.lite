@@ -177,46 +177,10 @@ impl Request {
         }
     }
 
-    /// ParseMultipartForm parses a request body as multipart/form-data.
-    pub fn ParseMultipartForm(&mut self, maxMemory: i64) -> Result<()> {
-        if self.MultipartForm.is_some() {
-            return Ok(());
-        }
-        let parseErr = if self.Form.is_empty() { self.ParseForm().err() } else { None };
-        let mut mr = self.MultipartReader()?;
-        let f = mr.ReadForm(maxMemory)?;
-        for (k, v) in f.Value.iter() {
-            self.Form.entry(k.clone()).or_default().extend(v.iter().cloned());
-            self.PostForm.entry(k.clone()).or_default().extend(v.iter().cloned());
-        }
-        self.MultipartForm = Some(Arc::new(f));
-        match parseErr {
-            Some(e) => Err(e),
-            None => Ok(()),
-        }
-    }
-
-    /// MultipartReader returns a MIME multipart reader if this is a multipart/form-data or multipart/mixed POST request.
-    pub fn MultipartReader(&mut self) -> Result<super::super::multipart::Reader> {
-        let v = self.Header.Get("Content-Type");
-        if v.is_empty() {
-            return Err(anyhow::Error::new(ErrNotMultipart));
-        }
-        if self.Body.is_none() {
-            return Err(anyhow!("missing form body"));
-        }
-        let (d, params) = super::super::mime::ParseMediaType(&v).map_err(|_| anyhow::Error::new(ErrNotMultipart))?;
-        if d != "multipart/form-data" && d != "multipart/mixed" {
-            return Err(anyhow::Error::new(ErrNotMultipart));
-        }
-        let boundary = params.get("boundary").cloned().ok_or_else(|| anyhow::Error::new(ErrMissingBoundary))?;
-        Ok(super::super::multipart::NewReader(self.Body.clone(), &boundary))
-    }
-
     /// FormValue returns the first value for the named component of the query (POST body parameters take precedence).
     pub fn FormValue(&mut self, key: &str) -> String {
         if self.Form.is_empty() {
-            let _ = self.ParseMultipartForm(32 << 20);
+            let _ = self.ParseForm();
         }
         self.Form.Get(key)
     }
@@ -224,24 +188,9 @@ impl Request {
     /// PostFormValue returns the first value for the named component of the POST, PUT, or PATCH request body.
     pub fn PostFormValue(&mut self, key: &str) -> String {
         if self.PostForm.is_empty() {
-            let _ = self.ParseMultipartForm(32 << 20);
+            let _ = self.ParseForm();
         }
         self.PostForm.Get(key)
-    }
-
-    /// FormFile returns the first file for the provided form key.
-    pub fn FormFile(&mut self, key: &str) -> Result<super::super::multipart::FileHeader> {
-        if self.MultipartForm.is_none() {
-            self.ParseMultipartForm(32 << 20)?;
-        }
-        if let Some(mf) = &self.MultipartForm {
-            if let Some(fhs) = mf.File.get(key) {
-                if let Some(fh) = fhs.first() {
-                    return Ok(fh.clone());
-                }
-            }
-        }
-        Err(anyhow::Error::new(ErrMissingFile))
     }
 
     /// Write writes an HTTP/1.1 request in wire format (header + body).
@@ -266,8 +215,8 @@ pub(super) fn parsePostForm(r: &mut Request) -> Result<url::Values> {
     let ct = r.Header.Get("Content-Type");
     // RFC 7231, section 3.1.1.5 - empty type MAY be treated as application/octet-stream
     let ct = if ct.is_empty() { "application/octet-stream".to_string() } else { ct };
-    let (ct, _) = super::super::mime::ParseMediaType(&ct).unwrap_or((ct.clone(), StdHashMap::new()));
-    if ct == "application/x-www-form-urlencoded" {
+    let mediaType = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    if mediaType == "application/x-www-form-urlencoded" {
         let mut b = Vec::new();
         // 10MB hard-cap like Go's maxFormSize, unless MaxBytesReader was applied.
         let mut lr = (&mut r.Body).take((10 << 20) + 1);
@@ -330,7 +279,7 @@ pub struct Response {
     pub Uncompressed: bool,
     pub Trailer: Header,
     pub Request: Option<Box<Request>>,
-    pub TLS: Option<super::super::crypto_tls::ConnectionState>,
+    pub TLS: Option<s3lite_tlskit::TlsConnInfo>,
 }
 
 impl fmt::Debug for Response {

@@ -298,11 +298,11 @@ pub struct CPUMetrics {
 
     // Times Stat
     #[serde(rename = "timesStat", default)]
-    pub TimesStat: Option<crate::vendor::gopsutil::cpu::TimesStat>,
+    pub TimesStat: Option<TimesStat>,
 
     // Load Stat
     #[serde(rename = "loadStat", default)]
-    pub LoadStat: Option<crate::vendor::gopsutil::load::AvgStat>,
+    pub LoadStat: Option<AvgStat>,
 
     // CPU Count
     #[serde(rename = "cpuCount", default)]

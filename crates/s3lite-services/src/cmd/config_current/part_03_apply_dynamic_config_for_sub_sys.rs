@@ -49,12 +49,6 @@ pub fn configLogOnceFn() -> Arc<dyn Fn(tokio_util::sync::CancellationToken, Erro
     })
 }
 
-// globalRootCertPool converts globalRootCAs (DER list) into an x509 CertPool.
-pub fn globalRootCertPool() -> Option<crate::vendor::x509::CertPool> {
-    let cas = app().rt.root_c_as.read().clone()?;
-    Some(crate::vendor::x509::CertPool::from(&cas))
-}
-
 fn helpLookup(h: &config::HelpKVS, key: &str) -> Option<config::HelpKV> {
     let (v, ok) = h.Lookup(key);
     if ok { Some(v) } else { None }

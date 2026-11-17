@@ -28,4 +28,3 @@ mod openid;
 mod panics;
 mod plugins;
 mod validate;
-mod verify_key;

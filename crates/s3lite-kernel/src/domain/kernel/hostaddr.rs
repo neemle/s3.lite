@@ -4,18 +4,84 @@
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
 use crate::domain::kernel::net;
 use once_cell::sync::Lazy;
-use s3lite_gostd::vendor::dnscache;
+use anyhow::{anyhow, Result};
+use parking_lot::RwLock;
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A DNS cache: the addresses of a host name are resolved once and served from memory until `refresh` resolves every
+/// cached name again (a name that fails to resolve keeps its previous addresses).
+pub struct DnsCache {
+    timeout: Duration,
+    hosts: RwLock<HashMap<String, Vec<String>>>,
+}
+
+impl DnsCache {
+    pub fn new(timeout: Duration) -> DnsCache {
+        DnsCache { timeout, hosts: RwLock::new(HashMap::new()) }
+    }
+
+    /// The (distinct) addresses of `host`, cached; a lookup takes at most the cache timeout.
+    pub async fn lookup_host(&self, host: &str) -> Result<Vec<String>> {
+        self.lookup_host_within(host, self.timeout).await
+    }
+
+    /// Like `lookup_host` with a timeout of the caller's choice.
+    pub async fn lookup_host_within(&self, host: &str, timeout: Duration) -> Result<Vec<String>> {
+        if let Some(addrs) = self.hosts.read().get(host) {
+            return Ok(addrs.clone());
+        }
+        let addrs = resolve(host, timeout).await?;
+        self.hosts.write().insert(host.to_string(), addrs.clone());
+        Ok(addrs)
+    }
+
+    /// Resolves every cached name again.
+    pub async fn refresh(&self) {
+        let names: Vec<String> = self.hosts.read().keys().cloned().collect();
+        for name in names {
+            if let Ok(addrs) = resolve(&name, self.timeout).await {
+                self.hosts.write().insert(name, addrs);
+            }
+        }
+    }
+}
+
+/// The system resolver (`getaddrinfo`) is a blocking call. Inside a tokio runtime it runs on the blocking pool (bounded
+/// by `timeout`); with no runtime at all (a library caller, a plain `#[test]`, `s3lite_rt::block_on` on a park executor)
+/// it runs on the calling thread, because there is no reactor to starve. `tokio::net::lookup_host` and
+/// `tokio::time::timeout` panic in that case ("no reactor running").
+async fn lookup_blocking(host: &str, timeout: Duration) -> Result<Vec<std::net::SocketAddr>> {
+    use std::net::ToSocketAddrs;
+    let owned = host.to_string();
+    let run = move || (owned.as_str(), 0u16).to_socket_addrs().map(|it| it.collect::<Vec<_>>());
+    match tokio::runtime::Handle::try_current() {
+        Ok(h) => {
+            let task = tokio::time::timeout(timeout, h.spawn_blocking(run));
+            Ok(task.await.map_err(|_| anyhow!("lookup {}: timeout", host))???)
+        }
+        Err(_) => Ok(run()?),
+    }
+}
+
+async fn resolve(host: &str, timeout: Duration) -> Result<Vec<String>> {
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Ok(vec![ip.to_string()]);
+    }
+    let mut out: Vec<String> = Vec::new();
+    for a in lookup_blocking(host, timeout).await? {
+        let ip = a.ip().to_string();
+        if !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    Ok(out)
+}
+
 /// The process-wide caching DNS resolver (5 s lookup timeout).
-pub static globalDNSCache: Lazy<Arc<dnscache::Resolver>> = Lazy::new(|| {
-    Arc::new(dnscache::Resolver {
-        Timeout: Duration::from_secs(5),
-        ..Default::default()
-    })
-});
+pub static globalDNSCache: Lazy<Arc<DnsCache>> = Lazy::new(|| Arc::new(DnsCache::new(Duration::from_secs(5))));
 
 // To4 - returns the 4 byte form of an IPv4 (or IPv4-mapped) address.
 pub fn ipTo4(ip: &IpAddr) -> Option<[u8; 4]> {
@@ -121,6 +187,27 @@ pub fn isDomainName(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_dns_cache_resolves_literals_and_names_and_serves_repeats_from_memory() {
+        let c = DnsCache::new(Duration::from_secs(5));
+        assert_eq!(c.lookup_host("10.1.2.3").await.unwrap(), vec!["10.1.2.3"]);
+        let first = c.lookup_host("localhost").await.unwrap();
+        assert!(first.iter().any(|a| a == "127.0.0.1" || a == "::1"), "{:?}", first);
+        assert_eq!(c.lookup_host("localhost").await.unwrap(), first);
+        c.refresh().await;
+        assert_eq!(c.lookup_host("localhost").await.unwrap().len(), first.len());
+        assert!(c.lookup_host("no-such-host.invalid").await.is_err());
+    }
+
+    #[test]
+    fn the_dns_cache_resolves_without_any_tokio_runtime() {
+        let c = DnsCache::new(Duration::from_secs(5));
+        let ips = futures::executor::block_on(c.lookup_host("localhost")).expect("localhost resolves");
+        assert!(ips.iter().any(|a| a == "127.0.0.1" || a == "::1"), "{:?}", ips);
+        assert_eq!(futures::executor::block_on(c.lookup_host("localhost")).unwrap(), ips);
+        assert!(futures::executor::block_on(c.lookup_host("no-such-host.invalid")).is_err());
+    }
 
     #[test]
     fn is_host_ip_accepts_literals_with_port_and_zone() {

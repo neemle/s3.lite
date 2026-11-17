@@ -219,7 +219,7 @@ impl NotificationSys {
         let profilingDataFound = Arc::new(std::sync::atomic::AtomicBool::new(false));
         // Initialize a zip writer which will provide a zipped content
         // of profiling data of all nodes
-        let zipWriter = Arc::new(Mutex::new(crate::vendor::klauspost_zip::NewWriter(writer)));
+        let zipWriter = Arc::new(Mutex::new(ZipOut::new(writer)));
         // defer zipWriter.Close()
         let res = 'body: {
             // Start by embedding cluster info.
@@ -307,7 +307,7 @@ impl NotificationSys {
 
             profilingDataFound.load(std::sync::atomic::Ordering::SeqCst)
         };
-        let _ = zipWriter.lock().unwrap().Close(); // Go ignores the returned error
+        let _ = zipWriter.lock().unwrap().close(); // Go ignores the returned error
         res
     }
 

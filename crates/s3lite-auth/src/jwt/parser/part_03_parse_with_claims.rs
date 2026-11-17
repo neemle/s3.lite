@@ -79,13 +79,24 @@ pub(super) fn truncated_token(tokenStr: &str, tokenBuf: &mut [u8]) -> Vec<u8> {
     tokenBuf[..n].to_vec()
 }
 
+/// hmac_matches - `sig` is the HMAC (hash `M`) of `signing_input` under `key`, compared in constant time.
+fn hmac_matches<M: hmac::Mac + hmac::digest::KeyInit>(key: &[u8], signing_input: &[u8], sig: &[u8]) -> bool {
+    match <M as hmac::Mac>::new_from_slice(key) {
+        Ok(mut mac) => {
+            mac.update(signing_input);
+            mac.verify_slice(sig).is_ok()
+        }
+        Err(_) => false,
+    }
+}
+
 /// verify_hmac - checks that `sig` is the HMAC of `signing_input` under `key`.
 pub(super) fn verify_hmac(signer: &SigningMethodHMAC, key: &[u8], signing_input: &[u8], sig: &[u8]) -> Result<()> {
-    let mut borrow = signer.HashBorrower();
-    let mut hasher = hmac_New(signer.Hash.BlockSize(), || borrow.Borrow(), key);
-    hasher.Write(signing_input);
-    let valid = hmac_Equal(sig, &hasher.Sum(None));
-    borrow.ReturnAll();
+    let valid = match signer.Hash {
+        CryptoHash::SHA256 => hmac_matches::<hmac::Hmac<sha2::Sha256>>(key, signing_input, sig),
+        CryptoHash::SHA384 => hmac_matches::<hmac::Hmac<sha2::Sha384>>(key, signing_input, sig),
+        CryptoHash::SHA512 => hmac_matches::<hmac::Hmac<sha2::Sha512>>(key, signing_input, sig),
+    };
     if valid {
         Ok(())
     } else {

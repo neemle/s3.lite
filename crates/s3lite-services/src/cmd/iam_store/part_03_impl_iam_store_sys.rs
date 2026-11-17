@@ -80,7 +80,7 @@ impl IAMStoreSys {
             }
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         // We should only update the in-memory cache if there were no changes
         // to the in-memory cache since the disk loading began. If there
@@ -131,7 +131,9 @@ pub struct IAMStoreSys {
 
     // Serialize cache writers independently of readers, so persistence can
     // release the cache lock without another writer invalidating its state.
-    pub writeMu: Arc<parking_lot::Mutex<()>>,
+    // It is an async mutex: a writer holds it across its storage awaits, and a queued writer must wait for it without
+    // parking an async worker (with every worker parked on this mutex the holder could never be polled again).
+    pub writeMu: Arc<tokio::sync::Mutex<()>>,
 
     pub group: Option<Arc<s3lite_rt::singleflight::Group<std::result::Result<(), s3lite_errkit::Shared>>>>,
     pub policy: Option<Arc<s3lite_rt::singleflight::Group<std::result::Result<Vec<String>, s3lite_errkit::Shared>>>>,
@@ -168,7 +170,40 @@ impl iamMappingLoader for IAMStoreSys {
 pub struct iamWriteGuard<'a> {
     cache: Option<parking_lot::RwLockWriteGuard<'a, iamCache>>,
     lock: &'a parking_lot::RwLock<iamCache>,
-    _writeMu: parking_lot::MutexGuard<'a, ()>,
+    _writeMu: tokio::sync::MutexGuard<'a, ()>,
+}
+
+/// onMultiThreadRuntime reports whether the caller runs inside a multi-thread tokio runtime (where a thread that has to
+/// wait for a lock must say so with `block_in_place`, which hands its scheduler slot to another thread).
+fn onMultiThreadRuntime() -> bool {
+    matches!(tokio::runtime::Handle::try_current().map(|h| h.runtime_flavor()), Ok(tokio::runtime::RuntimeFlavor::MultiThread))
+}
+
+/// How long a cache lock is awaited as a plain spin-then-park before the wait is announced to the runtime: the critical
+/// sections of the cache are in-memory map updates that take microseconds.
+const cacheLockPatience: std::time::Duration = std::time::Duration::from_micros(200);
+
+/// readCache takes the cache read lock. A wait longer than `cacheLockPatience` (a holder suspended across an await)
+/// runs under `block_in_place`, so waiting authentications can never occupy every worker the holder needs to resume.
+fn readCache(lock: &parking_lot::RwLock<iamCache>) -> parking_lot::RwLockReadGuard<'_, iamCache> {
+    if let Some(g) = lock.try_read_for(cacheLockPatience) {
+        return g;
+    }
+    if onMultiThreadRuntime() {
+        return tokio::task::block_in_place(|| lock.read());
+    }
+    lock.read()
+}
+
+/// writeCache is `readCache` for the cache write lock.
+fn writeCache(lock: &parking_lot::RwLock<iamCache>) -> parking_lot::RwLockWriteGuard<'_, iamCache> {
+    if let Some(g) = lock.try_write_for(cacheLockPatience) {
+        return g;
+    }
+    if onMultiThreadRuntime() {
+        return tokio::task::block_in_place(|| lock.write());
+    }
+    lock.write()
 }
 
 impl iamWriteGuard<'_> {
@@ -180,7 +215,7 @@ impl iamWriteGuard<'_> {
     /// Takes the cache write lock back after `unlockCache`.
     pub fn relockCache(&mut self) {
         if self.cache.is_none() {
-            self.cache = Some(self.lock.write());
+            self.cache = Some(writeCache(self.lock));
         }
     }
 }
@@ -199,16 +234,17 @@ impl std::ops::DerefMut for iamWriteGuard<'_> {
 }
 
 impl IAMStoreSys {
-    /// Go's `store.lock()`: `writeMu`, then the cache write lock; released when the guard drops.
-    pub fn lock(&self) -> iamWriteGuard<'_> {
-        let writeMu = self.writeMu.lock();
+    /// Go's `store.lock()`: `writeMu`, then the cache write lock; released when the guard drops. Waiting for another
+    /// writer suspends the task (the holder keeps `writeMu` across its storage awaits); it never parks a worker.
+    pub async fn lock(&self) -> iamWriteGuard<'_> {
+        let writeMu = self.writeMu.lock().await;
         let lock: &parking_lot::RwLock<iamCache> = self.IAMStorageAPI.cacheLock();
-        iamWriteGuard { cache: Some(lock.write()), lock, _writeMu: writeMu }
+        iamWriteGuard { cache: Some(writeCache(lock)), lock, _writeMu: writeMu }
     }
 
     /// The cache read lock (Go's `store.rlock()`; it does not take `writeMu`); released when the guard drops.
     pub fn rlock(&self) -> parking_lot::RwLockReadGuard<'_, iamCache> {
-        self.IAMStorageAPI.cacheLock().read()
+        readCache(self.IAMStorageAPI.cacheLock())
     }
 
     // HasWatcher - returns if the storage system has a watcher.
@@ -252,7 +288,7 @@ impl IAMStoreSys {
     // change (e.g. peer notification for object storage and etcd watch
     // notification).
     pub async fn GroupNotificationHandler(&self, ctx: &Ctx, group: &str) -> Result<()> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let err = self.loadGroup(ctx, group, &mut cache.iamGroupsMap).await;
         let isNoSuchGroup = match &err {
@@ -322,7 +358,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         self.checkIAMRevision(ctx, &mut cache, &getGroupInfoPath(group), false).await?;
 

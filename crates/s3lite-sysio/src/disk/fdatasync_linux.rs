@@ -15,12 +15,9 @@ use crate::prelude::*;
 // do not require all metadata to be synchronized with the disk.
 pub fn Fdatasync(f: &std::fs::File) -> Result<()> {
     use std::os::unix::io::AsRawFd;
-    #[cfg(target_os = "linux")]
-    {
-        let r = unsafe { libc::fdatasync(f.as_raw_fd()) };
-        if r < 0 {
-            return Err(std::io::Error::last_os_error().into());
-        }
+    let r = unsafe { libc::fdatasync(f.as_raw_fd()) };
+    if r < 0 {
+        return Err(std::io::Error::last_os_error().into());
     }
     Ok(())
 }
@@ -28,12 +25,9 @@ pub fn Fdatasync(f: &std::fs::File) -> Result<()> {
 // FadviseDontNeed invalidates page-cache
 pub fn FadviseDontNeed(f: &std::fs::File) -> Result<()> {
     use std::os::unix::io::AsRawFd;
-    #[cfg(target_os = "linux")]
-    {
-        let r = unsafe { libc::posix_fadvise(f.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
-        if r != 0 {
-            return Err(std::io::Error::from_raw_os_error(r).into());
-        }
+    let r = unsafe { libc::posix_fadvise(f.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    if r != 0 {
+        return Err(std::io::Error::from_raw_os_error(r).into());
     }
     Ok(())
 }

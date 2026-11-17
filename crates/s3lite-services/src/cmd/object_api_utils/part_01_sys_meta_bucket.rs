@@ -41,13 +41,7 @@ pub const compMinIndexSize: i64 = 8 << 20;
 
 // getkeyeparator - returns the separator to be used for
 // persisting on drive.
-//
-// - ":" is used on non-windows platforms
-// - "_" is used on windows platforms
 pub fn getKeySeparator() -> String {
-    if std::env::consts::OS == globalWindowsOSName {
-        return "_".to_string();
-    }
     ":".to_string()
 }
 
@@ -116,17 +110,6 @@ pub fn checkObjectNameForLengthAndSlash(bucket: &str, object: &str) -> Result<()
             Object: object.to_string(), ..Default::default()
         }
         .into());
-    }
-    if std::env::consts::OS == globalWindowsOSName {
-        // Explicitly disallowed characters on windows.
-        // Avoids most problematic names.
-        if object.contains(|c: char| "\\:*?\"|<>".contains(c)) {
-            return Err(ObjectNameInvalid {
-                Bucket: bucket.to_string(),
-                Object: object.to_string(), ..Default::default()
-            }
-            .into());
-        }
     }
     Ok(())
 }

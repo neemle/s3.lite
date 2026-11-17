@@ -10,7 +10,6 @@ use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use crate::vendor::zip;
 use super::*;
 
 impl adminAPIHandlers {
@@ -34,7 +33,7 @@ impl adminAPIHandlers {
             }
         };
         let reader = std::io::Cursor::new(data.clone());
-        let mut zr = match zip::NewReader(reader, data.len() as i64) {
+        let mut zr = match ZipIn::new(data.clone()) {
             Ok(v) => v,
             Err(err) => {
                 writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), r.URL());
@@ -49,7 +48,7 @@ impl adminAPIHandlers {
 
         // import policies first
         {
-            match zr.Open(&pathJoin(&[iamAssetsDir, allPoliciesFile])) {
+            match zr.open(&pathJoin(&[iamAssetsDir, allPoliciesFile])) {
                 Err(err) if os_ErrNotExist_Is(&err) => {}
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrInvalidRequest, &err, allPoliciesFile, ""), r.URL());
@@ -104,7 +103,7 @@ impl adminAPIHandlers {
 
         // import users
         {
-            match zr.Open(&pathJoin(&[iamAssetsDir, allUsersFile])) {
+            match zr.open(&pathJoin(&[iamAssetsDir, allUsersFile])) {
                 Err(err) if os_ErrNotExist_Is(&err) => {}
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrInvalidRequest, &err, allUsersFile, ""), r.URL());
@@ -160,7 +159,7 @@ impl adminAPIHandlers {
 
         // import groups
         {
-            match zr.Open(&pathJoin(&[iamAssetsDir, allGroupsFile])) {
+            match zr.open(&pathJoin(&[iamAssetsDir, allGroupsFile])) {
                 Err(err) if os_ErrNotExist_Is(&err) => {}
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrInvalidRequest, &err, allGroupsFile, ""), r.URL());
@@ -215,7 +214,7 @@ impl adminAPIHandlers {
 
         // import service accounts
         {
-            match zr.Open(&pathJoin(&[iamAssetsDir, allSvcAcctsFile])) {
+            match zr.open(&pathJoin(&[iamAssetsDir, allSvcAcctsFile])) {
                 Err(err) if os_ErrNotExist_Is(&err) => {}
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrInvalidRequest, &err, allSvcAcctsFile, ""), r.URL());
@@ -314,7 +313,7 @@ impl adminAPIHandlers {
 
         // import user policy mappings
         {
-            match zr.Open(&pathJoin(&[iamAssetsDir, userPolicyMappingsFile])) {
+            match zr.open(&pathJoin(&[iamAssetsDir, userPolicyMappingsFile])) {
                 Err(err) if os_ErrNotExist_Is(&err) => {}
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrInvalidRequest, &err, userPolicyMappingsFile, ""), r.URL());
@@ -368,7 +367,7 @@ impl adminAPIHandlers {
 
         // import group policy mappings
         {
-            match zr.Open(&pathJoin(&[iamAssetsDir, groupPolicyMappingsFile])) {
+            match zr.open(&pathJoin(&[iamAssetsDir, groupPolicyMappingsFile])) {
                 Err(err) if os_ErrNotExist_Is(&err) => {}
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrInvalidRequest, &err, groupPolicyMappingsFile, ""), r.URL());
@@ -424,7 +423,7 @@ impl adminAPIHandlers {
 
         // import sts user policy mappings
         {
-            match zr.Open(&pathJoin(&[iamAssetsDir, stsUserPolicyMappingsFile])) {
+            match zr.open(&pathJoin(&[iamAssetsDir, stsUserPolicyMappingsFile])) {
                 Err(err) if os_ErrNotExist_Is(&err) => {}
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, importErrorWithAPIErr(&ctx, ErrInvalidRequest, &err, stsUserPolicyMappingsFile, ""), r.URL());

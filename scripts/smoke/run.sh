@@ -177,7 +177,7 @@ scenario_repl() {
   for n in ra rb rc rd; do docker volume create "$SMOKE_PREFIX-${n}d" >/dev/null; sm_server $n -v "$SMOKE_PREFIX-${n}d:/data" -- server /data; done
   for n in ra rb rc rd; do sm_ready_api $n || { FAILED=1; return; }; done
   SM_PYENV=(-e BEP=http://$rb:9000 -e HOSTB=$rb)
-  sm_w2 w2_repl.py "http://$ra:9000" bucket_basic bucket_delete bucket_existing bucket_update bucket_status bucket_down_setup > "$SMOKE_OUT/repl_bucket.txt" 2>&1
+  sm_w2 w2_repl.py "http://$ra:9000" bucket_basic bucket_delete bucket_ilm_expiry bucket_existing bucket_update bucket_status bucket_down_setup > "$SMOKE_OUT/repl_bucket.txt" 2>&1
   summary "repl/bucket" "$SMOKE_OUT/repl_bucket.txt"
   docker stop -t 10 "$rb" >/dev/null
   sm_w2 w2_repl.py "http://$ra:9000" bucket_down_put > "$SMOKE_OUT/repl_down_put.txt" 2>&1; summary "repl/put-while-target-down" "$SMOKE_OUT/repl_down_put.txt"

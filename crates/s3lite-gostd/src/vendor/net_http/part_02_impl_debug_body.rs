@@ -250,11 +250,10 @@ pub struct Request {
     pub Host: String,
     pub Form: url::Values,
     pub PostForm: url::Values,
-    pub MultipartForm: Option<Arc<super::super::multipart::Form>>,
     pub Trailer: Option<Arc<Mutex<Header>>>,
     pub RemoteAddr: String,
     pub RequestURI: String,
-    pub TLS: Option<super::super::crypto_tls::ConnectionState>,
+    pub TLS: Option<s3lite_tlskit::TlsConnInfo>,
     pub Pattern: String,
     pub ctx: Option<Ctx>,
     /// Path variables set by `mux::Router` (see `mux::Vars`).

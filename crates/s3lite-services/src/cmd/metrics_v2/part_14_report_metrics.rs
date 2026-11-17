@@ -155,7 +155,7 @@ pub fn metricsServerHandler(tele: &'static TeleState) -> http::Handler {
 }
 
 pub fn metricsNodeHandler(tele: &'static TeleState) -> http::Handler {
-    // The node endpoint adds the process metrics (cpu, memory, file descriptors, threads) under the `minio` prefix.
+    // The node endpoint adds the process metrics (cpu, memory, file descriptors, threads) under the server metric namespace (`srvNamespace`).
     let registry = prom::Registry::new();
     if let Some(pc) = prom::process_collector(srvNamespace) {
         if let Err(err) = registry.register(pc) {

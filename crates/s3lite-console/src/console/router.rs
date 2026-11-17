@@ -3,12 +3,15 @@ use super::backend::{BackendError, ConsoleBackend};
 use super::http::{self, Req, Resp};
 use super::iam_port::{IamBackend, Identity};
 use super::server_port::{ServerApi, UnavailableServer};
+use super::login_limiter::{LoginGate, SourceLimiter};
 use super::sessions::{SessionStore, SESSION_TTL};
 use super::{auth_api, authz, bucket_api, iam_router, object_api, object_ops_api, ops_router, static_files, ws};
 use futures::FutureExt;
 use hyper::header::HeaderMap;
 use hyper::Method;
+use crate::env::{ConsoleEnv, DetachedEnv};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -22,12 +25,20 @@ pub struct Call {
     pub query: HashMap<String, String>,
     pub headers: HeaderMap,
     pub body: Option<hyper::body::Incoming>,
+    /// peer is the address of the connection the request came in on (None when unknown).
+    pub peer: Option<IpAddr>,
 }
+
+/// PeerAddr is the request extension the connection handler stamps on every request it serves.
+#[derive(Debug, Clone, Copy)]
+pub struct PeerAddr(pub IpAddr);
 
 impl Call {
     fn from_request(req: Req) -> Call {
         let (parts, body) = req.into_parts();
+        let peer = parts.extensions.get::<PeerAddr>().map(|p| p.0);
         Call {
+            peer,
             segs: http::path_segments(parts.uri.path(), API_BASE),
             query: http::parse_query(parts.uri.query()),
             method: parts.method,
@@ -63,12 +74,36 @@ pub struct ConsoleApp {
     pub static_dir: PathBuf,
     /// server is the port to the server's own admin and S3 APIs (see `server_port`).
     pub server: Arc<dyn ServerApi>,
+    /// env is what the console reads from the server above it (here: the trusted-proxy allow-list of the login throttle).
+    pub env: Arc<dyn ConsoleEnv>,
+    /// login_gate throttles `POST /login` per source address.
+    pub login_gate: Arc<dyn LoginGate>,
 }
 
 impl ConsoleApp {
     pub fn new(backend: Arc<dyn ConsoleBackend>, iam: Arc<dyn IamBackend>, static_dir: PathBuf) -> ConsoleApp {
         let server: Arc<dyn ServerApi> = Arc::new(UnavailableServer);
-        ConsoleApp { backend, iam, sessions: SessionStore::new(SESSION_TTL), static_dir, server }
+        ConsoleApp {
+            backend,
+            iam,
+            sessions: SessionStore::new(SESSION_TTL),
+            static_dir,
+            server,
+            env: Arc::new(DetachedEnv),
+            login_gate: Arc::new(SourceLimiter::standard()),
+        }
+    }
+
+    /// with_env injects the server environment (trusted proxies of the login throttle).
+    pub fn with_env(mut self, env: Arc<dyn ConsoleEnv>) -> ConsoleApp {
+        self.env = env;
+        self
+    }
+
+    /// with_login_gate replaces the login throttle (tests drive it with a fake clock).
+    pub fn with_login_gate(mut self, gate: Arc<dyn LoginGate>) -> ConsoleApp {
+        self.login_gate = gate;
+        self
     }
 
     /// with_server injects the server API port.

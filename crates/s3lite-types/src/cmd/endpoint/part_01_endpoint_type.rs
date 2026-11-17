@@ -220,30 +220,9 @@ pub fn NewEndpoint(arg: &str) -> Result<Endpoint> {
         }
 
         // As this is path in the URL, we should use path package, not filepath package.
-        // On MS Windows, filepath.Clean() converts into Windows path style ie `/foo` becomes `\foo`
         u.Path = pathx::clean(&u.Path);
         if isEmptyPath(&u.Path) {
             return Err(anyhow!("empty or root path is not supported in URL endpoint"));
-        }
-
-        // On windows having a preceding SlashSeparator will cause problems, if the
-        // command line already has C:/<export-folder/ in it. Final resulting
-        // path on windows might become C:/C:/ this will cause problems
-        // of starting s3.lite properly in distributed mode on Windows.
-        // As a special case make sure to trim the separator.
-
-        // NOTE: It is also perfectly fine for windows users to have a path
-        // without C:/ since at that point we treat it as relative path
-        // and obtain the full filesystem path as well. Providing C:/
-        // style is necessary to provide paths other than C:/,
-        // such as F:/, D:/ etc.
-        //
-        // Another additional benefit here is that this style also
-        // supports providing \\host\share support as well.
-        if std::env::consts::OS == globalWindowsOSName {
-            if pathx::volume_name(&u.Path[1..]) != "" {
-                u.Path = u.Path[1..].to_string();
-            }
         }
     } else {
         // Only check if the arg is an ip address and ask for scheme since its absent.

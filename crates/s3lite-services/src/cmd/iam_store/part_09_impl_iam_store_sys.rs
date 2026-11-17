@@ -209,7 +209,7 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         if let Some(ui) = cache.iamUsersMap.get(accessKey) {
             if ui.Credentials.IsTemp() || ui.Credentials.IsServiceAccount() {
@@ -239,7 +239,7 @@ impl IAMStoreSys {
 
     // AddServiceAccount - add a new service account
     pub async fn AddServiceAccount(&self, ctx: &Ctx, cred: auth::Credentials) -> Result<Timestamp> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let accessKey = cred.AccessKey.clone();
         let parentUser = cred.ParentUser.clone();
@@ -286,7 +286,7 @@ impl IAMStoreSys {
 
     // UpdateServiceAccount - updates a service account on storage.
     pub async fn UpdateServiceAccount(&self, ctx: &Ctx, accessKey: &str, opts: updateServiceAccountOpts) -> Result<Timestamp> {
-        let mut cache = self.lock();
+        let mut cache = self.lock().await;
 
         let ctx2 = ctx.clone();
         let accessKey2 = accessKey.to_string();

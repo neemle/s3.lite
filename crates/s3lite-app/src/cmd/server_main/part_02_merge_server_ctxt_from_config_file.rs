@@ -7,7 +7,6 @@ use once_cell::sync::Lazy;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;
-use s3lite_api::vendor::yaml;
 use s3lite_api::madmin;
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
@@ -31,7 +30,7 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
 
     let mut cfReader = std::io::Cursor::new(rd.clone());
 
-    let cv: config::ServerConfigVersion = yaml::Unmarshal(&rd)?;
+    let cv: config::ServerConfigVersion = serde_yaml_ng::from_slice(&rd)?;
 
     match cv.Version.as_str() {
         "v1" | "v2" => {}
@@ -40,7 +39,7 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
         }
     }
 
-    let cfCommon: config::ServerConfigCommon = yaml::Unmarshal(&rd)?;
+    let cfCommon: config::ServerConfigCommon = serde_yaml_ng::from_slice(&rd)?;
 
     configCommonToSrvCtx(cfCommon, ctxt);
 
@@ -50,7 +49,7 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
     let mut pools: Vec<poolArgs> = Vec::new();
     match cv.Version.as_str() {
         "v1" => {
-            let cfV1: config::ServerConfigV1 = yaml::Unmarshal(&rd)?;
+            let cfV1: config::ServerConfigV1 = serde_yaml_ng::from_slice(&rd)?;
 
             pools = Vec::with_capacity(cfV1.Pools.len());
             for list in cfV1.Pools.iter() {
@@ -63,7 +62,7 @@ pub fn mergeServerCtxtFromConfigFile(configFile: &str, ctxt: &mut serverCtxt) ->
         "v2" => {
             use std::io::Seek;
             let _ = cfReader.seek(std::io::SeekFrom::Start(0)); // Go ignores the returned error
-            let cf: config::ServerConfig = yaml::Unmarshal(&rd)?;
+            let cf: config::ServerConfig = serde_yaml_ng::from_slice(&rd)?;
 
             pools = Vec::with_capacity(cf.Pools.len());
             for list in cf.Pools.iter() {
@@ -175,7 +174,7 @@ pub fn serverHandleCmdArgs(app: App, ctxt: serverCtxt) {
         ..Default::default()
     })));
 
-    // On macOS, if a process already listens on LOCALIPADDR:PORT, net.Listen() falls back
+    // If a process already listens on LOCALIPADDR:PORT, net.Listen() may fall back
     // to IPv6 address ie s3.lite will start listening on IPv6 address whereas another
     // (non-)s3.lite process is listening on IPv4 of given port.
     // To avoid this error situation we check for port availability.

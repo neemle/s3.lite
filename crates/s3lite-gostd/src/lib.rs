@@ -1,14 +1,14 @@
 //! s3lite-gostd: Go-stdlib / SDK mimic layer (frozen shim API consumed by ported code); rank R0, interim shim crate.
 //!
 //! # What lives here
-//! `vendor::*` (Go `net/http`, `x509`, `crypto/tls`
-//! data model, `msgp`, `s2`, Azure/GCS/OIDC clients, ...).
+//! `vendor::*` (Go `net/http`, `msgp`, `s2`, Azure/GCS clients, ...).
 //! The module tree mirrors the root crate (`crate::vendor::*`, `crate::prelude`), so the
 //! moved files keep their `crate::...` paths; the application crate `s3lite-services` re-exports this tree
 //! (`pub use s3lite_gostd::vendor::*`), so old paths keep resolving.
 //! Not in this crate: the console family and `participle` / `simdjson` / `parquetgo` (they go with the console and
-//! `s3lite-s3select`), and the facade modules of `s3lite-services` that carry impls tied to its types (`vendor::{crypto_tls, jwtgo,
-//! zip}`: certificate manager, JWKS key verification, admin profile `FileInfo`).
+//! `s3lite-s3select`), and the facade modules of `s3lite-services` that carry impls tied to its types (`vendor::zip`: admin
+//! profile `FileInfo`). The TLS, certificate and JWT shims are gone: `s3lite-tlskit` (rustls, x509-parser) and
+//! `jsonwebtoken` replaced them.
 //!
 //! # Contract
 //! The public surface is the frozen shim API ported code was written against (Go names, `anyhow` errors). It does not

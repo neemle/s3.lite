@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
-use crate::vendor::tar;
 use s3lite_rt::io;
 use crate::vendor::net_http::{self as http, Request};
 use crate::vendor::mux;
@@ -268,7 +267,7 @@ impl objectAPIHandlers {
             let getObjectInfo = getObjectInfo.clone();
             let retPerms = retPerms.clone();
             let holdPerms = holdPerms.clone();
-            move |reader: Box<dyn std::io::Read + Send>, info: tar::Header, object: String| -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send>> {
+            move |reader: Box<dyn std::io::Read + Send>, info: untarHeader, object: String| -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send>> {
                 let ctx = ctx.clone();
                 let bucket = bucket.clone();
                 let objectAPI = objectAPI.clone();

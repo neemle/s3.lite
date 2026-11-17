@@ -3,15 +3,7 @@
 
 mod mountinfo;
 pub use mountinfo::*;
-#[cfg(unix)]
 mod mountinfo_linux;
-#[cfg(unix)]
 pub use mountinfo_linux::*;
-mod mountinfo_others;
-pub use mountinfo_others::*;
-#[cfg(windows)]
-mod mountinfo_windows;
-#[cfg(windows)]
-pub use mountinfo_windows::*;
 #[cfg(test)]
 mod tests;

@@ -4,22 +4,16 @@ use super::*;
 use crate::prelude::*;
 
 // go:build linux
-#[cfg(unix)]
 use std::io::{BufRead, Read};
-#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
-#[cfg(unix)]
 use std::path::Path;
 
 // Number of fields per line in /proc/mounts as per the fstab man page.
-#[cfg(unix)]
 pub const expectedNumFieldsPerLine: usize = 6;
 // Location of the mount file to use
-#[cfg(unix)]
 pub const procMountsPath: &str = "/proc/mounts";
 
 // IsLikelyMountPoint determines if a directory is a mountpoint.
-#[cfg(unix)]
 pub fn IsLikelyMountPoint(path: &str) -> bool {
     let s1 = match std::fs::symlink_metadata(path) {
         Ok(m) => m,
@@ -51,13 +45,11 @@ pub fn IsLikelyMountPoint(path: &str) -> bool {
 }
 
 // CheckCrossDevice - check if any list of paths has any sub-mounts at /proc/mounts.
-#[cfg(unix)]
 pub fn CheckCrossDevice(absPaths: &[String]) -> Result<()> {
     checkCrossDevice(absPaths, procMountsPath)
 }
 
 // Check cross device is an internal function.
-#[cfg(unix)]
 pub fn checkCrossDevice(absPaths: &[String], mountsPath: &str) -> Result<()> {
     let mounts = readProcMounts(mountsPath)?;
     for path in absPaths {
@@ -66,7 +58,6 @@ pub fn checkCrossDevice(absPaths: &[String], mountsPath: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 impl mountInfos {
     // CheckCrossDevice - check if given path has any sub-mounts in the input mounts list.
     pub fn checkCrossMounts(&self, path: &str) -> Result<()> {
@@ -102,13 +93,11 @@ impl mountInfos {
 
 // readProcMounts reads the given mountFilePath (normally /proc/mounts) and produces a hash
 // of the contents.  If the out argument is not nil, this fills it with MountPoint structs.
-#[cfg(unix)]
 pub fn readProcMounts(mountFilePath: &str) -> Result<mountInfos> {
     let mut file = std::fs::File::open(mountFilePath)?;
     parseMountFrom(&mut file)
 }
 
-#[cfg(unix)]
 pub fn parseMountFrom(file: &mut dyn Read) -> Result<mountInfos> {
     let mut mounts = mountInfos::default();
     let mut scanner = std::io::BufReader::new(file);

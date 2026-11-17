@@ -228,7 +228,7 @@ pub async fn serverHandleEnvVars(app: App) {
         for endpoint in srvEndpoints.iter() {
             if endpoint.parse::<std::net::IpAddr>().is_err() {
                 // Checking if the IP is a DNS entry.
-                match globalDNSCache.LookupHost(&GlobalContext, endpoint).await {
+                match globalDNSCache.lookup_host(endpoint).await {
                     Ok(addrs) => {
                         for addr in addrs.iter() {
                             domainIPs.Add(addr);

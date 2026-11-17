@@ -18,7 +18,7 @@ anyhow = "1"
 thiserror = "1"
 serde = "1"
 serde_json = "1"
-serde_yaml = "0.9"
+serde_yaml_ng = "=0.10.0"
 rmp-serde = "1"
 rmpv = "1"
 quick-xml = "0.36"
@@ -63,6 +63,8 @@ reed-solomon-erasure = "6"
 zstd = "0.13"
 flate2 = "1"
 lz4_flex = "0.11"
+tar = "=0.4.45"
+zip = { version = "=7.3.0", default-features = false, features = ["deflate-flate2"] }
 bitflags = "2"
 bitvec = "1"
 libc = "0.2"
@@ -70,6 +72,7 @@ itertools = "0.13"
 indexmap = "2"
 glob = "0.3"
 ipnet = "2"
+governor = "0.8"
 sqlparser = "0.52"
 csv = "1"
 parquet = { version = "53", default-features = false }
@@ -123,8 +126,12 @@ object_store = { version = "=0.14.2", default-features = false, features = ["azu
 etcd-client = { version = "=0.21.1", default-features = false, features = ["tls-aws-lc"] }
 rskafka = { version = "=0.6.0", default-features = false, features = ["transport-tls", "compression-gzip", "compression-lz4", "compression-snappy", "compression-zstd"] }
 nix = "0.29"
-windows-sys = "0.59"
 procfs = "0.17"
+minisign-verify = "=0.3.0"
+self-replace = "=1.5.1"
+multer = "=3.1.0"
+mime_guess = "=2.0.5"
+sysinfo = { version = "=0.36.1", default-features = false, features = ["system"] }
 sd-notify = "0.4"
 terminal_size = "0.4"
 xattr = "1"
@@ -150,6 +157,7 @@ s3lite-time = { path = "crates/s3lite-time" }
 s3lite-xmlio = { path = "crates/s3lite-xmlio" }
 s3lite-promkit = { path = "crates/s3lite-promkit" }
 s3lite-urlkit = { path = "crates/s3lite-urlkit" }
+s3lite-tlskit = { path = "crates/s3lite-tlskit" }
 s3lite-sio = { path = "crates/s3lite-sio" }
 s3lite-gostd = { path = "crates/s3lite-gostd" }
 s3lite-s2 = { path = "crates/s3lite-s2" }
@@ -205,13 +213,11 @@ bzip2 = { workspace = true }
 if-addrs = { workspace = true }
 russh = { workspace = true, features = ["des"] }
 md-5 = { workspace = true }
+sd-notify = { workspace = true }
 
 [features]
 default = []
 kafka = []
-
-[target.'cfg(target_os = "linux")'.dependencies]
-sd-notify = { workspace = true }
 
 [lints]
 workspace = true

@@ -342,7 +342,7 @@ impl IAMSys {
 
         let store = self.store();
         {
-            let mut cache = store.lock();
+            let mut cache = store.lock().await;
             setDefaultCannedPolicies(&mut cache.iamPolicyDocsMap);
         }
 

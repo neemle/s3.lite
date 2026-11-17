@@ -164,7 +164,7 @@ pub fn AuthMiddleware(h: http::Handler) -> http::Handler {
             Ok((c, g, o)) => (c, g, o, None),
             Err(e) => (None, Vec::new(), false, Some(e)),
         };
-        if authErr.is_some() || (claims.is_some() && !crate::vendor::jwtgo::MapClaimsVerifyIssuer(&claims.as_ref().unwrap().MapClaims, "prometheus", true)) {
+        if authErr.is_some() || (claims.is_some() && !crate::cmd::jwt::issuer_is(&claims.as_ref().unwrap().MapClaims, "prometheus")) {
             if let Some(tc) = &tcOpt {
                 setTraceFuncName(tc, "handler.MetricsAuth", true);
             }

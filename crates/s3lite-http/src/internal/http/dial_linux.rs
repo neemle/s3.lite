@@ -11,11 +11,9 @@ use tokio_util::sync::CancellationToken;
 use crate::internal::deadlineconn;
 
 // unix.TCP_FASTOPEN_CONNECT (not exported by every libc version)
-#[cfg(target_os = "linux")]
 const TCP_FASTOPEN_CONNECT: i32 = 30;
 
 // syscall.SetsockoptInt / unix.SetsockoptInt
-#[cfg(target_os = "linux")]
 pub fn syscall_SetsockoptInt(fd: i32, level: i32, opt: i32, value: i32) -> Result<()> {
     let rc = unsafe {
         libc::setsockopt(
@@ -33,7 +31,6 @@ pub fn syscall_SetsockoptInt(fd: i32, level: i32, opt: i32, value: i32) -> Resul
 }
 
 // syscall.SetsockoptString
-#[cfg(target_os = "linux")]
 pub fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -> Result<()> {
     let rc = unsafe {
         libc::setsockopt(
@@ -50,7 +47,6 @@ pub fn syscall_SetsockoptString(fd: i32, level: i32, opt: i32, s: &str) -> Resul
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
 pub fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
     Arc::new(move |network: &str, address: &str, c: RawConn| -> Result<()> {
         let mut address = address.to_string();
@@ -136,11 +132,9 @@ pub fn setTCPParametersFn(opts: TCPOptions) -> ControlFn {
 }
 
 // DialContext is a function to make custom Dial for internode communications
-#[cfg(target_os = "linux")]
 pub type DialContext = Arc<dyn Fn(CancellationToken, String, String) -> BoxFuture<'static, Result<Conn>> + Send + Sync>;
 
 // NewInternodeDialContext setups a custom dialer for internode communication
-#[cfg(target_os = "linux")]
 pub fn NewInternodeDialContext(dialTimeout: Duration, opts: TCPOptions) -> DialContext {
     Arc::new(move |ctx: CancellationToken, network: String, addr: String| {
         let opts = opts.clone();

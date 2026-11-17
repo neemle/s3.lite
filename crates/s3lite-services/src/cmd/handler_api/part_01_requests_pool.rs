@@ -4,7 +4,6 @@ use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
 use crate::vendor::net_http as http;
 use crate::domain::kernel::units;
-use crate::vendor::gopsutil::mem;
 use crate::internal::config::api;
 use s3lite_time::SignedDuration;
 use crate::internal::http as xhttp;
@@ -13,7 +12,6 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use super::*;
 
- // github.com/shirou/gopsutil/v3/mem
 
 
 
@@ -94,24 +92,19 @@ pub fn cgroupMemLimit() -> u64 {
 pub fn availableMemory() -> u64 {
     let mut available: u64 = 2048 * (blockSizeV2 as u64) * 2; // Default to 4 GiB when we can't find the limits.
 
-    if std::env::consts::OS == "linux" {
-        // Honor cgroup limits if set.
-        let limit = cgroupMemLimit();
-        if limit > 0 {
-            // A valid value is found, return its 90%
-            available = (limit * 9) / 10;
-            return available;
-        }
-    } // for all other platforms limits are based on virtual memory.
-
-    let memStats = match mem::VirtualMemory() {
-        Ok(m) => m,
-        Err(_) => return available,
-    };
+    // Honor cgroup limits if set.
+    let limit = cgroupMemLimit();
+    if limit > 0 {
+        // A valid value is found, return its 90%
+        available = (limit * 9) / 10;
+        return available;
+    }
 
     // A valid value is available return its 90%
-    available = (memStats.Available * 9) / 10;
-    return available;
+    match host_stats::available_memory() {
+        Some(mem) => (mem * 9) / 10,
+        None => available,
+    }
 }
 
 impl apiConfig {

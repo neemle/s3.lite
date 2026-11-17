@@ -155,12 +155,8 @@ pub fn Init(goPath: &str, goRoot: &str) {
     let goRootList: Vec<String>;
     let defaultgoPathList: Vec<String>;
     let defaultgoRootList: Vec<String>;
-    let mut pathSeparator = ":";
+    let pathSeparator = ":";
     // Add all possible GOPATH paths into trimStrings
-    // Split GOPATH depending on the OS type
-    if cfg!(windows) {
-        pathSeparator = ";";
-    }
 
     let filepathSeparator = std::path::MAIN_SEPARATOR.to_string();
 
@@ -205,15 +201,9 @@ pub fn Init(goPath: &str, goRoot: &str) {
 pub fn trimTrace(f: &str) -> String {
     let mut f = f.to_string();
     for trimString in trimStrings.read().iter() {
-        let slashed = f.replace('\\', "/");
-        let ts = trimString.replace('\\', "/");
-        f = slashed.strip_prefix(ts.as_str()).unwrap_or(&slashed).to_string();
+        f = f.strip_prefix(trimString.as_str()).unwrap_or(&f).to_string();
     }
-    if cfg!(windows) {
-        f.replace('/', "\\")
-    } else {
-        f
-    }
+    f
 }
 
 // backtraceFrames - stand-in for the runtime.Caller(i) loop: returns (funcName, file, line) of

@@ -40,7 +40,7 @@ pub fn oldLinux() -> bool {
 
 pub fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
     // Set the Go runtime max threads threshold to 90% of kernel setting.
-    //nolint:staticcheck // Linux implementations can fail; BSD stubs return a constant nil error.
+    //nolint:staticcheck // The setrlimit call can fail.
     let sysMaxThreads = sys::GetMaxThreads();
     //nolint:staticcheck // Keep the shared cross-platform error handling.
     if let Ok(sysMaxThreads) = sysMaxThreads {
@@ -54,7 +54,7 @@ pub fn setMaxResources(ctx: &serverCtxt) -> Result<()> {
     // Set open files limit to maximum.
     let (_, maxLimit) = sys::GetMaxOpenFileLimit()?;
 
-    if maxLimit < 4096 && std::env::consts::OS != globalWindowsOSName {
+    if maxLimit < 4096 {
         logger::Info(&format!("WARNING: maximum file descriptor limit {} is too low for production servers. At least 4096 is recommended. Fix with \"ulimit -n 4096\"",
             maxLimit), &[]);
     }

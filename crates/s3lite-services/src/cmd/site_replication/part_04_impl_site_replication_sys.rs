@@ -34,6 +34,11 @@ impl SiteReplicationSys {
             None => return Err(sentinel!(PeerError::ServerNotInitialized)),
         };
 
+        // A create older than the local deletion tombstone is a replay: it must not resurrect the bucket (upstream #241).
+        if let Err(err) = checkBucketCreateNotStale(&objAPI, bucket, opts.CreatedAt).await {
+            return Err(wrapSRErr(self.annotateErr(makeBucketWithVersion, Err(err)).unwrap_err()).into());
+        }
+
         if let Err(err) = objAPI.MakeBucket(&GlobalContext, bucket, opts.clone()).await {
             // Check if this is a bucket exists error.
             let ok1 = s3lite_errkit::find::<_, BucketExists>(&err).is_some();

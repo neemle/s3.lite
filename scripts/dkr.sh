@@ -18,7 +18,7 @@ R="${S3LITE_REMOTE:-rnr5090}"; N="${S3LITE_REMOTE_NAME:-$(basename "$PWD")}"; D=
 if [ "${1:-}" = "--clean" ]; then
   ssh "$R" "docker run --rm -v /dev/shm:/s -v \$HOME/s3lite-work/agents:/a alpine rm -rf /s/s3lite/$N /s/s3lite-target/$N /a/$N; docker volume inspect silo-target-final >/dev/null 2>&1 && docker run --rm -v silo-target-final:/t alpine rm -rf /t/$N; echo cleaned $N"; exit 0
 fi
-{ git ls-files -z --cached --others --exclude-standard; printf '.git\0'; } | tar --null --ignore-failed-read -T - -cf - 2>/dev/null | ssh "$R" "mkdir -p /dev/shm/s3lite $RAMT && docker run --rm -v /dev/shm/s3lite:/s alpine rm -rf /s/$N/src && mkdir -p $D/src && tar -xf - -C $D/src"
+{ git ls-files -z --cached --others --exclude-standard; printf '.git\0'; } | tar --null --ignore-failed-read -T - -cf - 2>/dev/null | ssh "$R" "mkdir -p /dev/shm/s3lite $RAMT /dev/shm/s3lite-smoke && docker run --rm -v /dev/shm/s3lite:/s alpine rm -rf /s/$N/src && mkdir -p $D/src && tar -xf - -C $D/src"
 [ -z "${S3LITE_TARGET_VOL:-}" ] && export S3LITE_TARGET_VOL="$RAMT"
 export S3LITE_TMPFS_SIZE="${S3LITE_TMPFS_SIZE:-16g}"
 # The server's NVMe has no DRAM and few IOPS: smoke data goes to RAM and docker caps what a build may write to the disk.

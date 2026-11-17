@@ -104,7 +104,7 @@ pub fn has_where<E: ErrSource + ?Sized>(err: &E, pred: impl Fn(&(dyn StdError + 
     err.root().is_some_and(|root| each(root, &mut |c| pred(c)))
 }
 
-/// Does the chain of `err` hold an OS error with this raw code (`ENOENT`, Windows `ERROR_NO_MORE_FILES`, ...)?
+/// Does the chain of `err` hold an OS error with this raw code (`ENOENT`, `ENOTDIR`, ...)?
 pub fn has_os_error<E: ErrSource + ?Sized>(err: &E, code: i32) -> bool {
     has_io_where(err, |e| e.raw_os_error() == Some(code))
 }

@@ -19,7 +19,6 @@ use crate::pkg::trie;
 use crate::pkg::wildcard;
 use crate::sio;
 use s3lite_rt::io;
-use crate::vendor::readahead;
 use s3lite_s2 as s2;
 use super::*;
 
@@ -179,16 +178,6 @@ impl xioutil::IoCloser for SyncGetObjectReader {
     }
 }
 
-// SharedReadAhead lets a readahead::Reader be shared between the read path and the cleanup fn.
-pub struct SharedReadAhead(pub Arc<readahead::Reader>);
-
-impl std::io::Read for SharedReadAhead {
-    fn read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
-        let mut r: &readahead::Reader = &*self.0;
-        std::io::Read::read(&mut r, p)
-    }
-}
-
 // NewGetObjectReader creates a new GetObjectReader. The cleanUpFns
 // are called on Close() in FIFO order as passed in ObjReadFn(). NOTE: It is
 // assumed that clean up functions do not panic (otherwise, they may
@@ -319,23 +308,7 @@ pub async fn NewGetObjectReader(
 
                 let mut decReader: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(tokio::io::AsyncReadExt::take(s2Reader, decLength.max(0) as u64));
                 if decLength > compReadAheadSize {
-                    match readahead::NewReaderSize(readahead::SyncSource(Box::new(SyncIoReader(decReader))), compReadAheadBuffers, compReadAheadBufSize) {
-                        Ok(rah) => {
-                            let rah = Arc::new(rah);
-                            decReader = Box::new(s3lite_rt::io::BlockingRead(SharedReadAhead(rah.clone())));
-                            let mut nf: Vec<Box<dyn FnOnce() + Send>> = vec![Box::new(move || {
-                                let _ = rah.Close();
-                            })];
-                            nf.extend(cFns);
-                            cFns = nf;
-                        }
-                        Err(err) => {
-                            for f in cFns.into_iter().rev() {
-                                f();
-                            }
-                            return Err(err);
-                        }
-                    }
+                    decReader = Box::new(s3lite_rt::io::ReadAhead::spawn_async(decReader, compReadAheadBuffers, compReadAheadBufSize));
                 }
                 oi.Size = decLength;
 

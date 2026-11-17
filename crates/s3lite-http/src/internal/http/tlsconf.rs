@@ -1,17 +1,14 @@
-//! Rust-only: maps Go `crypto/tls` configuration (vendor::crypto_tls::Config / http::TlsConfig) onto rustls, the TLS
+//! Rust-only: maps the `s3lite-tlskit` configuration (ServerTlsConfig / TlsConfig) onto rustls, the TLS
 //! engine of this port. Used by the HTTP server bridge (server.rs) and the client transport (transports.rs).
 //!
-//! Differences to Go that cannot be expressed in rustls (documented, not silently ignored):
-//!  * TLS 1.0 / 1.1 are not implemented by rustls; a MinVersion below TLS 1.2 is raised to TLS 1.2.
-//!  * `CipherSuites` only restricts TLS 1.2 suites (as in Go, TLS 1.3 suites are not configurable).
-//!  * `CurvePreferences`, `Renegotiation`, `PreferServerCipherSuites`, `SessionTicketKey` have no rustls equivalent.
+//! `cipher_suites` only restricts TLS 1.2 suites (as in Go, TLS 1.3 suites are not configurable); rustls implements
+//! TLS 1.2 and 1.3 only.
 #![allow(unused, dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals)] #![warn(unused_must_use)]
-use super::{goVerifier, TlsConfig};
+use super::goVerifier;
 use anyhow::{anyhow, bail, Error, Result};
 use std::sync::Arc;
-use crate::vendor::crypto_tls as tls;
-use crate::vendor::x509;
-use tls::{ClientHelloInfo, GetCertificateFunc};
+pub use s3lite_tlskit::TlsConfig;
+use s3lite_tlskit::{ClientAuth, ClientHelloInfo, GetCertificateFunc, ServerTlsConfig, TlsCertificate, TlsConnInfo, TlsVersion};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{aws_lc_rs, CryptoProvider};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -19,11 +16,11 @@ use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::sign::CertifiedKey;
 use rustls::{DigitallySignedStruct, DistinguishedName, SignatureScheme, SupportedCipherSuite, SupportedProtocolVersion};
 
-// internal/config TlsCertificate (DER chain + private key) as handed out by certs::Manager.
-pub type TlsCert = crate::internal::config::TlsCertificate;
+// TlsCertificate (DER chain + private key) as handed out by certs::Manager.
+pub type TlsCert = TlsCertificate;
 
 // GetClientCertificateFunc - `func(*tls.CertificateRequestInfo) (*tls.Certificate, error)`.
-pub use tls::GetClientCertificateFunc;
+pub use s3lite_tlskit::GetClientCertificateFunc;
 
 fn provider(cipherSuites: &[u16]) -> Arc<CryptoProvider> {
     let mut p = aws_lc_rs::default_provider();
@@ -35,14 +32,12 @@ fn provider(cipherSuites: &[u16]) -> Arc<CryptoProvider> {
     Arc::new(p)
 }
 
-fn protocolVersions(min: u16, max: u16) -> Vec<&'static SupportedProtocolVersion> {
+fn protocolVersions(min: TlsVersion) -> Vec<&'static SupportedProtocolVersion> {
     let mut v: Vec<&'static SupportedProtocolVersion> = Vec::new();
-    if max >= tls::VersionTLS12 && min <= tls::VersionTLS12 {
+    if min <= TlsVersion::Tls12 {
         v.push(&rustls::version::TLS12);
     }
-    if max >= tls::VersionTLS13 {
-        v.push(&rustls::version::TLS13);
-    }
+    v.push(&rustls::version::TLS13);
     v
 }
 
@@ -132,52 +127,40 @@ pub struct serverTls {
 }
 
 impl serverTls {
-    pub fn new(cfg: &tls::Config) -> Result<serverTls> {
-        let p = provider(&cfg.CipherSuites);
-        let versions = protocolVersions(cfg.minVersion(), cfg.maxVersion());
-        if versions.is_empty() {
-            bail!("tls: no supported TLS versions between min {:#x} and max {:#x}", cfg.minVersion(), cfg.maxVersion());
-        }
+    pub fn new(cfg: &ServerTlsConfig) -> Result<serverTls> {
+        let p = provider(&cfg.cipher_suites);
         let builder = rustls::ServerConfig::builder_with_provider(p.clone())
-            .with_protocol_versions(&versions)
+            .with_protocol_versions(&protocolVersions(cfg.min_version))
             .map_err(|e| anyhow!("tls: {}", e))?;
-        let builder = match cfg.ClientAuth {
-            tls::NoClientCert => builder.with_no_client_auth(),
-            tls::RequestClientCert | tls::RequireAnyClientCert => builder.with_client_cert_verifier(Arc::new(acceptAnyClientCert {
-                mandatory: cfg.ClientAuth == tls::RequireAnyClientCert,
+        let builder = match cfg.client_auth {
+            ClientAuth::None => builder.with_no_client_auth(),
+            ClientAuth::Request | ClientAuth::RequireAny => builder.with_client_cert_verifier(Arc::new(acceptAnyClientCert {
+                mandatory: cfg.client_auth == ClientAuth::RequireAny,
                 algs: p.signature_verification_algorithms,
             })),
-            _ => {
-                let mut roots = rustls::RootCertStore::empty();
-                if let Some(pool) = &cfg.ClientCAs {
-                    roots.add_parsable_certificates(pool.certs_der().iter().map(|d| CertificateDer::from(d.clone())));
-                }
+            ClientAuth::VerifyIfGiven | ClientAuth::RequireAndVerify => {
+                let roots = cfg.client_cas.clone().unwrap_or_else(rustls::RootCertStore::empty);
                 let mut vb = rustls::server::WebPkiClientVerifier::builder_with_provider(Arc::new(roots), p.clone());
-                if cfg.ClientAuth == tls::VerifyClientCertIfGiven {
+                if cfg.client_auth == ClientAuth::VerifyIfGiven {
                     vb = vb.allow_unauthenticated();
                 }
                 builder.with_client_cert_verifier(vb.build().map_err(|e| anyhow!("tls: {}", e))?)
             }
         };
         let keys = certKeyCache::default();
-        let static_ = match cfg.Certificates.first() {
-            Some(c) if cfg.GetCertificate.is_none() => {
-                let key = rustls::pki_types::PrivateKeyDer::try_from(c.PrivateKey.clone()).map_err(|e| anyhow!("tls: failed to parse private key: {}", e))?;
-                let signer = p.key_provider.load_private_key(key).map_err(|e| anyhow!("tls: failed to parse private key: {}", e))?;
-                let chain = c.Certificate.iter().map(|d| CertificateDer::from(d.clone())).collect();
-                Some(Arc::new(CertifiedKey::new(chain, signer)))
-            }
+        let static_ = match (&cfg.certificate, &cfg.get_certificate) {
+            (Some(c), None) => Some(keys.get(&p, c)?),
             _ => None,
         };
-        if static_.is_none() && cfg.GetCertificate.is_none() {
-            bail!("tls: neither Certificates nor GetCertificate set in Config");
+        if static_.is_none() && cfg.get_certificate.is_none() {
+            bail!("tls: neither certificate nor get_certificate set in the config");
         }
         let mut base = builder.with_cert_resolver(match &static_ {
             Some(ck) => Arc::new(fixedCert(ck.clone())) as Arc<dyn rustls::server::ResolvesServerCert>,
             None => Arc::new(noCert),
         });
-        base.alpn_protocols = cfg.NextProtos.iter().map(|s| s.as_bytes().to_vec()).collect();
-        Ok(serverTls { base: Arc::new(base), provider: p, getCert: cfg.GetCertificate.clone(), static_, keys })
+        base.alpn_protocols = cfg.alpn_protocols.iter().map(|s| s.as_bytes().to_vec()).collect();
+        Ok(serverTls { base: Arc::new(base), provider: p, getCert: cfg.get_certificate.clone(), static_, keys })
     }
 
     // configForHello - configFor for a ClientHello that asked for `serverName` on local address `localAddr` (host part).
@@ -199,25 +182,15 @@ impl serverTls {
     }
 }
 
-// connectionState - the crypto/tls ConnectionState of an established server connection.
-pub fn connectionState(c: &rustls::CommonState, serverName: &str) -> tls::ConnectionState {
-    let peers: Vec<x509::Certificate> = c
-        .peer_certificates()
-        .map(|v| v.iter().filter_map(|d| x509::ParseCertificate(d.as_ref()).ok()).collect())
-        .unwrap_or_default();
-    tls::ConnectionState {
-        Version: match c.protocol_version() {
-            Some(rustls::ProtocolVersion::TLSv1_3) => tls::VersionTLS13,
-            Some(rustls::ProtocolVersion::TLSv1_2) => tls::VersionTLS12,
-            _ => 0,
-        },
-        HandshakeComplete: !c.is_handshaking(),
-        CipherSuite: c.negotiated_cipher_suite().map(|s| u16::from(s.suite())).unwrap_or(0),
-        NegotiatedProtocol: c.alpn_protocol().map(|p| String::from_utf8_lossy(p).to_string()).unwrap_or_default(),
-        NegotiatedProtocolIsMutual: true,
-        ServerName: serverName.to_string(),
-        PeerCertificates: peers,
-        ..Default::default()
+// connectionState - the state of an established server connection.
+pub fn connectionState(c: &rustls::CommonState, serverName: &str) -> TlsConnInfo {
+    TlsConnInfo {
+        version: c.protocol_version().map(u16::from).unwrap_or(0),
+        handshake_complete: !c.is_handshaking(),
+        cipher_suite: c.negotiated_cipher_suite().map(|s| u16::from(s.suite())).unwrap_or(0),
+        negotiated_protocol: c.alpn_protocol().map(|p| String::from_utf8_lossy(p).to_string()).unwrap_or_default(),
+        server_name: serverName.to_string(),
+        peer_certificates: c.peer_certificates().map(|v| v.iter().map(|d| d.clone().into_owned()).collect()).unwrap_or_default(),
     }
 }
 

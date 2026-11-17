@@ -11,7 +11,6 @@ use tokio::sync::mpsc;
 use crate::vendor::mux;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
-use crate::vendor::klauspost_zip as zip;
 use crate::madmin;
 use crate::madmin::estream;
 use crate::madmin::logger::log;

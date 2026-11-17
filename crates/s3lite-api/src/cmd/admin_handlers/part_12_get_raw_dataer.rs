@@ -12,7 +12,6 @@ use tokio::sync::mpsc;
 use crate::vendor::errors;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
-use crate::vendor::klauspost_zip as zip;
 use s3lite_sio as sio;
 use crate::domain::kernel::pathx;
 use crate::madmin;
@@ -70,13 +69,12 @@ impl adminAPIHandlers {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidBucketName), &r.URL);
             return;
         }
-        let mut file = r.Form.Get("file");
+        let file = r.Form.Get("file");
         if file.len() == 0 {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInvalidRequest), &r.URL);
             return;
         }
 
-        file = pathx::to_slash(&file);
         // Reject attempts to traverse parent or absolute paths.
         if hasBadPathComponent(&volume) || hasBadPathComponent(&file) {
             writeErrorResponse(&r.Context(), w, errorCodes.ToAPIErr(ErrInvalidResourceName), &r.URL);
@@ -107,7 +105,7 @@ impl adminAPIHandlers {
 
         // Write a version for making *incompatible* changes.
         // The AdminClient will reject any version it does not know.
-        let mut inspectZipW: zip::Writer;
+        let mut inspectZipW: ZipOut;
         let mut stream: Option<estream::Writer> = None;
         let mut encStream: Option<estream::EncryptedStream> = None;
         let mut encw: Option<SharedEnc> = None;
@@ -128,10 +126,10 @@ impl adminAPIHandlers {
                     return;
                 }
             };
-            // addErr = func(msg) { inspectZipW.Close(); encStream.Close(); stream.AddError(msg) }
+            // addErr = func(msg) { inspectZipW.close(); encStream.Close(); stream.AddError(msg) }
             // (applied below via addErrMsg)
 
-            inspectZipW = zip::NewWriter(encStream_.clone());
+            inspectZipW = ZipOut::new(Box::new(encStream_.clone()));
             encStream = Some(encStream_);
             stream = Some(stream_);
         } else {
@@ -166,7 +164,7 @@ impl adminAPIHandlers {
 
             // Initialize a zip writer which will provide a zipped content
             // of profiling data of all nodes
-            inspectZipW = zip::NewWriter(encw_.clone());
+            inspectZipW = ZipOut::new(Box::new(encw_.clone()));
             encw = Some(encw_);
 
             let b = getClusterMetaInfo(&ctx).await;
@@ -180,13 +178,13 @@ impl adminAPIHandlers {
         let rawDataFn = {
             let ctx = ctx.clone();
             // Send wrapper for the raw pointer; accessed via a method so the closure captures the whole wrapper (edition 2021 disjoint capture).
-            struct ZipWPtr(*mut zip::Writer);
+            struct ZipWPtr(*mut ZipOut);
             unsafe impl Send for ZipWPtr {}
             unsafe impl Sync for ZipWPtr {}
             impl ZipWPtr {
-                fn get(&self) -> &mut zip::Writer { unsafe { &mut *self.0 } }
+                fn get(&self) -> &mut ZipOut { unsafe { &mut *self.0 } }
             }
-            let inspectZipW_ref = ZipWPtr(&mut inspectZipW as *mut zip::Writer);
+            let inspectZipW_ref = ZipWPtr(&mut inspectZipW as *mut ZipOut);
             move |r: &mut dyn std::io::Read, host: &str, disk: &str, filename: &str, mut si: StatInfo| -> Result<()> {
                 let inspectZipW = inspectZipW_ref.get();
                 // Prefix host+disk
@@ -203,30 +201,8 @@ impl adminAPIHandlers {
                     // Set time to now.
                     si.ModTime = Timestamp::now();
                 }
-                let mut header = match zip::FileInfoHeader(&dummyFileInfo {
-                    name: filename,
-                    size: si.Size,
-                    mode: FileMode(si.Mode),
-                    modTime: si.ModTime,
-                    isDir: si.Dir,
-                    sys: None,
-                }) {
-                    Ok(h) => h,
-                    Err(zerr) => {
-                        bugLogIf(&ctx, anyhow::Error::from(zerr), &[]);
-                        return Ok(());
-                    }
-                };
-                header.Method = zip::Deflate;
-                let mut zwriter = match inspectZipW.CreateHeader(header) {
-                    Ok(z) => z,
-                    Err(zerr) => {
-                        bugLogIf(&ctx, anyhow::Error::from(zerr), &[]);
-                        return Ok(());
-                    }
-                };
-                if let Err(err) = std::io::copy(r, &mut zwriter) {
-                    adminLogIf(&ctx, &anyhow::Error::from(err), &[]);
+                if let Err(err) = inspectZipW.add(&filename, si.Mode, si.ModTime, r) {
+                    adminLogIf(&ctx, &err, &[]);
                 }
                 Ok(())
             }
@@ -308,12 +284,12 @@ main "$@""#, scheme);
         // addErr handling and deferred closes (reverse order of the Go defers)
         if let Some(msg) = addErrMsg {
             if publicKey.is_some() {
-                let _ = inspectZipW.Close(); // Go ignores the returned error
+                let _ = inspectZipW.close(); // Go ignores the returned error
                 if let Some(e) = encStream.as_mut() { let _ = e.Close(); }
                 if let Some(s) = stream.as_mut() { let _ = s.AddError(&msg); }
             }
         }
-        let _ = inspectZipW.Close(); // defer inspectZipW.Close()
+        let _ = inspectZipW.close(); // defer inspectZipW.close()
         if let Some(e) = encStream.as_mut() { let _ = e.Close(); } // defer encStream.Close()
         if let Some(s) = stream.as_mut() { let _ = s.Close(); } // defer stream.Close()
         if let Some(e) = encw.as_ref() { let _ = e.Close(); } // defer encw.Close()

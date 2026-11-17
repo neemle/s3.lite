@@ -6,7 +6,7 @@ use crate::prelude::*;
 // Go build tag: linux && !s390x && !arm && !386
 
 // fsType2StringMap - list of filesystems supported on linux
-#[cfg(all(target_os = "linux", not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86"))))]
+#[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
 pub fn fsType2StringMap() -> HashMap<&'static str, &'static str> {
     HashMap::from([
         ("1021994", "TMPFS"),
@@ -29,7 +29,7 @@ pub fn fsType2StringMap() -> HashMap<&'static str, &'static str> {
 }
 
 // getFSType returns the filesystem type of the underlying mounted filesystem
-#[cfg(all(target_os = "linux", not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86"))))]
+#[cfg(not(any(target_arch = "s390x", target_arch = "arm", target_arch = "x86")))]
 pub fn getFSType(ftype: i64) -> String {
     let fsTypeHex = format!("{:x}", ftype);
     match fsType2StringMap().get(fsTypeHex.as_str()) {

@@ -22,7 +22,7 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::internal::rest;
 use s3lite_promkit as prom;
-use crate::vendor::procfs;
+use crate::cmd::proc_self;
 use super::*;
 
 pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
@@ -32,23 +32,17 @@ pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
-        if std::env::consts::OS == globalWindowsOSName || std::env::consts::OS == globalMacOSName {
-            return metrics;
-        }
-
-        let p = match procfs::Self_() {
-            Ok(p) => p,
+        let stat = match proc_self::stat() {
+            Ok(stat) => stat,
             Err(err) => {
                 internalLogOnceIf(&ctx, err, &nodeMetricNamespace.to_string(), &[]);
                 return metrics;
             }
         };
-
-        let openFDs = p.FileDescriptorsLen().unwrap_or_default();
-        let l = p.Limits().unwrap_or_default();
-        let io = p.IO().unwrap_or_default();
-        let stat = p.Stat().unwrap_or_default();
-        let startTime = stat.StartTime().unwrap_or_default();
+        let openFDs = proc_self::open_fds().unwrap_or_default();
+        let l = proc_self::limits().unwrap_or_default();
+        let io = proc_self::io().unwrap_or_default();
+        let startTime = stat.start_time;
 
         metrics = Vec::with_capacity(20);
 
@@ -62,65 +56,65 @@ pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
             );
         }
 
-        if l.OpenFiles > 0 {
+        if l.open_files > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvFDLimitMD(),
-                    Value: l.OpenFiles as f64,
+                    Value: l.open_files as f64,
                     ..Default::default()
                 });
         }
 
-        if io.SyscR > 0 {
+        if io.syscr > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessSysCallRMD(),
-                    Value: io.SyscR as f64,
+                    Value: io.syscr as f64,
                     ..Default::default()
                 });
         }
 
-        if io.SyscW > 0 {
+        if io.syscw > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessSysCallWMD(),
-                    Value: io.SyscW as f64,
+                    Value: io.syscw as f64,
                     ..Default::default()
                 });
         }
 
-        if io.ReadBytes > 0 {
+        if io.read_bytes > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessIOReadBytesMD(),
-                    Value: io.ReadBytes as f64,
+                    Value: io.read_bytes as f64,
                     ..Default::default()
                 });
         }
 
-        if io.WriteBytes > 0 {
+        if io.write_bytes > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessIOWriteBytesMD(),
-                    Value: io.WriteBytes as f64,
+                    Value: io.write_bytes as f64,
                     ..Default::default()
                 });
         }
 
-        if io.RChar > 0 {
+        if io.rchar > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessIOReadCachedBytesMD(),
-                    Value: io.RChar as f64,
+                    Value: io.rchar as f64,
                     ..Default::default()
                 });
         }
 
-        if io.WChar > 0 {
+        if io.wchar > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessIOWriteCachedBytesMD(),
-                    Value: io.WChar as f64,
+                    Value: io.wchar as f64,
                     ..Default::default()
                 });
         }
@@ -143,29 +137,29 @@ pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
                 });
         }
 
-        if stat.ResidentMemory() > 0 {
+        if stat.resident_bytes > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessResidentMemory(),
-                    Value: stat.ResidentMemory() as f64,
+                    Value: stat.resident_bytes as f64,
                     ..Default::default()
                 });
         }
 
-        if stat.VirtualMemory() > 0 {
+        if stat.virtual_bytes > 0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessVirtualMemory(),
-                    Value: stat.VirtualMemory() as f64,
+                    Value: stat.virtual_bytes as f64,
                     ..Default::default()
                 });
         }
 
-        if stat.CPUTime() > 0.0 {
+        if stat.cpu_seconds > 0.0 {
             metrics.push(
                 MetricV2 {
                     Description: getSrvProcessCPUTime(),
-                    Value: stat.CPUTime(),
+                    Value: stat.cpu_seconds,
                     ..Default::default()
                 });
         }

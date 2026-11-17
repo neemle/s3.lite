@@ -86,7 +86,7 @@ sm_cleanup() {
   docker ps -aq --filter "name=$SMOKE_PREFIX-" | xargs -r docker rm -f >/dev/null 2>&1
   docker volume ls -q --filter "name=$SMOKE_PREFIX-" | xargs -r docker volume rm -f >/dev/null 2>&1
   docker network rm "$SMOKE_NET" >/dev/null 2>&1
-  [ -n "${S3LITE_SMOKE_RAM_DIR:-}" ] && command docker run --rm -v "$S3LITE_SMOKE_RAM_DIR:/r" alpine sh -c "rm -rf /r/$SMOKE_PREFIX-*" >/dev/null 2>&1
+  [ -n "${S3LITE_SMOKE_RAM_DIR:-}" ] && [ -d "$S3LITE_SMOKE_RAM_DIR" ] && command docker run --rm -v "$S3LITE_SMOKE_RAM_DIR:/r" alpine sh -c "rm -rf /r/$SMOKE_PREFIX-*" >/dev/null 2>&1
   true
 }
 

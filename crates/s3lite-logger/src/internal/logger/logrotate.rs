@@ -267,7 +267,6 @@ pub fn newFile(path: &str) -> Result<std::fs::File> {
     // os.OpenFile(path, os.O_WRONLY|os.O_TRUNC|os.O_CREATE|os.O_SYNC, 0o666)
     let mut oo = std::fs::OpenOptions::new();
     oo.write(true).truncate(true).create(true);
-    #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         oo.custom_flags(libc::O_SYNC).mode(0o666);

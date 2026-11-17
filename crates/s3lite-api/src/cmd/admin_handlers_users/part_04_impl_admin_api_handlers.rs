@@ -87,7 +87,9 @@ impl adminAPIHandlers {
             // In case of LDAP we need to resolve the targetUser to a DN and
             // query their groups:
             opts.claims.insert(ldapUserN.to_string(), targetUser.clone().into()); // simple username
-            let (lookupResult, groups) = match self.app.iam.iam_sys.LDAPConfig.read().LookupUserDN(&targetUser) {
+            let lookupUser = targetUser.clone();
+            let ldapConfig: &'static _ = &self.app.iam.iam_sys.LDAPConfig;
+            let (lookupResult, groups) = match ldapOffRuntime(ldapConfig, move |c| c.LookupUserDN(&lookupUser)).await {
                 Ok(v) => v,
                 Err(err) => {
                     writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());

@@ -18,7 +18,6 @@ fn kernel_versions_pack_major_minor_patch() {
     assert_eq!(VersionFromRelease("999.1.1"), (255 << 16) | (1 << 8) | 1);
     assert_eq!(VersionFromRelease("generic"), 0);
     assert_eq!(VersionFromRelease(""), 0);
-    #[cfg(target_os = "linux")]
     {
         assert!(CurrentKernelVersion() > 0);
         assert!(OldKernelVersion("255.0.0"));

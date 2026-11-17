@@ -8,7 +8,7 @@ use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::tags;
 use s3lite_xmlio as xxml;
-use crate::vendor::mime;
+use super::mime_words::{BEncoding, QEncoding};
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use s3lite_xmlio as xml;
@@ -218,9 +218,9 @@ pub async fn setObjectHeaders(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, objI
             if needsMimeEncoding(&v) {
                 // see https://github.com/golang/go/blob/release-branch.go1.24/src/net/mail/message.go#L325
                 if v.contains(|c: char| "\"#$%&'(),.:;<>@[]^`{|}~".contains(c)) {
-                    v = mime::BEncoding.EncodeGoStr("UTF-8", &v);
+                    v = BEncoding.EncodeGoStr("UTF-8", &v);
                 } else {
-                    v = mime::QEncoding.EncodeGoStr("UTF-8", &v);
+                    v = QEncoding.EncodeGoStr("UTF-8", &v);
                 }
             }
             w.Header().insert(k.to_lowercase(), vec![v.clone()]);

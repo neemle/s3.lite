@@ -11,7 +11,6 @@ use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
-use crate::vendor::zip;
 use super::*;
 
 impl adminAPIHandlers {
@@ -28,32 +27,10 @@ impl adminAPIHandlers {
         // Initialize a zip writer which will provide a zipped content
         // of bucket metadata
         // defer zipWriter.Close() -> zip::Writer closes on Drop
-        let mut zipWriter = zip::NewWriter(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)));
+        let mut zipWriter = ZipOut::new(Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w))));
         let mut rawDataFn = |r: &mut dyn Read, filename: &str, sz: usize| -> Result<()> {
-            let mut header = match zip::FileInfoHeader(dummyFileInfo {
-                name: filename.to_string(),
-                size: sz as i64,
-                mode: FileMode(0o600),
-                modTime: Timestamp::now(),
-                isDir: false,
-                sys: None,
-            }) {
-                Ok(v) => v,
-                Err(zerr) => {
-                    adminLogIf(&ctx, &zerr, &[]);
-                    return Ok(());
-                }
-            };
-            header.Method = zip::Deflate;
-            let mut zwriter = match zipWriter.CreateHeader(header) {
-                Ok(v) => v,
-                Err(zerr) => {
-                    adminLogIf(&ctx, &zerr, &[]);
-                    return Ok(());
-                }
-            };
-            if let Err(err) = std::io::copy(r, &mut zwriter) {
-                adminLogIf(&ctx, &anyhow::Error::from(err), &[]);
+            if let Err(err) = zipWriter.add(filename, 0o600, Timestamp::now(), r) {
+                adminLogIf(&ctx, &err, &[]);
             }
             Ok(())
         };

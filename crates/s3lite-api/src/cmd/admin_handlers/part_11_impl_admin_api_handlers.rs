@@ -11,7 +11,6 @@ use once_cell::sync::Lazy;
 use tokio::sync::mpsc;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
-use crate::vendor::klauspost_zip as zip;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::madmin;
 use crate::madmin::estream;
@@ -172,28 +171,22 @@ pub fn getTLSInfo(app: &'static AppState) -> madmin::TLSInfo {
 
     if app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
         for der in app.rt.public_certs.read().iter() {
-            let c = match crate::vendor::crypto_x509::ParseCertificate(der) {
+            let c = match s3lite_tlskit::summarize(der) {
                 Ok(c) => c,
                 Err(_) => continue,
             };
-            let mut check: u64 = xxh3_64(&c.Issuer.Raw);
-            // TODO(compile): x509 Certificate has no RawSubjectPublicKeyInfo/IPAddresses; hash Subject DER instead.
-            check ^= xxh3_64(&c.Subject.Raw);
+            let mut check: u64 = xxh3_64(&c.issuer_raw);
+            // TODO(compile): the public key info and IP addresses are not part of the hash; the Subject DER is.
+            check ^= xxh3_64(&c.subject_raw);
             // We XOR, so order doesn't matter.
-            for v in c.DNSNames.iter() {
+            for v in c.dns_names.iter().chain(c.email_addresses.iter()).chain(c.uris.iter()) {
                 check ^= xxh3_64(v.as_bytes());
-            }
-            for v in c.EmailAddresses.iter() {
-                check ^= xxh3_64(v.as_bytes());
-            }
-            for v in c.URIs.iter() {
-                check ^= xxh3_64(v.to_string().as_bytes());
             }
             tlsInfo.Certs.push(madmin::TLSCert {
-                PubKeyAlgo: c.PublicKeyAlgorithm.clone(),
-                SignatureAlgo: c.SignatureAlgorithm.clone(),
-                NotBefore: c.NotBefore.unwrap_or_default(),
-                NotAfter: c.NotAfter.unwrap_or_default(),
+                PubKeyAlgo: c.public_key_algorithm.clone(),
+                SignatureAlgo: c.signature_algorithm.clone(),
+                NotBefore: c.not_before,
+                NotAfter: c.not_after,
                 Checksum: format!("{:x}", check),
                 ..Default::default()
             });

@@ -3,10 +3,8 @@
 use super::*;
 use crate::prelude::*;
 
-// go:build linux (cfg(unix) applied per item)
 
 // mountInfo - This represents a single line in /proc/mounts.
-#[cfg(unix)]
 #[derive(Debug, Clone, Default)]
 pub struct mountInfo {
     pub Device: String,
@@ -17,14 +15,12 @@ pub struct mountInfo {
     pub Pass: String,
 }
 
-#[cfg(unix)]
 impl mountInfo {
     pub fn String(&self) -> String {
         self.Path.clone()
     }
 }
 
-#[cfg(unix)]
 impl std::fmt::Display for mountInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.Path)
@@ -32,6 +28,5 @@ impl std::fmt::Display for mountInfo {
 }
 
 // mountInfos - This represents the entire /proc/mounts.
-#[cfg(unix)]
 #[derive(Debug, Clone, Default)]
 pub struct mountInfos(pub Vec<mountInfo>);

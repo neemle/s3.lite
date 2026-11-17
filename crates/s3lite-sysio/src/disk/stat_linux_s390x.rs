@@ -7,7 +7,7 @@ use crate::prelude::*;
 // All items are cfg-gated so they do not clash with the other linux stat files.
 
 // fsType2StringMap - list of filesystems supported on linux
-#[cfg(all(target_os = "linux", target_arch = "s390x"))]
+#[cfg(target_arch = "s390x")]
 pub fn fsType2StringMap() -> HashMap<&'static str, &'static str> {
     HashMap::from([
         ("1021994", "TMPFS"),
@@ -30,7 +30,7 @@ pub fn fsType2StringMap() -> HashMap<&'static str, &'static str> {
 }
 
 // getFSType returns the filesystem type of the underlying mounted filesystem
-#[cfg(all(target_os = "linux", target_arch = "s390x"))]
+#[cfg(target_arch = "s390x")]
 pub fn getFSType(ftype: u32) -> String {
     let fsTypeHex = format!("{:x}", ftype as u64);
     match fsType2StringMap().get(fsTypeHex.as_str()) {
@@ -40,7 +40,7 @@ pub fn getFSType(ftype: u32) -> String {
 }
 
 // GetInfo returns total and free bytes available in a directory, e.g. `/`.
-#[cfg(all(target_os = "linux", target_arch = "s390x"))]
+#[cfg(target_arch = "s390x")]
 pub fn GetInfo(path: &str, _: bool) -> Result<Info> {
     let mut s: libc::statfs = unsafe { std::mem::zeroed() };
     let cpath = std::ffi::CString::new(path)?;
@@ -69,7 +69,7 @@ pub fn GetInfo(path: &str, _: bool) -> Result<Info> {
 }
 
 // GetDriveStats returns IO stats of the drive by its major:minor
-#[cfg(all(target_os = "linux", target_arch = "s390x"))]
+#[cfg(target_arch = "s390x")]
 pub fn GetDriveStats(major: u32, minor: u32) -> Result<IOStats> {
     Err(anyhow!("operation unsupported"))
 }

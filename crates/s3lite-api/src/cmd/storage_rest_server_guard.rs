@@ -54,40 +54,10 @@ pub struct guardedStorage {
 // would fail those writes on every remote drive at once. See
 // TestGuardAcceptsEveryLegalObjectName.
 //
-// Three characters collapse a component on Windows but not on Unix, so the
-// rule is platform-split and exercised from either platform through
-// isVolumeRootAliasOn:
-//
-//   - Backslash is a separator on Windows only. path.Clean never treats it as
-//     one, so on Unix "\\" names an ordinary file and is a legal S3 object key;
-//     refusing it there would make a distributed cluster reject a write that a
-//     single-node server accepts.
-//
-//   - Space and period are stripped from the end of a path component by the
-//     Win32 normalisation layer. A component made only of those characters
-//     therefore disappears and the path resolves to its parent - the volume
-//     root. Go does not add the \\?\ prefix that would suppress this for the
-//     short paths used here, so " " and "..." reach the syscall as an empty
-//     component. On Unix they are ordinary filenames and legal object keys.
-//
-// Note the second point is reasoned from documented Win32 behavior, not from a
-// Windows test run: CI is Linux-only, so TestIsVolumeRootAliasIsPlatformCorrect
-// pins both branches of the predicate rather than the syscall behavior itself.
+// Only the slash collapses a component, so only the empty string and strings of slashes alias the volume root;
+// backslash, space and period are ordinary file name characters here.
 pub fn isVolumeRootAlias(p: &str) -> bool {
-    isVolumeRootAliasOn(p, std::env::consts::OS == globalWindowsOSName)
-}
-
-pub fn isVolumeRootAliasOn(p: &str, windows: bool) -> bool {
-    for c in p.bytes() {
-        if c == SlashSeparatorChar as u8 {
-            continue;
-        }
-        if windows && (c == b'\\' || c == b' ' || c == b'.') {
-            continue;
-        }
-        return false;
-    }
-    true
+    p.bytes().all(|c| c == SlashSeparatorChar as u8)
 }
 
 // guardErasureParams rejects a FileInfo from which no meaningful expected shard

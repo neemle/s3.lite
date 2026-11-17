@@ -26,9 +26,6 @@ pub const sysMetaBucket: &str = ".minio.sys";
 /// Suffix under which a directory object ("prefix/") is stored on drive ("prefix__XLDIR__").
 pub const globalDirSuffix: &str = "__XLDIR__";
 
-/// `std::env::consts::OS` spelling of Windows (path matching is case-insensitive there).
-pub const globalWindowsOSName: &str = "windows";
-
 /// Largest part number of a multipart upload.
 pub const globalMaxPartID: i32 = 10000;
 
@@ -83,13 +80,8 @@ pub fn IsValidObjectPrefix(object: &str) -> bool {
     !object.contains('\0')
 }
 
-// HasSuffix - Suffix matcher string matches suffix in a platform specific way.
-// For example on windows since its case insensitive we are supposed
-// to do case insensitive checks.
+// HasSuffix - Suffix matcher, a case sensitive match.
 pub fn HasSuffix(s: &str, suffix: &str) -> bool {
-    if std::env::consts::OS == globalWindowsOSName {
-        return s.to_lowercase().ends_with(&suffix.to_lowercase());
-    }
     s.ends_with(suffix)
 }
 
@@ -103,7 +95,7 @@ pub fn hasBadPathComponent(path: &str) -> bool {
         return true;
     }
     let mut i = 0;
-    // Skip leading slashes (for sake of Windows \ is included as well)
+    // Skip leading slashes (a backslash counts as a separator too, so it cannot hide a traversal)
     while i < n && (path[i] == SlashSeparatorChar || path[i] == b'\\') {
         i += 1;
     }
@@ -188,11 +180,9 @@ mod tests {
     }
 
     #[test]
-    fn has_suffix_is_case_sensitive_off_windows() {
+    fn has_suffix_is_case_sensitive() {
         assert!(HasSuffix("abc", "bc"));
-        if std::env::consts::OS != globalWindowsOSName {
-            assert!(!HasSuffix("abC", "bc"));
-        }
+        assert!(!HasSuffix("abC", "bc"));
     }
 
     #[test]

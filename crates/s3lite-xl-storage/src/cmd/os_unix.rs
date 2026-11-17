@@ -15,7 +15,6 @@ fn lastErrno() -> Error {
 
 // getdents64(2): reads directory entries (linux_dirent64 records) into `buf`; returns the number of bytes read (0 at
 // the end of the directory).
-#[cfg(target_os = "linux")]
 fn readDirent(fd: i32, buf: &mut [u8]) -> Result<isize> {
     loop {
         let n = unsafe { libc::syscall(libc::SYS_getdents64, fd as libc::c_long, buf.as_mut_ptr() as *mut libc::c_void, buf.len() as libc::c_long) };
@@ -27,12 +26,6 @@ fn readDirent(fd: i32, buf: &mut [u8]) -> Result<isize> {
             return Err(e.into());
         }
     }
-}
-
-// The directory walker parses Linux dirent64 records only.
-#[cfg(not(target_os = "linux"))]
-fn readDirent(_fd: i32, _buf: &mut [u8]) -> Result<isize> {
-    Err(std::io::Error::from_raw_os_error(libc::ENOSYS).into())
 }
 
 pub fn access(_host: &dyn XlStorageHost, name: &str) -> Result<()> {

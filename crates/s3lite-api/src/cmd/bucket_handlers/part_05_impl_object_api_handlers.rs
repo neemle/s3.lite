@@ -6,7 +6,6 @@ use s3lite_ctx::Ctx;
 use md5::{Digest as _, Md5};
 use s3lite_kernel::domain::kernel::gojson;
 use s3lite_rt::io;
-use crate::vendor::multipart;
 use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_textproto as textproto;
@@ -101,33 +100,30 @@ impl objectAPIHandlers {
         let mut formValues = http::Header::default();
         let mut headerLen: i64 = 0;
         loop {
-            let part = mp.NextRawPart();
-            let mut part = match part {
+            let mut part = match mp.next_field().await {
+                Ok(Some(p)) => p,
+                Ok(None) => break,
                 Err(err) => {
-                    if s3lite_errkit::is_stream_end(&err) {
-                        break;
-                    }
                     let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
                     apiErr.Description = format!("{} ({})", apiErr.Description, err);
                     writeErrorResponse(&ctx, w, apiErr, &r.URL);
                     return;
                 }
-                Ok(p) => p,
             };
             if maxParts <= 0 {
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
-                apiErr.Description = format!("{} ({})", apiErr.Description, multipart::ErrMessageTooLarge);
+                apiErr.Description = format!("{} ({})", apiErr.Description, ErrMessageTooLarge);
                 writeErrorResponse(&ctx, w, apiErr, &r.URL);
                 return;
             }
             maxParts -= 1;
 
-            let name = part.FormName();
+            let name = part.name().unwrap_or("").to_string();
             if name == "" {
                 continue;
             }
 
-            fileName = part.FileName();
+            fileName = part.file_name().unwrap_or("").to_string();
 
             // Multiple values for the same key (one map entry, longer slice) are cheaper
             // than the same number of values for different keys (many map entries), but
@@ -139,7 +135,7 @@ impl objectAPIHandlers {
                 // We can't actually take this path, since nextPart would already have
                 // rejected the MIME headers for being too large. Check anyway.
                 let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
-                apiErr.Description = format!("{} ({})", apiErr.Description, multipart::ErrMessageTooLarge);
+                apiErr.Description = format!("{} ({})", apiErr.Description, ErrMessageTooLarge);
                 writeErrorResponse(&ctx, w, apiErr, &r.URL);
                 return;
             }
@@ -147,21 +143,7 @@ impl objectAPIHandlers {
             headerLen += name.len() as i64 + fileName.len() as i64;
             if name != "file" {
                 if http::CanonicalHeaderKey(&name) == http::CanonicalHeaderKey("x-minio-fanout-list") {
-                    let mut decodeErr = None;
-                    {
-                        // a stream of concatenated values
-                        let dec = serde_json::Deserializer::from_reader(&mut part).into_iter::<s3c::PutObjectFanOutEntry>();
-                        for m in dec {
-                            match m {
-                                Ok(m) => fanOutEntries.push(m),
-                                Err(err) => {
-                                    decodeErr = Some(err);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    let _ = part.Close(); // Go ignores the returned error
+                    let decodeErr = readFanOutList(&mut part, maxMemoryBytes, &mut fanOutEntries).await.err();
                     if let Some(err) = decodeErr {
                         let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
                         apiErr.Description = format!("{} ({})", apiErr.Description, err);
@@ -171,30 +153,27 @@ impl objectAPIHandlers {
                     continue;
                 }
 
-                let mut buf: Vec<u8> = Vec::new();
                 // value, store as string in memory
-                let (n, err) = copy_n_end(&mut buf, &mut s3lite_rt::io::BlockingRead(&mut part), maxMemoryBytes + 1).await;
+                let (buf, err) = readFormField(&mut part, maxMemoryBytes + 1).await;
+                let n = buf.len() as i64;
                 let value = String::from_utf8_lossy(&buf).into_owned();
-                let _ = part.Close(); // Go ignores the returned error
 
                 if let Some(err) = &err {
-                    if !s3lite_errkit::is_stream_end(err) {
-                        let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
-                        apiErr.Description = format!("{} ({})", apiErr.Description, err);
-                        writeErrorResponse(&ctx, w, apiErr, &r.URL);
-                        return;
-                    }
+                    let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
+                    apiErr.Description = format!("{} ({})", apiErr.Description, err);
+                    writeErrorResponse(&ctx, w, apiErr, &r.URL);
+                    return;
                 }
                 maxMemoryBytes -= n;
                 if maxMemoryBytes < 0 {
                     let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
-                    apiErr.Description = format!("{} ({})", apiErr.Description, multipart::ErrMessageTooLarge);
+                    apiErr.Description = format!("{} ({})", apiErr.Description, ErrMessageTooLarge);
                     writeErrorResponse(&ctx, w, apiErr, &r.URL);
                     return;
                 }
                 if n > maxFormFieldSize {
                     let mut apiErr = errorCodes.ToAPIErr(ErrMalformedPOSTRequest);
-                    apiErr.Description = format!("{} ({})", apiErr.Description, multipart::ErrMessageTooLarge);
+                    apiErr.Description = format!("{} ({})", apiErr.Description, ErrMessageTooLarge);
                     writeErrorResponse(&ctx, w, apiErr, &r.URL);
                     return;
                 }
@@ -207,7 +186,7 @@ impl objectAPIHandlers {
             // The file or text content.
             // The file or text content must be the last field in the form.
             // You cannot upload more than one file at a time.
-            let mut rd: Box<dyn tokio::io::AsyncRead + Send + Unpin> = Box::new(s3lite_rt::io::BlockingRead(part));
+            let mut rd: Box<dyn tokio::io::AsyncRead + Send + Unpin> = fieldReader(part);
 
             let possibleShardSize = r.ContentLength - headerLen;
             if self.app.cfg.storage_class.read().ShouldInline(possibleShardSize, false) { // keep versioned false for this check
@@ -804,6 +783,48 @@ impl objectAPIHandlers {
             }
         }
     }
+}
+
+const ErrMessageTooLarge: &str = "multipart: message too large";
+
+// readFormField reads at most `limit` bytes of a form field into memory: the bytes and the first read error.
+async fn readFormField(part: &mut multer::Field<'static>, limit: i64) -> (Vec<u8>, Option<anyhow::Error>) {
+    let mut buf: Vec<u8> = Vec::new();
+    while (buf.len() as i64) < limit {
+        match part.chunk().await {
+            Ok(Some(chunk)) => buf.extend_from_slice(&chunk),
+            Ok(None) => break,
+            Err(err) => return (buf, Some(err.into())),
+        }
+    }
+    buf.truncate(limit.max(0) as usize);
+    (buf, None)
+}
+
+// readFanOutList reads the x-minio-fanout-list form field (a stream of concatenated JSON values) into `entries`.
+async fn readFanOutList(
+    part: &mut multer::Field<'static>,
+    limit: i64,
+    entries: &mut Vec<s3c::PutObjectFanOutEntry>,
+) -> Result<()> {
+    let (list, readErr) = readFormField(part, limit + 1).await;
+    if let Some(err) = readErr {
+        return Err(err);
+    }
+    if list.len() as i64 > limit {
+        return Err(anyhow!(ErrMessageTooLarge));
+    }
+    for m in serde_json::Deserializer::from_slice(&list).into_iter::<s3c::PutObjectFanOutEntry>() {
+        entries.push(m?);
+    }
+    Ok(())
+}
+
+// fieldReader exposes the (streaming) file field as an AsyncRead.
+fn fieldReader(part: multer::Field<'static>) -> Box<dyn tokio::io::AsyncRead + Send + Unpin> {
+    use futures::TryStreamExt;
+    let stream = part.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e));
+    Box::new(tokio_util::io::StreamReader::new(Box::pin(stream)))
 }
 
 // g07PostSrcReader adapts the (async) multipart file part to the sync reader hash::NewReader reads from.

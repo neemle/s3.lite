@@ -270,7 +270,9 @@ impl adminAPIHandlers {
             let isDN = self.app.iam.iam_sys.LDAPConfig.read().ParsesAsDN(&targetUser);
             opts.claims.insert(ldapUserN.to_string(), targetUser.clone().into()); // simple username
             let lookupResult: Option<xldap::DNSearchResult>;
-            match self.app.iam.iam_sys.LDAPConfig.read().LookupUserDN(&targetUser) {
+            let lookupUser = targetUser.clone();
+            let ldapConfig: &'static _ = &self.app.iam.iam_sys.LDAPConfig;
+            match ldapOffRuntime(ldapConfig, move |c| c.LookupUserDN(&lookupUser)).await {
                 Ok((lr, tg)) => {
                     lookupResult = Some(lr);
                     targetGroups = tg;
