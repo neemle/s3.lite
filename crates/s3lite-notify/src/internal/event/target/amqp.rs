@@ -406,7 +406,7 @@ impl AMQPTarget {
             Err(err) => {
                 let err: Error = err.into();
                 if xnet::IsConnRefusedErr(&err) || xnet::IsConnResetErr(&err) {
-                    (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                    (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
                 }
                 return Err(err);
             }

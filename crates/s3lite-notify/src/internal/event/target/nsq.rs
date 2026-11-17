@@ -302,7 +302,7 @@ impl NSQTarget {
         let producer = match NSQProducer::NewProducer(&args.NSQDAddress.String(), &config) {
             Ok(p) => Arc::new(p),
             Err(err) => {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
                 return Err(err);
             }
         };
@@ -311,7 +311,7 @@ impl NSQTarget {
         if let Err(err) = producer.Ping() {
             // To treat "connection refused" errors as errNotConnected.
             if !xnet::IsConnRefusedErr(&err) && !xnet::IsConnResetErr(&err) {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
             }
             producer.Stop();
             return Err(err);

@@ -213,7 +213,7 @@ impl MySQLTarget {
         let opts = match mysqlParseDSN(&args.DSN) {
             Ok(o) => o,
             Err(err) => {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
                 return Err(err);
             }
         };
@@ -222,7 +222,7 @@ impl MySQLTarget {
             Ok(p) => p,
             Err(err) => {
                 let err: Error = err.into();
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
                 return Err(err);
             }
         };
@@ -233,12 +233,12 @@ impl MySQLTarget {
         let mut err = self.dbPing().err();
         if let Some(e) = &err {
             if !xnet::IsConnRefusedErr(e) && !xnet::IsConnResetErr(e) {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&e)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
             }
         } else {
             err = self.executeStmts().err();
             if let Some(e) = &err {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&e)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
             } else {
                 self.firstPing.store(true, Ordering::SeqCst);
             }

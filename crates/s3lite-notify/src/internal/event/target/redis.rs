@@ -339,13 +339,13 @@ impl RedisTarget {
         let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(std::convert::Into::into);
         if let Err(pingErr) = pingErr {
             if !crate::pkg::net::IsConnRefusedErr(&pingErr) && !crate::pkg::net::IsConnResetErr(&pingErr) {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&pingErr)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(&pingErr), &self.ID().String(), &[]);
             }
             return Err(pingErr);
         }
 
         if let Err(err) = self.args.validateFormat(&mut conn) {
-            (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+            (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
             return Err(err);
         }
 

@@ -370,12 +370,12 @@ impl PostgreSQLTarget {
         let mut err = self.dbPing().err();
         if let Some(e) = &err {
             if !xnet::IsConnRefusedErr(e) && !xnet::IsConnResetErr(e) {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&e)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
             }
         } else {
             err = self.executeStmts().err();
             if let Some(e) = &err {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&e)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
             } else {
                 self.firstPing.store(true, Ordering::SeqCst);
             }

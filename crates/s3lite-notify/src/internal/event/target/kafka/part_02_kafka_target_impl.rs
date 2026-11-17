@@ -182,7 +182,7 @@ impl KafkaTarget {
         let args = &self.args;
         if args.Version != ""
             && let Err(err) = ParseKafkaVersion(&args.Version) {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
                 return Err(err);
             }
 
@@ -192,7 +192,7 @@ impl KafkaTarget {
                 // a broker that cannot be reached is the normal "target offline" case and not logged
                 if !err.is_connection() {
                     let err = anyhow!("{}", err);
-                    (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                    (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
                 }
                 return Err(err.into());
             }

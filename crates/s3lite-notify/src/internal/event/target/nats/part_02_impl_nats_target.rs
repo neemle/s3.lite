@@ -191,7 +191,7 @@ impl NATSTarget {
         }
         if let Some(err) = err {
             if !isNatsErrNoServers(&err) {
-                (self.loggerOnce)(&Ctx::background(), Some(&crate::internal::ioutil::OwnedError(&err)), &self.ID().String(), &[]);
+                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
             }
             return Err(err);
         }
