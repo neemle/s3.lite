@@ -55,7 +55,7 @@ K34 ## ^web/ng/src/app/features/monitoring/logs-page/logs-page\.ts$ ## value: 'm
 # ---------------------------------------------------------------- I: infrastructure names that stay (owner decision)
 I01 ## ^(?:scripts|docker|tests|examples)/ ## \bsilo-(?:dev|target[a-z-]*|cargo|gomod|gocache|go)\b|\bSILO_TARGET_VOL\b ## infrastructure names that stay by owner decision: docker image, cache volumes, the Go reference binary .check/go_bin/silo-go, and the old volume variable still accepted by scripts/dk.sh
 I02 ## ^scripts/smoke/ ## (?:\$SMOKE_GO|/gobin)/minio\b|\bgithub\.com/minio/(?:mc|minio)\b ## the Go reference server of the live smoke suite: the upstream server binary built with go install into the $SMOKE_GO directory (scripts/smoke/run.sh, lib.sh)
-I03 ## ^scripts/smoke/w2_core\.py$ ## "minio", "w2", "TIERA" ## the tier type of an S3 compatible tier is the literal `minio` (tier config wire value)
+I03 ## ^scripts/smoke/w2lib\.py$ ## "Type": "minio"|"MinIO": \{ ## the tier config wire values of an S3 compatible tier: type literal `minio` and the section name `MinIO` (tier config JSON, Tier 1)
 I04 ## ^scripts/smoke/w2_core\.py$ ## type: minio ## batch replicate job yaml `type: minio` (the K13 contract) written by the smoke suite for `mc batch start`
 K14e ## ^scripts/smoke/ ## \bminio_(?:cluster|node|bucket|s3)_[a-z_]*|"minio_" ## Prometheus metric name prefixes the smoke suite asserts (the K14c contract, seen from the client)
 

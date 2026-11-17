@@ -2,7 +2,7 @@
 # Live smoke suite: boots the real s3lite binary in Docker and runs aws-cli v2 / boto3 against it.
 #   scripts/smoke/run.sh build                 build the debug binary into /cargo-target/$S3LITE_TARGET_SUBDIR (default smoke)
 #   scripts/smoke/run.sh single|chunked|tls|erasure|dist|stress|admin|all   run scenarios (output in .check/smoke_out/)
-#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|mixed|all2      wave 2 (admin calls are curl --aws-sigv4 REST calls; interop/mixed need SMOKE_GO=<dir with the Go reference server binary `minio`>, SKIP without)
+#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|mixed|all2      wave 2 (admin calls are curl --aws-sigv4 REST calls; interop/mixed need SMOKE_GO=<dir with the Go reference server binary>, SKIP without)
 #   scripts/smoke/run.sh clean                 remove containers, volumes and the network of the suite
 # env: S3LITE_TARGET_VOL (default silo-target-final), S3LITE_TARGET_SUBDIR (default smoke), SMOKE_PREFIX (default s3lite-smoke),
 #      SMOKE_RELEASE=1 uses the release binary, ROUNDS=<n> stress rounds, KEEP=1 keeps containers after a scenario.

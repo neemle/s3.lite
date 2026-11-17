@@ -62,7 +62,7 @@ def ilm_transition():
     t3 = s3client(TIER_EP, TAK, TSK)
     mkb("ilm-tier")
     mkb("tierbkt", t3)
-    rc, out = tier_add_minio("TIERA", TIER_EP, TAK, TSK, "tierbkt", "pfx/", "us-east-1")
+    rc, out = tier_add_s3("TIERA", TIER_EP, TAK, TSK, "tierbkt", "pfx/", "us-east-1")
     res("tier-add", rc == 0, out)
     rc, out = tier_ls()
     res("tier-ls", rc == 0 and "TIERA" in out, out)
