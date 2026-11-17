@@ -7,8 +7,8 @@ use crate::prelude::*;
 impl DailyAllTierStats {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendMapHeader(o, (&self.0).len() as u32);
-        for (zv1, zv2) in (&self.0).iter() {
+        o = msgp::AppendMapHeader(o, self.0.len() as u32);
+        for (zv1, zv2) in self.0.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
@@ -44,8 +44,8 @@ impl lastDayTierStats {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Bins");
-        o = msgp::AppendArrayHeader(o, (&z.Bins).len() as u32);
-        for zv1 in (&z.Bins).iter() {
+        o = msgp::AppendArrayHeader(o, z.Bins.len() as u32);
+        for zv1 in z.Bins.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "UpdatedAt");

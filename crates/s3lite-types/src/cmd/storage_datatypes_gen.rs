@@ -44,7 +44,7 @@ impl CheckPartsHandlerParams {
         o = msgp::AppendString(o, "fp");
         o = msgp::AppendString(o, (&z.FilePath));
         o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap((&z.FI).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -91,8 +91,8 @@ impl CheckPartsResp {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "r");
-        o = msgp::AppendArrayHeader(o, (&z.Results).len() as u32);
-        for zv1 in (&z.Results).iter() {
+        o = msgp::AppendArrayHeader(o, z.Results.len() as u32);
+        for zv1 in z.Results.iter() {
             o = msgp::AppendInt(o, (*zv1) as i64);
         }
         Ok(o)
@@ -139,8 +139,8 @@ impl DeleteBulkReq {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "p");
-        o = msgp::AppendArrayHeader(o, (&z.Paths).len() as u32);
-        for zv1 in (&z.Paths).iter() {
+        o = msgp::AppendArrayHeader(o, z.Paths.len() as u32);
+        for zv1 in z.Paths.iter() {
             o = msgp::AppendString(o, zv1);
         }
         Ok(o)
@@ -193,7 +193,7 @@ impl DeleteFileHandlerParams {
         o = msgp::AppendString(o, "fp");
         o = msgp::AppendString(o, (&z.FilePath));
         o = msgp::AppendString(o, "do");
-        o = msgp::Wrap((&z.Opts).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Opts.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -245,7 +245,7 @@ impl DeleteOptions {
         }
         o = msgp::AppendMapHeader(o, zb0001Len);
         o = msgp::AppendString(o, "BaseOptions");
-        o = msgp::Wrap((&z.BaseOptions).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.BaseOptions.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "r");
         o = msgp::AppendBool(o, *(&z.Recursive));
         o = msgp::AppendString(o, "i");
@@ -321,9 +321,9 @@ impl DeleteVersionHandlerParams {
         o = msgp::AppendString(o, "fdm");
         o = msgp::AppendBool(o, *(&z.ForceDelMarker));
         o = msgp::AppendString(o, "do");
-        o = msgp::Wrap((&z.Opts).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Opts.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap((&z.FI).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -378,8 +378,8 @@ impl DeleteVersionsErrsResp {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "e");
-        o = msgp::AppendArrayHeader(o, (&z.Errs).len() as u32);
-        for zv1 in (&z.Errs).iter() {
+        o = msgp::AppendArrayHeader(o, z.Errs.len() as u32);
+        for zv1 in z.Errs.iter() {
             o = msgp::AppendString(o, zv1);
         }
         Ok(o)
@@ -441,7 +441,7 @@ impl DiskInfo {
         o = msgp::AppendString(o, (&z.MountPath));
         o = msgp::AppendString(o, (&z.ID));
         o = msgp::AppendBool(o, *(&z.Rotational));
-        o = msgp::Wrap((&z.Metrics).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Metrics.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, (&z.Error));
         Ok(o)
     }
@@ -564,14 +564,14 @@ impl DiskMetrics {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 7);
         o = msgp::AppendString(o, "LastMinute");
-        o = msgp::AppendMapHeader(o, (&z.LastMinute).len() as u32);
-        for (zv1, zv2) in (&z.LastMinute).iter() {
+        o = msgp::AppendMapHeader(o, z.LastMinute.len() as u32);
+        for (zv1, zv2) in z.LastMinute.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "APICalls");
-        o = msgp::AppendMapHeader(o, (&z.APICalls).len() as u32);
-        for (zv3, zv4) in (&z.APICalls).iter() {
+        o = msgp::AppendMapHeader(o, z.APICalls.len() as u32);
+        for (zv3, zv4) in z.APICalls.iter() {
             o = msgp::AppendString(o, zv3);
             o = msgp::AppendUint64(o, (*zv4) as u64);
         }
@@ -691,18 +691,18 @@ impl FileInfo {
         o = msgp::AppendInt64(o, (*(&z.Size)) as i64);
         o = msgp::AppendUint32(o, (*(&z.Mode)) as u32);
         o = msgp::AppendUint64(o, (*(&z.WrittenByVersion)) as u64);
-        o = msgp::AppendMapHeader(o, (&z.Metadata).len() as u32);
-        for (zv1, zv2) in (&z.Metadata).iter() {
+        o = msgp::AppendMapHeader(o, z.Metadata.len() as u32);
+        for (zv1, zv2) in z.Metadata.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::AppendString(o, zv2);
         }
-        o = msgp::AppendArrayHeader(o, (&z.Parts).len() as u32);
-        for zv3 in (&z.Parts).iter() {
+        o = msgp::AppendArrayHeader(o, z.Parts.len() as u32);
+        for zv3 in z.Parts.iter() {
             o = msgp::Wrap(zv3.MarshalMsg(o), &[])?;
         }
-        o = msgp::Wrap((&z.Erasure).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Erasure.MarshalMsg(o), &[])?;
         o = msgp::AppendBool(o, *(&z.MarkDeleted));
-        o = msgp::Wrap((&z.ReplicationState).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.ReplicationState.MarshalMsg(o), &[])?;
         match z.Data.as_ref() {
             None => {
             o = msgp::AppendNil(o);
@@ -865,12 +865,12 @@ impl FileInfoVersions {
         o = msgp::AppendString(o, (&z.Volume));
         o = msgp::AppendString(o, (&z.Name));
         o = msgp::AppendGoTime(o, (*(&z.LatestModTime)).clone());
-        o = msgp::AppendArrayHeader(o, (&z.Versions).len() as u32);
-        for zv1 in (&z.Versions).iter() {
+        o = msgp::AppendArrayHeader(o, z.Versions.len() as u32);
+        for zv1 in z.Versions.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
-        o = msgp::AppendArrayHeader(o, (&z.FreeVersions).len() as u32);
-        for zv2 in (&z.FreeVersions).iter() {
+        o = msgp::AppendArrayHeader(o, z.FreeVersions.len() as u32);
+        for zv2 in z.FreeVersions.iter() {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         Ok(o)
@@ -927,8 +927,8 @@ impl FilesInfo {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Files");
-        o = msgp::AppendArrayHeader(o, (&z.Files).len() as u32);
-        for zv1 in (&z.Files).iter() {
+        o = msgp::AppendArrayHeader(o, z.Files.len() as u32);
+        for zv1 in z.Files.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "IsTruncated");
@@ -980,8 +980,8 @@ impl ListDirResult {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "e");
-        o = msgp::AppendArrayHeader(o, (&z.Entries).len() as u32);
-        for zv1 in (&z.Entries).iter() {
+        o = msgp::AppendArrayHeader(o, z.Entries.len() as u32);
+        for zv1 in z.Entries.iter() {
             o = msgp::AppendString(o, zv1);
         }
         Ok(o)
@@ -1028,8 +1028,8 @@ impl LocalDiskIDs {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "i");
-        o = msgp::AppendArrayHeader(o, (&z.IDs).len() as u32);
-        for zv1 in (&z.IDs).iter() {
+        o = msgp::AppendArrayHeader(o, z.IDs.len() as u32);
+        for zv1 in z.IDs.iter() {
             o = msgp::AppendString(o, zv1);
         }
         Ok(o)
@@ -1084,9 +1084,9 @@ impl MetadataHandlerParams {
         o = msgp::AppendString(o, "fp");
         o = msgp::AppendString(o, (&z.FilePath));
         o = msgp::AppendString(o, "uo");
-        o = msgp::Wrap((&z.UpdateOpts).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.UpdateOpts.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap((&z.FI).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -1237,8 +1237,8 @@ impl ReadPartsReq {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "p");
-        o = msgp::AppendArrayHeader(o, (&z.Paths).len() as u32);
-        for zv1 in (&z.Paths).iter() {
+        o = msgp::AppendArrayHeader(o, z.Paths.len() as u32);
+        for zv1 in z.Paths.iter() {
             o = msgp::AppendString(o, zv1);
         }
         Ok(o)
@@ -1285,8 +1285,8 @@ impl ReadPartsResp {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "is");
-        o = msgp::AppendArrayHeader(o, (&z.Infos).len() as u32);
-        for zv1 in (&z.Infos).iter() {
+        o = msgp::AppendArrayHeader(o, z.Infos.len() as u32);
+        for zv1 in z.Infos.iter() {
             match zv1.as_ref() {
                 None => { o = msgp::AppendNil(o); }
                 Some(zv2) => {
@@ -1353,9 +1353,9 @@ impl RenameDataHandlerParams {
         o = msgp::AppendString(o, "dp");
         o = msgp::AppendString(o, (&z.DstPath));
         o = msgp::AppendString(o, "fi");
-        o = msgp::Wrap((&z.FI).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.FI.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "ro");
-        o = msgp::Wrap((&z.Opts).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Opts.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -1415,7 +1415,7 @@ impl RenameDataInlineHandlerParams {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "p");
-        o = msgp::Wrap((&z.RenameDataHandlerParams).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.RenameDataHandlerParams.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -1550,7 +1550,7 @@ impl RenameOptions {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "BaseOptions");
-        o = msgp::Wrap((&z.BaseOptions).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.BaseOptions.MarshalMsg(o), &[])?;
         Ok(o)
     }
 

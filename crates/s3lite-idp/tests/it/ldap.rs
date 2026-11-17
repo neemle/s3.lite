@@ -288,7 +288,7 @@ fn the_legacy_v33_settings_migrate_into_the_default_target() {
     assert_eq!(kv.Get("server_addr"), "ldap.example.org:636");
     assert_eq!(kv.Get("group_search_filter"), "(member=%d)");
     assert_eq!(kv.Get("group_search_base_dn"), GROUPS);
-    assert!(ldap::Enabled(&kv));
+    assert!(ldap::Enabled(kv));
     let json: ldap::LegacyConfig = serde_json::from_str(r#"{"enabled":true,"serverAddr":"a:1","lookupBindDN":"cn=x"}"#).unwrap();
     assert_eq!((json.ServerAddr.as_str(), json.LookupBindDN.as_str()), ("a:1", "cn=x"));
 }

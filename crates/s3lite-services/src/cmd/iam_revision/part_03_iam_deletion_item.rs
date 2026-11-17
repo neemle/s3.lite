@@ -312,7 +312,7 @@ impl IAMStoreSys {
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
 pub async fn expireIAMSTSConfig(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
     let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile));
-    if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(&key, stsUser, false)).await {
+    if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(key, stsUser, false)).await {
         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
             return Err(err);
         }

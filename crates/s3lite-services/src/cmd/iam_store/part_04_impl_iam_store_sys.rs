@@ -188,7 +188,7 @@ impl IAMStoreSys {
             let groupPolicyMappingsList = listedConfigItems.get(policyDBGroupsListKey).cloned().unwrap_or_default();
             for item in &groupPolicyMappingsList {
                 let group = item.strip_suffix(".json").unwrap_or(item);
-                let err = iamOS.loadMappedPolicy(ctx, &group, regUser, true, &cache.iamGroupPolicyMap).await;
+                let err = iamOS.loadMappedPolicy(ctx, group, regUser, true, &cache.iamGroupPolicyMap).await;
                 if let Err(e) = &err {
                     if !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
                         return Err(anyhow!("unable to load the policy mapping for the group: {}", e));

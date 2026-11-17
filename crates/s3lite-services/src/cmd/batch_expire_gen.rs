@@ -15,14 +15,14 @@ impl BatchJobExpire {
         o = msgp::AppendString(o, "Bucket");
         o = msgp::AppendString(o, (&z.Bucket));
         o = msgp::AppendString(o, "Prefix");
-        o = msgp::Wrap((&z.Prefix).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Prefix.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "NotificationCfg");
-        o = msgp::Wrap((&z.NotificationCfg).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.NotificationCfg.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Retry");
-        o = msgp::Wrap((&z.Retry).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Retry.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Rules");
-        o = msgp::AppendArrayHeader(o, (&z.Rules).len() as u32);
-        for zv1 in (&z.Rules).iter() {
+        o = msgp::AppendArrayHeader(o, z.Rules.len() as u32);
+        for zv1 in z.Rules.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         Ok(o)
@@ -88,30 +88,30 @@ impl BatchJobExpireFilter {
         o = msgp::AppendString(o, "OlderThan");
         o = msgp::AppendDuration(o, (*(&z.OlderThan)).0.as_nanos() as i64);
         o = msgp::AppendString(o, "CreatedBefore");
-        match (&z.CreatedBefore).as_ref() {
+        match z.CreatedBefore.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::AppendGoTime(o, (*zv1).clone());
             }
         }
         o = msgp::AppendString(o, "Tags");
-        o = msgp::AppendArrayHeader(o, (&z.Tags).len() as u32);
-        for zv2 in (&z.Tags).iter() {
+        o = msgp::AppendArrayHeader(o, z.Tags.len() as u32);
+        for zv2 in z.Tags.iter() {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Metadata");
-        o = msgp::AppendArrayHeader(o, (&z.Metadata).len() as u32);
-        for zv3 in (&z.Metadata).iter() {
+        o = msgp::AppendArrayHeader(o, z.Metadata.len() as u32);
+        for zv3 in z.Metadata.iter() {
             o = msgp::Wrap(zv3.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Size");
-        o = msgp::Wrap((&z.Size).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Size.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Type");
         o = msgp::AppendString(o, (&z.Type));
         o = msgp::AppendString(o, "Name");
         o = msgp::AppendString(o, (&z.Name));
         o = msgp::AppendString(o, "Purge");
-        o = msgp::Wrap((&z.Purge).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Purge.MarshalMsg(o), &[])?;
         Ok(o)
     }
 

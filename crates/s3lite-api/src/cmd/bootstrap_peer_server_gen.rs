@@ -13,13 +13,13 @@ impl ServerSystemConfig {
         o = msgp::AppendString(o, "NEndpoints");
         o = msgp::AppendInt(o, (*(&z.NEndpoints)) as i64);
         o = msgp::AppendString(o, "CmdLines");
-        o = msgp::AppendArrayHeader(o, (&z.CmdLines).len() as u32);
-        for zv1 in (&z.CmdLines).iter() {
+        o = msgp::AppendArrayHeader(o, z.CmdLines.len() as u32);
+        for zv1 in z.CmdLines.iter() {
             o = msgp::AppendString(o, zv1);
         }
         o = msgp::AppendString(o, "MinioEnv");
-        o = msgp::AppendMapHeader(o, (&z.SrvEnv).len() as u32);
-        for (zv2, zv3) in (&z.SrvEnv).iter() {
+        o = msgp::AppendMapHeader(o, z.SrvEnv.len() as u32);
+        for (zv2, zv3) in z.SrvEnv.iter() {
             o = msgp::AppendString(o, zv2);
             o = msgp::AppendString(o, zv3);
         }

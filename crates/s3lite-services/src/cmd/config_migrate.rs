@@ -67,7 +67,7 @@ pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dy
     let mut cfg = serverConfigV33::default();
     for cfgFile in configFiles.iter() {
         err = None;
-        if let Err(e) = LoadWith(&auth.cfg, cfgFile, &mut cfg) {
+        if let Err(e) = LoadWith(auth.cfg, cfgFile, &mut cfg) {
             if !osIsNotExist(&e) && !osIsPermission(&e) {
                 return Err(e);
             }

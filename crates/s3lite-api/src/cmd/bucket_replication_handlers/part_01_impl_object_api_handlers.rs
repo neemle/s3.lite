@@ -78,7 +78,7 @@ impl objectAPIHandlers {
                 return;
             }
         };
-        let (sameTarget, apiErr) = validateReplicationDestination(&repl, &ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
+        let (sameTarget, apiErr) = validateReplicationDestination(repl, &ctx, &bucket, &replicationConfig, Some(&validateReplicationDestinationOptions { CheckRemoteBucket: true, ..Default::default() })).await;
         if apiErr != *noError {
             writeErrorResponse(&ctx, w, apiErr, &r.URL);
             return;

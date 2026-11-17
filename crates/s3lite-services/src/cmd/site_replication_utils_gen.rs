@@ -13,19 +13,19 @@ impl SiteResyncStatus {
         o = msgp::AppendString(o, "v");
         o = msgp::AppendInt(o, (*(&z.Version)) as i64);
         o = msgp::AppendString(o, "ss");
-        o = msgp::Wrap((&z.Status).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Status.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "did");
         o = msgp::AppendString(o, (&z.DeplID));
         o = msgp::AppendString(o, "bkts");
-        o = msgp::AppendMapHeader(o, (&z.BucketStatuses).len() as u32);
-        for (zv1, zv2) in (&z.BucketStatuses).iter() {
+        o = msgp::AppendMapHeader(o, z.BucketStatuses.len() as u32);
+        for (zv1, zv2) in z.BucketStatuses.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "tb");
         o = msgp::AppendInt(o, (*(&z.TotBuckets)) as i64);
         o = msgp::AppendString(o, "cst");
-        o = msgp::Wrap((&z.TargetReplicationResyncStatus).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.TargetReplicationResyncStatus.MarshalMsg(o), &[])?;
         Ok(o)
     }
 

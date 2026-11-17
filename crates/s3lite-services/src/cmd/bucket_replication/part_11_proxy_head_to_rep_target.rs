@@ -172,7 +172,7 @@ pub async fn scheduleReplication(ctx: &Ctx, oi: ObjectInfo, o: Arc<dyn ObjectLay
         ri.Checksum = oi.Checksum.clone();
     }
     if dsc.Synchronous() {
-        replicateObject(&repl, ctx, ri, o).await;
+        replicateObject(repl, ctx, ri, o).await;
     } else {
         repl.replication_pool.Get().await.unwrap().queueReplicaTask(ri);
     }

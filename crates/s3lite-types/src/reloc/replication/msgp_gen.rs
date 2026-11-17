@@ -39,7 +39,7 @@ impl ReplicationState {
         o = msgp::AppendString(o, "ReplicaTimeStamp");
         o = msgp::AppendGoTime(o, (*(&z.ReplicaTimeStamp)).clone());
         o = msgp::AppendString(o, "ReplicaStatus");
-        o = msgp::AppendString(o, (&((&z.ReplicaStatus)).0));
+        o = msgp::AppendString(o, (&z.ReplicaStatus.0));
         o = msgp::AppendString(o, "DeleteMarker");
         o = msgp::AppendBool(o, *(&z.DeleteMarker));
         o = msgp::AppendString(o, "ReplicationTimeStamp");
@@ -51,20 +51,20 @@ impl ReplicationState {
         o = msgp::AppendString(o, "ReplicateDecisionStr");
         o = msgp::AppendString(o, (&z.ReplicateDecisionStr));
         o = msgp::AppendString(o, "Targets");
-        o = msgp::AppendMapHeader(o, (&z.Targets).len() as u32);
-        for (zv1, zv2) in (&z.Targets).iter() {
+        o = msgp::AppendMapHeader(o, z.Targets.len() as u32);
+        for (zv1, zv2) in z.Targets.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::AppendString(o, (&(zv2).0));
         }
         o = msgp::AppendString(o, "PurgeTargets");
-        o = msgp::AppendMapHeader(o, (&z.PurgeTargets).len() as u32);
-        for (zv3, zv4) in (&z.PurgeTargets).iter() {
+        o = msgp::AppendMapHeader(o, z.PurgeTargets.len() as u32);
+        for (zv3, zv4) in z.PurgeTargets.iter() {
             o = msgp::AppendString(o, zv3);
             o = msgp::AppendString(o, (&(zv4).0));
         }
         o = msgp::AppendString(o, "ResetStatusesMap");
-        o = msgp::AppendMapHeader(o, (&z.ResetStatusesMap).len() as u32);
-        for (zv5, zv6) in (&z.ResetStatusesMap).iter() {
+        o = msgp::AppendMapHeader(o, z.ResetStatusesMap.len() as u32);
+        for (zv5, zv6) in z.ResetStatusesMap.iter() {
             o = msgp::AppendString(o, zv5);
             o = msgp::AppendString(o, zv6);
         }
@@ -314,11 +314,11 @@ impl InQueueMetric {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 3);
         o = msgp::AppendString(o, "cq");
-        o = msgp::Wrap((&z.Curr).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Curr.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "aq");
-        o = msgp::Wrap((&z.Avg).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Avg.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "pq");
-        o = msgp::Wrap((&z.Max).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Max.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -534,8 +534,8 @@ impl ReplicationLastHour {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Totals");
-        o = msgp::AppendArrayHeader(o, (&z.Totals).len() as u32);
-        for zv1 in (&z.Totals).iter() {
+        o = msgp::AppendArrayHeader(o, z.Totals.len() as u32);
+        for zv1 in z.Totals.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "LastMin");
@@ -585,7 +585,7 @@ impl ReplicationLastMinute {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "LastMinute");
-        o = msgp::Wrap((&z.LastMinute).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.LastMinute.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -658,14 +658,14 @@ impl RTimedMetrics {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 4);
         o = msgp::AppendString(o, "LastHour");
-        o = msgp::Wrap((&z.LastHour).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.LastHour.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "SinceUptime");
-        o = msgp::Wrap((&z.SinceUptime).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.SinceUptime.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "LastMinute");
-        o = msgp::Wrap((&z.LastMinute).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.LastMinute.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "ErrCounts");
-        o = msgp::AppendMapHeader(o, (&z.ErrCounts).len() as u32);
-        for (zv1, zv2) in (&z.ErrCounts).iter() {
+        o = msgp::AppendMapHeader(o, z.ErrCounts.len() as u32);
+        for (zv1, zv2) in z.ErrCounts.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::AppendInt(o, (*zv2) as i64);
         }

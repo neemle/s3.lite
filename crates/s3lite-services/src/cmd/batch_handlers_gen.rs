@@ -7,8 +7,8 @@ use crate::prelude::*;
 impl BatchJobPrefix {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, (&self.0).len() as u32);
-        for zv1 in (&self.0).iter() {
+        o = msgp::AppendArrayHeader(o, self.0.len() as u32);
+        for zv1 in self.0.iter() {
             o = msgp::AppendString(o, zv1);
         }
         Ok(o)
@@ -47,28 +47,28 @@ impl BatchJobRequest {
         o = msgp::AppendString(o, "Started");
         o = msgp::AppendGoTime(o, (*(&z.Started)).clone());
         o = msgp::AppendString(o, "Replicate");
-        match (&z.Replicate).as_ref() {
+        match z.Replicate.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
             }
         }
         o = msgp::AppendString(o, "KeyRotate");
-        match (&z.KeyRotate).as_ref() {
+        match z.KeyRotate.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv2) => {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
             }
         }
         o = msgp::AppendString(o, "Expire");
-        match (&z.Expire).as_ref() {
+        match z.Expire.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv3) => {
             o = msgp::Wrap(zv3.MarshalMsg(o), &[])?;
             }
         }
         o = msgp::AppendString(o, "Submitter");
-        match (&z.Submitter).as_ref() {
+        match z.Submitter.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv4) => {
             o = msgp::Wrap(zv4.MarshalMsg(o), &[])?;

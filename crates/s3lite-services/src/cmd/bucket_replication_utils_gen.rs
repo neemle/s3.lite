@@ -13,8 +13,8 @@ impl BucketReplicationResyncStatus {
         o = msgp::AppendString(o, "v");
         o = msgp::AppendInt(o, (*(&z.Version)) as i64);
         o = msgp::AppendString(o, "brs");
-        o = msgp::AppendMapHeader(o, (&z.TargetsMap).len() as u32);
-        for (zv1, zv2) in (&z.TargetsMap).iter() {
+        o = msgp::AppendMapHeader(o, z.TargetsMap.len() as u32);
+        for (zv1, zv2) in z.TargetsMap.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
@@ -83,8 +83,8 @@ impl MRFReplicateEntries {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "e");
-        o = msgp::AppendMapHeader(o, (&z.Entries).len() as u32);
-        for (zv1, zv2) in (&z.Entries).iter() {
+        o = msgp::AppendMapHeader(o, z.Entries.len() as u32);
+        for (zv1, zv2) in z.Entries.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
@@ -309,8 +309,8 @@ impl ResyncTargetsInfo {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "Targets");
-        o = msgp::AppendArrayHeader(o, (&z.Targets).len() as u32);
-        for zv1 in (&z.Targets).iter() {
+        o = msgp::AppendArrayHeader(o, z.Targets.len() as u32);
+        for zv1 in z.Targets.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         Ok(o)
@@ -363,7 +363,7 @@ impl TargetReplicationResyncStatus {
         o = msgp::AppendString(o, "rdt");
         o = msgp::AppendGoTime(o, (*(&z.ResyncBeforeDate)).clone());
         o = msgp::AppendString(o, "rst");
-        o = msgp::Wrap((&z.ResyncStatus).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.ResyncStatus.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "fs");
         o = msgp::AppendInt64(o, (*(&z.FailedSize)) as i64);
         o = msgp::AppendString(o, "frc");

@@ -56,7 +56,7 @@ async fn uploadObject(
     stopFn: Arc<dyn Fn(i64, Option<&Error>) + Send + Sync>,
 ) {
     let opts = s3c::PutObjectOptions {
-        ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
+        ContentType: mimedb::TypeByExtension(pathx::ext(&object)),
         DisableContentSha256: true,
         Checksum: s3c::ChecksumFullObjectCRC32C,
         ..Default::default()

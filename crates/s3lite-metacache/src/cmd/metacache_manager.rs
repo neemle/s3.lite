@@ -234,6 +234,6 @@ impl MetacachePeer for LocalMetacachePeer {
     }
 
     async fn GetMetacacheListing(&self, ctx: &Ctx, o: listPathOptions) -> Result<metacache> {
-        Ok((&self.0.getBucket(ctx, &o.Bucket).await).findCache(o))
+        Ok(self.0.getBucket(ctx, &o.Bucket).await.findCache(o))
     }
 }

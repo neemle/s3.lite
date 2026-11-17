@@ -59,11 +59,11 @@ impl BatchJobReplicateFlags {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 3);
         o = msgp::AppendString(o, "Filter");
-        o = msgp::Wrap((&z.Filter).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Filter.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Notify");
-        o = msgp::Wrap((&z.Notify).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Notify.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Retry");
-        o = msgp::Wrap((&z.Retry).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Retry.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -117,19 +117,19 @@ impl BatchJobReplicateSource {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 7);
         o = msgp::AppendString(o, "Type");
-        o = msgp::Wrap((&z.Type).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Type.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Bucket");
         o = msgp::AppendString(o, (&z.Bucket));
         o = msgp::AppendString(o, "Prefix");
-        o = msgp::Wrap((&z.Prefix).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Prefix.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Endpoint");
         o = msgp::AppendString(o, (&z.Endpoint));
         o = msgp::AppendString(o, "Path");
         o = msgp::AppendString(o, (&z.Path));
         o = msgp::AppendString(o, "Creds");
-        o = msgp::Wrap((&z.Creds).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Creds.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Snowball");
-        o = msgp::Wrap((&z.Snowball).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Snowball.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -185,7 +185,7 @@ impl BatchJobReplicateTarget {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 6);
         o = msgp::AppendString(o, "Type");
-        o = msgp::Wrap((&z.Type).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Type.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Bucket");
         o = msgp::AppendString(o, (&z.Bucket));
         o = msgp::AppendString(o, "Prefix");
@@ -195,7 +195,7 @@ impl BatchJobReplicateTarget {
         o = msgp::AppendString(o, "Path");
         o = msgp::AppendString(o, (&z.Path));
         o = msgp::AppendString(o, "Creds");
-        o = msgp::Wrap((&z.Creds).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Creds.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -252,11 +252,11 @@ impl BatchJobReplicateV1 {
         o = msgp::AppendString(o, "APIVersion");
         o = msgp::AppendString(o, (&z.APIVersion));
         o = msgp::AppendString(o, "Flags");
-        o = msgp::Wrap((&z.Flags).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Flags.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Target");
-        o = msgp::Wrap((&z.Target).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Target.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Source");
-        o = msgp::Wrap((&z.Source).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Source.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -307,13 +307,13 @@ impl BatchReplicateFilter {
         o = msgp::AppendString(o, "CreatedBefore");
         o = msgp::AppendGoTime(o, (*(&z.CreatedBefore)).clone());
         o = msgp::AppendString(o, "Tags");
-        o = msgp::AppendArrayHeader(o, (&z.Tags).len() as u32);
-        for zv1 in (&z.Tags).iter() {
+        o = msgp::AppendArrayHeader(o, z.Tags.len() as u32);
+        for zv1 in z.Tags.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Metadata");
-        o = msgp::AppendArrayHeader(o, (&z.Metadata).len() as u32);
-        for zv2 in (&z.Metadata).iter() {
+        o = msgp::AppendArrayHeader(o, z.Metadata.len() as u32);
+        for zv2 in z.Metadata.iter() {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         Ok(o)

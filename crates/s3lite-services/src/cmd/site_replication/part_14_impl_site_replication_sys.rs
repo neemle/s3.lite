@@ -279,7 +279,7 @@ impl SiteReplicationSys {
             }
             info.UserPolicies = GoMap::make();
             let mut addPolicy = |t: IAMUserType, mp: &MappedPolicyMap| {
-                for (k, mp) in snapshot(&mp) {
+                for (k, mp) in snapshot(mp) {
                     info.UserPolicies.insert(
                         k.clone(),
                         madmin::SRPolicyMapping {

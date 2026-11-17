@@ -55,13 +55,13 @@ impl healingTracker {
         o = msgp::AppendString(o, "ResumeBytesSkipped");
         o = msgp::AppendUint64(o, (*(&z.ResumeBytesSkipped)) as u64);
         o = msgp::AppendString(o, "QueuedBuckets");
-        o = msgp::AppendArrayHeader(o, (&z.QueuedBuckets).len() as u32);
-        for zv1 in (&z.QueuedBuckets).iter() {
+        o = msgp::AppendArrayHeader(o, z.QueuedBuckets.len() as u32);
+        for zv1 in z.QueuedBuckets.iter() {
             o = msgp::AppendString(o, zv1);
         }
         o = msgp::AppendString(o, "HealedBuckets");
-        o = msgp::AppendArrayHeader(o, (&z.HealedBuckets).len() as u32);
-        for zv2 in (&z.HealedBuckets).iter() {
+        o = msgp::AppendArrayHeader(o, z.HealedBuckets.len() as u32);
+        for zv2 in z.HealedBuckets.iter() {
             o = msgp::AppendString(o, zv2);
         }
         o = msgp::AppendString(o, "HealID");

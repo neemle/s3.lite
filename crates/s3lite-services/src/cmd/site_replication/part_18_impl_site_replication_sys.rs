@@ -196,7 +196,7 @@ impl SiteReplicationSys {
             }
             if missingB.len() > 0 {
                 // configure replication from current cluster to other clusters
-                if let Err(err) = self.PeerBucketConfigureReplHandler(&self.deps().repl, bucket).await {
+                if let Err(err) = self.PeerBucketConfigureReplHandler(self.deps().repl, bucket).await {
                     return state.annotateErr(configureReplication, Err(err));
                 }
             }

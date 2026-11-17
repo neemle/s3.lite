@@ -345,7 +345,7 @@ impl erasureObjects {
 
             // Guess content-type from the extension if possible.
             if userDefined.get("content-type").cloned().unwrap_or_default() == "" {
-                userDefined.insert("content-type".to_string(), mimedb::TypeByExtension(&crate::domain::kernel::pathx::ext(object)));
+                userDefined.insert("content-type".to_string(), mimedb::TypeByExtension(crate::domain::kernel::pathx::ext(object)));
             }
 
             // if storageClass is standard no need to save it as part of metadata.

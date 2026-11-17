@@ -25,13 +25,13 @@ impl PoolDecommissionInfo {
         o = msgp::AppendString(o, "cnl");
         o = msgp::AppendBool(o, *(&z.Canceled));
         o = msgp::AppendString(o, "bkts");
-        o = msgp::AppendArrayHeader(o, (&z.QueuedBuckets).len() as u32);
-        for zv1 in (&z.QueuedBuckets).iter() {
+        o = msgp::AppendArrayHeader(o, z.QueuedBuckets.len() as u32);
+        for zv1 in z.QueuedBuckets.iter() {
             o = msgp::AppendString(o, zv1);
         }
         o = msgp::AppendString(o, "dbkts");
-        o = msgp::AppendArrayHeader(o, (&z.DecommissionedBuckets).len() as u32);
-        for zv2 in (&z.DecommissionedBuckets).iter() {
+        o = msgp::AppendArrayHeader(o, z.DecommissionedBuckets.len() as u32);
+        for zv2 in z.DecommissionedBuckets.iter() {
             o = msgp::AppendString(o, zv2);
         }
         o = msgp::AppendString(o, "bkt");
@@ -184,7 +184,7 @@ impl PoolStatus {
         o = msgp::AppendString(o, "lu");
         o = msgp::AppendGoTime(o, (*(&z.LastUpdate)).clone());
         o = msgp::AppendString(o, "dec");
-        match (&z.Decommission).as_ref() {
+        match z.Decommission.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
@@ -279,8 +279,8 @@ impl poolMeta {
         o = msgp::AppendString(o, "v");
         o = msgp::AppendInt(o, (*(&z.Version)) as i64);
         o = msgp::AppendString(o, "pls");
-        o = msgp::AppendArrayHeader(o, (&z.Pools).len() as u32);
-        for zv1 in (&z.Pools).iter() {
+        o = msgp::AppendArrayHeader(o, z.Pools.len() as u32);
+        for zv1 in z.Pools.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         Ok(o)

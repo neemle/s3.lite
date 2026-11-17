@@ -47,7 +47,7 @@ impl rebalanceInfo {
         o = msgp::AppendString(o, "stopTs");
         o = msgp::AppendGoTime(o, (*(&z.EndTime)).clone());
         o = msgp::AppendString(o, "status");
-        o = msgp::Wrap((&z.Status).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Status.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -95,8 +95,8 @@ impl rebalanceMeta {
         o = msgp::AppendString(o, "pf");
         o = msgp::AppendFloat64(o, *(&z.PercentFreeGoal) as f64);
         o = msgp::AppendString(o, "rss");
-        o = msgp::AppendArrayHeader(o, (&z.PoolStats).len() as u32);
-        for zv1 in (&z.PoolStats).iter() {
+        o = msgp::AppendArrayHeader(o, z.PoolStats.len() as u32);
+        for zv1 in z.PoolStats.iter() {
             match zv1.as_ref() {
                 None => { o = msgp::AppendNil(o); }
                 Some(zv2) => {
@@ -215,13 +215,13 @@ impl rebalanceStats {
         o = msgp::AppendString(o, "ic");
         o = msgp::AppendUint64(o, (*(&z.InitCapacity)) as u64);
         o = msgp::AppendString(o, "bus");
-        o = msgp::AppendArrayHeader(o, (&z.Buckets).len() as u32);
-        for zv1 in (&z.Buckets).iter() {
+        o = msgp::AppendArrayHeader(o, z.Buckets.len() as u32);
+        for zv1 in z.Buckets.iter() {
             o = msgp::AppendString(o, zv1);
         }
         o = msgp::AppendString(o, "rbs");
-        o = msgp::AppendArrayHeader(o, (&z.RebalancedBuckets).len() as u32);
-        for zv2 in (&z.RebalancedBuckets).iter() {
+        o = msgp::AppendArrayHeader(o, z.RebalancedBuckets.len() as u32);
+        for zv2 in z.RebalancedBuckets.iter() {
             o = msgp::AppendString(o, zv2);
         }
         o = msgp::AppendString(o, "bu");
@@ -237,7 +237,7 @@ impl rebalanceStats {
         o = msgp::AppendString(o, "par");
         o = msgp::AppendBool(o, *(&z.Participating));
         o = msgp::AppendString(o, "inf");
-        o = msgp::Wrap((&z.Info).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Info.MarshalMsg(o), &[])?;
         Ok(o)
     }
 

@@ -113,7 +113,7 @@ impl erasureServerPools {
             err = None;
             match &rpc {
                 None => {
-                    let resp = (&z.deps.metacache.getBucket(ctx, &o.Bucket).await).findCache(o.clone());
+                    let resp = z.deps.metacache.getBucket(ctx, &o.Bucket).await.findCache(o.clone());
                     c = Some(resp);
                 }
                 Some(rpc) => {

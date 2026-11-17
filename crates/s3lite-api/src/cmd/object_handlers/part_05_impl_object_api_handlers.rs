@@ -173,7 +173,7 @@ pub async fn getRemoteInstanceClient(app: &AppState, r: &Request, host: &str) ->
         MaxRetries: s3client::NoRetries,
         ..Default::default()
     })?;
-    core.SetAppInfo(federatedInternalAppName, &ReleaseTag);
+    core.SetAppInfo(federatedInternalAppName, ReleaseTag);
     Ok(core)
 }
 

@@ -319,7 +319,7 @@ pub fn compareSignatureV2(sig1: &str, sig2: &str) -> bool {
         Ok(s) => s,
         Err(_) => return false,
     };
-    bool::from((&signature1).ct_eq(&signature2))
+    bool::from(signature1.ct_eq(&signature2))
 }
 
 // Return canonical headers.

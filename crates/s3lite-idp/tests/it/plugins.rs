@@ -294,7 +294,7 @@ async fn authz_lookup_needs_no_http_settings_and_honours_enable_http2() {
     assert_eq!(srv.requests().len(), 1, "validated once");
     let s = cfg(&[&format!("policy_plugin url={} enable_http2=maybe", srv.base())]);
     assert!(authz::LookupConfig(&s, None).await.is_err());
-    assert!(authz::Enabled(&cfg(&[&format!("policy_plugin url={}", srv.base())]).kv(config::PolicyPluginSubSys, "_")));
+    assert!(authz::Enabled(cfg(&[&format!("policy_plugin url={}", srv.base())]).kv(config::PolicyPluginSubSys, "_")));
 }
 
 #[tokio::test]
@@ -353,7 +353,7 @@ fn opa_legacy_settings_are_written_into_the_policy_opa_sub_system() {
     let kv = s.kv(config::PolicyOPASubSys, "_");
     assert_eq!(kv.Get("url"), "http://opa:8181/v1/data/x");
     assert_eq!(kv.Get("auth_token"), "t");
-    assert!(opa::Enabled(&kv));
+    assert!(opa::Enabled(kv));
 }
 
 // --------------------------------------------------------------------------------------------------------------

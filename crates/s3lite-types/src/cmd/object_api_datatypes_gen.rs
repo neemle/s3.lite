@@ -73,8 +73,8 @@ impl CompleteMultipartUpload {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "Parts");
-        o = msgp::AppendArrayHeader(o, (&z.Parts).len() as u32);
-        for zv1 in (&z.Parts).iter() {
+        o = msgp::AppendArrayHeader(o, z.Parts.len() as u32);
+        for zv1 in z.Parts.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         Ok(o)
@@ -276,8 +276,8 @@ impl ListMultipartsInfo {
         o = msgp::AppendString(o, "IsTruncated");
         o = msgp::AppendBool(o, *(&z.IsTruncated));
         o = msgp::AppendString(o, "Uploads");
-        o = msgp::AppendArrayHeader(o, (&z.Uploads).len() as u32);
-        for zv1 in (&z.Uploads).iter() {
+        o = msgp::AppendArrayHeader(o, z.Uploads.len() as u32);
+        for zv1 in z.Uploads.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Prefix");
@@ -285,8 +285,8 @@ impl ListMultipartsInfo {
         o = msgp::AppendString(o, "Delimiter");
         o = msgp::AppendString(o, (&z.Delimiter));
         o = msgp::AppendString(o, "CommonPrefixes");
-        o = msgp::AppendArrayHeader(o, (&z.CommonPrefixes).len() as u32);
-        for zv2 in (&z.CommonPrefixes).iter() {
+        o = msgp::AppendArrayHeader(o, z.CommonPrefixes.len() as u32);
+        for zv2 in z.CommonPrefixes.iter() {
             o = msgp::AppendString(o, zv2);
         }
         o = msgp::AppendString(o, "EncodingType");
@@ -400,13 +400,13 @@ impl ListObjectVersionsInfo {
         o = msgp::AppendString(o, "NextVersionIDMarker");
         o = msgp::AppendString(o, (&z.NextVersionIDMarker));
         o = msgp::AppendString(o, "Objects");
-        o = msgp::AppendArrayHeader(o, (&z.Objects).len() as u32);
-        for zv1 in (&z.Objects).iter() {
+        o = msgp::AppendArrayHeader(o, z.Objects.len() as u32);
+        for zv1 in z.Objects.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Prefixes");
-        o = msgp::AppendArrayHeader(o, (&z.Prefixes).len() as u32);
-        for zv2 in (&z.Prefixes).iter() {
+        o = msgp::AppendArrayHeader(o, z.Prefixes.len() as u32);
+        for zv2 in z.Prefixes.iter() {
             o = msgp::AppendString(o, zv2);
         }
         Ok(o)
@@ -486,13 +486,13 @@ impl ListObjectsInfo {
         o = msgp::AppendString(o, "NextMarker");
         o = msgp::AppendString(o, (&z.NextMarker));
         o = msgp::AppendString(o, "Objects");
-        o = msgp::AppendArrayHeader(o, (&z.Objects).len() as u32);
-        for zv1 in (&z.Objects).iter() {
+        o = msgp::AppendArrayHeader(o, z.Objects.len() as u32);
+        for zv1 in z.Objects.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Prefixes");
-        o = msgp::AppendArrayHeader(o, (&z.Prefixes).len() as u32);
-        for zv2 in (&z.Prefixes).iter() {
+        o = msgp::AppendArrayHeader(o, z.Prefixes.len() as u32);
+        for zv2 in z.Prefixes.iter() {
             o = msgp::AppendString(o, zv2);
         }
         Ok(o)
@@ -569,13 +569,13 @@ impl ListObjectsV2Info {
         o = msgp::AppendString(o, "NextContinuationToken");
         o = msgp::AppendString(o, (&z.NextContinuationToken));
         o = msgp::AppendString(o, "Objects");
-        o = msgp::AppendArrayHeader(o, (&z.Objects).len() as u32);
-        for zv1 in (&z.Objects).iter() {
+        o = msgp::AppendArrayHeader(o, z.Objects.len() as u32);
+        for zv1 in z.Objects.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Prefixes");
-        o = msgp::AppendArrayHeader(o, (&z.Prefixes).len() as u32);
-        for zv2 in (&z.Prefixes).iter() {
+        o = msgp::AppendArrayHeader(o, z.Prefixes.len() as u32);
+        for zv2 in z.Prefixes.iter() {
             o = msgp::AppendString(o, zv2);
         }
         Ok(o)
@@ -667,13 +667,13 @@ impl ListPartsInfo {
         o = msgp::AppendString(o, "IsTruncated");
         o = msgp::AppendBool(o, *(&z.IsTruncated));
         o = msgp::AppendString(o, "Parts");
-        o = msgp::AppendArrayHeader(o, (&z.Parts).len() as u32);
-        for zv1 in (&z.Parts).iter() {
+        o = msgp::AppendArrayHeader(o, z.Parts.len() as u32);
+        for zv1 in z.Parts.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "UserDefined");
-        o = msgp::AppendMapHeader(o, (&z.UserDefined).len() as u32);
-        for (zv2, zv3) in (&z.UserDefined).iter() {
+        o = msgp::AppendMapHeader(o, z.UserDefined.len() as u32);
+        for (zv2, zv3) in z.UserDefined.iter() {
             o = msgp::AppendString(o, zv2);
             o = msgp::AppendString(o, zv3);
         }
@@ -801,8 +801,8 @@ impl MultipartInfo {
         o = msgp::AppendString(o, "Initiated");
         o = msgp::AppendGoTime(o, (*(&z.Initiated)).clone());
         o = msgp::AppendString(o, "UserDefined");
-        o = msgp::AppendMapHeader(o, (&z.UserDefined).len() as u32);
-        for (zv1, zv2) in (&z.UserDefined).iter() {
+        o = msgp::AppendMapHeader(o, z.UserDefined.len() as u32);
+        for (zv1, zv2) in z.UserDefined.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::AppendString(o, zv2);
         }
@@ -930,7 +930,7 @@ impl ObjectInfo {
         o = msgp::AppendString(o, "Size");
         o = msgp::AppendInt64(o, (*(&z.Size)) as i64);
         o = msgp::AppendString(o, "ActualSize");
-        match (&z.ActualSize).as_ref() {
+        match z.ActualSize.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::AppendInt64(o, (*zv1) as i64);
@@ -947,7 +947,7 @@ impl ObjectInfo {
         o = msgp::AppendString(o, "DeleteMarker");
         o = msgp::AppendBool(o, *(&z.DeleteMarker));
         o = msgp::AppendString(o, "TransitionedObject");
-        o = msgp::Wrap((&z.TransitionedObject).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.TransitionedObject.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "RestoreExpires");
         o = msgp::AppendGoTime(o, (*(&z.RestoreExpires)).clone());
         o = msgp::AppendString(o, "RestoreOngoing");
@@ -965,18 +965,18 @@ impl ObjectInfo {
         o = msgp::AppendString(o, "ReplicationStatusInternal");
         o = msgp::AppendString(o, (&z.ReplicationStatusInternal));
         o = msgp::AppendString(o, "ReplicationStatus");
-        o = msgp::AppendString(o, (&((&z.ReplicationStatus)).0));
+        o = msgp::AppendString(o, (&z.ReplicationStatus.0));
         o = msgp::AppendString(o, "UserDefined");
-        o = msgp::AppendMapHeader(o, (&z.UserDefined).len() as u32);
-        for (zv2, zv3) in (&z.UserDefined).iter() {
+        o = msgp::AppendMapHeader(o, z.UserDefined.len() as u32);
+        for (zv2, zv3) in z.UserDefined.iter() {
             o = msgp::AppendString(o, zv2);
             o = msgp::AppendString(o, zv3);
         }
         o = msgp::AppendString(o, "UserTags");
         o = msgp::AppendString(o, (&z.UserTags));
         o = msgp::AppendString(o, "Parts");
-        o = msgp::AppendArrayHeader(o, (&z.Parts).len() as u32);
-        for zv4 in (&z.Parts).iter() {
+        o = msgp::AppendArrayHeader(o, z.Parts.len() as u32);
+        for zv4 in z.Parts.iter() {
             o = msgp::Wrap(zv4.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "metadataOnly");
@@ -992,7 +992,7 @@ impl ObjectInfo {
         o = msgp::AppendString(o, "VersionPurgeStatusInternal");
         o = msgp::AppendString(o, (&z.VersionPurgeStatusInternal));
         o = msgp::AppendString(o, "VersionPurgeStatus");
-        o = msgp::AppendString(o, (&((&z.VersionPurgeStatus)).0));
+        o = msgp::AppendString(o, (&z.VersionPurgeStatus.0));
         o = msgp::AppendString(o, "replicationDecision");
         o = msgp::AppendString(o, (&z.replicationDecision));
         o = msgp::AppendString(o, "NumVersions");
@@ -1364,19 +1364,19 @@ impl ReplicateObjectInfo {
         o = msgp::AppendString(o, "SSEC");
         o = msgp::AppendBool(o, *(&z.SSEC));
         o = msgp::AppendString(o, "ReplicationStatus");
-        o = msgp::AppendString(o, (&((&z.ReplicationStatus)).0));
+        o = msgp::AppendString(o, (&z.ReplicationStatus.0));
         o = msgp::AppendString(o, "ReplicationStatusInternal");
         o = msgp::AppendString(o, (&z.ReplicationStatusInternal));
         o = msgp::AppendString(o, "VersionPurgeStatusInternal");
         o = msgp::AppendString(o, (&z.VersionPurgeStatusInternal));
         o = msgp::AppendString(o, "VersionPurgeStatus");
-        o = msgp::AppendString(o, (&((&z.VersionPurgeStatus)).0));
+        o = msgp::AppendString(o, (&z.VersionPurgeStatus.0));
         o = msgp::AppendString(o, "ReplicationState");
-        o = msgp::Wrap((&z.ReplicationState).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.ReplicationState.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "DeleteMarker");
         o = msgp::AppendBool(o, *(&z.DeleteMarker));
         o = msgp::AppendString(o, "OpType");
-        o = msgp::AppendInt32(o, (*(&((&z.OpType)).0)) as i32);
+        o = msgp::AppendInt32(o, (*(&z.OpType.0)) as i32);
         o = msgp::AppendString(o, "EventType");
         o = msgp::AppendString(o, (&z.EventType));
         o = msgp::AppendString(o, "RetryCount");
@@ -1384,20 +1384,20 @@ impl ReplicateObjectInfo {
         o = msgp::AppendString(o, "ResetID");
         o = msgp::AppendString(o, (&z.ResetID));
         o = msgp::AppendString(o, "Dsc");
-        o = msgp::Wrap((&z.Dsc).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Dsc.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "ExistingObjResync");
-        o = msgp::Wrap((&z.ExistingObjResync).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.ExistingObjResync.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "TargetArn");
         o = msgp::AppendString(o, (&z.TargetArn));
         o = msgp::AppendString(o, "TargetStatuses");
-        o = msgp::AppendMapHeader(o, (&z.TargetStatuses).len() as u32);
-        for (zv1, zv2) in (&z.TargetStatuses).iter() {
+        o = msgp::AppendMapHeader(o, z.TargetStatuses.len() as u32);
+        for (zv1, zv2) in z.TargetStatuses.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::AppendString(o, (&(zv2).0));
         }
         o = msgp::AppendString(o, "TargetPurgeStatuses");
-        o = msgp::AppendMapHeader(o, (&z.TargetPurgeStatuses).len() as u32);
-        for (zv3, zv4) in (&z.TargetPurgeStatuses).iter() {
+        o = msgp::AppendMapHeader(o, z.TargetPurgeStatuses.len() as u32);
+        for (zv3, zv4) in z.TargetPurgeStatuses.iter() {
             o = msgp::AppendString(o, zv3);
             o = msgp::AppendString(o, (&(zv4).0));
         }

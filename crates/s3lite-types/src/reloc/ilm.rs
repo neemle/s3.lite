@@ -261,7 +261,7 @@ pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
             if expiryTokens[0].trim() != "expiry-date" {
                 return Err(anyhow!("x-amz-restore header malformed"));
             }
-            let expiry = match amztime::ParseHeader(&expiryTokens[1].trim_matches('"')) {
+            let expiry = match amztime::ParseHeader(expiryTokens[1].trim_matches('"')) {
                 Ok(e) => e,
                 Err(_) => return Err(anyhow!("x-amz-restore header malformed")),
             };

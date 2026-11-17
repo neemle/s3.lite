@@ -11,7 +11,7 @@ impl BatchJobKeyRotateEncryption {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 3);
         o = msgp::AppendString(o, "Type");
-        o = msgp::Wrap((&z.Type).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Type.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Key");
         o = msgp::AppendString(o, (&z.Key));
         o = msgp::AppendString(o, "Context");
@@ -57,11 +57,11 @@ impl BatchJobKeyRotateFlags {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 3);
         o = msgp::AppendString(o, "Filter");
-        o = msgp::Wrap((&z.Filter).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Filter.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Notify");
-        o = msgp::Wrap((&z.Notify).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Notify.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Retry");
-        o = msgp::Wrap((&z.Retry).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Retry.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -101,13 +101,13 @@ impl BatchJobKeyRotateV1 {
         o = msgp::AppendString(o, "APIVersion");
         o = msgp::AppendString(o, (&z.APIVersion));
         o = msgp::AppendString(o, "Flags");
-        o = msgp::Wrap((&z.Flags).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Flags.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Bucket");
         o = msgp::AppendString(o, (&z.Bucket));
         o = msgp::AppendString(o, "Prefix");
         o = msgp::AppendString(o, (&z.Prefix));
         o = msgp::AppendString(o, "Encryption");
-        o = msgp::Wrap((&z.Encryption).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Encryption.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -165,13 +165,13 @@ impl BatchKeyRotateFilter {
         o = msgp::AppendString(o, "CreatedBefore");
         o = msgp::AppendGoTime(o, (*(&z.CreatedBefore)).clone());
         o = msgp::AppendString(o, "Tags");
-        o = msgp::AppendArrayHeader(o, (&z.Tags).len() as u32);
-        for zv1 in (&z.Tags).iter() {
+        o = msgp::AppendArrayHeader(o, z.Tags.len() as u32);
+        for zv1 in z.Tags.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Metadata");
-        o = msgp::AppendArrayHeader(o, (&z.Metadata).len() as u32);
-        for zv2 in (&z.Metadata).iter() {
+        o = msgp::AppendArrayHeader(o, z.Metadata.len() as u32);
+        for zv2 in z.Metadata.iter() {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "KMSKeyID");

@@ -94,7 +94,7 @@ pub fn getModTime(path: &str) -> Result<Timestamp> {
 // is official s3.lite version, parsed version is returned else s3.lite
 // binary's mod time is returned.
 pub fn GetCurrentReleaseTime() -> Result<Timestamp> {
-    if let Ok(releaseTime) = srvVersionToReleaseTime(&Version) {
+    if let Ok(releaseTime) = srvVersionToReleaseTime(Version) {
         return Ok(releaseTime);
     }
 

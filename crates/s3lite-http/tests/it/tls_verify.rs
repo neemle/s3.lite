@@ -13,15 +13,15 @@ const CA2: &[u8] = include_bytes!("../fixtures/go_tls/ca2.pem");
 
 fn roots(ca: &[u8]) -> rustls::RootCertStore {
     let mut r = rustls::RootCertStore::empty();
-    for c in CertificateDer::pem_slice_iter(&ca) {
+    for c in CertificateDer::pem_slice_iter(ca) {
         r.add(c.unwrap()).unwrap();
     }
     r
 }
 
 fn server(crt: &[u8], key: &[u8]) -> Arc<rustls::ServerConfig> {
-    let certs = CertificateDer::pem_slice_iter(&crt).collect::<Result<Vec<_>, _>>().unwrap();
-    let key = PrivateKeyDer::from_pem_slice(&key).unwrap();
+    let certs = CertificateDer::pem_slice_iter(crt).collect::<Result<Vec<_>, _>>().unwrap();
+    let key = PrivateKeyDer::from_pem_slice(key).unwrap();
     let p = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let b = rustls::ServerConfig::builder_with_provider(p).with_safe_default_protocol_versions().unwrap();
     Arc::new(b.with_no_client_auth().with_single_cert(certs, key).unwrap())

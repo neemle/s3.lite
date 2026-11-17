@@ -13,20 +13,20 @@ impl SRStatus {
         o = msgp::AppendString(o, "ReplicatedSize");
         o = msgp::AppendInt64(o, (*(&z.ReplicatedSize)) as i64);
         o = msgp::AppendString(o, "Failed");
-        o = msgp::Wrap((&z.Failed).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Failed.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "ReplicatedCount");
         o = msgp::AppendInt64(o, (*(&z.ReplicatedCount)) as i64);
         o = msgp::AppendString(o, "Latency");
-        o = msgp::Wrap((&z.Latency).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Latency.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "lt");
-        match (&z.XferRateLrg).as_ref() {
+        match z.XferRateLrg.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
             }
         }
         o = msgp::AppendString(o, "st");
-        match (&z.XferRateSml).as_ref() {
+        match z.XferRateSml.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv2) => {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;

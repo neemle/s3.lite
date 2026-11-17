@@ -15,16 +15,16 @@ impl ReplQNodeStats {
         o = msgp::AppendString(o, "Uptime");
         o = msgp::AppendInt64(o, (*(&z.Uptime)) as i64);
         o = msgp::AppendString(o, "ActiveWorkers");
-        o = msgp::Wrap((&z.ActiveWorkers).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.ActiveWorkers.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "XferStats");
-        o = msgp::AppendMapHeader(o, (&z.XferStats).len() as u32);
-        for (zv1, zv2) in (&z.XferStats).iter() {
+        o = msgp::AppendMapHeader(o, z.XferStats.len() as u32);
+        for (zv1, zv2) in z.XferStats.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "TgtXferStats");
-        o = msgp::AppendMapHeader(o, (&z.TgtXferStats).len() as u32);
-        for (zv3, zv4) in (&z.TgtXferStats).iter() {
+        o = msgp::AppendMapHeader(o, z.TgtXferStats.len() as u32);
+        for (zv3, zv4) in z.TgtXferStats.iter() {
             o = msgp::AppendString(o, zv3);
             o = msgp::AppendMapHeader(o, zv4.len() as u32);
             for (zv5, zv6) in zv4.iter() {
@@ -33,9 +33,9 @@ impl ReplQNodeStats {
             }
         }
         o = msgp::AppendString(o, "QStats");
-        o = msgp::Wrap((&z.QStats).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.QStats.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "MRFStats");
-        o = msgp::Wrap((&z.MRFStats).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.MRFStats.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -134,7 +134,7 @@ impl ReplicationLatency {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "UploadHistogram");
-        o = msgp::Wrap((&z.UploadHistogram).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.UploadHistogram.MarshalMsg(o), &[])?;
         Ok(o)
     }
 
@@ -166,8 +166,8 @@ impl ReplicationQueueStats {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Nodes");
-        o = msgp::AppendArrayHeader(o, (&z.Nodes).len() as u32);
-        for zv1 in (&z.Nodes).iter() {
+        o = msgp::AppendArrayHeader(o, z.Nodes.len() as u32);
+        for zv1 in z.Nodes.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "Uptime");

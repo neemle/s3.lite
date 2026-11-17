@@ -620,9 +620,9 @@ pub fn getUserAgent(mode: impl AsRef<str>) -> String {
         uaAppend("; ", "source");
     }
 
-    uaAppend(" ", &Version);
-    uaAppend(" ", &ReleaseTag);
-    uaAppend(" ", &CommitID);
+    uaAppend(" ", Version);
+    uaAppend(" ", ReleaseTag);
+    uaAppend(" ", CommitID);
     if IsDCOS() {
         let universePkgVersion = env::Get("MARATHON_APP_LABEL_DCOS_PACKAGE_VERSION", "");
         // On DC/OS environment try to the get universe package version.
@@ -1439,7 +1439,7 @@ pub fn getHelmVersion(helmInfoFilePath: &str) -> String {
 // IsSourceBuild - returns if this binary is a non-official build from
 // source code.
 pub fn IsSourceBuild() -> bool {
-    let err = srvVersionToReleaseTime(&Version).err();
+    let err = srvVersionToReleaseTime(Version).err();
     err.is_some()
 }
 

@@ -43,7 +43,7 @@ impl adminAPIHandlers {
         let objectAPI = objectAPI.unwrap();
 
         if !self.app.cfg.api_config.permitRootAccess() {
-            let (rd, wr) = isAllowedRWAccess(self.app, r, &creds, &globalObjectPerfBucket).await;
+            let (rd, wr) = isAllowedRWAccess(self.app, r, &creds, globalObjectPerfBucket).await;
             if !rd || !wr {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, anyhow::Error::from(AdminError {
                     Code: "XMinioSpeedtestInsufficientPermissions".to_string(),
@@ -219,7 +219,7 @@ pub async fn makeObjectPerfBucket(app: &'static AppState, ctx: &Ctx, objectAPI: 
 
 pub async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn ObjectLayer) {
     // Go ignores the DeleteBucket result here.
-    let _ = objectAPI.DeleteBucket(&Ctx::background(), &globalObjectPerfBucket, DeleteBucketOptions {
+    let _ = objectAPI.DeleteBucket(&Ctx::background(), globalObjectPerfBucket, DeleteBucketOptions {
         Force: true,
         SRDeleteOp: getSRBucketDeleteOp(app.repl.site_replication_sys.isEnabled()),
         ..Default::default()

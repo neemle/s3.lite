@@ -213,7 +213,7 @@ impl ftpDriver {
         let clnt = self.getSrvClient(user).await?;
 
         let opts = s3_client::PutObjectOptions {
-            ContentType: mimedb::TypeByExtension(&pathx::ext(&object)),
+            ContentType: mimedb::TypeByExtension(pathx::ext(&object)),
             DisableContentSha256: true,
             Checksum: s3_client::ChecksumFullObjectCRC32C,
             ..Default::default()

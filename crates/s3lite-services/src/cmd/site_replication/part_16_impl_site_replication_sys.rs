@@ -287,7 +287,7 @@ impl SiteReplicationSys {
         for bi in buckets.iter() {
             let bucket = bi.Name.clone();
             let info = self
-                .siteReplicationStatus(&repl,
+                .siteReplicationStatus(repl,
                     objAPI,
                     madmin::SRStatusOptions {
                         Entity: madmin::SRBucketEntity,

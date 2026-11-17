@@ -111,7 +111,7 @@ impl lockStats {
         o = msgp::AppendString(o, "LocksAbandoned");
         o = msgp::AppendInt(o, (*(&z.LocksAbandoned)) as i64);
         o = msgp::AppendString(o, "LastCleanup");
-        match (&z.LastCleanup).as_ref() {
+        match z.LastCleanup.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::AppendGoTime(o, (*zv1).clone());

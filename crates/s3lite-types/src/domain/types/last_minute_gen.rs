@@ -55,8 +55,8 @@ impl AccElem {
 impl LastMinuteHistogram {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, (&self.0).len() as u32);
-        for zv1 in (&self.0).iter() {
+        o = msgp::AppendArrayHeader(o, self.0.len() as u32);
+        for zv1 in self.0.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         Ok(o)
@@ -85,8 +85,8 @@ impl lastMinuteLatency {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Totals");
-        o = msgp::AppendArrayHeader(o, (&z.Totals).len() as u32);
-        for zv1 in (&z.Totals).iter() {
+        o = msgp::AppendArrayHeader(o, z.Totals.len() as u32);
+        for zv1 in z.Totals.iter() {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
         }
         o = msgp::AppendString(o, "LastSec");

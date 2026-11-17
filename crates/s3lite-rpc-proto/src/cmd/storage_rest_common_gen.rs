@@ -16,7 +16,7 @@ impl nsScannerOptions {
         o = msgp::AppendString(o, "m");
         o = msgp::AppendInt(o, (*(&z.ScanMode)) as i64);
         o = msgp::AppendString(o, "c");
-        match (&z.Cache).as_ref() {
+        match z.Cache.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
@@ -70,14 +70,14 @@ impl nsScannerResp {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "u");
-        match (&z.Update).as_ref() {
+        match z.Update.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::Wrap(zv1.MarshalMsg(o), &[])?;
             }
         }
         o = msgp::AppendString(o, "f");
-        match (&z.Final).as_ref() {
+        match z.Final.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv2) => {
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;

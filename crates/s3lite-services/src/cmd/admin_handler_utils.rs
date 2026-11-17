@@ -241,7 +241,7 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
                 HTTPStatusCode: StatusBadRequest,
                 ..Default::default()
             };
-        } else if errIsTierPermError(&err) {
+        } else if errIsTierPermError(err) {
             apiErr = APIError {
                 Code: "XMinioAdminTierInsufficientPermissions".to_string(),
                 Description: err.to_string(),
@@ -256,7 +256,7 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
                 ..Default::default()
             };
         } else {
-            apiErr = errorCodes.ToAPIErrWithErr(toAdminAPIErrCode(ctx, &err), Some(&err));
+            apiErr = errorCodes.ToAPIErrWithErr(toAdminAPIErrCode(ctx, err), Some(err));
         }
     }
     apiErr

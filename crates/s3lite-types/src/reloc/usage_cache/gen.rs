@@ -11,8 +11,8 @@ impl allTierStats {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 1);
         o = msgp::AppendString(o, "ts");
-        o = msgp::AppendMapHeader(o, (&z.Tiers).len() as u32);
-        for (zv1, zv2) in (&z.Tiers).iter() {
+        o = msgp::AppendMapHeader(o, z.Tiers.len() as u32);
+        for (zv1, zv2) in z.Tiers.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
@@ -68,8 +68,8 @@ impl currentScannerCycle {
         o = msgp::AppendString(o, "started");
         o = msgp::AppendGoTime(o, (*(&z.started)).clone());
         o = msgp::AppendString(o, "cycleCompleted");
-        o = msgp::AppendArrayHeader(o, (&z.cycleCompleted).len() as u32);
-        for zv1 in (&z.cycleCompleted).iter() {
+        o = msgp::AppendArrayHeader(o, z.cycleCompleted.len() as u32);
+        for zv1 in z.cycleCompleted.iter() {
             o = msgp::AppendGoTime(o, (*zv1).clone());
         }
         Ok(o)
@@ -131,10 +131,10 @@ impl dataUsageCache {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "Info");
-        o = msgp::Wrap((&z.Info).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.Info.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "Cache");
-        o = msgp::AppendMapHeader(o, (&z.Cache).len() as u32);
-        for (zv1, zv2) in (&z.Cache).iter() {
+        o = msgp::AppendMapHeader(o, z.Cache.len() as u32);
+        for (zv1, zv2) in z.Cache.iter() {
             o = msgp::AppendString(o, zv1);
             o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
         }
@@ -247,8 +247,8 @@ impl dataUsageEntry {
         }
         o = msgp::AppendMapHeader(o, zb0001Len);
         o = msgp::AppendString(o, "ch");
-        o = msgp::AppendArrayHeader(o, (&z.Children).len() as u32);
-        for zv1 in (&z.Children).iter() {
+        o = msgp::AppendArrayHeader(o, z.Children.len() as u32);
+        for zv1 in z.Children.iter() {
             o = msgp::AppendString(o, zv1);
         }
         o = msgp::AppendString(o, "sz");
@@ -260,12 +260,12 @@ impl dataUsageEntry {
         o = msgp::AppendString(o, "dms");
         o = msgp::AppendUint64(o, (*(&z.DeleteMarkers)) as u64);
         o = msgp::AppendString(o, "szs");
-        o = msgp::Wrap((&z.ObjSizes).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.ObjSizes.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "vh");
-        o = msgp::Wrap((&z.ObjVersions).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.ObjVersions.MarshalMsg(o), &[])?;
         if !omitAllTierStats {
             o = msgp::AppendString(o, "ats");
-            match (&z.AllTierStats).as_ref() {
+            match z.AllTierStats.as_ref() {
                 None => { o = msgp::AppendNil(o); }
                 Some(zv2) => {
                 o = msgp::Wrap(zv2.MarshalMsg(o), &[])?;
@@ -375,8 +375,8 @@ impl dataUsageHash {
 impl sizeHistogram {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, (&self.0).len() as u32);
-        for zv5 in (&self.0).iter() {
+        o = msgp::AppendArrayHeader(o, self.0.len() as u32);
+        for zv5 in self.0.iter() {
             o = msgp::AppendUint64(o, (*zv5) as u64);
         }
         Ok(o)
@@ -403,8 +403,8 @@ impl sizeHistogram {
 impl sizeHistogramV1 {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, (&self.0).len() as u32);
-        for zv7 in (&self.0).iter() {
+        o = msgp::AppendArrayHeader(o, self.0.len() as u32);
+        for zv7 in self.0.iter() {
             o = msgp::AppendUint64(o, (*zv7) as u64);
         }
         Ok(o)
@@ -479,8 +479,8 @@ impl tierStats {
 impl versionsHistogram {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let mut o = b;
-        o = msgp::AppendArrayHeader(o, (&self.0).len() as u32);
-        for zv1 in (&self.0).iter() {
+        o = msgp::AppendArrayHeader(o, self.0.len() as u32);
+        for zv1 in self.0.iter() {
             o = msgp::AppendUint64(o, (*zv1) as u64);
         }
         Ok(o)

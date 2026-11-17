@@ -12,42 +12,42 @@ impl BatchJobSnowball {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 6);
         o = msgp::AppendString(o, "Disable");
-        match (&z.Disable).as_ref() {
+        match z.Disable.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv1) => {
             o = msgp::AppendBool(o, *zv1);
             }
         }
         o = msgp::AppendString(o, "Batch");
-        match (&z.Batch).as_ref() {
+        match z.Batch.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv2) => {
             o = msgp::AppendInt(o, (*zv2) as i64);
             }
         }
         o = msgp::AppendString(o, "InMemory");
-        match (&z.InMemory).as_ref() {
+        match z.InMemory.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv3) => {
             o = msgp::AppendBool(o, *zv3);
             }
         }
         o = msgp::AppendString(o, "Compress");
-        match (&z.Compress).as_ref() {
+        match z.Compress.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv4) => {
             o = msgp::AppendBool(o, *zv4);
             }
         }
         o = msgp::AppendString(o, "SmallerThan");
-        match (&z.SmallerThan).as_ref() {
+        match z.SmallerThan.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv5) => {
             o = msgp::AppendString(o, zv5);
             }
         }
         o = msgp::AppendString(o, "SkipErrs");
-        match (&z.SkipErrs).as_ref() {
+        match z.SkipErrs.as_ref() {
             None => { o = msgp::AppendNil(o); }
             Some(zv6) => {
             o = msgp::AppendBool(o, *zv6);
@@ -153,9 +153,9 @@ impl BatchJobSizeFilter {
         let mut o = b;
         o = msgp::AppendMapHeader(o, 2);
         o = msgp::AppendString(o, "UpperBound");
-        o = msgp::Wrap((&z.UpperBound).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.UpperBound.MarshalMsg(o), &[])?;
         o = msgp::AppendString(o, "LowerBound");
-        o = msgp::Wrap((&z.LowerBound).MarshalMsg(o), &[])?;
+        o = msgp::Wrap(z.LowerBound.MarshalMsg(o), &[])?;
         Ok(o)
     }
 

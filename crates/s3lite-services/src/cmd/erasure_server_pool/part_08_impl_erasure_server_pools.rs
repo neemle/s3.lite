@@ -92,7 +92,7 @@ impl erasureServerPools {
         let res = self.CopyObject_tail(ctx, srcBucket, srcObject, dstBucket, dstObject, &mut srcInfo, srcOpts, dstOpts, cpSrcDstSame, poolIdx).await;
         if retire {
             if let Ok(objInfo) = &res {
-                self.retireReplicaCopies(ctx, dstBucket, dstObject, poolIdx as usize, &objInfo).await?;
+                self.retireReplicaCopies(ctx, dstBucket, dstObject, poolIdx as usize, objInfo).await?;
             }
         }
         res
