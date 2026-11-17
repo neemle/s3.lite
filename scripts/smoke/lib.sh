@@ -9,6 +9,7 @@ SMOKE_SUBDIR="${S3LITE_TARGET_SUBDIR:-smoke}"
 SMOKE_BIN="${SMOKE_BIN:-/cargo-target/$SMOKE_SUBDIR/debug/s3lite}"
 # SMOKE_GO: directory holding the Go reference server binary (only the interop and mixed scenarios, SKIP without it). Admin
 # calls of the scenarios are curl --aws-sigv4 REST calls (admin.sh), no mc client is used.
+if [ -z "${SMOKE_GO:-}" ] && [ -f /dev/shm/s3lite-target/.tools/go/minio ]; then SMOKE_GO=/dev/shm/s3lite-target/.tools/go; fi
 SMOKE_USER=smokeadmin
 SMOKE_PASS=smokesecret123
 SMOKE_OUT="${SMOKE_OUT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.check/smoke_out}"
