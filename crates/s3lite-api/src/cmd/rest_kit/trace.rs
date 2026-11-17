@@ -209,11 +209,20 @@ fn response_info(o: &Outcome) -> madmin::TraceResponseInfo {
 
 /// The layer: `Router::layer(axum::middleware::from_fn_with_state(cfg, trace_layer))`.
 pub async fn trace_layer(State(cfg): State<TraceCfg>, req: Request, next: Next) -> Response {
+    traced(cfg, req, |req| next.run(req)).await
+}
+
+/// Runs `serve` on the request with the byte counters and the trace event of the layer.
+pub async fn traced<F, Fut>(cfg: TraceCfg, req: Request, serve: F) -> Response
+where
+    F: FnOnce(Request) -> Fut,
+    Fut: std::future::Future<Output = Response>,
+{
     let call = Call::begin(cfg, &req);
     let in_bytes = Arc::new(AtomicU64::new(0));
     let (parts, body) = req.into_parts();
     let req = Request::from_parts(parts, CountBody::wrap(body, in_bytes.clone(), None));
-    let resp = next.run(req).await;
+    let resp = serve(req).await;
     let ttfb = call.clock.elapsed();
     let op = resp.extensions().get::<OpName>().map_or("", |o| o.0);
     let headers = if call.traced { resp.headers().clone() } else { ::http::HeaderMap::new() };

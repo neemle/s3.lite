@@ -1,116 +1,124 @@
-//! PORT OF go-src/cmd/kms-handlers.go (328 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+//! The KMS API (`/minio/kms/v1/...`): status, metrics, APIs, version and the key calls, as native handlers (see
+//! `rest_kit::admin`). Every call checks the KMS action with the SigV4 authentication of the administration API; the key
+//! calls also check the action against the key name.
+use super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
-use crate::prelude::*;
-
 use crate::internal::auth;
-use crate::internal::http as xhttp;
 use crate::internal::kms;
-use crate::internal::logger;
 use crate::madmin;
 use crate::pkg::policy;
-use crate::vendor::net_http::Request; // net/http (http.Request); w is `&mut dyn xhttp::ResponseWriter`
+use crate::prelude::*;
 use subtle::ConstantTimeEq;
 
 impl kmsAPIHandlers {
+    /// The KMS of the server, or the reply that says there is none.
+    fn kms(&self, c: &AdminCall) -> std::result::Result<Arc<kms::KMS>, AdminErr> {
+        self.app.cfg.kms.read().clone().ok_or_else(|| c.fail(ErrKMSNotConfigured))
+    }
+
+    /// The caller of a request for which the action was already checked, and whether it is the owner: what the checks of
+    /// the action on a key name need.
+    async fn caller(&self, c: &AdminCall) -> std::result::Result<(auth::Credentials, bool), AdminErr> {
+        let (cred, owner, s3Err) = validateAdminSignatureWith(&c.auth_ctx(), &c.ctx, &mut c.shim(), "").await;
+        if s3Err != ErrNone {
+            return Err(c.fail(s3Err));
+        }
+        Ok((cred, owner))
+    }
+
     // KMSStatusHandler - GET /minio/kms/v1/status
-    pub async fn KMSStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "KMSStatus");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSStatusAction]).await;
-        if objectAPI.is_none() {
-            return;
-        }
-
-        let gkms = self.app.cfg.kms.read().clone();
-        if gkms.is_none() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
-            return;
-        }
-        let gkms = gkms.unwrap();
-
-        let stat = match gkms.Status().await {
-            Ok(stat) => stat,
-            Err(err) => {
-                writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-                return;
-            }
-        };
-        let resp = match serde_json::to_vec(&stat) {
-            Ok(resp) => resp,
-            Err(err) => {
-                writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-                return;
-            }
-        };
-        writeSuccessResponseJSON(w, &resp);
+    pub async fn KMSStatusHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::KMSStatusAction).await?;
+        let stat = self.kms(&c)?.Status().await.map_err(|err| c.fail_text(ErrInternalError, &err.to_string()))?;
+        c.ok_json(&stat)
     }
 
     // KMSMetricsHandler - GET /minio/kms/v1/metrics
-    pub async fn KMSMetricsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "KMSMetrics");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSMetricsAction]).await;
-        if objectAPI.is_none() {
-            return;
-        }
-
-        let gkms = self.app.cfg.kms.read().clone();
-        if gkms.is_none() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
-            return;
-        }
-        let gkms = gkms.unwrap();
-
-        let metrics = match gkms.Metrics().await {
-            Ok(metrics) => metrics,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-        match serde_json::to_vec(&metrics) {
-            Err(err) => {
-                writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-            }
-            Ok(res) => {
-                writeSuccessResponseJSON(w, &res);
-            }
-        }
+    pub async fn KMSMetricsHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::KMSMetricsAction).await?;
+        let metrics = self.kms(&c)?.Metrics().await.map_err(|err| c.fail_err(&err))?;
+        c.ok_json(&metrics)
     }
 
     // KMSAPIsHandler - GET /minio/kms/v1/apis
-    pub async fn KMSAPIsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "KMSAPIs");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
+    pub async fn KMSAPIsHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::KMSAPIAction).await?;
+        let apis = self.kms(&c)?.APIs().await.map_err(|err| c.fail_err(&err))?;
+        c.ok_json(&apis)
+    }
 
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSAPIAction]).await;
-        if objectAPI.is_none() {
-            return;
+    // KMSVersionHandler - GET /minio/kms/v1/version
+    pub async fn KMSVersionHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::KMSVersionAction).await?;
+        let version = self.kms(&c)?.Version().await.map_err(|err| c.fail_err(&err))?;
+        c.ok_json(&versionResponse { Version: version })
+    }
+
+    // KMSCreateKeyHandler - POST /minio/kms/v1/key/create?key-id=<master-key-id>
+    pub async fn KMSCreateKeyHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::KMSCreateKeyAction).await?;
+        let gkms = self.kms(&c)?;
+        let keyID = c.form("key-id");
+        // Ensure policy allows the user to create this key name
+        let (cred, owner) = self.caller(&c).await?;
+        if !self.checkKMSActionAllowed(&c.shim(), (owner, &cred), policy::KMSCreateKeyAction, &keyID).await {
+            return Err(c.fail(ErrAccessDenied));
         }
+        gkms.CreateKey(&kms::CreateKeyRequest { Name: keyID }).await.map_err(|err| c.fail_err(&err))?;
+        c.ok()
+    }
 
-        let gkms = self.app.cfg.kms.read().clone();
-        if gkms.is_none() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
-            return;
-        }
-        let gkms = gkms.unwrap();
-
-        let apis = match gkms.APIs().await {
-            Ok(apis) => apis,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
+    // KMSListKeysHandler - GET /minio/kms/v1/key/list?pattern=<pattern>
+    pub async fn KMSListKeysHandler(&self, c: AdminCall) -> AdminResult {
+        // This only checks if the action (kms:ListKeys) is allowed, it does not check each key name against the policy
+        // resources. That is done below, once the KMS has listed the key names.
+        c.auth(policy::KMSListKeysAction).await?;
+        let gkms = self.kms(&c)?;
+        let (allKeys, _) = gkms.ListKeys(&mut kms::ListRequest { Prefix: c.form("pattern"), ..Default::default() }).await.map_err(|err| c.fail_err(&err))?;
+        let (cred, owner) = self.caller(&c).await?;
+        // For each key name, check whether the policy grants permission for the user to list it; keep the allowed keys.
+        let shim = c.shim();
+        let mut allowed = Vec::with_capacity(allKeys.len());
+        for key in allKeys {
+            if self.checkKMSActionAllowed(&shim, (owner, &cred), policy::KMSListKeysAction, &key.Name).await {
+                allowed.push(key);
             }
+        }
+        c.ok_json(&allowed)
+    }
+
+    // KMSKeyStatusHandler - GET /minio/kms/v1/key/status?key-id=<master-key-id>
+    pub async fn KMSKeyStatusHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::KMSKeyStatusAction).await?;
+        let gkms = self.kms(&c)?;
+        let keyID = Some(c.form("key-id")).filter(|k| !k.is_empty()).unwrap_or_else(|| gkms.DefaultKey.clone());
+        // Ensure policy allows the user to get this key's status
+        let (cred, owner) = self.caller(&c).await?;
+        if !self.checkKMSActionAllowed(&c.shim(), (owner, &cred), policy::KMSKeyStatusAction, &keyID).await {
+            return Err(c.fail(ErrAccessDenied));
+        }
+        let mut response = madmin::KMSKeyStatus { KeyID: keyID.clone(), ..Default::default() };
+        self.probe_key(&gkms, &keyID, &mut response).await;
+        c.ok_json(&response)
+    }
+
+    /// Generates a data key with the KMS, decrypts it again and compares: what failed is reported in the status.
+    async fn probe_key(&self, gkms: &kms::KMS, keyID: &str, response: &mut madmin::KMSKeyStatus) {
+        let kmsContext: kms::Context = kms::Context::from([("s3.lite admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
+        // 1. Generate a new key using the KMS.
+        let key = match gkms.GenerateKey(&mut kms::GenerateKeyRequest { Name: keyID.to_string(), AssociatedData: kmsContext.clone() }).await {
+            Ok(key) => key,
+            Err(err) => return response.EncryptionErr = err.to_string(),
         };
-        match serde_json::to_vec(&apis) {
-            Err(err) => {
-                writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
+        // 2. Verify that we can indeed decrypt the (encrypted) key
+        let request = kms::DecryptRequest { Name: key.KeyID.clone(), Ciphertext: key.Ciphertext.clone(), AssociatedData: kmsContext, ..Default::default() };
+        match gkms.Decrypt(&request).await {
+            Err(err) => response.DecryptionErr = err.to_string(),
+            // 3. Compare generated key with decrypted key
+            Ok(decryptedKey) if key.Plaintext.ct_eq(&decryptedKey).unwrap_u8() != 1 => {
+                response.DecryptionErr = "The generated and the decrypted data key do not match".to_string();
             }
-            Ok(res) => {
-                writeSuccessResponseJSON(w, &res);
-            }
+            Ok(_) => {}
         }
     }
 }
@@ -121,243 +129,9 @@ pub struct versionResponse {
     pub Version: String,
 }
 
-impl kmsAPIHandlers {
-    // KMSVersionHandler - GET /minio/kms/v1/version
-    pub async fn KMSVersionHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "KMSVersion");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSVersionAction]).await;
-        if objectAPI.is_none() {
-            return;
-        }
-
-        let gkms = self.app.cfg.kms.read().clone();
-        if gkms.is_none() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
-            return;
-        }
-        let gkms = gkms.unwrap();
-
-        let version = match gkms.Version().await {
-            Ok(version) => version,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-        let res = versionResponse { Version: version };
-        let v = match serde_json::to_vec(&res) {
-            Ok(v) => v,
-            Err(err) => {
-                writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-                return;
-            }
-        };
-        writeSuccessResponseJSON(w, &v);
-    }
-
-    // KMSCreateKeyHandler - POST /minio/kms/v1/key/create?key-id=<master-key-id>
-    pub async fn KMSCreateKeyHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        // If env variable S3LITE_KMS_SECRET_KEY is populated, prevent creation of new keys
-        let ctx = newContext(r, w, "KMSCreateKey");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
-
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSCreateKeyAction]).await;
-        if objectAPI.is_none() {
-            return;
-        }
-
-        let gkms = self.app.cfg.kms.read().clone();
-        if gkms.is_none() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
-            return;
-        }
-        let gkms = gkms.unwrap();
-
-        let keyID = r.Form.Get("key-id");
-
-        // Ensure policy allows the user to create this key name
-        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
-        if s3Err != ErrNone {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
-            return;
-        }
-        if !self.checkKMSActionAllowed(r, (owner, &cred), policy::KMSCreateKeyAction, &keyID).await {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
-            return;
-        }
-
-        if let Err(err) = gkms.CreateKey(&kms::CreateKeyRequest { Name: keyID.clone() }).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-        writeSuccessResponseHeadersOnly(w);
-    }
-
-    // KMSListKeysHandler - GET /minio/kms/v1/key/list?pattern=<pattern>
-    pub async fn KMSListKeysHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "KMSListKeys");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
-
-        // This only checks if the action (kms:ListKeys) is allowed, it does not check
-        // each key name against the policy's Resources. We check that below, once
-        // we have the list of key names from the KMS.
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSListKeysAction]).await;
-        if objectAPI.is_none() {
-            return;
-        }
-
-        let gkms = self.app.cfg.kms.read().clone();
-        if gkms.is_none() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
-            return;
-        }
-        let gkms = gkms.unwrap();
-        let (mut allKeys, _) = match gkms.ListKeys(&mut kms::ListRequest {
-            Prefix: r.Form.Get("pattern"),
-            ..Default::default()
-        }).await {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        // Get the cred and owner for checking authz below.
-        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
-        if s3Err != ErrNone {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
-            return;
-        }
-
-        // Now we have all the key names, for each of them, check whether the policy grants permission for
-        // the user to list it. Filter in place to leave only allowed keys.
-        let mut n = 0;
-        for i in 0..allKeys.len() {
-            if self.checkKMSActionAllowed(r, (owner, &cred), policy::KMSListKeysAction, &allKeys[i].Name).await {
-                allKeys.swap(n, i);
-                n += 1;
-            }
-        }
-        allKeys.truncate(n);
-
-        match serde_json::to_vec(&allKeys) {
-            Err(err) => {
-                writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-            }
-            Ok(res) => {
-                writeSuccessResponseJSON(w, &res);
-            }
-        }
-    }
-
-    // KMSKeyStatusHandler - GET /minio/kms/v1/key/status?key-id=<master-key-id>
-    pub async fn KMSKeyStatusHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "KMSKeyStatus");
-
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let a = self.auth(); move |r| mustGetClaimsFromTokenWith(&a, r) }, &[]);
-        let (objectAPI, _) = validateAdminReq(&ctx, w, r, &[policy::KMSKeyStatusAction]).await;
-        if objectAPI.is_none() {
-            return;
-        }
-
-        let gkms = self.app.cfg.kms.read().clone();
-        if gkms.is_none() {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrKMSNotConfigured), &r.URL);
-            return;
-        }
-        let gkms = gkms.unwrap();
-
-        let mut keyID = r.Form.Get("key-id");
-        if keyID == "" {
-            keyID = gkms.DefaultKey.clone();
-        }
-        let mut response = madmin::KMSKeyStatus {
-            KeyID: keyID.clone(),
-            ..Default::default()
-        };
-
-        // Ensure policy allows the user to get this key's status
-        let (cred, owner, s3Err) = validateAdminSignatureWith(&self.auth(), &ctx, r, "").await;
-        if s3Err != ErrNone {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(s3Err), &r.URL);
-            return;
-        }
-        if !self.checkKMSActionAllowed(r, (owner, &cred), policy::KMSKeyStatusAction, &keyID).await {
-            writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAccessDenied), &r.URL);
-            return;
-        }
-
-        let kmsContext: kms::Context = kms::Context::from([("s3.lite admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
-        // 1. Generate a new key using the KMS.
-        let key = match gkms.GenerateKey(&mut kms::GenerateKeyRequest { Name: keyID.clone(), AssociatedData: kmsContext.clone() }).await {
-            Ok(key) => key,
-            Err(err) => {
-                response.EncryptionErr = err.to_string();
-                let resp = match serde_json::to_vec(&response) {
-                    Ok(resp) => resp,
-                    Err(err) => {
-                        writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-                        return;
-                    }
-                };
-                writeSuccessResponseJSON(w, &resp);
-                return;
-            }
-        };
-
-        // 2. Verify that we can indeed decrypt the (encrypted) key
-        let decryptedKey = match gkms.Decrypt(&kms::DecryptRequest {
-            Name: key.KeyID.clone(),
-            Ciphertext: key.Ciphertext.clone(),
-            AssociatedData: kmsContext.clone(),
-            ..Default::default()
-        }).await {
-            Ok(k) => k,
-            Err(err) => {
-                response.DecryptionErr = err.to_string();
-                let resp = match serde_json::to_vec(&response) {
-                    Ok(resp) => resp,
-                    Err(err) => {
-                        writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-                        return;
-                    }
-                };
-                writeSuccessResponseJSON(w, &resp);
-                return;
-            }
-        };
-
-        // 3. Compare generated key with decrypted key
-        if key.Plaintext.ct_eq(&decryptedKey).unwrap_u8() != 1 {
-            response.DecryptionErr = "The generated and the decrypted data key do not match".to_string();
-            let resp = match serde_json::to_vec(&response) {
-                Ok(resp) => resp,
-                Err(err) => {
-                    writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-                    return;
-                }
-            };
-            writeSuccessResponseJSON(w, &resp);
-            return;
-        }
-
-        let resp = match serde_json::to_vec(&response) {
-            Ok(resp) => resp,
-            Err(err) => {
-                writeCustomErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrInternalError), &err.to_string(), &r.URL);
-                return;
-            }
-        };
-        writeSuccessResponseJSON(w, &resp);
-    }
-}
-
 // checkKMSActionAllowed checks for authorization for a specific action on a resource.
 impl kmsAPIHandlers {
-    pub async fn checkKMSActionAllowed(&self, r: &Request, who: (bool, &auth::Credentials), action: policy::KMSAction, resource: &str) -> bool {
+    pub async fn checkKMSActionAllowed(&self, r: &crate::vendor::net_http::Request, who: (bool, &auth::Credentials), action: policy::KMSAction, resource: &str) -> bool {
         let (owner, cred) = who;
         self.app.iam.iam_sys.IsAllowed(policy::Args {
             AccountName: cred.AccessKey.clone(),

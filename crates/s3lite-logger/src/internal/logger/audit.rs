@@ -29,6 +29,12 @@ pub fn GetAuditEntry(ctx: &Ctx) -> Option<Arc<audit::Entry>> {
 
 // AuditLog - logs audit logs to all audit targets.
 pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str]) {
+    AuditLogWith(ctx, w, r, reqClaims, filterKeys, r.and_then(ResponseInfoOf));
+}
+
+// AuditLogWith - AuditLog with the response statistics given (a handler that is not run through the response recorder
+// knows them from the reply it built).
+pub fn AuditLogWith(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http::Request>, reqClaims: HashMap<String, serde_json::Value>, filterKeys: &[&str], response: Option<ResponseInfo>) {
     let auditTgts = AuditTargets();
     if auditTgts.is_empty() {
         return;
@@ -56,7 +62,7 @@ pub fn AuditLog(ctx: &Ctx, w: Option<&dyn http::ResponseWriter>, r: Option<&http
         let mut outputBytes: i64 = -1; // -1: unknown output bytes
         let mut headerBytes: i64 = 0;
 
-        if let Some(rr) = ResponseInfoOf(r) {
+        if let Some(rr) = response {
             statusCode = rr.StatusCode as i32;
             outputBytes = rr.OutputBytes;
             headerBytes = rr.HeaderBytes;

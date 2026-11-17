@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use crate::vendor::net_http as http;
 use ::http::Method;
-use super::rest_kit::routes::RouteTable;
+use super::rest_kit::{self, routes::RouteTable};
 
 pub static kmsPathPrefix: LazyLock<String> = LazyLock::new(|| format!("{}{}", sysReservedBucketPath, "/kms"));
 pub const kmsAPIVersion: &str = "v1";
@@ -26,14 +26,11 @@ impl kmsAPIHandlers {
     }
 }
 
-// h! turns a method value `kmsAPI.Name` into an http::HandlerFunc that remembers its name.
-macro_rules! h {
-    ($api:expr_2021, $name:ident) => {{
+// n! turns a method value `kmsAPI.Name` into a native route handler that remembers its name.
+macro_rules! n {
+    ($app:expr_2021, $api:expr_2021, $name:ident) => {{
         let api = $api;
-        http::HandlerFunc::named(
-            concat!("kmsAPIHandlers.", stringify!($name)),
-            move |w, r| Box::pin(async move { api.$name(w, r).await }),
-        )
+        rest_kit::native($app, concat!("kmsAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
     }};
 }
 
@@ -48,16 +45,16 @@ pub fn kmsRoutes(app: &'static AppState) -> axum::Router {
 
     for version in KMSVersions.iter() {
         // KMS Status APIs
-        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/status")).handler(httpTraceAll(h!(kmsAPI, KMSStatusHandler)));
-        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/metrics")).handler(httpTraceAll(h!(kmsAPI, KMSMetricsHandler)));
-        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/apis")).handler(httpTraceAll(h!(kmsAPI, KMSAPIsHandler)));
-        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/version")).handler(httpTraceAll(h!(kmsAPI, KMSVersionHandler)));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/status")).native(n!(app, kmsAPI, KMSStatusHandler));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/metrics")).native(n!(app, kmsAPI, KMSMetricsHandler));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/apis")).native(n!(app, kmsAPI, KMSAPIsHandler));
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/version")).native(n!(app, kmsAPI, KMSVersionHandler));
         // KMS Key APIs
-        kmsRouter.route(&[Method::POST], &format!("{}{}", version, "/key/create")).handler(httpTraceAll(h!(kmsAPI, KMSCreateKeyHandler))).queries(&["key-id", "{key-id:.*}"]);
-        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/key/list")).handler(httpTraceAll(h!(kmsAPI, KMSListKeysHandler))).queries(&["pattern", "{pattern:.*}"]);
-        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/key/status")).handler(httpTraceAll(h!(kmsAPI, KMSKeyStatusHandler)));
+        kmsRouter.route(&[Method::POST], &format!("{}{}", version, "/key/create")).native(n!(app, kmsAPI, KMSCreateKeyHandler)).queries(&["key-id", "{key-id:.*}"]);
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/key/list")).native(n!(app, kmsAPI, KMSListKeysHandler)).queries(&["pattern", "{pattern:.*}"]);
+        kmsRouter.route(&[Method::GET], &format!("{}{}", version, "/key/status")).native(n!(app, kmsAPI, KMSKeyStatusHandler));
     }
 
-    kmsRouter.wrap_all(|h| httpTracerMiddleware(app, addCustomHeadersMiddleware(&app.rt, h)));
+    kmsRouter.traced(rest_kit::TraceCfg { app, internode: false });
     kmsRouter.into_router()
 }

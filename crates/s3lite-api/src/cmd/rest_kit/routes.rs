@@ -4,6 +4,8 @@
 //! patterns, matcher functions: the first route that matches wins) but is served by axum: one axum route per path, a
 //! dispatcher that picks the entry, and the shim handler runs through `serve_shim`. Compression is a tower layer on the
 //! paths that may be compressed. A handler that is ported to axum types gets its own axum route and leaves the table.
+use super::trace::{TraceCfg, traced};
+use super::RestReq;
 use crate::internal::http::serve_shim;
 use s3lite_types::reloc::api_errors::APIError;
 use crate::vendor::net_http::HandlerFunc;
@@ -25,6 +27,9 @@ pub struct RouteReq<'a> {
 
 type Matcher = Arc<dyn Fn(&RouteReq) -> bool + Send + Sync>;
 
+/// A handler written for axum types: the request view and the route variables in, the reply out.
+pub type Native = Arc<dyn Fn(RestReq, HashMap<String, String>) -> futures::future::BoxFuture<'static, Response> + Send + Sync>;
+
 /// A query pattern: `key` must be present with a value that matches; a `{name:re}` template captures the value as `name`.
 struct QueryPattern {
     key: String,
@@ -39,6 +44,7 @@ pub struct Entry {
     queries: Vec<QueryPattern>,
     matchers: Vec<Matcher>,
     handler: Option<HandlerFunc>,
+    native: Option<Native>,
     compress: bool,
 }
 
@@ -73,6 +79,12 @@ impl Entry {
         self
     }
 
+    /// The handler of the route, written for axum types (see `rest_kit::native`).
+    pub fn native(&mut self, h: Native) -> &mut Entry {
+        self.native = Some(h);
+        self
+    }
+
     /// The reply of this route is streamed or already compressed: no compression layer.
     pub fn no_compress(&mut self) -> &mut Entry {
         self.compress = false;
@@ -102,6 +114,7 @@ pub struct RouteTable {
     entries: Vec<Entry>,
     not_found: Option<HandlerFunc>,
     method_not_allowed: Option<HandlerFunc>,
+    trace: Option<TraceCfg>,
 }
 
 fn decoded_query(uri: &Uri) -> Vec<(String, String)> {
@@ -110,13 +123,18 @@ fn decoded_query(uri: &Uri) -> Vec<(String, String)> {
 
 impl RouteTable {
     pub fn new(prefix: &str) -> RouteTable {
-        RouteTable { prefix: prefix.to_string(), entries: Vec::new(), not_found: None, method_not_allowed: None }
+        RouteTable { prefix: prefix.to_string(), entries: Vec::new(), not_found: None, method_not_allowed: None, trace: None }
     }
 
     /// A new route for the methods and the path (below the prefix; `{name}` is a path variable, `{name:.*}` the rest).
     pub fn route(&mut self, methods: &[Method], path: &str) -> &mut Entry {
-        self.entries.push(Entry { methods: methods.to_vec(), path: path.to_string(), queries: Vec::new(), matchers: Vec::new(), handler: None, compress: true });
+        self.entries.push(Entry { methods: methods.to_vec(), path: path.to_string(), queries: Vec::new(), matchers: Vec::new(), handler: None, native: None, compress: true });
         self.entries.last_mut().expect("just pushed")
+    }
+
+    /// Traces (and counts) the calls of the native handlers; the shim handlers trace themselves.
+    pub fn traced(&mut self, cfg: TraceCfg) {
+        self.trace = Some(cfg);
     }
 
     /// The handler for a path no route serves.
@@ -154,18 +172,19 @@ impl RouteTable {
 
     /// The axum router of the table.
     pub fn into_router(self) -> axum::Router {
-        let RouteTable { prefix: _, entries: _, not_found, method_not_allowed } = &self;
+        let RouteTable { prefix: _, entries: _, not_found, method_not_allowed, trace } = &self;
+        let trace = *trace;
         let (not_found, method_not_allowed) = (not_found.clone(), method_not_allowed.clone());
         let paths: Vec<Vec<String>> = self.entries.iter().map(|e| self.axum_paths(&e.path)).collect();
         let groups = group_by_path(self.entries, paths);
         let mut router = axum::Router::new();
         for (path, entries) in groups {
             let compress = entries.iter().all(|e| e.compress);
-            let group = Arc::new(Group { entries, not_found: not_found.clone(), method_not_allowed: method_not_allowed.clone() });
+            let group = Arc::new(Group { entries, not_found: not_found.clone(), method_not_allowed: method_not_allowed.clone(), trace });
             let route = axum::routing::any(dispatch).with_state(group);
             router = router.route(&path, if compress { route.layer(compression()) } else { route });
         }
-        let missing = Arc::new(Group { entries: Vec::new(), not_found, method_not_allowed });
+        let missing = Arc::new(Group { entries: Vec::new(), not_found, method_not_allowed, trace });
         router.fallback(move |req: Request| async move { dispatch_missing(&missing, req).await })
     }
 }
@@ -206,6 +225,7 @@ impl Entry {
             queries: self.queries.iter().map(|q| QueryPattern { key: q.key.clone(), value: q.value.clone(), capture: q.capture.clone() }).collect(),
             matchers: self.matchers.clone(),
             handler: self.handler.clone(),
+            native: self.native.clone(),
             compress: self.compress,
         }
     }
@@ -220,6 +240,7 @@ struct Group {
     entries: Vec<Entry>,
     not_found: Option<HandlerFunc>,
     method_not_allowed: Option<HandlerFunc>,
+    trace: Option<TraceCfg>,
 }
 
 /// A request for a path no route has.
@@ -236,8 +257,16 @@ async fn dispatch(State(group): State<Arc<Group>>, params: RawPathParams, req: R
     let mut methodMismatch = false;
     for e in &group.entries {
         methodMismatch |= !e.methods.contains(req.method());
-        let (Some(handler), Some(mut vars)) = (&e.handler, e.matches_head(&head, &query)) else { continue };
+        let Some(mut vars) = e.matches_head(&head, &query) else { continue };
         vars.extend(params.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        if let Some(native) = &e.native {
+            let run = |req: Request| native(RestReq::new(req), vars);
+            return match group.trace {
+                Some(cfg) => traced(cfg, req, run).await,
+                None => run(req).await,
+            };
+        }
+        let Some(handler) = &e.handler else { continue };
         return serve_shim(handler.clone(), vars, req).await;
     }
     let fallback = if methodMismatch { &group.method_not_allowed } else { &group.not_found };

@@ -49,3 +49,16 @@ fn sts_surface_claims_only_its_requests() {
     assert!(!head("POST", "/bucket", "application/x-www-form-urlencoded"), "a bucket path is S3");
     assert!(!head("POST", "/", "multipart/form-data"), "no form, no query");
 }
+
+/// A native handler answers in the JSON error format of administration (here: no object layer yet).
+#[tokio::test(flavor = "multi_thread")]
+async fn kms_native_handlers_answer_json_errors() {
+    let req = http::Request::builder().method("GET").uri("/minio/kms/v1/status").body(Body::empty()).unwrap();
+    let resp = kmsRoutes(app()).oneshot(req).await.unwrap();
+    assert_eq!(resp.status().as_u16(), 503);
+    assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"));
+    assert!(resp.headers().contains_key("x-amz-request-id"), "standard headers");
+    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.contains("XMinioServerNotInitialized"), "{text}");
+}
