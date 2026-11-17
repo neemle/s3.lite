@@ -46,13 +46,8 @@ pub fn loadClusterScannerMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues
     m.Set(scannerObjectsScanned, app.scanner.scanner_metrics.lifetime(scannerMetricScanObject) as f64, &[]);
     m.Set(scannerVersionsScanned, app.scanner.scanner_metrics.lifetime(scannerMetricApplyVersion) as f64, &[]);
 
-    match c.dataUsageInfo.Get() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-        }
-        Ok(dui) => {
-            m.Set(scannerLastActivitySeconds, (Timestamp::now() - dui.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
-        }
+    if let Ok(dui) = c.dataUsageInfo.Get().inspect_err(|err| metricsLogIf(ctx, Some(err), &[])) {
+        m.Set(scannerLastActivitySeconds, (Timestamp::now() - dui.LastUpdate).to_std().unwrap_or_default().as_secs_f64(), &[]);
     }
 
     Ok(())

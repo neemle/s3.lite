@@ -19,14 +19,9 @@ pub static configStandardParityMD: LazyLock<MetricDescriptor> = LazyLock::new(||
 /// loadClusterConfigMetrics - `MetricsLoaderFn` for cluster config
 /// such as standard and RRS parity.
 pub fn loadClusterConfigMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    match c.clusterDriveMetrics.Get() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-        }
-        Ok(clusterDriveMetrics) => {
-            m.Set(configStandardParity, clusterDriveMetrics.storageInfo.Backend.StandardSCParity as f64, &[]);
-            m.Set(configRRSParity, clusterDriveMetrics.storageInfo.Backend.RRSCParity as f64, &[]);
-        }
+    if let Ok(clusterDriveMetrics) = c.clusterDriveMetrics.Get().inspect_err(|err| metricsLogIf(ctx, Some(err), &[])) {
+        m.Set(configStandardParity, clusterDriveMetrics.storageInfo.Backend.StandardSCParity as f64, &[]);
+        m.Set(configRRSParity, clusterDriveMetrics.storageInfo.Backend.RRSCParity as f64, &[]);
     }
 
     Ok(())

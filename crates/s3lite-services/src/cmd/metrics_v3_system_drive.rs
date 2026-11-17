@@ -198,12 +198,8 @@ impl MetricValues {
 
 /// loadDriveMetrics - `MetricsLoaderFn` for node drive metrics.
 pub fn loadDriveMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let driveMetrics = match c.driveMetrics.Get() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-            return Ok(());
-        }
-        Ok(d) => d,
+    let Ok(driveMetrics) = c.driveMetrics.Get().inspect_err(|err| metricsLogIf(ctx, Some(err), &[])) else {
+        return Ok(());
     };
 
     for disk in &driveMetrics.storageInfo.Disks {

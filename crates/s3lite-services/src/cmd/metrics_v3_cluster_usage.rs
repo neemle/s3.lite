@@ -45,12 +45,8 @@ pub static usageVersionsDistributionMD: LazyLock<MetricDescriptor> = LazyLock::n
 ///
 /// This is a `MetricsLoaderFn`.
 pub fn loadClusterUsageObjectMetrics(ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let dataUsageInfo = match c.dataUsageInfo.Get() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-            return Ok(());
-        }
-        Ok(d) => d,
+    let Ok(dataUsageInfo) = c.dataUsageInfo.Get().inspect_err(|err| metricsLogIf(ctx, Some(err), &[])) else {
+        return Ok(());
     };
 
     // data usage has not captured any data yet.
@@ -135,12 +131,8 @@ pub static usageBucketObjectVersionCountDistributionMD: LazyLock<MetricDescripto
 
 /// loadClusterUsageBucketMetrics - `MetricsLoaderFn` to load bucket usage metrics.
 pub fn loadClusterUsageBucketMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricValues, c: &metricsCache) -> Result<()> {
-    let dataUsageInfo = match c.dataUsageInfo.Get() {
-        Err(err) => {
-            metricsLogIf(ctx, Some(&err), &[]);
-            return Ok(());
-        }
-        Ok(d) => d,
+    let Ok(dataUsageInfo) = c.dataUsageInfo.Get().inspect_err(|err| metricsLogIf(ctx, Some(err), &[])) else {
+        return Ok(());
     };
 
     // data usage has not been captured yet.

@@ -22,12 +22,8 @@ pub async fn newWarmBackend(repl: &ReplState, tier: madmin::TierConfig, probe: b
     } else {
         return Err(anyhow::Error::new(errTierTypeUnsupported.clone()));
     };
-    let d = match d {
-        Ok(d) => d,
-        Err(err) => {
-            tierLogIf(&GlobalContext, &err, &[]);
-            return Err(anyhow::Error::new(errTierInvalidConfig.clone()));
-        }
+    let Ok(d) = d.inspect_err(|err| tierLogIf(&GlobalContext, err, &[])) else {
+        return Err(anyhow::Error::new(errTierInvalidConfig.clone()));
     };
 
     if probe {
