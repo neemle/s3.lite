@@ -204,7 +204,7 @@ async fn probePermissions(c: &AdminCall, bucket: &str, clnt: &TargetClient, obj:
 
 impl adminAPIHandlers {
     /// The replication config of the bucket (the error of the S3 API when there is none).
-    async fn bucketReplicationConfig(&self, c: &AdminCall, bucket: &str) -> Step<replication::Config> {
+    async fn bucketReplicationConfig(&self, c: &AdminCall, bucket: &str) -> Step<Arc<replication::Config>> {
         let found = self.app.buckets.bucket_metadata_sys.GetReplicationConfig(&c.ctx, bucket).await;
         found.map(|(config, _)| config).map_err(|err| c.fail_s3(&err))
     }
