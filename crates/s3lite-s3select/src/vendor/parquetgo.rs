@@ -186,25 +186,23 @@ fn loadFile(buf: Vec<u8>) -> Result<FileReader> {
     }
     let numRows = md.file_metadata().num_rows();
     let mut out: Vec<Result<HashMap<String, Value>>> = Vec::new();
-    match reader.get_row_iter(None) {
-        Ok(iter) => {
-            for row in iter {
-                match row {
-                    Ok(row) => {
-                        let mut m = HashMap::new();
-                        flattenRow("", &row, &mut m);
-                        out.push(Ok(m));
-                    }
-                    // a damaged page keeps failing at the same place: the first error ends the scan (the iterator
-                    // would otherwise yield it forever and the loop would grow `out` until the process runs out of memory)
-                    Err(e) => {
-                        out.push(Err(e.into()));
-                        break;
-                    }
+    {
+        let iter = reader.get_row_iter(None)?;
+        for row in iter {
+            match row {
+                Ok(row) => {
+                    let mut m = HashMap::new();
+                    flattenRow("", &row, &mut m);
+                    out.push(Ok(m));
+                }
+                // a damaged page keeps failing at the same place: the first error ends the scan (the iterator
+                // would otherwise yield it forever and the loop would grow `out` until the process runs out of memory)
+                Err(e) => {
+                    out.push(Err(e.into()));
+                    break;
                 }
             }
         }
-        Err(e) => return Err(e.into()),
     }
     Ok(FileReader { columns, rows: out.into_iter(), numRows })
 }

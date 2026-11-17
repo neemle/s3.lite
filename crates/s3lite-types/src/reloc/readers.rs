@@ -140,10 +140,7 @@ impl PutObjReader {
     // client-provided checksum takes precedence; server computation is only a
     // fallback when the client omitted one.
     pub fn contentChecksum(&self) -> Option<HashMap<String, String>> {
-        let checksumReader = match self.checksumReader.as_ref() {
-            None => return None,
-            Some(r) => r,
-        };
+        let checksumReader = self.checksumReader.as_ref()?;
         if let Some(checksum) = checksumReader.ContentCRC() {
             return Some(checksum);
         }

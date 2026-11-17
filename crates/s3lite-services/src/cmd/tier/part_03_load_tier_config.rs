@@ -33,9 +33,7 @@ pub async fn loadTierConfig(ctx: &Ctx, objAPI: &dyn ObjectLayer) -> Result<TierC
     let version = u16::from_le_bytes([data[2], data[3]]);
     match version {
         tierConfigV1 | tierConfigVersion => {
-            if let Err(decErr) = cfg.UnmarshalMsg(&data[4..]) {
-                return Err(decErr);
-            }
+            cfg.UnmarshalMsg(&data[4..])?;
         }
         _ => return Err(anyhow!("tierConfigInit: unknown version: {}", version)),
     }

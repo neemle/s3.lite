@@ -319,11 +319,7 @@ impl erasureObjects {
 
             let rsOwned: Option<HTTPRangeSpec> = rs.cloned();
             if objInfo.Size == 0 {
-                if let Err(err) = rsOwned.GetOffsetLength(objInfo.Size) {
-                    // Make sure to return object info to provide extra information.
-                    // TODO(port): Go also returns &GetObjectReader{ObjInfo: objInfo}
-                    return Err(err);
-                }
+                rsOwned.GetOffsetLength(objInfo.Size)?;
                 // Zero byte objects don't even need to further initialize pipes etc.
                 let mut gr = NewGetObjectReaderFromReader(Box::new(std::io::Cursor::new(Vec::<u8>::new())), objInfo.clone(), &opts, Vec::new()).await?;
                 // With no data, the reader above cannot authenticate an SSE-C key the

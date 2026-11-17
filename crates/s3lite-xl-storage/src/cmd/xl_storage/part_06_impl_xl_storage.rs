@@ -328,10 +328,7 @@ impl xlStorage {
             }
         }
 
-        let (buf, dmTime) = match r {
-            Ok(v) => v,
-            Err(e) => return Err(e),
-        };
+        let (buf, dmTime) = r?;
         if buf.len() == 0 {
             return Err(StorageError::FileNotFound.into());
         }

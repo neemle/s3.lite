@@ -40,10 +40,7 @@ impl std::error::Error for batchJobUnavailableError {
 }
 
 pub fn batchUnavailable(reason: &str, err: Option<Error>) -> Option<Error> {
-    let err = match err {
-        None => return None,
-        Some(err) => err,
-    };
+    let err = err?;
     if isBatchJobUnavailable(&err) {
         return Some(err);
     }

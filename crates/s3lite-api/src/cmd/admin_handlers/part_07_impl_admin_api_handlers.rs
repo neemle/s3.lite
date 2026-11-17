@@ -211,9 +211,7 @@ pub async fn makeObjectPerfBucket(app: &'static AppState, ctx: &Ctx, objectAPI: 
 
     if repl.site_replication_sys.isEnabled() {
         let configData = br#"<VersioningConfiguration><Status>Enabled</Status><ExcludedPrefixes><Prefix>speedtest/*</Prefix></ExcludedPrefixes></VersioningConfiguration>"#.to_vec();
-        if let Err(err) = app.buckets.bucket_metadata_sys.Update(ctx, bucketName, bucketVersioningConfig, configData).await {
-            return Err(err);
-        }
+        app.buckets.bucket_metadata_sys.Update(ctx, bucketName, bucketVersioningConfig, configData).await?;
     }
 
     Ok(bucketExists)

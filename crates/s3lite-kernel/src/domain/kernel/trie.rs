@@ -70,9 +70,9 @@ impl Trie {
     pub fn findNode(&self, key: &str) -> Option<&Node> {
         let mut node = &self.root;
         for v in key.chars() {
-            match node.child.get(&v) {
-                None => return None,
-                Some(n) => node = n,
+            {
+                let n = node.child.get(&v)?;
+                node = n
             }
         }
         Some(node)

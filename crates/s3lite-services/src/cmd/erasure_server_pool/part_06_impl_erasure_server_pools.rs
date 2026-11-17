@@ -42,10 +42,7 @@ impl erasureServerPools {
                 Ok(oi) => (oi, None),
                 Err(e) => (ObjectInfo::default(), Some(e)),
             };
-            if let Err(err) = refuseLockedMarkerOverwrite(ctx, bucket, &object, &opts.VersionID, &goi, gerr.as_ref()) {
-                return Err(err);
-                // TODO(port): Go returns ObjectInfo{Name: decodeDirObject(object), VersionID: opts.VersionID} with the error
-            }
+            refuseLockedMarkerOverwrite(ctx, bucket, &object, &opts.VersionID, &goi, gerr.as_ref())?;
         }
 
         // An ILM expiry is decided on the versions in one pool. Under the lock,
@@ -119,9 +116,7 @@ impl erasureServerPools {
             // Lookup can return before the set's purge confirmation. Check here,
             // before any callback can change the request into a metadata update.
             if opts.isVersionPurge() && (isErrObjectNotFound(&err) || isErrVersionNotFound(&err)) {
-                if let Err(quorumErr) = self.checkPurgeAbsent(ctx, bucket, &object, &opts.VersionID).await {
-                    return Err(quorumErr);
-                }
+                self.checkPurgeAbsent(ctx, bucket, &object, &opts.VersionID).await?;
             }
             // A conditional (If-Match) delete addressing a specific version treats an
             // absent key as an absent version. getPoolInfoExistingWithOpts strips
@@ -160,9 +155,7 @@ impl erasureServerPools {
                             // Genuine read failure for the addressed version: a missing
                             // version -> VersionNotFound (NoSuchVersion), read-quorum loss, etc.
                             if opts.isVersionPurge() && (isErrObjectNotFound(&verr) || isErrVersionNotFound(&verr)) {
-                                if let Err(quorumErr) = self.checkPurgeAbsent(ctx, bucket, &object, &opts.VersionID).await {
-                                    return Err(quorumErr);
-                                }
+                                self.checkPurgeAbsent(ctx, bucket, &object, &opts.VersionID).await?;
                             }
                             return Err(verr);
                         }

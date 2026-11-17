@@ -353,13 +353,11 @@ pub fn arrayCompare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
                 let mut l = l.clone();
                 let mut r = right[i].clone();
                 let eq = l.compareOp(op, &mut r);
-                match eq {
-                    Ok(eq) => {
-                        if !eq {
-                            return Ok(eq);
-                        }
+                {
+                    let eq = eq?;
+                    if !eq {
+                        return Ok(eq);
                     }
-                    Err(e) => return Err(e),
                 }
             }
             Ok(true)
@@ -369,13 +367,11 @@ pub fn arrayCompare(op: &str, left: &[Value], right: &[Value]) -> Result<bool> {
                 let mut l = l.clone();
                 let mut r = right[i].clone();
                 let eq = l.compareOp(op, &mut r);
-                match eq {
-                    Ok(eq) => {
-                        if eq {
-                            return Ok(eq);
-                        }
+                {
+                    let eq = eq?;
+                    if eq {
+                        return Ok(eq);
                     }
-                    Err(e) => return Err(e),
                 }
             }
             Ok(false)

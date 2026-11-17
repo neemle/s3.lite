@@ -178,10 +178,7 @@ pub const baseIgnoredErrs: [StorageError; 3] = baseErrs;
 // interpretation.
 pub fn osErrToFileErr(err: impl Into<Option<anyhow::Error>>) -> Option<anyhow::Error> {
     let err: Option<anyhow::Error> = err.into();
-    let err = match err {
-        None => return None,
-        Some(e) => e,
-    };
+    let err = err?;
     if osIsNotExist(&err) {
         return Some(StorageError::FileNotFound.into());
     }

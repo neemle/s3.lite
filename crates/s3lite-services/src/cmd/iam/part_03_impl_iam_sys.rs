@@ -238,9 +238,7 @@ impl IAMSys {
                             return Err(anyhow!("inbuilt policy `{}` not allowed to be deleted", policyName));
                         }
                     }
-                    if let Err(e) = err {
-                        return Err(e);
-                    }
+                    err?;
                 }
             }
         }

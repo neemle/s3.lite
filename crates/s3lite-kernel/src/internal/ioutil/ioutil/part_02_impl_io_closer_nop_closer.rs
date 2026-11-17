@@ -201,9 +201,9 @@ pub(crate) fn copyAligned(
             }
         } else {
             if remain < buf.len() {
-                match w.write(&buf[..buf.len() - remain]) {
-                    Ok(n) => nw = n as i64,
-                    Err(e) => return Err(e.into()),
+                {
+                    let n = w.write(&buf[..buf.len() - remain])?;
+                    nw = n as i64
                 }
             } else {
                 nw = 0;

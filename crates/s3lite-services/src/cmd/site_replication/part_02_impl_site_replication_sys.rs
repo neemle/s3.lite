@@ -65,9 +65,7 @@ impl SiteReplicationSys {
     /// AddPeerClusters - add cluster sites for replication configuration.
     pub async fn AddPeerClusters(&self, repl: &ReplState, psites: Vec<madmin::PeerSite>, opts: madmin::SRAddOptions) -> Result<madmin::ReplicateAddStatus> {
         let (sites, serr) = self.getSiteStatuses(repl, &psites).await;
-        if let Err(serr) = serr {
-            return Err(serr);
-        }
+        serr?;
         let mut currDeploymentIDsSet = set::NewStringSet();
         let currSites = match self.GetClusterInfo().await {
             Ok(s) => s,

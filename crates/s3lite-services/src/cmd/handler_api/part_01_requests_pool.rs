@@ -291,9 +291,7 @@ impl apiConfig {
     pub fn getRequestsPool(&self) -> Option<Arc<requestsPool>> {
         let t = self.mu.read();
 
-        if t.requestsPool.is_none() {
-            return None;
-        }
+        t.requestsPool.as_ref()?;
 
         t.requestsPool.clone()
     }

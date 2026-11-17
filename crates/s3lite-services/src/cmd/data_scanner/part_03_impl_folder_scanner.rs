@@ -166,9 +166,7 @@ impl folderScanner {
 
                     Ok(())
                 });
-                if let Err(err) = err {
-                    return Err(err);
-                }
+                err?;
 
                 if foundObjects && f.svc.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                     // If we found an object in erasure mode, we skip subdirs (only datadirs)...

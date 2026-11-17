@@ -260,9 +260,7 @@ impl erasureServerPools {
             return Ok(());
         }
 
-        if let Err(err) = err {
-            return Err(err);
-        }
+        err?;
 
         if contextCanceled(ctx) {
             return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());

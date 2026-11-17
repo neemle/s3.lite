@@ -500,9 +500,7 @@ impl ClientInner {
             Ok(total)
         };
         let (sent, pumped) = futures::future::join(self.dispatch(rb), pump).await;
-        if let Err(pe) = pumped {
-            return Err(pe);
-        }
+        pumped?;
         let resp = sent?;
         let status = resp.status().as_u16();
         if (200..300).contains(&status) {

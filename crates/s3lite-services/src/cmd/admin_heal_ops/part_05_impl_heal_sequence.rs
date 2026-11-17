@@ -67,9 +67,7 @@ impl healSequence {
         buckets.sort_by(|a, b| b.Created.cmp(&a.Created));
 
         for bucket in buckets.iter() {
-            if let Err(err) = self.healBucket(objAPI.clone(), &bucket.Name, false).await {
-                return Err(err);
-            }
+            self.healBucket(objAPI.clone(), &bucket.Name, false).await?;
         }
 
         Ok(())
@@ -77,9 +75,7 @@ impl healSequence {
 
     // healBucket - traverses and heals given bucket
     pub async fn healBucket(self: &Arc<Self>, objAPI: Arc<dyn ObjectLayer>, bucket: &str, bucketsOnly: bool) -> Result<()> {
-        if let Err(err) = self.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, madmin::HealItemBucket).await {
-            return Err(err);
-        }
+        self.queueHealTask(healSource { bucket: bucket.to_string(), ..Default::default() }, madmin::HealItemBucket).await?;
 
         if bucketsOnly {
             return Ok(());

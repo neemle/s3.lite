@@ -184,9 +184,7 @@ impl xlStorage {
             }
 
             // Only interested in flushing the size_t not mtime/atime
-            if let Err(err) = Fdatasync(&*s.host, &w, filePath) {
-                return Err(err);
-            }
+            Fdatasync(&*s.host, &w, filePath)?;
 
             // Dealing with error returns from close() - 'man 2 close'
             //

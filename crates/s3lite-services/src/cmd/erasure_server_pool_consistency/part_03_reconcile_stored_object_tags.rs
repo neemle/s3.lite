@@ -106,9 +106,7 @@ impl erasureServerPools {
             Ok(copies) => copies,
             Err(err) => {
                 if opts.isVersionPurge() && (isErrObjectNotFound(&err) || isErrVersionNotFound(&err)) {
-                    if let Err(quorumErr) = self.checkPurgeAbsent(ctx, bucket, object, &opts.VersionID).await {
-                        return Err(quorumErr);
-                    }
+                    self.checkPurgeAbsent(ctx, bucket, object, &opts.VersionID).await?;
                 }
                 return Err(err);
             }

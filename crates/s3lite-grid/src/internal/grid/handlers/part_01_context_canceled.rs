@@ -226,10 +226,7 @@ impl From<String> for RemoteErr {
 // NewRemoteErr creates a new remote error.
 // The error type is not preserved.
 pub fn NewRemoteErr(err: Option<&Error>) -> Option<RemoteErr> {
-    let err = match err {
-        None => return None,
-        Some(e) => e,
-    };
+    let err = err?;
     let r = RemoteErr(err.to_string());
     Some(r)
 }

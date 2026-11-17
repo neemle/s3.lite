@@ -98,9 +98,7 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcCli
                 return gc;
             }
             let gm = host.grid();
-            if gm.is_none() {
-                return None;
-            }
+            gm.as_ref()?;
             let gm = gm.unwrap();
             let gc = gm.Connection(&gridHostC);
             if gc.is_none() {

@@ -30,10 +30,7 @@ impl Connection {
 impl tracer {
     // subroute adds a specific subroute to the request.
     pub fn subroute(c: Option<&tracer>, subroute: &str) -> Option<Arc<tracer>> {
-        let c = match c {
-            None => return None,
-            Some(c) => c,
-        };
+        let c = c?;
         let mut c2 = c.clone();
         c2.Subroute = subroute.to_string();
         Some(Arc::new(c2))

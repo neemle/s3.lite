@@ -165,14 +165,8 @@ impl siteResyncMetrics {
     pub fn report(&self, dID: &str) -> Option<madmin::SiteResyncMetrics> {
         let sm = self;
         let g = sm.RWMutex.read();
-        let rst = match g.peerResyncMap.get(dID) {
-            Some(r) => r,
-            None => return None,
-        };
-        let rs = match g.resyncStatus.get(&rst.resyncID) {
-            Some(r) => r,
-            None => return None,
-        };
+        let rst = g.peerResyncMap.get(dID)?;
+        let rs = g.resyncStatus.get(&rst.resyncID)?;
         let mut m = madmin::SiteResyncMetrics {
             CollectedAt: rs.LastUpdate,
             StartTime: rs.StartTime,

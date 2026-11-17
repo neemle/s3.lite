@@ -155,10 +155,7 @@ impl SiteReplicationSys {
                 ..Default::default()
             };
         }
-        if let Err(err) = self.saveToDisk(state).await {
-            // TODO(port): Go also returns status{Partial, "unable to save cluster-replication state on local: ..."} alongside err
-            return Err(err);
-        }
+        self.saveToDisk(state).await?;
 
         st = madmin::ReplicateRemoveStatus {
             Status: madmin::ReplicateRemoveStatusSuccess.to_string(),

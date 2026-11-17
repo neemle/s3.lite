@@ -89,9 +89,7 @@ impl IAMStoreSys {
             }
         }
 
-        if let Err(e) = err {
-            return Err(e);
-        }
+        err?;
 
         let cred = m.get(accessKey).cloned().unwrap_or_default().Credentials;
         // Since cache was updated, we update the timestamp (stamped when the guard, which now owns the cache, drops).

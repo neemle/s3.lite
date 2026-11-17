@@ -91,9 +91,7 @@ impl WebhookTarget {
 
     // IsActive - Return true if target is up and active
     pub async fn IsActive(&self) -> Result<bool> {
-        if let Err(err) = self.init().await {
-            return Err(err);
-        }
+        self.init().await?;
         self.isActive().await
     }
 

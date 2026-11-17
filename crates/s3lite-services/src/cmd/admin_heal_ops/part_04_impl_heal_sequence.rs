@@ -334,9 +334,7 @@ impl healSequence {
         }
 
         if self.bucket == "" { // heal internal meta only during a site-wide heal
-            if let Err(err) = self.healDiskMeta(objAPI.clone()).await {
-                return Err(err);
-            }
+            self.healDiskMeta(objAPI.clone()).await?;
         }
 
         // Heal buckets and objects

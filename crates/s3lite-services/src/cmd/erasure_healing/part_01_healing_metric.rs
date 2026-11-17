@@ -139,10 +139,7 @@ pub async fn listAllBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn StorageAPI
     let mut futs = Vec::with_capacity(storageDisks.len());
     for index in 0..storageDisks.len() {
         futs.push(async move {
-            if storageDisks[index].is_none() {
-                // we ignore disk not found errors
-                return None;
-            }
+            storageDisks[index].as_ref()?;
             let volsInfo = match storageDisks[index].as_ref().unwrap().ListVols(ctx).await {
                 Ok(v) => v,
                 Err(err) => return Some(err),

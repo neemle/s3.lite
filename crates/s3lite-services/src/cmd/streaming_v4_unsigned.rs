@@ -132,9 +132,7 @@ impl s3UnsignedChunkedReader {
             };
             if b == b'\r' {
                 // \r\n denotes end of size.
-                if let Err(err) = self.mustRead(&[b'\n']).await {
-                    return Err(err);
-                }
+                self.mustRead(&[b'\n']).await?;
                 break;
             }
 
