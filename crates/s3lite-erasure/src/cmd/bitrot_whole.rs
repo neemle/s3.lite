@@ -66,12 +66,12 @@ impl ReadAt for wholeBitrotReader {
 }
 
 // Returns whole-file bitrot reader.
-pub fn newWholeBitrotReader(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, algo: BitrotAlgorithm, tillOffset: i64, sum: Vec<u8>) -> wholeBitrotReader {
+pub fn newWholeBitrotReader(disk: Arc<dyn StorageAPI>, volume: &str, filePath: &str, verifier: BitrotVerifier, tillOffset: i64) -> wholeBitrotReader {
     wholeBitrotReader {
         disk: disk,
         volume: volume.to_string(),
         filePath: filePath.to_string(),
-        verifier: Some(BitrotVerifier { algorithm: algo, sum: sum }),
+        verifier: Some(verifier),
         tillOffset: tillOffset,
         buf: None,
     }

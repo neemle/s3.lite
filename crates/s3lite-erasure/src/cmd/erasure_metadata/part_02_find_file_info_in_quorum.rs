@@ -17,54 +17,9 @@ use super::*;
 pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp, etag: &str, quorum: i64) -> Result<FileInfo> {
     // with less quorum return error.
     if quorum < 1 {
-        return Err(InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()), Type: RQInsufficientOnlineDrives, ..Default::default() }.into());
+        return Err(readQuorumError(RQInsufficientOnlineDrives));
     }
-    let mut metaHashes: Vec<String> = vec![String::new(); metaArr.len()];
-    let mut h = Sha256::new(); // sha256.New()
-    for (i, meta) in metaArr.iter().enumerate() {
-        if !meta.IsValid() {
-            continue;
-        }
-        let etagOnly = *modTime == *timeSentinel && (etag != "" && Some(&etag.to_string()) == meta.Metadata.get("etag"));
-        let mtimeValid = meta.ModTime == *modTime;
-        if mtimeValid || etagOnly {
-            h.update(format!("{}", meta.XLV1).as_bytes());
-            for part in meta.Parts.iter() {
-                h.update(format!("part.{}", part.Number).as_bytes());
-                h.update(format!("part.{}", part.Size).as_bytes());
-            }
-            // Previously we checked if we had quorum on DataDir value.
-            // We have removed this check to allow reading objects with different DataDir
-            // values in a few drives (due to a rebalance-stop race bug)
-            // provided their their etags or ModTimes match.
-
-            if !meta.Deleted && meta.Size != 0 {
-                h.update(format!("{}+{}", meta.Erasure.DataBlocks, meta.Erasure.ParityBlocks).as_bytes());
-                h.update(format!("[{}]", meta.Erasure.Distribution.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ")).as_bytes());
-            }
-
-            if meta.IsRemote() {
-                // ILM transition fields
-                h.update(meta.TransitionStatus.to_string().as_bytes());
-                h.update(meta.TransitionTier.to_string().as_bytes());
-                h.update(meta.TransitionedObjName.to_string().as_bytes());
-                h.update(meta.TransitionVersionID.to_string().as_bytes());
-            }
-
-            // If metadata says encrypted, ask for it in quorum.
-            let (etyp, ok) = crypto::IsEncrypted(&meta.Metadata);
-            if ok {
-                h.update(etyp.map(s3lite_crypto::internal::crypto::Type::String).unwrap_or_default().as_bytes());
-            }
-
-            // If compressed, look for compressed FileInfo only
-            if meta.IsCompressed() {
-                h.update(meta.Metadata.get(&format!("{ReservedMetadataPrefix}compression")).cloned().unwrap_or_default().as_bytes());
-            }
-
-            metaHashes[i] = hex::encode(h.finalize_reset());
-        }
-    }
+    let metaHashes = metaHashesOf(metaArr, modTime, etag);
 
     let mut metaHashCountMap: HashMap<String, i64> = HashMap::new();
     for hash in metaHashes.iter() {
@@ -84,46 +39,112 @@ pub fn findFileInfoInQuorum(ctx: &Ctx, metaArr: &[FileInfo], modTime: &Timestamp
     }
 
     if maxCount < quorum {
-        return Err(InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()), Type: RQInconsistentMeta, ..Default::default() }.into());
+        return Err(readQuorumError(RQInconsistentMeta));
     }
 
-    // objProps represents properties that go beyond a single version
-    #[derive(Clone, Default, PartialEq, Eq, Hash)]
-    struct objProps {
-        succModTime: Timestamp,
-        numVersions: i64,
+    match pickCandidate(metaArr, &metaHashes, &maxHash, quorum) {
+        Some(candidate) => Ok(candidate),
+        None => Err(readQuorumError(RQInconsistentMeta)),
     }
+}
+
+fn readQuorumError(Type: RQErrType) -> anyhow::Error {
+    InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()), Type, ..Default::default() }.into()
+}
+
+// The hash of the fields of every valid FileInfo that must agree in quorum ("" for the ones that do not match the
+// wanted modTime or etag).
+fn metaHashesOf(metaArr: &[FileInfo], modTime: &Timestamp, etag: &str) -> Vec<String> {
+    let mut metaHashes: Vec<String> = vec![String::new(); metaArr.len()];
+    let mut h = Sha256::new(); // sha256.New()
+    for (i, meta) in metaArr.iter().enumerate() {
+        if !meta.IsValid() {
+            continue;
+        }
+        let etagOnly = *modTime == *timeSentinel && (etag != "" && Some(&etag.to_string()) == meta.Metadata.get("etag"));
+        let mtimeValid = meta.ModTime == *modTime;
+        if mtimeValid || etagOnly {
+            hashQuorumFields(&mut h, meta);
+            metaHashes[i] = hex::encode(h.finalize_reset());
+        }
+    }
+    metaHashes
+}
+
+// Feeds the fields of `meta` that have to match in quorum to the hash.
+fn hashQuorumFields(h: &mut Sha256, meta: &FileInfo) {
+    h.update(format!("{}", meta.XLV1).as_bytes());
+    for part in meta.Parts.iter() {
+        h.update(format!("part.{}", part.Number).as_bytes());
+        h.update(format!("part.{}", part.Size).as_bytes());
+    }
+    // Previously we checked if we had quorum on DataDir value.
+    // We have removed this check to allow reading objects with different DataDir
+    // values in a few drives (due to a rebalance-stop race bug)
+    // provided their their etags or ModTimes match.
+
+    if !meta.Deleted && meta.Size != 0 {
+        h.update(format!("{}+{}", meta.Erasure.DataBlocks, meta.Erasure.ParityBlocks).as_bytes());
+        h.update(format!("[{}]", meta.Erasure.Distribution.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ")).as_bytes());
+    }
+
+    if meta.IsRemote() {
+        // ILM transition fields
+        h.update(meta.TransitionStatus.to_string().as_bytes());
+        h.update(meta.TransitionTier.to_string().as_bytes());
+        h.update(meta.TransitionedObjName.to_string().as_bytes());
+        h.update(meta.TransitionVersionID.to_string().as_bytes());
+    }
+
+    // If metadata says encrypted, ask for it in quorum.
+    let (etyp, ok) = crypto::IsEncrypted(&meta.Metadata);
+    if ok {
+        h.update(etyp.map(s3lite_crypto::internal::crypto::Type::String).unwrap_or_default().as_bytes());
+    }
+
+    // If compressed, look for compressed FileInfo only
+    if meta.IsCompressed() {
+        h.update(meta.Metadata.get(&format!("{ReservedMetadataPrefix}compression")).cloned().unwrap_or_default().as_bytes());
+    }
+}
+
+// objProps represents properties that go beyond a single version
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
+struct objProps {
+    succModTime: Timestamp,
+    numVersions: i64,
+}
+
+// The first valid FileInfo with the hash in quorum, its successor mod time and numVersions updated with the values
+// in quorum when available; `None` when no FileInfo carries the hash.
+fn pickCandidate(metaArr: &[FileInfo], metaHashes: &[String], maxHash: &str, quorum: i64) -> Option<FileInfo> {
     // Find the successor mod time and numVersions in quorum, otherwise leave the
     // candidate as found
     let mut otherPropsMap: counterMap<objProps> = HashMap::new();
-    let mut candidate = FileInfo::default();
-    let mut found = false;
+    let mut candidate: Option<FileInfo> = None;
     for (i, hash) in metaHashes.iter().enumerate() {
-        if *hash == maxHash
-            && metaArr[i].IsValid() {
-                if !found {
-                    candidate = metaArr[i].clone();
-                    found = true;
-                }
-                let props = objProps {
-                    succModTime: metaArr[i].SuccessorModTime.clone(),
-                    numVersions: metaArr[i].NumVersions as i64,
-                };
-                *otherPropsMap.entry(props).or_insert(0) += 1;
-            }
+        if *hash != maxHash || !metaArr[i].IsValid() {
+            continue;
+        }
+        if candidate.is_none() {
+            candidate = Some(metaArr[i].clone());
+        }
+        let props = objProps {
+            succModTime: metaArr[i].SuccessorModTime.clone(),
+            numVersions: metaArr[i].NumVersions as i64,
+        };
+        *otherPropsMap.entry(props).or_insert(0) += 1;
     }
 
-    if found {
-        // Update candidate FileInfo with succModTime and numVersions in quorum when available
-        let (props, ok) = otherPropsMap.GetValueWithQuorum(quorum);
-        if ok {
-            candidate.SuccessorModTime = props.succModTime.clone();
-            candidate.IsLatest = time_IsZero(&props.succModTime);
-            candidate.NumVersions = props.numVersions as _;
-        }
-        return Ok(candidate);
+    let mut candidate = candidate?;
+    // Update candidate FileInfo with succModTime and numVersions in quorum when available
+    let (props, ok) = otherPropsMap.GetValueWithQuorum(quorum);
+    if ok {
+        candidate.SuccessorModTime = props.succModTime.clone();
+        candidate.IsLatest = time_IsZero(&props.succModTime);
+        candidate.NumVersions = props.numVersions as _;
     }
-    Err(InsufficientReadQuorum { Err: Some(anyhow::Error::new(ErasureError::ReadQuorum).into()), Type: RQInconsistentMeta, ..Default::default() }.into())
+    Some(candidate)
 }
 
 // pickValidFileInfo - picks one valid FileInfo content and returns from a
@@ -132,58 +153,69 @@ pub fn pickValidFileInfo(ctx: &Ctx, metaArr: &[FileInfo], modTime: Timestamp, et
     findFileInfoInQuorum(ctx, metaArr, &modTime, etag, quorum)
 }
 
-pub async fn writeAllMetadataWithRevert(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64, revert: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
-    // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
-    // Start writing `xl.meta` to all disks in parallel.
-    let mut futs = Vec::with_capacity(disks.len());
-    for index in 0..disks.len() {
-        futs.push(async move {
-            if disks[index].is_none() {
-                return Some(StorageError::DiskNotFound.into());
-            }
-            // Pick one FileInfo for a disk at index.
-            let mut fi = files[index].clone();
-            fi.Erasure.Index = index + 1;
-            if fi.IsValid() {
-                return disks[index].as_ref().unwrap().WriteMetadata(ctx, origbucket.to_string(), StoragePath::new(bucket.to_string(), prefix.to_string()), fi).await.err();
-            }
-            Some(StorageError::FileCorrupt.into())
-        });
-    }
+// Where and how the `xl.meta` of an object is written to the disks of a set.
+struct MetaWriter<'a> {
+    ctx: &'a Ctx,
+    disks: &'a [Option<Arc<dyn StorageAPI>>],
+    origbucket: &'a str,
+    bucket: &'a str,
+    prefix: &'a str,
+    quorum: i64,
+}
 
-    // Wait for all the routines.
-    let mut mErrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
-
-    let err = reduceWriteQuorumErrs(ctx, &mut mErrs, &objectOpIgnoredErrs, quorum);
-    if err.is_some() && revert {
-        let mut ng = Vec::new();
-        for index in 0..disks.len() {
-            if mErrs[index].is_some() {
-                continue;
-            }
-            ng.push(async move {
-                if disks[index].is_none() {
-                    return Some(StorageError::DiskNotFound.into());
-                }
-                disks[index].as_ref().unwrap().Delete(ctx, bucket.to_string(), (pathJoin(&[prefix, xlStorageFormatFile])).to_string(), DeleteOptions {
-                    Recursive: true,
-                    ..Default::default()
-                }).await.err()
-            });
+impl MetaWriter<'_> {
+    // Writes `files[i]` to disk i in parallel; with `revert` a failed write quorum deletes what was written.
+    async fn write(&self, files: &[FileInfo], revert: bool) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
+        // TODO(port): Go uses errgroup.WithNErrs + g.Go; emulated with join_all
+        // Start writing `xl.meta` to all disks in parallel.
+        let mut futs = Vec::with_capacity(self.disks.len());
+        for index in 0..self.disks.len() {
+            futs.push(self.writeOne(index, files));
         }
-        let _: Vec<Option<Error>> = futures::future::join_all(ng).await; // ng.Wait()
+
+        // Wait for all the routines.
+        let mut mErrs: Vec<Option<Error>> = futures::future::join_all(futs).await;
+
+        let err = reduceWriteQuorumErrs(self.ctx, &mut mErrs, &objectOpIgnoredErrs, self.quorum);
+        if err.is_some() && revert {
+            let ng: Vec<_> = (0..self.disks.len()).filter(|&index| mErrs[index].is_none()).map(|index| self.revertOne(index)).collect();
+            let _: Vec<Option<Error>> = futures::future::join_all(ng).await; // ng.Wait()
+        }
+
+        (evalDisks(self.disks, &mErrs), err)
     }
 
-    (evalDisks(disks, &mErrs), err)
+    async fn writeOne(&self, index: usize, files: &[FileInfo]) -> Option<Error> {
+        let Some(disk) = self.disks[index].as_ref() else {
+            return Some(StorageError::DiskNotFound.into());
+        };
+        // Pick one FileInfo for a disk at index.
+        let mut fi = files[index].clone();
+        fi.Erasure.Index = index + 1;
+        if fi.IsValid() {
+            return disk.WriteMetadata(self.ctx, self.origbucket.to_string(), StoragePath::new(self.bucket.to_string(), self.prefix.to_string()), fi).await.err();
+        }
+        Some(StorageError::FileCorrupt.into())
+    }
+
+    async fn revertOne(&self, index: usize) -> Option<Error> {
+        let Some(disk) = self.disks[index].as_ref() else {
+            return Some(StorageError::DiskNotFound.into());
+        };
+        disk.Delete(self.ctx, self.bucket.to_string(), (pathJoin(&[self.prefix, xlStorageFormatFile])).to_string(), DeleteOptions {
+            Recursive: true,
+            ..Default::default()
+        }).await.err()
+    }
 }
 
 pub async fn writeAllMetadata(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
-    writeAllMetadataWithRevert(ctx, disks, origbucket, bucket, prefix, files, quorum, true).await
+    MetaWriter { ctx, disks, origbucket, bucket, prefix, quorum }.write(files, true).await
 }
 
 // writeUniqueFileInfo - writes unique `xl.meta` content for each disk concurrently.
 pub async fn writeUniqueFileInfo(ctx: &Ctx, disks: &[Option<Arc<dyn StorageAPI>>], origbucket: &str, bucket: &str, prefix: &str, files: &[FileInfo], quorum: i64) -> (Vec<Option<Arc<dyn StorageAPI>>>, Option<Error>) {
-    writeAllMetadataWithRevert(ctx, disks, origbucket, bucket, prefix, files, quorum, false).await
+    MetaWriter { ctx, disks, origbucket, bucket, prefix, quorum }.write(files, false).await
 }
 
 pub fn commonParity(parities: &[i64], defaultParityCount: i64) -> i64 {

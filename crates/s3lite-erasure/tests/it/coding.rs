@@ -98,7 +98,7 @@ fn data_block_len_sums_only_the_data_shards() {
 async fn write_data_blocks_writes_the_requested_window() {
     let blocks = vec![vec![1u8, 2, 3, 4], vec![5u8, 6, 7, 8], vec![9u8; 4]];
     let mut out = Vec::new();
-    let n = writeDataBlocks(&ctx(), &mut out, &blocks, 2, 3, 4).await.unwrap();
+    let n = writeDataBlocks(&mut out, &blocks, 2, 3, 4).await.unwrap();
     assert_eq!((n, out.as_slice()), (4, &[4u8, 5, 6, 7][..]));
 }
 
@@ -115,7 +115,7 @@ async fn write_data_blocks_survives_short_writes_of_a_bounded_pipe() {
         rx.read_to_end(&mut got).await.unwrap();
         got
     });
-    let n = writeDataBlocks(&ctx(), &mut tx, &blocks, 2, 100, 60_000).await.unwrap();
+    let n = writeDataBlocks(&mut tx, &blocks, 2, 100, 60_000).await.unwrap();
     drop(tx);
     let got = reader.await.unwrap();
     let want: Vec<u8> = blocks[0].iter().chain(blocks[1].iter()).copied().skip(100).take(60_000).collect();
@@ -128,19 +128,19 @@ async fn write_data_blocks_rejects_bad_arguments() {
     let blocks = vec![vec![1u8; 4], vec![2u8; 4]];
     let mut out = Vec::new();
     assert!(
-        writeDataBlocks(&ctx(), &mut out, &blocks, 2, -1, 1).await.is_err(),
+        writeDataBlocks(&mut out, &blocks, 2, -1, 1).await.is_err(),
         "negative offset"
     );
     assert!(
-        writeDataBlocks(&ctx(), &mut out, &blocks, 2, 0, -1).await.is_err(),
+        writeDataBlocks(&mut out, &blocks, 2, 0, -1).await.is_err(),
         "negative length"
     );
     assert!(
-        writeDataBlocks(&ctx(), &mut out, &blocks, 3, 0, 1).await.is_err(),
+        writeDataBlocks(&mut out, &blocks, 3, 0, 1).await.is_err(),
         "fewer shards than data blocks"
     );
     assert!(
-        writeDataBlocks(&ctx(), &mut out, &blocks, 2, 0, 9).await.is_err(),
+        writeDataBlocks(&mut out, &blocks, 2, 0, 9).await.is_err(),
         "length beyond the data"
     );
     assert!(out.is_empty());

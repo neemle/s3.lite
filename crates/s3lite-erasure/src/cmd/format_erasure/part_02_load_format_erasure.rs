@@ -236,33 +236,30 @@ pub async fn fixFormatErasureV3(storageDisks: &[Option<Arc<dyn StorageAPI>>], en
     // TODO(port): errgroup.WithNErrs + g.Go emulated sequentially (formats[i] is mutated per index)
     let mut errs: Vec<Option<Error>> = Vec::with_capacity(formats.len());
     for i in 0..formats.len() {
-        let err = async {
-            if formats[i].is_none() || !endpoints[i].IsLocal {
-                return None;
-            }
-            // NOTE: This code is specifically needed when migrating version
-            // V1 to V2 to V3, in a scenario such as this we only need to handle
-            // single sets since we never used to support multiple sets in releases
-            // with V1 format version.
-            if formats[i].as_ref().unwrap().Erasure.Sets.len() > 1 {
-                return None;
-            }
-            if formats[i].as_ref().unwrap().Erasure.This == "" {
-                let this = formats[i].as_ref().unwrap().Erasure.Sets[0][i].clone();
-                formats[i].as_mut().unwrap().Erasure.This = this;
-                // Heal the drive if drive has .This empty.
-                if let Err(err) = saveFormatErasure(storageDisks[i].as_ref(), formats[i].as_ref(), &mustGetUUID(), host).await {
-                    return Some(err);
-                }
-            }
-            None
-        }.await;
-        errs.push(err);
+        errs.push(fixFormatThis(storageDisks, endpoints, formats, host, i).await);
     }
-    for err in errs.into_iter().flatten() {
-        return Err(err);
+    match errs.into_iter().flatten().next() {
+        Some(err) => Err(err),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+// Sets and saves the `.This` of the local drive `i` when it is empty.
+async fn fixFormatThis(storageDisks: &[Option<Arc<dyn StorageAPI>>], endpoints: &Endpoints, formats: &mut [Option<formatErasureV3>], host: &dyn EngineHost, i: usize) -> Option<Error> {
+    let format = formats[i].as_mut()?;
+    if !endpoints[i].IsLocal {
+        return None;
+    }
+    // NOTE: This code is specifically needed when migrating version
+    // V1 to V2 to V3, in a scenario such as this we only need to handle
+    // single sets since we never used to support multiple sets in releases
+    // with V1 format version.
+    if format.Erasure.Sets.len() > 1 || format.Erasure.This != "" {
+        return None;
+    }
+    format.Erasure.This = format.Erasure.Sets[0][i].clone();
+    // Heal the drive if drive has .This empty.
+    saveFormatErasure(storageDisks[i].as_ref(), formats[i].as_ref(), &mustGetUUID(), host).await.err()
 }
 
 // initFormatErasure - save Erasure format configuration on all disks.
@@ -272,43 +269,53 @@ pub async fn initFormatErasure(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storage
     let wantAtMost = ecDrivesNoConfig(setDriveCount)?;
 
     for i in 0..setCount {
-        let mut hostCount: HashMap<String, usize> = HashMap::with_capacity(setDriveCount);
-        for j in 0..setDriveCount {
-            let disk = storageDisks[i * setDriveCount + j].as_ref().unwrap();
-            let mut newFormat = format.Clone();
-            newFormat.Erasure.This = format.Erasure.Sets[i][j].clone();
-            if deploymentID != "" {
-                newFormat.formatMetaV1.ID = deploymentID.to_string();
-            }
-            *hostCount.entry(disk.Hostname()).or_insert(0) += 1;
-            formats[i * setDriveCount + j] = Some(newFormat);
-        }
-        let once = Once::new();
-        for (host, count) in &hostCount {
-            let mut host = host.clone();
-            if *count > wantAtMost {
-                if host == "" {
-                    host = "local".to_string();
-                }
-                once.call_once(|| {
-                    if hostCount.len() == 1 {
-                        return;
-                    }
-                    logger::Info(&format!(" * Set {}:", i + 1), &[]);
-                    for j in 0..setDriveCount {
-                        let disk = storageDisks[i * setDriveCount + j].as_ref().unwrap();
-                        logger::Info(&format!("   - Drive: {}", disk.String()), &[]);
-                    }
-                });
-                logger::Info(&(color::Yellow("WARNING:") + &format!(" Host {host} has more than {wantAtMost} drives of set. A host failure will result in data becoming unavailable.")), &[]);
-            }
-        }
+        let setRange = i * setDriveCount..(i + 1) * setDriveCount;
+        let setDisks = &storageDisks[setRange.clone()];
+        let hostCount = newSetFormats(&format, i, deploymentID, setDisks, &mut formats[setRange]);
+        warnHostsWithManyDrives(i, wantAtMost, setDisks, &hostCount);
     }
 
     // Save formats `format.json` across all disks.
     saveFormatErasureAll(ctx, storageDisks, &formats, sys).await?;
 
     getFormatErasureInQuorum(&formats)
+}
+
+// Fills the formats of the drives of set `i` and counts the drives per host.
+fn newSetFormats(format: &formatErasureV3, i: usize, deploymentID: &str, setDisks: &[Option<Arc<dyn StorageAPI>>], setFormats: &mut [Option<formatErasureV3>]) -> HashMap<String, usize> {
+    let mut hostCount: HashMap<String, usize> = HashMap::with_capacity(setDisks.len());
+    for (j, disk) in setDisks.iter().enumerate() {
+        let disk = disk.as_ref().unwrap();
+        let mut newFormat = format.Clone();
+        newFormat.Erasure.This = format.Erasure.Sets[i][j].clone();
+        if deploymentID != "" {
+            newFormat.formatMetaV1.ID = deploymentID.to_string();
+        }
+        *hostCount.entry(disk.Hostname()).or_insert(0) += 1;
+        setFormats[j] = Some(newFormat);
+    }
+    hostCount
+}
+
+// Warns about every host that has more than `wantAtMost` drives of set `i`.
+fn warnHostsWithManyDrives(i: usize, wantAtMost: usize, setDisks: &[Option<Arc<dyn StorageAPI>>], hostCount: &HashMap<String, usize>) {
+    let once = Once::new();
+    for (host, count) in hostCount {
+        if *count <= wantAtMost {
+            continue;
+        }
+        let host = if host == "" { "local" } else { host.as_str() };
+        once.call_once(|| {
+            if hostCount.len() == 1 {
+                return;
+            }
+            logger::Info(&format!(" * Set {}:", i + 1), &[]);
+            for disk in setDisks {
+                logger::Info(&format!("   - Drive: {}", disk.as_ref().unwrap().String()), &[]);
+            }
+        });
+        logger::Info(&(color::Yellow("WARNING:") + &format!(" Host {host} has more than {wantAtMost} drives of set. A host failure will result in data becoming unavailable.")), &[]);
+    }
 }
 
 // ecDrivesNoConfig returns the erasure coded drives in a set if no config has been set.

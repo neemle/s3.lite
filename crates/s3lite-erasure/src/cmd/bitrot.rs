@@ -69,16 +69,18 @@ impl ShardIo {
 
 pub fn newBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, io: ShardIo) -> ShardWriter {
     if algo == HighwayHash256S {
-        return ShardWriter::Streaming(newStreamingBitrotWriter(disk, origvolume, volume, filePath, length, algo, shardSize, io));
+        let file = ShardFileSpec { origvolume, volume, filePath, length, algo, shardSize };
+        return ShardWriter::Streaming(newStreamingBitrotWriter(disk, &file, io));
     }
     ShardWriter::Whole(newWholeBitrotWriter(disk, volume, filePath, algo, shardSize))
 }
 
 pub fn newBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, bucket: &str, filePath: &str, tillOffset: i64, algo: BitrotAlgorithm, sum: Vec<u8>, shardSize: i64) -> Box<dyn ReadAt> {
     if algo == HighwayHash256S {
-        return Box::new(newStreamingBitrotReader(disk, data, bucket, filePath, tillOffset, algo, shardSize));
+        let file = ShardReadSpec { volume: bucket, filePath, tillOffset, algo, shardSize };
+        return Box::new(newStreamingBitrotReader(disk, data, &file));
     }
-    Box::new(newWholeBitrotReader(disk, bucket, filePath, algo, tillOffset, sum))
+    Box::new(newWholeBitrotReader(disk, bucket, filePath, BitrotVerifier { algorithm: algo, sum }, tillOffset))
 }
 
 // Close all the readers.
@@ -112,6 +114,22 @@ pub fn bitrotWriterSum(w: &mut ShardWriter) -> Option<Vec<u8>> {
 // bitrotShardFileSize / bitrotVerify moved down into s3lite-types (reloc::erasure): the local drive verifies parts with them.
 pub use s3lite_types::reloc::erasure::{bitrotShardFileSize, bitrotVerify, BitrotStreamSpec};
 
+// The chained hash of the self test: each round hashes everything the previous rounds produced.
+fn bitrotSelfTestSum(algorithm: BitrotAlgorithm) -> Vec<u8> {
+    let mut hash = algorithm.New();
+    let mut msg: Vec<u8> = Vec::with_capacity(hash.Size() * hash.BlockSize());
+    let mut sum: Vec<u8> = Vec::with_capacity(hash.Size());
+    let mut i = 0;
+    while i < hash.Size() * hash.BlockSize() {
+        let _ = hash.Write(&msg); // Go ignores the returned error
+        sum = hash.Sum(&sum[..0]);
+        msg.extend_from_slice(&sum);
+        hash.Reset();
+        i += hash.Size();
+    }
+    sum
+}
+
 // bitrotSelfTest performs a self-test to ensure that bitrot
 // algorithms compute correct checksums. If any algorithm
 // produces an incorrect checksum it fails with a hard error.
@@ -137,17 +155,7 @@ pub fn bitrotSelfTest() {
                 return;
             }
         };
-        let mut hash = algorithm.New();
-        let mut msg: Vec<u8> = Vec::with_capacity(hash.Size() * hash.BlockSize());
-        let mut sum: Vec<u8> = Vec::with_capacity(hash.Size());
-        let mut i = 0;
-        while i < hash.Size() * hash.BlockSize() {
-            let _ = hash.Write(&msg); // Go ignores the returned error
-            sum = hash.Sum(&sum[..0]);
-            msg.extend_from_slice(&sum);
-            hash.Reset();
-            i += hash.Size();
-        }
+        let sum = bitrotSelfTestSum(algorithm);
         if sum != checksum {
             logger::Fatal(anyhow::Error::new(SelfTestError::Failure), format!("bitrot: {} selftest checksum mismatch: got {} - want {}", algorithm, hex::encode(&sum), hex::encode(&checksum)), &[]);
         }

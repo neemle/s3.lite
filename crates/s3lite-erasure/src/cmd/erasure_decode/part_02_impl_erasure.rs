@@ -10,7 +10,6 @@ impl Erasure {
     // Decode reads from readers, reconstructs data if needed and writes the data to the writer.
     // A set of preferred drives can be supplied. In that case they will be used and the data reconstructed.
     pub async fn Decode(&self, ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), readers: Vec<Option<ReaderAtShared>>, offset: i64, length: i64, totalLength: i64, prefer: &[bool]) -> (i64, Option<Error>) {
-        let mut derr: Option<Error> = None;
         if offset < 0 || length < 0 {
             return (-1, Some(RequestError::InvalidArgument.into()));
         }
@@ -28,11 +27,11 @@ impl Erasure {
             reader.preferReaders(prefer);
         }
         // defer reader.Done() -- see do_decode wrapper below
-        let r = self.decode_inner(ctx, writer, &mut reader, offset, length, &mut derr).await;
+        let r = self.decode_inner(writer, &mut reader, ReadRange { offset, length }).await;
         reader.Done();
         match r {
             Err(e) => e,
-            Ok(bytesWritten) => {
+            Ok((bytesWritten, derr)) => {
                 if bytesWritten != length {
                     return (bytesWritten, Some(StorageError::LessData.into()));
                 }
@@ -42,30 +41,14 @@ impl Erasure {
         }
     }
 
-    // body of Decode between newParallelReader and the final length check
-    pub(super) async fn decode_inner(&self, ctx: &Ctx, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut parallelReader, offset: i64, length: i64, derr: &mut Option<Error>) -> std::result::Result<i64, (i64, Option<Error>)> {
-        let startBlock = offset / self.blockSize;
-        let endBlock = (offset + length) / self.blockSize;
-
+    // body of Decode between newParallelReader and the final length check: the bytes written and the first error that
+    // the reconstruction made good (a missing or corrupt shard, to heal)
+    pub(super) async fn decode_inner(&self, writer: &mut (dyn tokio::io::AsyncWrite + Send + Unpin), reader: &mut parallelReader, range: ReadRange) -> std::result::Result<(i64, Option<Error>), (i64, Option<Error>)> {
+        let mut derr: Option<Error> = None;
         let mut bytesWritten: i64 = 0;
         let mut bufs: Vec<Vec<u8>> = Vec::new();
-        let mut block = startBlock;
-        while block <= endBlock {
-            let blockOffset: i64;
-            let blockLength: i64;
-            if startBlock == endBlock {
-                blockOffset = offset % self.blockSize;
-                blockLength = length;
-            } else if block == startBlock {
-                blockOffset = offset % self.blockSize;
-                blockLength = self.blockSize - blockOffset;
-            } else if block == endBlock {
-                blockOffset = 0;
-                blockLength = (offset + length) % self.blockSize;
-            } else {
-                blockOffset = 0;
-                blockLength = self.blockSize;
-            }
+        for block in range.blocks(self.blockSize) {
+            let (blockOffset, blockLength) = range.blockSpan(self.blockSize, block);
             if blockLength == 0 {
                 break;
             }
@@ -75,11 +58,7 @@ impl Erasure {
             if !bufs.is_empty() {
                 // Set only if there are be enough data for reconstruction.
                 // and only for expected errors, also set once.
-                if let Some(err) = err
-                    && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt))
-                        && derr.is_none() {
-                            *derr = Some(err);
-                        }
+                rememberHealable(&mut derr, err);
             } else if let Some(err) = err {
                 // For all errors that cannot be reconstructed fail the read operation.
                 return Err((-1, Some(err)));
@@ -89,20 +68,18 @@ impl Erasure {
                 return Err((-1, Some(err)));
             }
 
-            let n = match writeDataBlocks(ctx, writer, &bufs, self.dataBlocks, blockOffset, blockLength).await {
+            let n = match writeDataBlocks(writer, &bufs, self.dataBlocks, blockOffset, blockLength).await {
                 Ok(n) => n,
                 Err(err) => return Err((-1, Some(err))),
             };
 
             bytesWritten += n;
-            block += 1;
         }
-        Ok(bytesWritten)
+        Ok((bytesWritten, derr))
     }
 
     // Heal reads from readers, reconstruct shards and writes the data to the writers.
     pub async fn Heal(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, readers: Vec<Option<ReaderAtShared>>, totalLength: i64, prefer: &[bool]) -> Result<()> {
-        let mut derr: Option<Error> = None;
         if writers.len() != self.parityBlocks + self.dataBlocks {
             return Err(RequestError::InvalidArgument.into());
         }
@@ -112,8 +89,14 @@ impl Erasure {
         if nreaders == prefer.len() {
             reader.preferReaders(prefer);
         }
-        // defer reader.Done()
+        let r = self.healBlocks(ctx, writers, &mut reader, totalLength).await;
+        reader.Done();
+        r
+    }
 
+    // The block loop of Heal: the first healable error is returned once every block is written.
+    async fn healBlocks(&self, ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, reader: &mut parallelReader, totalLength: i64) -> Result<()> {
+        let mut derr: Option<Error> = None;
         let startBlock = 0i64;
         let mut endBlock = totalLength / self.blockSize;
         if totalLength % self.blockSize != 0 {
@@ -126,41 +109,72 @@ impl Erasure {
             let (b, err) = reader.Read(bufs).await;
             bufs = b;
             if !bufs.is_empty() {
-                if let Some(err) = err
-                    && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt))
-                        && derr.is_none() {
-                            derr = Some(err);
-                        }
+                rememberHealable(&mut derr, err);
             } else if let Some(err) = err {
-                reader.Done();
                 return Err(err);
             }
 
-            if let Err(err) = self.DecodeDataAndParityBlocks(ctx, &mut bufs) {
-                reader.Done();
-                return Err(err);
-            }
-
-            let nw = writers.len();
-            let mut w = multiWriter {
-                writers: std::mem::take(writers),
-                writeQuorum: 1,
-                errs: (0..nw).map(|_| None).collect(),
-            };
-
-            let r = w.Write(ctx, &bufs).await;
-            *writers = std::mem::take(&mut w.writers); // writers slice is shared with the caller in Go
-            if let Err(err) = r {
-                reader.Done();
-                return Err(err);
-            }
+            self.DecodeDataAndParityBlocks(ctx, &mut bufs)?;
+            writeHealedBlocks(ctx, writers, &bufs).await?;
             block += 1;
         }
-
-        reader.Done();
         match derr {
             Some(e) => Err(e),
             None => Ok(()),
         }
     }
+}
+
+// The byte range [offset, offset+length) of an object that a Decode serves.
+#[derive(Clone, Copy)]
+pub(super) struct ReadRange {
+    pub(super) offset: i64,
+    pub(super) length: i64,
+}
+
+impl ReadRange {
+    // The blocks the range touches.
+    fn blocks(&self, blockSize: i64) -> std::ops::RangeInclusive<i64> {
+        self.offset / blockSize..=(self.offset + self.length) / blockSize
+    }
+
+    // The part of block `block` the range covers: (offset in the block, length).
+    fn blockSpan(&self, blockSize: i64, block: i64) -> (i64, i64) {
+        let (startBlock, endBlock) = self.blocks(blockSize).into_inner();
+        if startBlock == endBlock {
+            (self.offset % blockSize, self.length)
+        } else if block == startBlock {
+            let blockOffset = self.offset % blockSize;
+            (blockOffset, blockSize - blockOffset)
+        } else if block == endBlock {
+            (0, (self.offset + self.length) % blockSize)
+        } else {
+            (0, blockSize)
+        }
+    }
+}
+
+// Keeps `err` as the error to report when it says a shard is missing or corrupt (the data can be rebuilt, the shard
+// healed) and no earlier one was kept.
+fn rememberHealable(derr: &mut Option<Error>, err: Option<Error>) {
+    if let Some(err) = err
+        && derr.is_none()
+        && (s3lite_errkit::has(&err, &StorageError::FileNotFound) || s3lite_errkit::has(&err, &StorageError::FileCorrupt))
+    {
+        *derr = Some(err);
+    }
+}
+
+// Writes the blocks to every writer, a single writer being enough (healing a single drive).
+async fn writeHealedBlocks(ctx: &Ctx, writers: &mut Vec<Option<ShardWriter>>, bufs: &[Vec<u8>]) -> Result<()> {
+    let nw = writers.len();
+    let mut w = multiWriter {
+        writers: std::mem::take(writers),
+        writeQuorum: 1,
+        errs: (0..nw).map(|_| None).collect(),
+    };
+
+    let r = w.Write(ctx, bufs).await;
+    *writers = std::mem::take(&mut w.writers); // writers slice is shared with the caller in Go
+    r
 }

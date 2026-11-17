@@ -53,33 +53,34 @@ impl streamingBitrotWriter {
         if p.is_empty() {
             return Ok(0);
         }
-        if self.finished {
-            return Err(anyhow!("bitrot write not allowed"));
-        }
-        if p.len() as i64 > self.shardSize {
-            return Err(anyhow!("unexpected bitrot buffer size"));
-        }
-        if (p.len() as i64) < self.shardSize {
-            self.finished = true;
-        }
+        self.admitBlock(p.len())?;
         self.h.Reset();
         let _ = self.h.Write(p); // Go ignores the returned error
         let hashBytes = self.h.Sum(&[]);
-        if let Err(err) = self.iow.write(&hashBytes).await {
-            (self.closeWithErr)(&err);
-            return Err(err);
+        let res = self.writeHashed(&hashBytes, p).await;
+        res.inspect_err(|err| (self.closeWithErr)(err))
+    }
+
+    // Checks that a block of `len` bytes may be written; a block shorter than the shard size is the last one.
+    fn admitBlock(&mut self, len: usize) -> Result<()> {
+        if self.finished {
+            return Err(anyhow!("bitrot write not allowed"));
         }
-        let n = match self.iow.write(p).await {
-            Ok(n) => n,
-            Err(err) => {
-                (self.closeWithErr)(&err);
-                return Err(err);
-            }
-        };
+        if len as i64 > self.shardSize {
+            return Err(anyhow!("unexpected bitrot buffer size"));
+        }
+        if (len as i64) < self.shardSize {
+            self.finished = true;
+        }
+        Ok(())
+    }
+
+    // Writes the hash and then the block to the sink.
+    async fn writeHashed(&mut self, hashBytes: &[u8], p: &[u8]) -> Result<usize> {
+        self.iow.write(hashBytes).await?;
+        let n = self.iow.write(p).await?;
         if n != p.len() {
-            let err = anyhow::Error::new(s3lite_errkit::short_write());
-            (self.closeWithErr)(&err);
-            return Err(err);
+            return Err(anyhow::Error::new(s3lite_errkit::short_write()));
         }
         Ok(n)
     }
@@ -132,8 +133,20 @@ fn streamTotalSize(length: i64, shardSize: i64, hsize: usize) -> i64 {
     ceilFrac(length, shardSize) * (hsize as i64) + length
 }
 
+// Where a streaming bitrot writer puts its shard file and how it is protected: `length` is the data size (-1 when unknown).
+#[derive(Clone, Copy)]
+pub struct ShardFileSpec<'a> {
+    pub origvolume: &'a str,
+    pub volume: &'a str,
+    pub filePath: &'a str,
+    pub length: i64,
+    pub algo: BitrotAlgorithm,
+    pub shardSize: i64,
+}
+
 // Returns streaming bitrot writer implementation.
-pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, origvolume: &str, volume: &str, filePath: &str, length: i64, algo: BitrotAlgorithm, shardSize: i64, io: ShardIo) -> streamingBitrotWriter {
+pub fn newStreamingBitrotWriter(disk: Arc<dyn StorageAPI>, file: &ShardFileSpec, io: ShardIo) -> streamingBitrotWriter {
+    let ShardFileSpec { origvolume, volume, filePath, length, algo, shardSize } = *file;
     let h = algo.New();
     let ShardIo { driveTimeout, pool } = io;
     let buf = pool.Get();
@@ -227,8 +240,19 @@ impl ReadAt for streamingBitrotReader {
     }
 }
 
+// The shard file a bitrot reader reads: `tillOffset` is the end of the data wanted, without the bitrot checksums.
+#[derive(Clone, Copy)]
+pub struct ShardReadSpec<'a> {
+    pub volume: &'a str,
+    pub filePath: &'a str,
+    pub tillOffset: i64,
+    pub algo: BitrotAlgorithm,
+    pub shardSize: i64,
+}
+
 // Returns streaming bitrot reader implementation.
-pub fn newStreamingBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, volume: &str, filePath: &str, tillOffset: i64, algo: BitrotAlgorithm, shardSize: i64) -> streamingBitrotReader {
+pub fn newStreamingBitrotReader(disk: Arc<dyn StorageAPI>, data: Vec<u8>, file: &ShardReadSpec) -> streamingBitrotReader {
+    let ShardReadSpec { volume, filePath, tillOffset, algo, shardSize } = *file;
     let h = algo.New();
     let hsize = h.Size();
     streamingBitrotReader {

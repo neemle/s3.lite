@@ -19,24 +19,7 @@ impl multiWriter {
             if self.errs[i].is_some() {
                 continue;
             }
-            if self.writers[i].is_none() {
-                self.errs[i] = Some(StorageError::DiskNotFound.into());
-                continue;
-            }
-            let res = self.writers[i].as_mut().unwrap().write(&blocks[i]).await;
-            match res {
-                Ok(n) => {
-                    self.errs[i] = None;
-                    if n != blocks[i].len() {
-                        self.errs[i] = Some(anyhow::Error::new(s3lite_errkit::short_write()).into());
-                        self.writers[i] = None;
-                    }
-                }
-                Err(e) => {
-                    self.errs[i] = Some(e);
-                    self.writers[i] = None;
-                }
-            }
+            self.writeShard(i, &blocks[i]).await;
         }
 
         // If nilCount >= p.writeQuorum, we return nil. This is because HealFile() uses
@@ -47,12 +30,35 @@ impl multiWriter {
         if nilCount >= self.writeQuorum {
             return Ok(());
         }
+        Err(self.quorumError(ctx))
+    }
 
+    // Writes one block to the writer of shard `i`; a failed or short write drops that writer.
+    async fn writeShard(&mut self, i: usize, block: &[u8]) {
+        let Some(writer) = self.writers[i].as_mut() else {
+            self.errs[i] = Some(StorageError::DiskNotFound.into());
+            return;
+        };
+        match writer.write(block).await {
+            Ok(n) if n == block.len() => self.errs[i] = None,
+            Ok(_) => {
+                self.errs[i] = Some(anyhow::Error::new(s3lite_errkit::short_write()).into());
+                self.writers[i] = None;
+            }
+            Err(e) => {
+                self.errs[i] = Some(e);
+                self.writers[i] = None;
+            }
+        }
+    }
+
+    // The write quorum was not reached: the reduced error with the offline-disk count appended.
+    fn quorumError(&mut self, ctx: &Ctx) -> Error {
         let writeErr = reduceWriteQuorumErrs(ctx, &mut self.errs, &objectOpIgnoredErrs, self.writeQuorum);
         // fmt.Errorf("%w (offline-disks=%d/%d)", writeErr, ...): the quorum error stays reachable (errors.Is), which is
         // what makes the start-up retry loop (configRetriableErrors) treat it as retriable.
         let msg = format!("{} (offline-disks={}/{})", writeErr.as_ref().map(std::string::ToString::to_string).unwrap_or_default(), countErrs(&self.errs, Some(&StorageError::DiskNotFound)), self.writers.len());
-        Err(anyhow::Error::new(wrappedErr { msg, err: writeErr }))
+        anyhow::Error::new(wrappedErr { msg, err: writeErr })
     }
 }
 
@@ -82,23 +88,23 @@ impl std::error::Error for wrappedErr {
 impl Erasure {
     // Encode reads from the reader, erasure-encodes the data and writes to the writers.
     pub async fn Encode(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writers: &mut Vec<Option<ShardWriter>>, buf: &mut [u8], quorum: i64) -> Result<i64> {
-        let mut total_: i64 = 0;
         let nw = writers.len();
         let mut writer = multiWriter {
             writers: std::mem::take(writers),
             writeQuorum: quorum,
             errs: (0..nw).map(|_| None).collect(),
         };
+        let res = self.encodeBlocks(ctx, src, &mut writer, buf).await;
+        *writers = std::mem::take(&mut writer.writers); // writers slice is shared with the caller in Go
+        res
+    }
 
+    // The block loop of Encode: returns the number of bytes read from `src`.
+    async fn encodeBlocks(&self, ctx: &Ctx, src: &mut (dyn AsyncRead + Send + Unpin), writer: &mut multiWriter, buf: &mut [u8]) -> Result<i64> {
+        let mut total_: i64 = 0;
         loop {
             // a block that is not full means the source ended inside it
-            let n = match s3lite_rt::io::read_full_or_end(&mut *src, buf).await {
-                Ok(n) => n,
-                Err(err) => {
-                    *writers = std::mem::take(&mut writer.writers);
-                    return Err(err.into());
-                }
-            };
+            let n = s3lite_rt::io::read_full_or_end(&mut *src, buf).await?;
             let eof = n < buf.len();
             if n == 0 && total_ != 0 {
                 // Reached EOF, nothing more to be done.
@@ -106,25 +112,14 @@ impl Erasure {
             }
 
             // We take care of the situation where if n == 0 and total_ == 0 by creating empty data and parity files.
-            let blocks = match self.EncodeData(ctx, &buf[..n]) {
-                Ok(b) => b,
-                Err(e) => {
-                    *writers = std::mem::take(&mut writer.writers);
-                    return Err(e);
-                }
-            };
-
-            if let Err(e) = writer.Write(ctx, &blocks).await {
-                *writers = std::mem::take(&mut writer.writers); // writers slice is shared with the caller in Go
-                return Err(e);
-            }
+            let blocks = self.EncodeData(ctx, &buf[..n])?;
+            writer.Write(ctx, &blocks).await?;
 
             total_ += n as i64;
             if eof {
                 break;
             }
         }
-        *writers = std::mem::take(&mut writer.writers);
         Ok(total_)
     }
 }

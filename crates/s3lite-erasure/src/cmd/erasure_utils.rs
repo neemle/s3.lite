@@ -18,7 +18,7 @@ pub fn getDataBlockLen(enBlocks: &[Vec<u8>], dataBlocks: usize) -> usize {
 
 // Writes all the data blocks from encoded blocks until requested
 // outSize length. Provides a way to skip bytes until the offset.
-pub async fn writeDataBlocks(ctx: &Ctx, dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
+pub async fn writeDataBlocks(dst: &mut (dyn AsyncWrite + Unpin + Send), enBlocks: &[Vec<u8>], dataBlocks: usize, mut offset: i64, length: i64) -> Result<i64> {
     // Offset and out size cannot be negative.
     if offset < 0 || length < 0 {
         return Err(StorageError::Unexpected.into());

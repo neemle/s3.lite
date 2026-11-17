@@ -148,6 +148,25 @@ impl Erasure {
 // early instead of silently corrupting data.
 pub fn erasureSelfTest() {
     // Approx runtime ~1ms
+    let testConfigs = selfTestConfigs();
+    let mut got: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::with_capacity(testConfigs.len());
+    let want = selfTestWant();
+    let testData: [u8; 256] = std::array::from_fn(|i| i as u8);
+    let mut ok = true;
+    let mut algo: ErasureAlgo = ErasureAlgo(invalidErasureAlgo.0 + 1);
+    while algo < lastErasureAlgo {
+        for conf in testConfigs.iter() {
+            ok &= selfTestConfig(algo, *conf, &testData, &want, &mut got);
+        }
+        algo = ErasureAlgo(algo.0 + 1);
+    }
+    if !ok {
+        logger::Fatal(anyhow::Error::new(SelfTestError::Failure), "Erasure Coding self test failed".to_string(), &[]);
+    }
+}
+
+// The [data, parity] configurations the self test runs.
+fn selfTestConfigs() -> Vec<[u8; 2]> {
     let mut testConfigs: Vec<[u8; 2]> = Vec::new();
     for total in 4u8..16u8 {
         for data in (total / 2)..total {
@@ -155,93 +174,92 @@ pub fn erasureSelfTest() {
             testConfigs.push([data, parity]);
         }
     }
-    let mut got: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::with_capacity(testConfigs.len());
-    // Copied from output of fmt.Printf("%#v", got) at the end.
-    let wantList: Vec<([u8; 2], u64)> = vec![
-        ([0x2, 0x2], 0x23fb21be2496f5d3), ([0x2, 0x3], 0xa5cd5600ba0d8e7c), ([0x3, 0x1], 0x60ab052148b010b4), ([0x3, 0x2], 0xe64927daef76435a),
-        ([0x3, 0x3], 0x672f6f242b227b21), ([0x3, 0x4], 0x571e41ba23a6dc6), ([0x4, 0x1], 0x524eaa814d5d86e2), ([0x4, 0x2], 0x62b9552945504fef),
-        ([0x4, 0x3], 0xcbf9065ee053e518), ([0x4, 0x4], 0x9a07581dcd03da8), ([0x4, 0x5], 0xbf2d27b55370113f), ([0x5, 0x1], 0xf71031a01d70daf),
-        ([0x5, 0x2], 0x8e5845859939d0f4), ([0x5, 0x3], 0x7ad9161acbb4c325), ([0x5, 0x4], 0xc446b88830b4f800), ([0x5, 0x5], 0xabf1573cc6f76165),
-        ([0x5, 0x6], 0x7b5598a85045bfb8), ([0x6, 0x1], 0xe2fc1e677cc7d872), ([0x6, 0x2], 0x7ed133de5ca6a58e), ([0x6, 0x3], 0x39ef92d0a74cc3c0),
-        ([0x6, 0x4], 0xcfc90052bc25d20), ([0x6, 0x5], 0x71c96f6baeef9c58), ([0x6, 0x6], 0x4b79056484883e4c), ([0x6, 0x7], 0xb1a0e2427ac2dc1a),
-        ([0x7, 0x1], 0x937ba2b7af467a22), ([0x7, 0x2], 0x5fd13a734d27d37a), ([0x7, 0x3], 0x3be2722d9b66912f), ([0x7, 0x4], 0x14c628e59011be3d),
-        ([0x7, 0x5], 0xcc3b39ad4c083b9f), ([0x7, 0x6], 0x45af361b7de7a4ff), ([0x7, 0x7], 0x456cc320cec8a6e6), ([0x7, 0x8], 0x1867a9f4db315b5c),
-        ([0x8, 0x1], 0xbc5756b9a9ade030), ([0x8, 0x2], 0xdfd7d9d0b3e36503), ([0x8, 0x3], 0x72bb72c2cdbcf99d), ([0x8, 0x4], 0x3ba5e9b41bf07f0),
-        ([0x8, 0x5], 0xd7dabc15800f9d41), ([0x8, 0x6], 0xb482a6169fd270f), ([0x8, 0x7], 0x50748e0099d657e8), ([0x9, 0x1], 0xc77ae0144fcaeb6e),
-        ([0x9, 0x2], 0x8a86c7dbebf27b68), ([0x9, 0x3], 0xa64e3be6d6fe7e92), ([0x9, 0x4], 0x239b71c41745d207), ([0x9, 0x5], 0x2d0803094c5a86ce),
-        ([0x9, 0x6], 0xa3c2539b3af84874), ([0xa, 0x1], 0x7d30d91b89fcec21), ([0xa, 0x2], 0xfa5af9aa9f1857a3), ([0xa, 0x3], 0x84bc4bda8af81f90),
-        ([0xa, 0x4], 0x6c1cba8631de994a), ([0xa, 0x5], 0x4383e58a086cc1ac), ([0xb, 0x1], 0x4ed2929a2df690b), ([0xb, 0x2], 0xecd6f1b1399775c0),
-        ([0xb, 0x3], 0xc78cfbfc0dc64d01), ([0xb, 0x4], 0xb2643390973702d6), ([0xc, 0x1], 0x3b2a88686122d082), ([0xc, 0x2], 0xfd2f30a48a8e2e9),
-        ([0xc, 0x3], 0xd5ce58368ae90b13), ([0xd, 0x1], 0x9c88e2a9d1b8fff8), ([0xd, 0x2], 0xcb8460aa4cf6613), ([0xe, 0x1], 0x78a28bbaec57996e),
-    ];
+    testConfigs
+}
+
+// Copied from output of fmt.Printf("%#v", got) at the end.
+const SELF_TEST_WANT: &[([u8; 2], u64)] = &[
+    ([0x2, 0x2], 0x23fb21be2496f5d3), ([0x2, 0x3], 0xa5cd5600ba0d8e7c), ([0x3, 0x1], 0x60ab052148b010b4), ([0x3, 0x2], 0xe64927daef76435a),
+    ([0x3, 0x3], 0x672f6f242b227b21), ([0x3, 0x4], 0x571e41ba23a6dc6), ([0x4, 0x1], 0x524eaa814d5d86e2), ([0x4, 0x2], 0x62b9552945504fef),
+    ([0x4, 0x3], 0xcbf9065ee053e518), ([0x4, 0x4], 0x9a07581dcd03da8), ([0x4, 0x5], 0xbf2d27b55370113f), ([0x5, 0x1], 0xf71031a01d70daf),
+    ([0x5, 0x2], 0x8e5845859939d0f4), ([0x5, 0x3], 0x7ad9161acbb4c325), ([0x5, 0x4], 0xc446b88830b4f800), ([0x5, 0x5], 0xabf1573cc6f76165),
+    ([0x5, 0x6], 0x7b5598a85045bfb8), ([0x6, 0x1], 0xe2fc1e677cc7d872), ([0x6, 0x2], 0x7ed133de5ca6a58e), ([0x6, 0x3], 0x39ef92d0a74cc3c0),
+    ([0x6, 0x4], 0xcfc90052bc25d20), ([0x6, 0x5], 0x71c96f6baeef9c58), ([0x6, 0x6], 0x4b79056484883e4c), ([0x6, 0x7], 0xb1a0e2427ac2dc1a),
+    ([0x7, 0x1], 0x937ba2b7af467a22), ([0x7, 0x2], 0x5fd13a734d27d37a), ([0x7, 0x3], 0x3be2722d9b66912f), ([0x7, 0x4], 0x14c628e59011be3d),
+    ([0x7, 0x5], 0xcc3b39ad4c083b9f), ([0x7, 0x6], 0x45af361b7de7a4ff), ([0x7, 0x7], 0x456cc320cec8a6e6), ([0x7, 0x8], 0x1867a9f4db315b5c),
+    ([0x8, 0x1], 0xbc5756b9a9ade030), ([0x8, 0x2], 0xdfd7d9d0b3e36503), ([0x8, 0x3], 0x72bb72c2cdbcf99d), ([0x8, 0x4], 0x3ba5e9b41bf07f0),
+    ([0x8, 0x5], 0xd7dabc15800f9d41), ([0x8, 0x6], 0xb482a6169fd270f), ([0x8, 0x7], 0x50748e0099d657e8), ([0x9, 0x1], 0xc77ae0144fcaeb6e),
+    ([0x9, 0x2], 0x8a86c7dbebf27b68), ([0x9, 0x3], 0xa64e3be6d6fe7e92), ([0x9, 0x4], 0x239b71c41745d207), ([0x9, 0x5], 0x2d0803094c5a86ce),
+    ([0x9, 0x6], 0xa3c2539b3af84874), ([0xa, 0x1], 0x7d30d91b89fcec21), ([0xa, 0x2], 0xfa5af9aa9f1857a3), ([0xa, 0x3], 0x84bc4bda8af81f90),
+    ([0xa, 0x4], 0x6c1cba8631de994a), ([0xa, 0x5], 0x4383e58a086cc1ac), ([0xb, 0x1], 0x4ed2929a2df690b), ([0xb, 0x2], 0xecd6f1b1399775c0),
+    ([0xb, 0x3], 0xc78cfbfc0dc64d01), ([0xb, 0x4], 0xb2643390973702d6), ([0xc, 0x1], 0x3b2a88686122d082), ([0xc, 0x2], 0xfd2f30a48a8e2e9),
+    ([0xc, 0x3], 0xd5ce58368ae90b13), ([0xd, 0x1], 0x9c88e2a9d1b8fff8), ([0xd, 0x2], 0xcb8460aa4cf6613), ([0xe, 0x1], 0x78a28bbaec57996e),
+];
+
+fn selfTestWant() -> HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> {
     let mut want: HashMap<[u8; 2], HashMap<ErasureAlgo, u64>> = HashMap::new();
-    for (k, v) in wantList {
+    for &(k, v) in SELF_TEST_WANT {
         let mut m = HashMap::new();
         m.insert(ErasureAlgo(0x1), v);
         want.insert(k, m);
     }
-    let mut testData = [0u8; 256];
-    for i in 0..testData.len() {
-        testData[i] = i as u8;
-    }
-    let mut ok = true;
-    let mut algo: ErasureAlgo = ErasureAlgo(invalidErasureAlgo.0 + 1);
-    while algo < lastErasureAlgo {
-        for conf in testConfigs.iter() {
-            let conf = *conf;
-            let failOnErr = |err: Option<Error>| {
-                if let Some(err) = err {
-                    logger::Fatal(anyhow::Error::new(SelfTestError::Failure), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.\n", algo, conf[0], conf[1], err), &[]);
-                }
-            };
-            let e = NewErasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, blockSizeV2);
-            let e = match e {
-                Ok(e) => e,
-                Err(err) => {
-                    failOnErr(Some(err));
-                    unreachable!()
-                }
-            };
-            let encoded = e.EncodeData(&GlobalContext, &testData[..]);
-            let mut encoded = match encoded {
-                Ok(v) => v,
-                Err(err) => {
-                    failOnErr(Some(err));
-                    unreachable!()
-                }
-            };
-            let mut hash = Xxh64::new(0);
-            for (i, data) in encoded.iter().enumerate() {
-                // Write index to keep track of sizes of each.
-                hash.update(&[i as u8]);
-                hash.update(data);
-                let mut m = HashMap::new();
-                m.insert(algo, hash.digest());
-                got.insert(conf, m);
-            }
+    want
+}
 
-            let (a, b) = (want.get(&conf), got.get(&conf));
-            if a != b {
-                eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], a, b);
-                ok = false;
-                continue;
-            }
-            // Delete first shard and reconstruct...
-            let first = encoded[0].clone();
-            encoded[0] = Vec::new();
-            failOnErr(e.DecodeDataBlocks(&mut encoded).err());
-            let (a, b) = (&first, &encoded[0]);
-            if a != b {
-                eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], hex::encode(a), hex::encode(b));
-                ok = false;
-                continue;
-            }
-        }
-        algo = ErasureAlgo(algo.0 + 1);
+fn selfTestFail(algo: ErasureAlgo, conf: [u8; 2], err: Error) {
+    logger::Fatal(anyhow::Error::new(SelfTestError::Failure), format!("{}: error on self-test [d:{},p:{}]: {}. Unsafe to start server.
+", algo, conf[0], conf[1], err), &[]);
+}
+
+fn selfTestEncode(algo: ErasureAlgo, conf: [u8; 2], testData: &[u8]) -> (Erasure, Vec<Vec<u8>>) {
+    let e = NewErasure(&Ctx::background(), conf[0] as usize, conf[1] as usize, blockSizeV2).unwrap_or_else(|err| {
+        selfTestFail(algo, conf, err);
+        unreachable!()
+    });
+    let encoded = e.EncodeData(&GlobalContext, testData).unwrap_or_else(|err| {
+        selfTestFail(algo, conf, err);
+        unreachable!()
+    });
+    (e, encoded)
+}
+
+// Runs one [data, parity] configuration: the encoded shards must hash to the expected value and a deleted first shard
+// must reconstruct. Returns false (after reporting) when either check fails.
+fn selfTestConfig(
+    algo: ErasureAlgo,
+    conf: [u8; 2],
+    testData: &[u8],
+    want: &HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
+    got: &mut HashMap<[u8; 2], HashMap<ErasureAlgo, u64>>,
+) -> bool {
+    let (e, mut encoded) = selfTestEncode(algo, conf, testData);
+    let mut hash = Xxh64::new(0);
+    for (i, data) in encoded.iter().enumerate() {
+        // Write index to keep track of sizes of each.
+        hash.update(&[i as u8]);
+        hash.update(data);
+        let mut m = HashMap::new();
+        m.insert(algo, hash.digest());
+        got.insert(conf, m);
     }
-    if !ok {
-        logger::Fatal(anyhow::Error::new(SelfTestError::Failure), "Erasure Coding self test failed".to_string(), &[]);
+
+    let (a, b) = (want.get(&conf), got.get(&conf));
+    if a != b {
+        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], a, b);
+        return false;
     }
+    // Delete first shard and reconstruct...
+    let first = encoded[0].clone();
+    encoded[0] = Vec::new();
+    if let Err(err) = e.DecodeDataBlocks(&mut encoded) {
+        selfTestFail(algo, conf, err);
+    }
+    let (a, b) = (&first, &encoded[0]);
+    if a != b {
+        eprintln!("{}: error on self-test [d:{},p:{}]: want {:?}, got {:?}", algo, conf[0], conf[1], hex::encode(a), hex::encode(b));
+        return false;
+    }
+    true
 }
 
 /// A small pool of block-sized shard buffers for library use and tests; the object layer builds its own sized for the node

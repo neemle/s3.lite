@@ -13,44 +13,100 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
     errs: &[Option<Error>], latestMeta: &FileInfo, filterByETag: bool, bucket: &str, object: &str,
     scanMode: admin_types::HealScanMode,
 ) -> (HashMap<usize, Vec<i32>>, HashMap<usize, Vec<i32>>) {
-    let mut dataErrsByDisk: HashMap<usize, Vec<i32>> = HashMap::with_capacity(onlineDisks.len());
+    let nparts = latestMeta.Parts.len();
+    let mut dataErrsByDisk = zeroedErrs(onlineDisks.len(), nparts);
+    let mut dataErrsByPart = zeroedErrs(nparts, onlineDisks.len());
+
+    let metaErrs = dropCorruptMetas(onlineDisks, partsMetadata, errs, latestMeta, filterByETag);
+    copyMetaErrsToPartErrs(&metaErrs, &mut dataErrsByPart);
+
+    let check = PartsCheck { ctx, bucket, object, scanMode, nparts };
     for i in 0..onlineDisks.len() {
-        dataErrsByDisk.insert(i, vec![0; latestMeta.Parts.len()]);
+        if metaErrs[i].is_some() {
+            continue;
+        }
+
+        let meta = &partsMetadata[i];
+        if meta.Deleted || meta.IsRemote() {
+            continue;
+        }
+        check.record(&onlineDisks[i], meta, i, &mut dataErrsByPart).await;
     }
 
-    let mut dataErrsByPart: HashMap<usize, Vec<i32>> = HashMap::with_capacity(latestMeta.Parts.len());
-    for i in 0..latestMeta.Parts.len() {
-        dataErrsByPart.insert(i, vec![0; onlineDisks.len()]);
+    // Build dataErrs by disk from dataErrs by part
+    for (part, errsOfDisks) in &dataErrsByPart {
+        for (disk, v) in errsOfDisks.iter().enumerate() {
+            dataErrsByDisk.get_mut(&disk).unwrap()[*part] = *v;
+        }
     }
+    (dataErrsByDisk, dataErrsByPart)
+}
 
+// `keys` entries of `len` zeros.
+fn zeroedErrs(keys: usize, len: usize) -> HashMap<usize, Vec<i32>> {
+    (0..keys).map(|i| (i, vec![0; len])).collect()
+}
+
+// Copy meta errors to part errors: a disk whose metadata failed fails every part.
+fn copyMetaErrsToPartErrs(metaErrs: &[Option<Error>], dataErrsByPart: &mut HashMap<usize, Vec<i32>>) {
+    for (i, err) in metaErrs.iter().enumerate() {
+        let Some(err) = err else { continue };
+        let partErr = convPartErrToInt(Some(err));
+        for errsOfDisks in dataErrsByPart.values_mut() {
+            errsOfDisks[i] = partErr;
+        }
+    }
+}
+
+// Whether the erasure distributions in the metadata can be trusted: at most half of the valid, non-delete-marker
+// entries disagree with their disk position.
+fn erasureDistributionReliable(partsMetadata: &[FileInfo], ndisks: usize) -> bool {
     let mut inconsistent = 0;
     for (i, meta) in partsMetadata.iter().enumerate() {
-        if !meta.IsValid() {
+        if !meta.IsValid() || meta.Deleted {
             // Since for majority of the cases erasure.Index matches with erasure.Distribution we can
             // consider the offline disks as consistent.
             continue;
         }
-        if !meta.Deleted {
-            if meta.Erasure.Distribution.len() != onlineDisks.len() {
-                // Erasure distribution seems to have lesser
-                // number of items than number of online disks.
-                inconsistent += 1;
-                continue;
-            }
-            if meta.Erasure.Distribution[i] != meta.Erasure.Index {
-                // Mismatch indexes with distribution order
-                inconsistent += 1;
-            }
+        if meta.Erasure.Distribution.len() != ndisks {
+            // Erasure distribution seems to have lesser
+            // number of items than number of online disks.
+            inconsistent += 1;
+            continue;
+        }
+        if meta.Erasure.Distribution[i] != meta.Erasure.Index {
+            // Mismatch indexes with distribution order
+            inconsistent += 1;
         }
     }
+    inconsistent <= partsMetadata.len() / 2
+}
 
-    let erasureDistributionReliable = inconsistent <= partsMetadata.len() / 2;
+// Whether the metadata of one disk is outdated or its erasure distribution is broken.
+fn metaIsCorrupted(meta: &FileInfo, latestMeta: &FileInfo, filterByETag: bool, ndisks: usize, distributionReliable: bool) -> bool {
+    let outdated = if filterByETag {
+        meta.Metadata.get("etag") != latestMeta.Metadata.get("etag")
+    } else {
+        meta.ModTime != latestMeta.ModTime || meta.DataDir != latestMeta.DataDir
+    };
+    if outdated {
+        return true;
+    }
+    // Erasure distribution is not the same as onlineDisks: attempt a fix if possible, assuming other entries
+    // might have the right erasure distribution.
+    distributionReliable && (!meta.IsValid() || (!meta.Deleted && meta.Erasure.Distribution.len() != ndisks))
+}
+
+// The metadata error of every disk: the disks that failed, are offline or carry corrupt metadata are dropped from
+// `onlineDisks` (and their metadata reset).
+fn dropCorruptMetas(onlineDisks: &mut [Option<Arc<dyn StorageAPI>>], partsMetadata: &mut [FileInfo], errs: &[Option<Error>], latestMeta: &FileInfo, filterByETag: bool) -> Vec<Option<Error>> {
+    let distributionReliable = erasureDistributionReliable(partsMetadata, onlineDisks.len());
 
     let mut metaErrs: Vec<Option<Error>> = (0..errs.len()).map(|_| None).collect();
 
     for i in 0..onlineDisks.len() {
-        if errs[i].is_some() {
-            metaErrs[i] = Some(anyhow!(errs[i].as_ref().unwrap().to_string()));
+        if let Some(err) = &errs[i] {
+            metaErrs[i] = Some(anyhow!(err.to_string()));
             continue;
         }
         if onlineDisks[i].is_none() {
@@ -59,116 +115,67 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
             continue;
         }
 
-        let meta = partsMetadata[i].clone();
-        let mut corrupted = false;
-        if filterByETag {
-            corrupted = meta.Metadata.get("etag") != latestMeta.Metadata.get("etag");
-        } else {
-            corrupted = meta.ModTime != latestMeta.ModTime || meta.DataDir != latestMeta.DataDir;
-        }
-
-        if corrupted {
+        if metaIsCorrupted(&partsMetadata[i], latestMeta, filterByETag, onlineDisks.len(), distributionReliable) {
             metaErrs[i] = Some(StorageError::FileCorrupt.into());
             partsMetadata[i] = FileInfo::default();
             onlineDisks[i] = None;
-            continue;
-        }
-
-        if erasureDistributionReliable {
-            if !meta.IsValid() {
-                partsMetadata[i] = FileInfo::default();
-                metaErrs[i] = Some(StorageError::FileCorrupt.into());
-                onlineDisks[i] = None;
-                continue;
-            }
-
-            if !meta.Deleted
-                && meta.Erasure.Distribution.len() != onlineDisks.len() {
-                    // Erasure distribution is not the same as onlineDisks
-                    // attempt a fix if possible, assuming other entries
-                    // might have the right erasure distribution.
-                    partsMetadata[i] = FileInfo::default();
-                    metaErrs[i] = Some(StorageError::FileCorrupt.into());
-                    onlineDisks[i] = None;
-                    continue;
-                }
         }
     }
+    metaErrs
+}
 
-    // Copy meta errors to part errors
-    for (i, err) in metaErrs.iter().enumerate() {
-        if let Some(err) = err {
-            let partErr = convPartErrToInt(Some(err));
-            for p in 0..latestMeta.Parts.len() {
-                dataErrsByPart.get_mut(&p).unwrap()[i] = partErr;
-            }
-        }
-    }
+// What checkObjectWithAllParts checks of every disk: the object `bucket`/`object` with `nparts` parts, scanned as `scanMode`.
+struct PartsCheck<'a> {
+    ctx: &'a Ctx,
+    bucket: &'a str,
+    object: &'a str,
+    scanMode: admin_types::HealScanMode,
+    nparts: usize,
+}
 
-    for i in 0..onlineDisks.len() {
-        let onlineDisk = &onlineDisks[i];
-        if metaErrs[i].is_some() {
-            continue;
-        }
-
-        let meta = partsMetadata[i].clone();
-        if meta.Deleted || meta.IsRemote() {
-            continue;
-        }
-
+impl PartsCheck<'_> {
+    // Records the state of every part on disk `i` in `dataErrsByPart`.
+    async fn record(&self, onlineDisk: &Option<Arc<dyn StorageAPI>>, meta: &FileInfo, i: usize, dataErrsByPart: &mut HashMap<usize, Vec<i32>>) {
         // Always check data, if we got it.
         let metaData: &[u8] = meta.Data.as_deref().unwrap_or(&[]);
         if (!metaData.is_empty() || meta.Size == 0) && !meta.Parts.is_empty() {
-            let checksumInfo = meta.Erasure.GetChecksumInfo(meta.Parts[0].Number as i64);
-            let mut rd = std::io::Cursor::new(metaData);
-            let spec = BitrotStreamSpec {
-                wantSize: metaData.len() as i64,
-                partSize: meta.Erasure.ShardFileSize(meta.Size),
-                shardSize: meta.Erasure.ShardSize(),
-                algo: checksumInfo.Algorithm,
+            dataErrsByPart.get_mut(&0).unwrap()[i] = verifyInlineData(meta, metaData).await;
+            return;
+        }
+
+        let verified = self.verifyOnDisk(onlineDisk.as_ref().unwrap(), meta).await;
+        for p in 0..self.nparts {
+            dataErrsByPart.get_mut(&p).unwrap()[i] = match &verified {
+                Ok(resp) => resp.Results[p],
+                Err(verifyErr) => convPartErrToInt(Some(verifyErr)),
             };
-            let verifyErr = bitrotVerify(&mut rd, spec, &checksumInfo.Hash).await;
-            dataErrsByPart.get_mut(&0).unwrap()[i] = convPartErrToInt(verifyErr.as_ref().err());
-            continue;
-        }
-
-        let mut verifyErr: Option<Error> = None;
-        let mut verifyResp: Option<CheckPartsResp> = None;
-
-        match scanMode {
-            admin_types::HealDeepScan => {
-                // disk has a valid xl.meta but may not have all the
-                // parts. This is considered an outdated disk, since
-                // it needs healing too.
-                match onlineDisk.as_ref().unwrap().VerifyFile(ctx, bucket.to_string(), object.to_string(), meta.clone()).await {
-                    Ok(r) => verifyResp = Some(*r),
-                    Err(e) => verifyErr = Some(e),
-                }
-            }
-            _ => {
-                match onlineDisk.as_ref().unwrap().CheckParts(ctx, bucket.to_string(), object.to_string(), meta.clone()).await {
-                    Ok(r) => verifyResp = Some(*r),
-                    Err(e) => verifyErr = Some(e),
-                }
-            }
-        }
-
-        for p in 0..latestMeta.Parts.len() {
-            if let Some(verifyErr) = &verifyErr {
-                dataErrsByPart.get_mut(&p).unwrap()[i] = convPartErrToInt(Some(verifyErr));
-            } else {
-                dataErrsByPart.get_mut(&p).unwrap()[i] = verifyResp.as_ref().unwrap().Results[p];
-            }
         }
     }
 
-    // Build dataErrs by disk from dataErrs by part
-    let byPart: Vec<(usize, usize)> = dataErrsByPart.iter().map(|(part, disks)| (*part, disks.len())).collect();
-    for (part, ndisks) in byPart {
-        for disk in 0..ndisks {
-            let v = dataErrsByPart[&part][disk];
-            dataErrsByDisk.get_mut(&disk).unwrap()[part] = v;
-        }
+    // Asks the disk for the state of the parts of `meta`.
+    async fn verifyOnDisk(&self, disk: &Arc<dyn StorageAPI>, meta: &FileInfo) -> Result<CheckPartsResp> {
+        let (bucket, object) = (self.bucket.to_string(), self.object.to_string());
+        let resp = match self.scanMode {
+            // disk has a valid xl.meta but may not have all the
+            // parts. This is considered an outdated disk, since
+            // it needs healing too.
+            admin_types::HealDeepScan => disk.VerifyFile(self.ctx, bucket, object, meta.clone()).await,
+            _ => disk.CheckParts(self.ctx, bucket, object, meta.clone()).await,
+        };
+        resp.map(|r| *r)
     }
-    (dataErrsByDisk, dataErrsByPart)
+}
+
+// The state of the part stored inline in xl.meta.
+async fn verifyInlineData(meta: &FileInfo, metaData: &[u8]) -> i32 {
+    let checksumInfo = meta.Erasure.GetChecksumInfo(meta.Parts[0].Number as i64);
+    let mut rd = std::io::Cursor::new(metaData);
+    let spec = BitrotStreamSpec {
+        wantSize: metaData.len() as i64,
+        partSize: meta.Erasure.ShardFileSize(meta.Size),
+        shardSize: meta.Erasure.ShardSize(),
+        algo: checksumInfo.Algorithm,
+    };
+    let verifyErr = bitrotVerify(&mut rd, spec, &checksumInfo.Hash).await;
+    convPartErrToInt(verifyErr.as_ref().err())
 }

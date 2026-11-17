@@ -47,6 +47,20 @@ pub fn commonETags(etags: &[String]) -> (String, i64) {
     (latest, maxima)
 }
 
+// Counts the time `nano` for every other time that is within `groupNano` of it.
+fn countTimesWithinGroup(timeOccurrenceMap: &mut HashMap<i64, i64>, nano: i64, groupNano: i64) {
+    for (k, count) in timeOccurrenceMap.iter_mut() {
+        if *k == nano {
+            // We add to ourself later
+            continue;
+        }
+        // We are within the limit
+        if (*k - nano).abs() < groupNano {
+            *count += 1;
+        }
+    }
+}
+
 // commonTime returns a maximally occurring time from a list of time.
 pub fn commonTimeAndOccurrence(times: &[Timestamp], group: Duration) -> (Timestamp, i64) {
     let mut timeOccurrenceMap: HashMap<i64, i64> = HashMap::with_capacity(times.len());
@@ -58,21 +72,7 @@ pub fn commonTimeAndOccurrence(times: &[Timestamp], group: Duration) -> (Timesta
         }
         let nano = t.timestamp_nanos_opt().unwrap_or(0);
         if group > Duration::ZERO {
-            let keys: Vec<i64> = timeOccurrenceMap.keys().cloned().collect();
-            for k in keys {
-                if k == nano {
-                    // We add to ourself later
-                    continue;
-                }
-                let mut diff = k - nano;
-                if diff < 0 {
-                    diff = -diff;
-                }
-                // We are within the limit
-                if diff < groupNano {
-                    *timeOccurrenceMap.get_mut(&k).unwrap() += 1;
-                }
-            }
+            countTimesWithinGroup(&mut timeOccurrenceMap, nano, groupNano);
         }
         // Add ourself...
         *timeOccurrenceMap.entry(nano).or_insert(0) += 1;
@@ -222,27 +222,22 @@ pub fn listOnlineDisks(disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[F
 
         if etag != "" {
             // allow this fallback only if a non-empty etag is found.
-            for (index, e) in etags.iter().enumerate() {
-                if partsMetadata[index].IsValid() && *e == etag {
-                    onlineDisks[index] = disks[index].clone();
-                } else {
-                    onlineDisks[index] = None;
-                }
-            }
+            pickOnlineDisks(&mut onlineDisks, disks, partsMetadata, etags.iter().map(|e| *e == etag));
             return (onlineDisks, modTime, etag);
         }
     }
 
     // Create a new online disks slice, which have common uuid.
-    for (index, t) in modTimes.iter().enumerate() {
-        if partsMetadata[index].IsValid() && *t == modTime {
-            onlineDisks[index] = disks[index].clone();
-        } else {
-            onlineDisks[index] = None;
-        }
-    }
+    pickOnlineDisks(&mut onlineDisks, disks, partsMetadata, modTimes.iter().map(|t| *t == modTime));
 
     (onlineDisks, modTime, String::new())
+}
+
+// Keeps the disks whose metadata is valid and which `common` says carry the common value (one flag per disk).
+fn pickOnlineDisks(onlineDisks: &mut [Option<Arc<dyn StorageAPI>>], disks: &[Option<Arc<dyn StorageAPI>>], partsMetadata: &[FileInfo], common: impl Iterator<Item = bool>) {
+    for (index, isCommon) in common.enumerate() {
+        onlineDisks[index] = if partsMetadata[index].IsValid() && isCommon { disks[index].clone() } else { None };
+    }
 }
 
 // convPartErrToInt moved down into s3lite-types (reloc::erasure): the local drive's CheckParts returns its result.
