@@ -63,14 +63,14 @@ impl BatchJobExpire {
 
         // context.WithCancelCause(ctx)
         let ctx = ctx.child();
-        let causeSlot: Arc<parking_lot::Mutex<Option<Error>>> = Arc::new(parking_lot::Mutex::new(None));
+        let causeSlot: Arc<parking_lot::Mutex<Option<s3lite_errkit::Shared>>> = Arc::new(parking_lot::Mutex::new(None));
         let cancelCause: Arc<dyn Fn(Option<Error>) + Send + Sync> = {
             let (ctx, causeSlot) = (ctx.clone(), causeSlot.clone());
             Arc::new(move |err: Option<Error>| {
                 {
                     let mut c = causeSlot.lock();
                     if c.is_none() {
-                        *c = err;
+                        *c = err.map(s3lite_errkit::Shared::new);
                     }
                 }
                 ctx.cancel();
@@ -84,7 +84,7 @@ impl BatchJobExpire {
                     return None;
                 }
                 match causeSlot.lock().as_ref() {
-                    Some(e) => Some(OwnedErr(&e)),
+                    Some(e) => Some(e.error()),
                     None => Some(anyhow!("context canceled")),
                 }
             }
@@ -242,8 +242,8 @@ impl BatchJobExpire {
                     };
                     if let Some(rerr) = result.Err {
                         failed = true;
-                        listingErr = batchListingError(OwnedErr(&rerr));
-                        batchLogIf(&ctx, rerr, &[]);
+                        batchLogIf(&ctx, &rerr, &[]);
+                        listingErr = batchListingError(rerr);
                         stopWalk();
                         done = true;
                         break 'sel;

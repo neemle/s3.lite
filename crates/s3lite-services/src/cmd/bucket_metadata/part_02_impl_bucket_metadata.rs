@@ -80,7 +80,7 @@ impl BucketMetadata {
             }
             if let Some(corsErr) = corsErr {
                 b.corsConfig = None;
-                b.corsConfigErr = Some(Arc::new(anyhow!("invalid bucket CORS configuration: {}", corsErr)));
+                b.corsConfigErr = Some(s3lite_errkit::Shared::new(anyhow!("invalid bucket CORS configuration: {}", corsErr)));
             } else {
                 b.corsConfig = cfg.map(Arc::new);
             }
@@ -272,7 +272,7 @@ impl BucketMetadata {
         let b = self;
         b.parseAllConfigs(ctx, api).await?;
         if let Some(e) = &b.corsConfigErr {
-            return Err(OwnedErr(&e));
+            return Err(e.error());
         }
 
         let mut data: Vec<u8> = Vec::with_capacity(b.Msgsize() + 4);

@@ -49,7 +49,7 @@ pub fn batchUnavailable(reason: &str, err: Option<Error>) -> Option<Error> {
 
 pub fn isBatchJobUnavailable(err: &Error) -> bool {
     // errors.As(err, &e)
-    err.chain().any(<(dyn std::error::Error + 'static)>::is::<batchJobUnavailableError>)
+    s3lite_errkit::find::<_, batchJobUnavailableError>(err).is_some()
 }
 
 pub fn isBatchJobStopped(err: &Error) -> bool {

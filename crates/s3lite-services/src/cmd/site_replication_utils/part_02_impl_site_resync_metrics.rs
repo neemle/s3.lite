@@ -35,14 +35,14 @@ impl siteResyncMetrics {
             && let Some(st) = g.resyncStatus.get(&rst.resyncID) {
                 return Ok(st.clone());
             }
-        Err(OwnedErr(&errSRNoResync))
+        Err(errSRNoResync.clone().into())
     }
 
     // Status returns latest resync status for this deployment
     pub async fn siteStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, dID: &str) -> Result<SiteResyncStatus> {
         let sm = self;
         if !repl.site_replication_sys.isEnabled() {
-            return Err(OwnedErr(&errSRNotEnabled));
+            return Err(errSRNotEnabled.clone().into());
         }
         // check in-memory status
         if let Ok(rs) = sm.status(dID) {

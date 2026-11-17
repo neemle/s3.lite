@@ -213,12 +213,12 @@ impl BatchJobReplicateV1 {
                     // Refused or canceled: schedule nothing more.
                     continue;
                 }
-                if let Some(objErr) = &obj.Err {
-                    let sc = s3c::ToErrorResponse(objErr).StatusCode;
+                if let Some(objErr) = obj.Err {
+                    let sc = s3c::ToErrorResponse(&objErr).StatusCode;
                     if sc == http::StatusUnauthorized || sc == http::StatusForbidden {
                         stop(batchJobAuthzError { reason: format!("source listing denied: {}", objErr) }.into());
                     } else {
-                        stop(batchListingError(OwnedErr(&objErr)).unwrap());
+                        stop(batchListingError(objErr).unwrap());
                     }
                     continue;
                 }

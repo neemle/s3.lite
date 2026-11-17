@@ -234,7 +234,7 @@ impl BucketMetadataSys {
         let meta = meta.unwrap();
         if let Some(e) = &meta.corsConfigErr {
             // TODO(port): Go also returns meta.CorsConfigUpdatedAt alongside the error
-            return Err(OwnedErr(&e));
+            return Err(e.error());
         }
         if meta.corsConfig.is_none() {
             return Err(ConfigError::NotFound.into());
@@ -250,7 +250,7 @@ impl BucketMetadataSys {
         err?;
         if let Some(e) = &meta.corsConfigErr {
             // TODO(port): Go also returns meta.CorsConfigUpdatedAt alongside the error
-            return Err(OwnedErr(&e));
+            return Err(e.error());
         }
         if meta.CorsConfigXML.len() == 0 {
             return Err(ConfigError::NotFound.into());

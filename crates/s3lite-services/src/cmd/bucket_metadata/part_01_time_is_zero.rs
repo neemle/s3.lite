@@ -107,7 +107,7 @@ pub struct BucketMetadata {
     #[serde(skip)]
     pub corsConfig: Option<Arc<cors::Config>>,
     #[serde(skip)]
-    pub corsConfigErr: Option<Arc<Error>>,
+    pub corsConfigErr: Option<s3lite_errkit::Shared>,
 }
 
 // newBucketMetadata creates BucketMetadata with the supplied name and Created to Now.
@@ -249,12 +249,10 @@ pub async fn readBucketMetadata(ctx: &Ctx, api: &Arc<dyn ObjectLayer>, name: &st
 pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, bucket: &str, parse: bool) -> Result<BucketMetadata> {
     let (mut b, err) = readBucketMetadata(ctx, objectAPI, bucket).await;
     b.Name = bucket.to_string(); // in-case parsing failed for some reason, make sure bucket name is not empty.
-    if let Some(err) = &err
-        && !s3lite_errkit::has(err, &ConfigError::NotFound) {
-            return Err(OwnedErr(err));
-        }
-    if err.is_none() {
-        b.defaultTimestamps();
+    match err {
+        Some(err) if !s3lite_errkit::has(&err, &ConfigError::NotFound) => return Err(err),
+        Some(_) => {}
+        None => b.defaultTimestamps(),
     }
 
     // If bucket metadata is missing look for legacy files,

@@ -315,8 +315,8 @@ impl BatchJobReplicateV1 {
                     continue;
                 }
                 if let Some(err) = res.Err {
-                    cancelCause.cancel_with_cause(batchListingError(OwnedErr(&err)));
                     batchLogOnceIf(&ctx, Some(&err), &format!("{}res.Err", job.ID), &[]);
+                    cancelCause.cancel_with_cause(batchListingError(err));
                     continue;
                 }
                 let result = res.Item;

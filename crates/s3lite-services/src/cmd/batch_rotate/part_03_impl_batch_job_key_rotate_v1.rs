@@ -171,8 +171,8 @@ impl BatchJobKeyRotateV1 {
             }
             if let Some(err) = res.Err {
                 failed = true;
-                cancelCause.cancel_with_cause(batchListingError(OwnedErr(&err)));
                 batchLogIf(&ctx, Some(&err), &[]);
+                cancelCause.cancel_with_cause(batchListingError(err));
                 continue;
             }
             let result = res.Item;

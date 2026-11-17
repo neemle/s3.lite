@@ -53,8 +53,8 @@ pub async fn replicateDeleteToTarget(repl: &ReplState, ctx: &Ctx, dobj: &Deleted
         }
         if repl.bucket_target_sys.isOffline(&tgt.EndpointURL()) {
             let e = anyhow!("remote target is offline for bucket:{} arn:{}", dobj.Bucket, tgt.ARN);
-            rinfo.Err = Some(Arc::new(OwnedErr(&e)));
-            replLogOnceIf(ctx, e, &format!("replication-target-offline-delete-{}", tgt.ARN), &[]);
+            replLogOnceIf(ctx, &e, &format!("replication-target-offline-delete-{}", tgt.ARN), &[]);
+            rinfo.Err = Some(Arc::new(e));
             sendEvent(eventArgs {
                 BucketName: dobj.Bucket.clone(),
                 Object: ObjectInfo {

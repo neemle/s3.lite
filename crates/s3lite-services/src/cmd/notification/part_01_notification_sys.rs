@@ -124,9 +124,6 @@ impl NotificationGroup {
             for i in 0..gRetryCount {
                 errs.lock()[index].Err = None;
                 if let Err(err) = f().await {
-                    let errCopy = OwnedErr(&err);
-                    errs.lock()[index].Err = Some(err);
-
                     if contextCanceled(&ctx) {
                         // context already canceled no retries.
                         retryCount = 0;
@@ -136,8 +133,9 @@ impl NotificationGroup {
                     if i == retryCount - 1 {
                         let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("peerAddress", &addr.String()); r };
                         let ctx = logger::SetReqInfo(&ctx, reqInfo);
-                        peersLogOnceIf(&ctx, Some(&errCopy), &addr.String(), &[]);
+                        peersLogOnceIf(&ctx, Some(&err), &addr.String(), &[]);
                     }
+                    errs.lock()[index].Err = Some(err);
 
                     // Wait for a minimum of 100ms and dynamically increase this based on number of attempts.
                     if i < retryCount - 1 {
