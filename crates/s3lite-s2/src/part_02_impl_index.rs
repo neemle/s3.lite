@@ -192,11 +192,11 @@ impl Index {
             return Err(ErrCorrupt());
         }
         let entries = rv(&mut b)?;
-        if entries < 0 || entries > maxIndexEntries {
+        if !(0..=maxIndexEntries).contains(&entries) {
             return Err(ErrCorrupt());
         }
         self.info = vec![indexInfo::default(); entries as usize];
-        if b.len() < 1 {
+        if b.is_empty() {
             return Err(errUnexpectedEOF());
         }
         let hasUncompressed = b[0];

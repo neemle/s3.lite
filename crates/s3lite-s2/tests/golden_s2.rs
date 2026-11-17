@@ -47,7 +47,7 @@ fn gen_text_v(n: usize, seed: u64, vocab: u64) -> Vec<u8> {
     let mut b = Vec::with_capacity(n + 16);
     while b.len() < n {
         b.extend_from_slice(words[(r.next() % vocab) as usize].as_bytes());
-        if r.next() % 16 == 0 {
+        if r.next().is_multiple_of(16) {
             b.extend_from_slice(b".\n");
         } else {
             b.push(b' ');
@@ -102,7 +102,7 @@ impl Plain {
             "text" => gen_text_v(self.size, self.seed, 64),
             "repeat" => gen_repeat(self.size, self.seed, self.seg),
             "mixed" => gen_mixed(self.size, self.seed),
-            g => panic!("unknown generator {}", g),
+            g => panic!("unknown generator {g}"),
         }
     }
 }
@@ -150,7 +150,7 @@ fn manifest() -> Manifest {
 }
 
 fn read(name: &str) -> Vec<u8> {
-    std::fs::read(dir().join(name)).unwrap_or_else(|e| panic!("read {}: {}", name, e))
+    std::fs::read(dir().join(name)).unwrap_or_else(|e| panic!("read {name}: {e}"))
 }
 
 fn sha(b: &[u8]) -> String {
@@ -237,14 +237,14 @@ fn go_streams_decode() {
 
         // async reader with lazy Skip (GetObjectReader path)
         let skip = (plain.len() / 3) as i64;
-        let mut ar = s2::NewReader(Box::new(std::io::Cursor::new(stream.clone())), Vec::new());
+        let mut ar = s2::NewReader(Box::new(std::io::Cursor::new(stream)), Vec::new());
         ar.Skip(skip).unwrap();
         let mut rest = Vec::new();
         block_on(tokio::io::AsyncReadExt::read_to_end(&mut ar, &mut rest)).unwrap_or_else(|e| panic!("{}: async skip read: {:#}", c.name, e));
         assert!(rest == plain[skip as usize..], "{}: async reader after Skip({})", c.name, skip);
         n += 1;
     }
-    assert!(n >= 25, "only {} stream cases", n);
+    assert!(n >= 25, "only {n} stream cases");
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn go_indexes_load_find_and_range_read() {
         }
         n += 1;
     }
-    assert!(n >= 9, "only {} indexed cases", n);
+    assert!(n >= 9, "only {n} indexed cases");
 }
 
 #[test]
@@ -386,7 +386,7 @@ fn rust_streams_roundtrip_all_variants() {
     for (name, plain, opts, snappy) in variants() {
         for chunk in [32 << 10, 1 << 20, 4 << 20, 777] {
             let (out, idx) = rust_compress(&plain, opts(), chunk);
-            assert_eq!(decode_all(&out), plain, "{} chunk {}", name, chunk);
+            assert_eq!(decode_all(&out), plain, "{name} chunk {chunk}");
             if snappy && !out.is_empty() {
                 assert_eq!(&out[..10], b"\xff\x06\x00\x00sNaPpY");
             }
@@ -395,7 +395,7 @@ fn rust_streams_roundtrip_all_variants() {
                 assert!(!stripped.is_empty(), "{}", name);
                 for off in offsets(plain.len()) {
                     let n = 20_000.min(plain.len() - off as usize);
-                    assert!(range_read(&out, &stripped, off, n) == plain[off as usize..off as usize + n], "{} chunk {} range {}", name, chunk, off);
+                    assert!(range_read(&out, &stripped, off, n) == plain[off as usize..off as usize + n], "{name} chunk {chunk} range {off}");
                 }
             }
         }
@@ -456,7 +456,7 @@ fn rust_blocks_roundtrip() {
     }
     // repeats and long offsets must actually be used (compression ratio proves it)
     let l = s2::Encode(&gen_repeat(1_000_000, 8, 70_000)).len();
-    assert!(l < 120_000, "long-offset repeat block is {} bytes", l);
+    assert!(l < 120_000, "long-offset repeat block is {l} bytes");
     assert!(s2::Encode(&gen_repeat(3_000_000, 9, 1000)).len() < 3_000);
 }
 
@@ -536,20 +536,20 @@ fn rust_outputs_for_go_verification() {
             "random66k" => Plain { r#gen: "random".into(), size: 66_000, seed: 6, seg: 0 },
             "tiny1" => Plain { r#gen: "random".into(), size: 1, seed: 2, seg: 0 },
             "tiny31_32_33" => Plain { r#gen: "text".into(), size: 33, seed: 3, seg: 0 },
-            n => panic!("no spec for {}", n),
+            n => panic!("no spec for {n}"),
         }
     };
     for (name, plain, opts, snappy) in variants() {
         let p = spec(&name);
-        assert_eq!(p.bytes(), plain, "{}", name);
+        assert_eq!(p.bytes(), plain, "{name}");
         for chunk in [32usize << 10, 8 << 20] {
             let (out, idx) = rust_compress(&plain, opts(), chunk);
             let cname = format!("rust_{}_w{}", name, chunk >> 10);
-            let file = format!("{}.s2", cname);
+            let file = format!("{cname}.s2");
             write(&file, &out);
             let mut index_file = None;
             if !idx.is_empty() && idx.len() > 4 {
-                let f = format!("{}.idx", cname);
+                let f = format!("{cname}.idx");
                 write(&f, &idx);
                 index_file = Some(f);
             }
@@ -570,22 +570,22 @@ fn rust_outputs_for_go_verification() {
     .enumerate()
     {
         let b = p.bytes();
-        let name = format!("rust_block_{}", i);
-        write(&format!("{}.s2b", name), &s2::Encode(&b));
-        cases.push(RustCase { name: name.clone(), kind: "s2block".into(), file: format!("{}.s2b", name), plain: p.clone(), opts: "rust s2::Encode".into(), index_file: None });
+        let name = format!("rust_block_{i}");
+        write(&format!("{name}.s2b"), &s2::Encode(&b));
+        cases.push(RustCase { name: name.clone(), kind: "s2block".into(), file: format!("{name}.s2b"), plain: p.clone(), opts: "rust s2::Encode".into(), index_file: None });
         if b.len() <= 1 << 16 {
-            let name = format!("rust_snappyblock_{}", i);
-            write(&format!("{}.szb", name), &s2::EncodeSnappy(&b));
-            cases.push(RustCase { name: name.clone(), kind: "snappyblock".into(), file: format!("{}.szb", name), plain: p.clone(), opts: "rust s2::EncodeSnappy".into(), index_file: None });
+            let name = format!("rust_snappyblock_{i}");
+            write(&format!("{name}.szb"), &s2::EncodeSnappy(&b));
+            cases.push(RustCase { name: name.clone(), kind: "snappyblock".into(), file: format!("{name}.szb"), plain: p.clone(), opts: "rust s2::EncodeSnappy".into(), index_file: None });
         }
     }
     // zstd as written by the data usage cache (level 1) and the update path (level 0 = default), gzip
     for (i, (p, level)) in [(Plain { r#gen: "mixed".into(), size: 300_000, seed: 21, seg: 0 }, 1), (Plain { r#gen: "text".into(), size: 100_000, seed: 22, seg: 0 }, 0), (Plain { r#gen: "text".into(), size: 0, seed: 24, seg: 0 }, 1)].iter().enumerate() {
-        let name = format!("rust_zstd_{}", i);
+        let name = format!("rust_zstd_{i}");
         let mut enc = zstd::stream::write::Encoder::new(Vec::new(), *level).unwrap();
         std::io::Write::write_all(&mut enc, &p.bytes()).unwrap();
-        write(&format!("{}.zst", name), &enc.finish().unwrap());
-        cases.push(RustCase { name: name.clone(), kind: "zstd".into(), file: format!("{}.zst", name), plain: p.clone(), opts: format!("rust zstd level {}", level), index_file: None });
+        write(&format!("{name}.zst"), &enc.finish().unwrap());
+        cases.push(RustCase { name: name.clone(), kind: "zstd".into(), file: format!("{name}.zst"), plain: p.clone(), opts: format!("rust zstd level {level}"), index_file: None });
     }
     {
         let p = Plain { r#gen: "text".into(), size: 100_000, seed: 25, seg: 0 };

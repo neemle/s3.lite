@@ -29,7 +29,7 @@ pub fn NewWriter<W: AsyncWrite + Send + Unpin + 'static>(w: W, opts: Vec<WriterO
     for o in opts {
         match o {
             WriterOption::BlockSize(n) => {
-                if (wr.snappy && n > maxSnappyBlockSize) || n < minBlockSize || n > MaxBlockSize {
+                if (wr.snappy && n > maxSnappyBlockSize) || !(minBlockSize..=MaxBlockSize).contains(&n) {
                     wr.errState = Some("s2: block size too large. Must be <= 4MB and >=4KB".to_string());
                     return wr;
                 }
@@ -80,7 +80,7 @@ pub(super) const levelBest: u8 = 4;
 impl Writer {
     pub(super) fn check_err(&self) -> Result<()> {
         match &self.errState {
-            Some(e) => Err(anyhow!("{}", e)),
+            Some(e) => Err(anyhow!("{e}")),
             None => Ok(()),
         }
     }
@@ -193,8 +193,8 @@ impl Writer {
         if data.is_empty() {
             return Ok(());
         }
-        if id < 0x80 || id > ChunkTypePadding {
-            return Err(anyhow!("invalid skippable block id {:x}", id));
+        if !(0x80..=ChunkTypePadding).contains(&id) {
+            return Err(anyhow!("invalid skippable block id {id:x}"));
         }
         if data.len() > maxChunkSize {
             return Err(anyhow!("skippable block excessed maximum size"));
@@ -446,7 +446,7 @@ impl Decoder {
 
     pub(super) fn next(&mut self, eof: bool) -> Result<Step> {
         if let Some(e) = &self.optErr {
-            return Err(anyhow!("{}", e));
+            return Err(anyhow!("{e}"));
         }
         loop {
             let avail = self.buf.len() - self.pos;
