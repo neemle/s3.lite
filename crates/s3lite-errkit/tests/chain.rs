@@ -76,6 +76,6 @@ fn has_io_kind_sees_io_errors_through_context_and_payloads() {
     assert!(s3lite_errkit::has_io_kind(&err, ErrorKind::NotFound));
     assert!(!s3lite_errkit::has_io_kind(&err, ErrorKind::PermissionDenied));
     assert!(!s3lite_errkit::has_io_kind(&anyhow::anyhow!("no such file or directory"), ErrorKind::NotFound));
-    let wrapped = Error::new(ErrorKind::Other, Disk::NotFound);
+    let wrapped = Error::other(Disk::NotFound);
     assert!(!s3lite_errkit::has_io_kind(&wrapped, ErrorKind::NotFound));
 }
