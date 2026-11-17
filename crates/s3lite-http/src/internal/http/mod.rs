@@ -11,6 +11,8 @@ mod dial_linux;
 pub use dial_linux::*;
 mod flush;
 pub use flush::*;
+mod front;
+pub use front::*;
 mod headers;
 pub use headers::*;
 mod lambda_headers;

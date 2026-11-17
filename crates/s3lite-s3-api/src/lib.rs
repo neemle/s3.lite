@@ -1,0 +1,33 @@
+//! W11 spike: the S3 surface served by the `s3s` crate over the existing object layer.
+//!
+//! `s3s` owns what the S3 protocol is: operation routing, SigV4/SigV2/presigned/POST-policy/aws-chunked verification,
+//! request parsing into typed inputs, the XML (de)serialisation of outputs and the error documents. This crate keeps
+//! only what is ours: the credential lookup and the IAM / bucket policy decision (`access`), the mapping of our API
+//! error table onto `S3Error` (`errors`), the object-layer calls (`put`, `get`, `list`, `multipart`, `bucket`) and the
+//! hyper-level front service (`front`) that mounts the s3s service on the listener of the old server.
+//!
+//! The adapter covers a slice (PutObject, GetObject, HeadObject, DeleteObject, ListObjectsV2, multipart
+//! create/upload-part/complete/abort, CreateBucket/HeadBucket/DeleteBucket/ListBuckets). `slice` decides per request
+//! whether the s3s service or the old router answers it; everything else still goes through the old handlers.
+#![allow(non_snake_case)]
+mod access;
+mod bucket;
+mod convert;
+mod ctx;
+mod errors;
+mod front;
+mod get;
+mod list;
+mod multipart;
+mod put;
+mod reply;
+mod s3;
+mod slice;
+
+use s3lite_http::internal::http::FrontService;
+use std::sync::Arc;
+
+/// The front service that answers the S3 slice with `s3s` (install it with `Server::UseFrontService`).
+pub fn front() -> Arc<dyn FrontService> {
+    Arc::new(front::S3Front::new())
+}

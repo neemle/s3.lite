@@ -1,0 +1,37 @@
+[package]
+name = "s3lite-s3-api"
+description = "W11 spike: the S3 surface served by the s3s crate over the object layer (adapter, auth/access hooks, front service); rank R8"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# workspace crates (rank order: arch/modules.toml [cargo.ranks]); archlint --cargo checks the edges
+s3lite-ctx = { path = "../s3lite-ctx" }
+s3lite-errkit = { path = "../s3lite-errkit" }
+s3lite-time = { path = "../s3lite-time" }
+s3lite-kernel = { path = "../s3lite-kernel" }
+s3lite-http = { path = "../s3lite-http" }
+s3lite-types = { path = "../s3lite-types" }
+s3lite-ports = { path = "../s3lite-ports" }
+s3lite-services = { path = "../s3lite-services" }
+s3lite-urlkit = { path = "../s3lite-urlkit" }
+
+# Apache-2.0 (AGPL-3.0-or-later compatible, one way). Exact pin: pre-1.0 protocol crate, fast release cadence.
+s3s = "=0.17.0"
+
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io"] }
+
+[lints]
+workspace = true

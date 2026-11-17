@@ -82,6 +82,7 @@ pub struct HttpServer {
     // axum routers served before `Handler` (see surface.rs)
     pub Surfaces: Vec<Surface>,
     pub SurfaceGate: Option<SurfaceGate>,
+    pub Front: Option<Arc<dyn FrontService>>,              // answers the requests it claims before the handler (W11 spike)
 }
 
 // ---- Rust-only: the net/http server loop on top of hyper ----
@@ -114,6 +115,7 @@ struct serveCfg {
     errorLog: Option<Arc<dyn Fn(&str) + Send + Sync>>,
     surfaces: Vec<Surface>,
     gate: Option<SurfaceGate>,
+    front: Option<Arc<dyn FrontService>>,
 }
 
 impl serveCfg {
@@ -150,6 +152,7 @@ impl HttpServer {
             errorLog: self.ErrorLog.clone(),
             surfaces: self.Surfaces.clone(),
             gate: self.SurfaceGate.clone(),
+            front: self.Front.clone(),
         });
         loop {
             let accepted = l.AcceptConn().await?;
@@ -650,6 +653,22 @@ fn recoverHandlerPanic(w: &mut chanResponseWriter, r: &nh::Request, rec: &(dyn s
     nh::Error(w, "Internal Server Error", 500);
 }
 
+/// Runs a front service call on a task of its own: hyper polls the service future inside the task of the connection, and
+/// a service that reads its body with a blocking adapter would stall the very task that has to read the socket (and to
+/// answer `Expect: 100-continue`). A panic of the call becomes a 500 reply.
+async fn serve_front(call: futures::future::BoxFuture<'static, hyper::Response<FrontBody>>) -> hyper::Response<FrontBody> {
+    use http_body_util::BodyExt;
+    match tokio::spawn(call).await {
+        Ok(resp) => resp,
+        Err(_) => {
+            let body = http_body_util::Full::new(bytes::Bytes::new()).map_err(|never| match never {});
+            let mut resp = hyper::Response::new(body.boxed_unsync());
+            *resp.status_mut() = hyper::StatusCode::INTERNAL_SERVER_ERROR;
+            resp
+        }
+    }
+}
+
 async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
     use http_body_util::BodyExt;
     use futures::TryStreamExt;
@@ -657,6 +676,12 @@ async fn serve_one(ci: Arc<connInfo>, req: hyper::Request<hyper::body::Incoming>
     if let Some(surface) = surface_for(&ci.cfg.surfaces, req.uri().path()).cloned() {
         let gate = ci.cfg.gate.clone();
         return serve_surface(SurfaceCall { ci, surface, guard, gate }, req).await;
+    }
+    if let Some(front) = ci.cfg.front.as_ref().filter(|f| f.claims(&req)) {
+        let mut req = req;
+        req.extensions_mut().insert(RemoteAddr(ci.remote.clone()));
+        let (head, inner) = serve_front(front.serve(req)).await.into_parts();
+        return hyper::Response::from_parts(head, guardedBody { inner, _guard: guard });
     }
     let (parts, body) = req.into_parts();
     let emptyBody = hyper::body::Body::is_end_stream(&body);
@@ -984,6 +1009,12 @@ impl Server {
     // UseSurfaces configures the axum routers that serve their paths before the handler
     pub fn UseSurfaces(&mut self, surfaces: Vec<Surface>) -> &mut Server {
         self.http_Server.get_mut().Surfaces = surfaces;
+        self
+    }
+
+    // UseFrontService installs a service that answers the requests it claims before the handler
+    pub fn UseFrontService(&mut self, f: Arc<dyn FrontService>) -> &mut Server {
+        self.http_Server.get_mut().Front = Some(f);
         self
     }
 
