@@ -13,7 +13,7 @@ pub mod req;
 pub mod routes;
 pub mod trace;
 
-pub use admin::{AdminCall, AdminErr, AdminResult, native};
+pub use admin::{AdminCall, AdminErr, AdminResult, native, native_checked};
 pub use guard::bad_path_layer;
 pub use keepalive::{KeepAlive, keepalive_response};
 pub use reply::{PeerErr, StorageErr, bytes_reply, empty_reply, gob_reply, json_error, set_header, status_reply};

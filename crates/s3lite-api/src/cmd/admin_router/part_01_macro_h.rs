@@ -19,6 +19,22 @@ macro_rules! h {
     }};
 }
 
+// n! turns a method value `adminAPI.Name` into a native route handler (`async fn Name(&self, c: AdminCall) -> AdminResult`) that
+// answers ServerNotInitialized while there is no object layer, as adminMiddleware did; nx! is the same for the routes that
+// were registered with the noObjLayer flag.
+macro_rules! n {
+    ($app:expr_2021, $api:expr_2021, $name:ident) => {{
+        let api = $api;
+        super::super::rest_kit::native_checked($app, concat!("adminAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
+    }};
+}
+macro_rules! nx {
+    ($app:expr_2021, $api:expr_2021, $name:ident) => {{
+        let api = $api;
+        super::super::rest_kit::native($app, concat!("adminAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
+    }};
+}
+
 pub const adminAPIClientDevNull: &str = "/speedtest/client/devnull";
 pub const adminAPIClientDevExtraTime: &str = "/speedtest/client/devnull/extratime";
 

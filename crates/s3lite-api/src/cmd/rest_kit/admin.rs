@@ -173,6 +173,20 @@ fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, claims: HashMap<Str
     logger::AuditLogWith(ctx, Some(&w), Some(shim), claims, &[], Some(info));
 }
 
+/// Like [`native`], for the routes that need the object layer: they answer ServerNotInitialized before the handler runs (the
+/// check `adminMiddleware` did for every route without the noObjLayer flag).
+pub fn native_checked<F>(app: &'static AppState, name: &'static str, f: F) -> Native
+where
+    F: Fn(AdminCall) -> BoxFuture<'static, AdminResult> + Send + Sync + 'static,
+{
+    native(app, name, move |c: AdminCall| -> BoxFuture<'static, AdminResult> {
+        if newObjectLayerFn().is_none() || c.app.notify.notification_sys.is_none() {
+            return Box::pin(std::future::ready(Err(c.fail(ErrServerNotInitialized))));
+        }
+        f(c)
+    })
+}
+
 /// A native handler for a route: builds the call (request context and all), runs the handler, adds the standard headers
 /// and logs the audit entry.
 pub fn native<F>(app: &'static AppState, name: &'static str, f: F) -> Native
