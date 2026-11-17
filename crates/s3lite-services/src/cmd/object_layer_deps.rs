@@ -225,11 +225,7 @@ impl ObjectLayerDeps {
             xl: Arc::new(DefaultXlStorageHost::new()),
             metacache: metacacheManager::new(Arc::new(DefaultMetacacheHost)),
             // The bucket, lifecycle, notification, tier and replication systems stay the process ones.
-            buckets: &a.buckets,
-            ilm: &a.ilm,
-            notify: &a.notify,
-            tiers: &a.tiers,
-            repl: &a.repl,
+            buckets: &a.buckets, ilm: &a.ilm, notify: &a.notify, tiers: &a.tiers, repl: &a.repl,
             // Own state, like the heal and scanner handles above (every field starts at its initial value).
             rt,
             cfg: Box::leak(Box::new(ConfigState::new())),
