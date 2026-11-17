@@ -156,6 +156,39 @@ mod tests {
         panic!("condition not reached in 10 s");
     }
 
+    /// A loop that panics on its first run, then works until the shutdown token is cancelled.
+    async fn dies_first_then_ticks(runs: Arc<AtomicU32>, ticks: Arc<AtomicU32>, token: CancellationToken) {
+        if runs.fetch_add(1, Ordering::SeqCst) == 0 {
+            panic!("first run dies");
+        }
+        // A well-behaved loop: works until the shutdown token is cancelled.
+        while !token.is_cancelled() {
+            ticks.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+
+    async fn dies_three_times(runs: Arc<AtomicU32>) {
+        if runs.fetch_add(1, Ordering::SeqCst) < 3 {
+            panic!("boom {}", runs.load(Ordering::SeqCst));
+        }
+    }
+
+    async fn always_dies(runs: Arc<AtomicU32>) {
+        runs.fetch_add(1, Ordering::SeqCst);
+        panic!("always");
+    }
+
+    /// A factory that panics (before producing a future) on its first five calls.
+    fn factory_dies_five_times(times: &parking_lot::Mutex<Vec<Instant>>) -> std::future::Ready<()> {
+        let mut g = times.lock();
+        g.push(Instant::now());
+        if g.len() < 6 {
+            panic!("factory");
+        }
+        std::future::ready(())
+    }
+
     #[tokio::test]
     async fn loop_survives_a_panic_keeps_working_and_stops_on_shutdown() {
         let runs = Arc::new(AtomicU32::new(0));
@@ -163,17 +196,7 @@ mod tests {
         let token = CancellationToken::new();
         let (r, t, tk) = (runs.clone(), ticks.clone(), token.clone());
         let h = spawn_supervised_with(FAST, "test-survive", token.clone(), move || {
-            let (r, t, tk) = (r.clone(), t.clone(), tk.clone());
-            async move {
-                if r.fetch_add(1, Ordering::SeqCst) == 0 {
-                    panic!("first run dies");
-                }
-                // A well-behaved loop: works until the shutdown token is cancelled.
-                while !tk.is_cancelled() {
-                    t.fetch_add(1, Ordering::SeqCst);
-                    tokio::time::sleep(Duration::from_millis(2)).await;
-                }
-            }
+            dies_first_then_ticks(r.clone(), t.clone(), tk.clone())
         });
         wait_until(|| ticks.load(Ordering::SeqCst) > 3).await;
         assert_eq!(runs.load(Ordering::SeqCst), 2, "restarted exactly once");
@@ -185,14 +208,7 @@ mod tests {
     async fn panicking_loop_is_restarted_until_it_returns() {
         let runs = Arc::new(AtomicU32::new(0));
         let r = runs.clone();
-        let h = spawn_supervised_with(FAST, "test-loop", CancellationToken::new(), move || {
-            let r = r.clone();
-            async move {
-                if r.fetch_add(1, Ordering::SeqCst) < 3 {
-                    panic!("boom {}", r.load(Ordering::SeqCst));
-                }
-            }
-        });
+        let h = spawn_supervised_with(FAST, "test-loop", CancellationToken::new(), move || dies_three_times(r.clone()));
         tokio::time::timeout(Duration::from_secs(5), h).await.unwrap().unwrap();
         assert_eq!(runs.load(Ordering::SeqCst), 4);
     }
@@ -202,13 +218,7 @@ mod tests {
         let runs = Arc::new(AtomicU32::new(0));
         let r = runs.clone();
         let token = CancellationToken::new();
-        let h = spawn_supervised_with(FAST, "test-cancel", token.clone(), move || {
-            let r = r.clone();
-            async move {
-                r.fetch_add(1, Ordering::SeqCst);
-                panic!("always");
-            }
-        });
+        let h = spawn_supervised_with(FAST, "test-cancel", token.clone(), move || always_dies(r.clone()));
         wait_until(|| runs.load(Ordering::SeqCst) >= 2).await;
         token.cancel();
         tokio::time::timeout(Duration::from_secs(10), h).await.unwrap().unwrap();
@@ -222,14 +232,7 @@ mod tests {
         let times = Arc::new(parking_lot::Mutex::new(Vec::<Instant>::new()));
         let t = times.clone();
         let token = CancellationToken::new();
-        let h = spawn_supervised_with(FAST, "test-factory", token.clone(), move || -> std::future::Ready<()> {
-            let mut g = t.lock();
-            g.push(Instant::now());
-            if g.len() < 6 {
-                panic!("factory");
-            }
-            std::future::ready(())
-        });
+        let h = spawn_supervised_with(FAST, "test-factory", token.clone(), move || factory_dies_five_times(&t));
         tokio::time::timeout(Duration::from_secs(5), h).await.unwrap().unwrap();
         let g = times.lock();
         assert_eq!(g.len(), 6);

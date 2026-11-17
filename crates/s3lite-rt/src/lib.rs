@@ -126,6 +126,18 @@ mod tests {
         v
     }
 
+    // The bridge called from a worker, from a nested call, from a spawn_blocking thread and from a plain thread.
+    async fn block_on_inside_runtime() {
+        let on_worker = tokio::spawn(async { block_on(slow_value(7)) }).await.unwrap();
+        assert_eq!(on_worker, 7);
+        let nested = tokio::spawn(async { block_on(async { block_on(slow_value(3)) + 1 }) }).await.unwrap();
+        assert_eq!(nested, 4);
+        let on_blocking = tokio::task::spawn_blocking(|| block_on(slow_value(9))).await.unwrap();
+        assert_eq!(on_blocking, 9);
+        let on_thread = std::thread::spawn(|| block_on(slow_value(11))).join().unwrap();
+        assert_eq!(on_thread, 11);
+    }
+
     #[test]
     fn block_on_bridge_never_panics() {
         // Outside any runtime: ready futures resolve on the park/unpark executor.
@@ -134,16 +146,7 @@ mod tests {
         // Inside a multi-thread runtime: from a worker (block_in_place), from a spawn_blocking thread, from a
         // nested call, and from a plain std::thread that remembers the runtime handle.
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
-        rt.block_on(async {
-            let on_worker = tokio::spawn(async { block_on(slow_value(7)) }).await.unwrap();
-            assert_eq!(on_worker, 7);
-            let nested = tokio::spawn(async { block_on(async { block_on(slow_value(3)) + 1 }) }).await.unwrap();
-            assert_eq!(nested, 4);
-            let on_blocking = tokio::task::spawn_blocking(|| block_on(slow_value(9))).await.unwrap();
-            assert_eq!(on_blocking, 9);
-            let on_thread = std::thread::spawn(|| block_on(slow_value(11))).join().unwrap();
-            assert_eq!(on_thread, 11);
-        });
+        rt.block_on(block_on_inside_runtime());
 
         // a tracker drains once its token is released, from a plain thread as well
         let tracker = tokio_util::task::TaskTracker::new();
