@@ -292,7 +292,7 @@ impl objectAPIHandlers {
                         if checkObj.VersionID == "" {
                             checkObj.VersionID = nullVersionID.to_string();
                         }
-                        enforceRetentionBypassForDelete(&ctx, &r_ref, &bucket, &checkObj, &oi, err.as_ref()).await
+                        enforceRetentionBypassForDelete(&ctx, &r_ref, &bucket, &checkObj, &oi, err).await
                     }
                     .boxed()
                 }));

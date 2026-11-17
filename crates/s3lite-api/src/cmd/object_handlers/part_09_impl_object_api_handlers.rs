@@ -232,7 +232,7 @@ impl objectAPIHandlers {
                                 VersionID: checkVID,
                             },
                             ..Default::default()
-                        }, &goi, gerr.as_ref()).await;
+                        }, &goi, gerr).await;
                         if let Err(err) = res
                             && !isErrObjectNotFound(&err) {
                                 return Err(err);
