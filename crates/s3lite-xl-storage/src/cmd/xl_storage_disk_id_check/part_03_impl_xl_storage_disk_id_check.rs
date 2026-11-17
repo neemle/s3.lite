@@ -24,8 +24,8 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricDeleteBulk, &all).await?;
 
         let r = p.storage.DeleteBulk(&ctx, volume, paths.to_vec()).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -37,8 +37,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.Delete(&ctx, &volume, &path, deleteOpts).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -65,13 +65,7 @@ impl xlStorageDiskIDCheck {
 
         let nversions = versions.clone();
         errs = p.storage.DeleteVersions(&ctx, volume, versions, opts).await;
-        let mut err: Option<Error> = None;
-        for i in 0..errs.len() {
-            if let Some(e) = &errs[i] {
-                err = Some(OwnedErr(&e));
-                break;
-            }
-        }
+        let err = errs.iter().find_map(Option::as_ref);
 
         // defer func() { ... }()
         if !p.storage.skipAccessChecks(volume) {
@@ -98,7 +92,7 @@ impl xlStorageDiskIDCheck {
                 let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(permanentDeletes, Ordering::SeqCst) + permanentDeletes); // Go ignores the returned error
             }
         }
-        done(0, &mut err);
+        done(0, err);
 
         errs
     }
@@ -108,8 +102,8 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricVerifyFile, &[volume, path]).await?;
 
         let r = p.storage.VerifyFile(&ctx, volume, path, fi).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -121,8 +115,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume_, path_, b_) = (volume.to_string(), path.to_string(), b.to_vec());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.WriteAll(&ctx, &volume_, &path_, b_).await }).await;
-        let mut err = errOf(&r);
-        done(b.len() as i64, &mut err);
+        let err = errOf(&r);
+        done(b.len() as i64, err);
         r
     }
 
@@ -148,8 +142,8 @@ impl xlStorageDiskIDCheck {
                 let _ = p.storage.setDeleteAttribute(p.totalDeletes.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
             }
         }
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -161,8 +155,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.UpdateMetadata(&ctx, &volume, &path, fi, opts).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -174,8 +168,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (origvolume, volume, path) = (origvolume.to_string(), volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.WriteMetadata(&ctx, &origvolume, &volume, &path, fi).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -189,8 +183,8 @@ impl xlStorageDiskIDCheck {
         let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.to_token().clone(), {  p.storage.host.drive_max_timeout() }, move |_| async move {
             storage.ReadVersion(&c, &origvolume, &volume, &path, &versionID, opts).await
         }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -206,8 +200,8 @@ impl xlStorageDiskIDCheck {
         }).await;
         // defer func() { sz = len(buf); done(int64(sz), &err) }()
         let sz: usize = r.as_ref().map(std::vec::Vec::len).unwrap_or(0);
-        let mut err = errOf(&r);
-        done(sz as i64, &mut err);
+        let err = errOf(&r);
+        done(sz as i64, err);
         r
     }
 
@@ -223,8 +217,8 @@ impl xlStorageDiskIDCheck {
         }).await;
         // defer func() { done(int64(len(rf.Buf)), &err) }()
         let sz: usize = r.as_ref().map(|rf| rf.Buf.as_ref().map_or(0, std::vec::Vec::len)).unwrap_or(0);
-        let mut err = errOf(&r);
-        done(sz as i64, &mut err);
+        let err = errOf(&r);
+        done(sz as i64, err);
         r
     }
 
@@ -233,8 +227,8 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricStatInfoFile, &[volume, path]).await?;
 
         let r = p.storage.StatInfoFile(&ctx, volume, path, glob).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -248,8 +242,8 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricReadParts, &[volume, &partPath]).await?;
 
         let r = p.storage.ReadParts(&ctx, volume, partMetaPaths.to_vec()).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -263,8 +257,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.CleanAbandonedData(&ctx, &volume, &path).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 }
@@ -292,10 +286,8 @@ impl xlStorageDiskIDCheck {
         let startInstant = std::time::Instant::now();
         let trace = p.storage.host.trace().NumSubscribers(madmin::TraceStorage) > 0;
         let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
-        Box::new(move |sz: i64, errp: &mut Option<Error>| {
+        Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = startInstant.elapsed();
-
-            let err: Option<&Error> = errp.as_ref();
 
             p.apiCalls[s as usize].fetch_add(1, Ordering::SeqCst);
             if let Some(e) = err

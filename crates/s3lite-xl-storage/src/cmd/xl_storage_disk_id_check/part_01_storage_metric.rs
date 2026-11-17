@@ -55,11 +55,11 @@ pub const storageMetricReadParts: storageMetric = 29;
 pub const storageMetricLast: storageMetric = 30;
 
 // Go `(done func(int64, *error))`; the error pointer becomes `&mut Option<Error>`.
-pub type DoneFunc<'a> = Box<dyn Fn(i64, &mut Option<Error>) + Send + Sync + 'a>;
+pub type DoneFunc<'a> = Box<dyn Fn(i64, Option<&Error>) + Send + Sync + 'a>;
 
-// copy of the error carried by a Result (for passing to `done`, which takes `*error`).
-pub(super) fn errOf<T>(r: &Result<T>) -> Option<Error> {
-    r.as_ref().err().map(|e| OwnedErr(&e))
+// the error carried by a Result, borrowed for `done` (which only reads the `*error`).
+pub(super) fn errOf<T>(r: &Result<T>) -> Option<&Error> {
+    r.as_ref().err()
 }
 
 // ctx.Err() as an error value (never nil here since the ctx is known to be canceled).

@@ -165,13 +165,14 @@ impl xlStorage {
 
         let volumeDir = s.getVolDir(volume)?;
 
-        if let Err(mut err) = Access(&*s.host, &volumeDir) {
+        if let Err(err) = Access(&*s.host, &volumeDir) {
             // Volume does not exist we proceed to create.
-            let mut res: Result<()> = Err(OwnedErr(&err));
-            if osIsNotExist(&err) {
+            let res: Result<()> = if osIsNotExist(&err) {
                 // Make a volume entry, with mode 0777 mkdir honors system umask.
-                res = mkdirAll(&*s.host, &volumeDir, FileMode(0o777), &s.drivePath);
-            }
+                mkdirAll(&*s.host, &volumeDir, FileMode(0o777), &s.drivePath)
+            } else {
+                Err(err)
+            };
             if let Err(e) = &res {
                 if osIsPermission(e) {
                     return Err(StorageError::DiskAccessDenied.into());

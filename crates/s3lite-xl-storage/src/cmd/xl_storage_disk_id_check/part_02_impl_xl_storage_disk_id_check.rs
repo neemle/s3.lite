@@ -81,8 +81,7 @@ impl xlStorageDiskIDCheck {
         // defer done(0, &err)
 
         let r = p.storage.WalkDir(&ctx, opts, wr).await;
-        let mut err: Option<Error> = r.as_ref().err().map(|e| OwnedErr(&e));
-        done(0, &mut err);
+        done(0, errOf(&r));
         r
     }
 
@@ -149,12 +148,11 @@ impl xlStorageDiskIDCheck {
             info.Metrics.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
             if p.health.isFaulty() {
                 // if disk is already faulty return faulty for 'mc admin info' output and prometheus alerts.
-                let mut err: Option<Error> = Some(StorageError::FaultyDisk.into());
-                si(0, &mut err);
+                let err: Error = StorageError::FaultyDisk.into();
+                si(0, Some(&err));
                 return Err(StorageError::FaultyDisk.into());
             }
-            let mut err: Option<Error> = None;
-            si(0, &mut err);
+            si(0, None);
             return Ok(info);
         }
 
@@ -194,8 +192,8 @@ impl xlStorageDiskIDCheck {
         info.Metrics.TotalErrorsAvailability = p.totalErrsAvailability.load(Ordering::SeqCst);
 
         // defer si(0, &err)
-        let mut err = errOf(&res);
-        si(0, &mut err);
+        let err = errOf(&res);
+        si(0, err);
         res.map(|_| info)
     }
 
@@ -208,8 +206,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let volumes = volumes.to_vec();
         let r = workerRun(&ctx, w, move |ctx| async move { storage.MakeVolBulk(&ctx, volumes).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -221,8 +219,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let volume = volume.to_string();
         let r = workerRun(&ctx, w, move |ctx| async move { storage.MakeVol(&ctx, &volume).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -231,8 +229,8 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricListVols, &["/"]).await?;
 
         let r = p.storage.ListVols(&ctx).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -246,8 +244,8 @@ impl xlStorageDiskIDCheck {
         let r = xioutil::WithDeadline::<VolInfo, _, _>(ctx.to_token().clone(), p.storage.host.drive_max_timeout(), move |_| async move {
             storage.StatVol(&c, &vol).await
         }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -259,8 +257,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let volume = volume.to_string();
         let r = workerRun(&ctx, w, move |ctx| async move { storage.DeleteVol(&ctx, &volume, forceDelete).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -269,8 +267,8 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricListDir, &[volume, dirPath]).await?;
 
         let r = p.storage.ListDir(&ctx, origvolume, volume, dirPath, count).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -284,8 +282,8 @@ impl xlStorageDiskIDCheck {
             Ok(r) => r,
             Err(_) => Err(anyhow!("context deadline exceeded")),
         };
-        let mut err = errOf(&r);
-        done(*r.as_ref().unwrap_or(&0), &mut err);
+        let err = errOf(&r);
+        done(*r.as_ref().unwrap_or(&0), err);
         r
     }
 
@@ -300,8 +298,8 @@ impl xlStorageDiskIDCheck {
         let r = workerRun(&ctx, w, move |ctx| async move {
             storage.AppendFile(&ctx, &volume_, &path_, buf_).await
         }).await;
-        let mut err = errOf(&r);
-        done(buf.len() as i64, &mut err);
+        let err = errOf(&r);
+        done(buf.len() as i64, err);
         r
     }
 
@@ -311,8 +309,8 @@ impl xlStorageDiskIDCheck {
 
         // io.NopCloser(reader)
         let r = p.storage.CreateFile(&ctx, origvolume, volume, path, size, &mut AsyncReadToRead(reader)).await;
-        let mut err = errOf(&r);
-        done(size, &mut err);
+        let err = errOf(&r);
+        done(size, err);
         r
     }
 
@@ -327,8 +325,8 @@ impl xlStorageDiskIDCheck {
             storage.ReadFileStream(&c, &volume_, &path_, offset, length).await
                 .map(|r| Box::new(ReadToAsyncRead(r)) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)
         }).await;
-        let mut err = errOf(&r);
-        done(length, &mut err);
+        let err = errOf(&r);
+        done(length, err);
         r
     }
 
@@ -342,8 +340,8 @@ impl xlStorageDiskIDCheck {
         let r = workerRun(&ctx, w, move |ctx| async move {
             storage.RenamePart(&ctx, &srcVolume, &srcPath, &dstVolume, &dstPath, meta, &skipParent).await
         }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -355,8 +353,8 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (srcVolume, srcPath, dstVolume, dstPath) = (srcVolume.to_string(), srcPath.to_string(), dstVolume.to_string(), dstPath.to_string());
         let r = workerRun(&ctx, w, move |ctx| async move { storage.RenameFile(&ctx, &srcVolume, &srcPath, &dstVolume, &dstPath).await }).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -384,8 +382,8 @@ impl xlStorageDiskIDCheck {
         if r.is_ok() && !p.storage.skipAccessChecks(dstVolume) {
             let _ = p.storage.setWriteAttribute(p.totalWrites.fetch_add(1, Ordering::SeqCst) + 1); // Go ignores the returned error
         }
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 
@@ -394,8 +392,8 @@ impl xlStorageDiskIDCheck {
         let (ctx, done) = p.TrackDiskHealth(ctx, storageMetricCheckParts, &[volume, path]).await?;
 
         let r = p.storage.CheckParts(&ctx, volume, path, fi).await;
-        let mut err = errOf(&r);
-        done(0, &mut err);
+        let err = errOf(&r);
+        done(0, err);
         r
     }
 }

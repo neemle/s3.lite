@@ -218,14 +218,14 @@ impl xlStorage {
             let err = s.bitrotVerify(ctx, &partPath,
                 erasure.ShardFileSize(part.Size),
                 checksumInfo.Algorithm,
-                &checksumInfo.Hash, erasure.ShardSize()).await;
+                &checksumInfo.Hash, erasure.ShardSize()).await.err();
 
-            resp.Results[i] = convPartErrToInt(err.as_ref().err().map(crate::vendor::errors::IntoOwnedErr::into_owned_err));
+            resp.Results[i] = convPartErrToInt(err.as_ref());
 
             // Only log unknown errors
-            if resp.Results[i] == checkPartUnknown && !err.as_ref().err().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileAccessDenied)) {
+            if resp.Results[i] == checkPartUnknown && !err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileAccessDenied)) {
                 logger::GetReqInfo(ctx).AppendTags("disk", &s.String());
-                storageLogOnceIf(ctx, err.as_ref().err(), &partPath, &[]);
+                storageLogOnceIf(ctx, err.as_ref(), &partPath, &[]);
             }
         }
 

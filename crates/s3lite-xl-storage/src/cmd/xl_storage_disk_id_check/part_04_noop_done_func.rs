@@ -18,7 +18,7 @@ use super::*;
 
 /// noopDoneFunc is a no-op done func.
 /// Can be reused.
-pub fn noopDoneFunc(_: i64, _: &mut Option<Error>) {}
+pub fn noopDoneFunc(_: i64, _: Option<&Error>) {}
 
 impl xlStorageDiskIDCheck {
     /// TrackDiskHealth for this request.
@@ -60,20 +60,13 @@ impl xlStorageDiskIDCheck {
         let ctx = ctx.with_value(Arc::new(healthDiskCtxValue { lastSuccess: p.health.lastSuccess.clone() }));
         let si = p.updateStorageMetrics(s, paths);
         let once = std::sync::Once::new();
-        Ok((ctx, Box::new(move |sz: i64, errp: &mut Option<Error>| {
+        Ok((ctx, Box::new(move |sz: i64, err: Option<&Error>| {
             p.health.waiting.fetch_sub(1, Ordering::SeqCst);
             once.call_once(|| {
-                match errp.as_ref() {
-                    None => {
-                        p.health.logSuccess();
-                    }
-                    Some(err) => {
-                        if s3lite_errkit::is_stream_end(err) {
-                            p.health.logSuccess();
-                        }
-                    }
+                if err.is_none_or(s3lite_errkit::is_stream_end) {
+                    p.health.logSuccess();
                 }
-                si(sz, errp);
+                si(sz, err);
             });
         })))
     }
@@ -219,7 +212,8 @@ impl xlStorageDiskIDCheck {
                             // defer dcancel()
                             let err = p.storage.WriteAll(&ctx, p.storage.sys.tmp(), &fn_, (*toWrite).clone()).await;
                             if let Err(err) = err {
-                                let fe = osErrToFileErr(Some(OwnedErr(&err)));
+                                let err = s3lite_errkit::Shared::new(err);
+                                let fe = osErrToFileErr(Some(err.error()));
                                 if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                     goOffline(anyhow!("unable to write: {}", err), Duration::ZERO);
                                 }
@@ -229,7 +223,8 @@ impl xlStorageDiskIDCheck {
                             let rd = p.storage.ReadAll(&Ctx::background(), p.storage.sys.tmp(), &fn_).await;
                             match rd {
                                 Err(err) => {
-                                    let fe = osErrToFileErr(Some(OwnedErr(&err)));
+                                    let err = s3lite_errkit::Shared::new(err);
+                                    let fe = osErrToFileErr(Some(err.error()));
                                     if fe.is_some_and(|e| e.to_string() == StorageError::FaultyDisk.to_string()) {
                                         goOffline(anyhow!("unable to read: {}", err), Duration::ZERO);
                                     }

@@ -98,7 +98,7 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
     // Copy meta errors to part errors
     for (i, err) in metaErrs.iter().enumerate() {
         if let Some(err) = err {
-            let partErr = convPartErrToInt(Some(OwnedErr(&err)));
+            let partErr = convPartErrToInt(Some(err));
             for p in 0..latestMeta.Parts.len() {
                 dataErrsByPart.get_mut(&p).unwrap()[i] = partErr;
             }
@@ -126,7 +126,7 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
                 meta.Erasure.ShardFileSize(meta.Size),
                 checksumInfo.Algorithm,
                 &checksumInfo.Hash, meta.Erasure.ShardSize()).await;
-            dataErrsByPart.get_mut(&0).unwrap()[i] = convPartErrToInt(verifyErr.err());
+            dataErrsByPart.get_mut(&0).unwrap()[i] = convPartErrToInt(verifyErr.as_ref().err());
             continue;
         }
 
@@ -153,7 +153,7 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
 
         for p in 0..latestMeta.Parts.len() {
             if let Some(verifyErr) = &verifyErr {
-                dataErrsByPart.get_mut(&p).unwrap()[i] = convPartErrToInt(Some(OwnedErr(&verifyErr)));
+                dataErrsByPart.get_mut(&p).unwrap()[i] = convPartErrToInt(Some(verifyErr));
             } else {
                 dataErrsByPart.get_mut(&p).unwrap()[i] = verifyResp.as_ref().unwrap().Results[p];
             }

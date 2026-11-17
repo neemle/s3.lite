@@ -597,7 +597,7 @@ pub async fn bitrotVerify<R: AsyncRead + Unpin + ?Sized>(r: &mut R, wantSize: i6
 }
 
 // Convert verify or check parts returned error to integer representation
-pub fn convPartErrToInt(err: Option<Error>) -> i32 {
+pub fn convPartErrToInt(err: Option<&Error>) -> i32 {
     let err = err.map(unwrapAll);
     match err {
         None => checkPartSuccess,

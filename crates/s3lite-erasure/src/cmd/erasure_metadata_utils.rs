@@ -144,7 +144,7 @@ pub fn reduceErrs(errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::Err
 // reduceQuorumErrs behaves like reduceErrs by only for returning
 // values of maximally occurring errors validated against a generic
 // quorum number that can be read or write quorum depending on usage.
-pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], quorum: i64, quorumErr: &Error) -> Option<Error> {
+pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], quorum: i64, quorumErr: ErasureError) -> Option<Error> {
     if contextCanceled(ctx) {
         return Some(anyhow::Error::from(s3lite_ctx::CtxError::Canceled));
     }
@@ -152,19 +152,19 @@ pub fn reduceQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s
     if maxCount >= quorum {
         return maxErr;
     }
-    Some(OwnedErr(&quorumErr))
+    Some(Error::new(quorumErr))
 }
 
 // reduceReadQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against readQuorum.
 pub fn reduceReadQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], readQuorum: i64) -> Option<Error> {
-    reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, ErasureError::ReadQuorum.shared())
+    reduceQuorumErrs(ctx, errs, ignoredErrs, readQuorum, ErasureError::ReadQuorum)
 }
 
 // reduceWriteQuorumErrs behaves like reduceErrs but only for returning
 // values of maximally occurring errors validated against writeQuorum.
 pub fn reduceWriteQuorumErrs(ctx: &Ctx, errs: &[Option<Error>], ignoredErrs: &[&dyn s3lite_errkit::ErrMatch], writeQuorum: i64) -> Option<Error> {
-    reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, ErasureError::WriteQuorum.shared())
+    reduceQuorumErrs(ctx, errs, ignoredErrs, writeQuorum, ErasureError::WriteQuorum)
 }
 
 // Similar to 'len(slice)' but returns the actual elements count
