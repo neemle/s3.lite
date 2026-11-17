@@ -34,34 +34,7 @@ impl NATSTarget {
     }
 
     pub fn isActive(&self) -> Result<bool> {
-        let mut connErr: Option<Error> = None;
-        if self.args.Streaming.Enable {
-            let mut stanConn = self.stanConn.lock().unwrap();
-            if stanConn.as_ref().is_none_or(|c| c.NatsConn().is_none()) {
-                match self.args.connectStan() {
-                    Ok(c) => *stanConn = Some(Arc::new(c)),
-                    Err(e) => {
-                        *stanConn = None;
-                        connErr = Some(e);
-                    }
-                }
-            } else if stanConn.as_ref().unwrap().NatsConn().unwrap().connection_state() != async_nats::connection::State::Connected {
-                return Err(store::StoreError::NotConnected.into());
-            }
-        } else {
-            let mut natsConn = self.natsConn.lock().unwrap();
-            if natsConn.is_none() {
-                match self.args.connectNats() {
-                    Ok(c) => *natsConn = Some(c),
-                    Err(e) => {
-                        *natsConn = None;
-                        connErr = Some(e);
-                    }
-                }
-            } else if natsConn.as_ref().unwrap().connection_state() != async_nats::connection::State::Connected {
-                return Err(store::StoreError::NotConnected.into());
-            }
-        }
+        let connErr = if self.args.Streaming.Enable { self.checkStanConn()? } else { self.checkNatsConn()? };
 
         if let Some(connErr) = connErr {
             if isNatsErrNoServers(&connErr) {
@@ -70,14 +43,44 @@ impl NATSTarget {
             return Err(connErr);
         }
 
-        let natsConn = self.natsConn.lock().unwrap().clone();
-        if let Some(natsConn) = natsConn
-            && self.args.JetStream.Enable {
-                // target.natsConn.JetStream()
-                *self.jstream.lock().unwrap() = Some(async_nats::jetstream::new(natsConn));
-            }
+        self.openJetStream();
 
         Ok(true)
+    }
+
+    // (Re)connects the streaming connection when it is gone; the error of that attempt is returned for the
+    // caller to report. An existing connection that is not connected is an offline target.
+    fn checkStanConn(&self) -> Result<Option<Error>> {
+        let mut stanConn = self.stanConn.lock().unwrap();
+        if stanConn.as_ref().is_none_or(|c| c.NatsConn().is_none()) {
+            return Ok(storeDialed(&mut stanConn, self.args.connectStan().map(Arc::new)));
+        }
+        if stanConn.as_ref().unwrap().NatsConn().unwrap().connection_state() != async_nats::connection::State::Connected {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(None)
+    }
+
+    // The same for the plain NATS connection.
+    fn checkNatsConn(&self) -> Result<Option<Error>> {
+        let mut natsConn = self.natsConn.lock().unwrap();
+        if natsConn.is_none() {
+            return Ok(storeDialed(&mut natsConn, self.args.connectNats()));
+        }
+        if natsConn.as_ref().unwrap().connection_state() != async_nats::connection::State::Connected {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        Ok(None)
+    }
+
+    // target.natsConn.JetStream(), when JetStream is enabled.
+    fn openJetStream(&self) {
+        let natsConn = self.natsConn.lock().unwrap().clone();
+        if let Some(natsConn) = natsConn
+            && self.args.JetStream.Enable
+        {
+            *self.jstream.lock().unwrap() = Some(async_nats::jetstream::new(natsConn));
+        }
     }
 
     // Save - saves the events to the store which will be replayed when the Nats connection is active.
@@ -130,14 +133,10 @@ impl NATSTarget {
 
         let eventData = match self.store.as_ref().unwrap().Get(&key) {
             Ok(v) => v,
-            Err(eErr) => {
-                // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-                // Such events will not exist and wouldve been already been sent successfully.
-                if crate::pkg::os::IsNotExist(&eErr) {
-                    return Ok(());
-                }
-                return Err(eErr);
-            }
+            // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
+            // Such events will not exist and wouldve been already been sent successfully.
+            Err(eErr) if crate::pkg::os::IsNotExist(&eErr) => return Ok(()),
+            Err(eErr) => return Err(eErr),
         };
 
         self.send(eventData)?;
@@ -170,25 +169,14 @@ impl NATSTarget {
     pub fn initNATS(&self) -> Result<()> {
         let args = &self.args;
 
-        let mut err: Option<Error> = None;
-        if args.Streaming.Enable {
+        let err = if args.Streaming.Enable {
             (self.loggerOnce)(&Ctx::background(), Some(&anyhow::anyhow!("{}", "NATS Streaming is deprecated please migrate to JetStream".to_string())), &self.ID().String(), &[]);
-            match args.connectStan() {
-                Ok(c) => *self.stanConn.lock().unwrap() = Some(Arc::new(c)),
-                Err(e) => {
-                    *self.stanConn.lock().unwrap() = None;
-                    err = Some(e);
-                }
-            }
+            let dialed = args.connectStan().map(Arc::new);
+            storeDialed(&mut self.stanConn.lock().unwrap(), dialed)
         } else {
-            match args.connectNats() {
-                Ok(c) => *self.natsConn.lock().unwrap() = Some(c),
-                Err(e) => {
-                    *self.natsConn.lock().unwrap() = None;
-                    err = Some(e);
-                }
-            }
-        }
+            let dialed = args.connectNats();
+            storeDialed(&mut self.natsConn.lock().unwrap(), dialed)
+        };
         if let Some(err) = err {
             if !isNatsErrNoServers(&err) {
                 (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
@@ -196,13 +184,7 @@ impl NATSTarget {
             return Err(err);
         }
 
-        let natsConn = self.natsConn.lock().unwrap().clone();
-        if let Some(natsConn) = natsConn
-            && args.JetStream.Enable {
-                // jstream, err = target.natsConn.JetStream()
-                let jstream = async_nats::jetstream::new(natsConn);
-                *self.jstream.lock().unwrap() = Some(jstream);
-            }
+        self.openJetStream();
 
         let yes = self.isActive()?;
         if !yes {
@@ -210,6 +192,21 @@ impl NATSTarget {
         }
 
         Ok(())
+    }
+}
+
+// Keeps a freshly dialed connection in its slot; a failed dial empties the slot and returns the error.
+#[cfg(feature = "nats")]
+fn storeDialed<C>(slot: &mut Option<C>, dialed: Result<C>) -> Option<Error> {
+    match dialed {
+        Ok(c) => {
+            *slot = Some(c);
+            None
+        }
+        Err(e) => {
+            *slot = None;
+            Some(e)
+        }
     }
 }
 

@@ -228,59 +228,12 @@ impl MQTTTarget {
     }
 
     pub fn initMQTT(&self) -> Result<()> {
-        let args = &self.args;
-
-        // Using hex here, to make sure we avoid 23
-        // character limit on client_id according to
-        // MQTT spec.
-        let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
-        let clientID = format!("{nanos:x}");
-
-        let broker = url::Url::parse(&args.Broker.String())?;
-        let host = broker.host_str().unwrap_or("").to_string();
-        let tls = matches!(broker.scheme(), "ssl" | "tls" | "tcps" | "wss");
-        let port = broker.port().unwrap_or(if tls { 8883 } else { 1883 });
-        let mut options = rumqttc::MqttOptions::new(clientID, host, port);
-        options.set_clean_session(true);
-        options.set_credentials(args.User.clone(), args.Password.clone());
-        options.set_keep_alive(args.KeepAlive);
-        // TODO(port): SetMaxReconnectInterval(args.MaxReconnectInterval) has no rumqttc equivalent
-        if tls {
-            // SetTLSConfig(&tls.Config{RootCAs: args.RootCAs})
-            // TODO(port): build rumqttc::TlsConfiguration from args.RootCAs
-            options.set_transport(rumqttc::Transport::tls_with_default_config());
-        }
-
-        let (client, mut connection) = rumqttc::Client::new(options, 10);
+        let (client, connection) = rumqttc::Client::new(mqttOptions(&self.args)?, 10);
         let connected = Arc::new(AtomicBool::new(false));
-        {
-            // connection driver (paho runs this internally)
-            let connected = connected.clone();
-            std::thread::spawn(move || {
-                for notification in connection.iter() {
-                    match notification {
-                        Ok(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(_))) => {
-                            connected.store(true, Ordering::SeqCst);
-                        }
-                        Ok(_) => {}
-                        Err(_) => {
-                            connected.store(false, Ordering::SeqCst);
-                            std::thread::sleep(Duration::from_secs(1));
-                        }
-                    }
-                }
-            });
-        }
+        spawnConnectionDriver(connection, connected.clone());
         *self.client.lock().unwrap() = Some(Arc::new(MQTTClient { client, connected: connected.clone() }));
 
-        // token := target.client.Connect(); token.WaitTimeout(reconnectInterval)
-        let start = std::time::Instant::now();
-        while !connected.load(Ordering::SeqCst) {
-            if start.elapsed() >= reconnectInterval {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        waitConnected(&connected)?;
 
         let yes = self.isActive()?;
         if !yes {
@@ -289,6 +242,62 @@ impl MQTTTarget {
 
         Ok(())
     }
+}
+
+// The rumqttc options for the broker of the target.
+#[cfg(feature = "mqtt")]
+fn mqttOptions(args: &MQTTArgs) -> Result<rumqttc::MqttOptions> {
+    // Using hex here, to make sure we avoid 23
+    // character limit on client_id according to
+    // MQTT spec.
+    let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+    let clientID = format!("{nanos:x}");
+
+    let broker = url::Url::parse(&args.Broker.String())?;
+    let host = broker.host_str().unwrap_or("").to_string();
+    let tls = matches!(broker.scheme(), "ssl" | "tls" | "tcps" | "wss");
+    let port = broker.port().unwrap_or(if tls { 8883 } else { 1883 });
+    let mut options = rumqttc::MqttOptions::new(clientID, host, port);
+    options.set_clean_session(true);
+    options.set_credentials(args.User.clone(), args.Password.clone());
+    options.set_keep_alive(args.KeepAlive);
+    // TODO(port): SetMaxReconnectInterval(args.MaxReconnectInterval) has no rumqttc equivalent
+    if tls {
+        // SetTLSConfig(&tls.Config{RootCAs: args.RootCAs})
+        // TODO(port): build rumqttc::TlsConfiguration from args.RootCAs
+        options.set_transport(rumqttc::Transport::tls_with_default_config());
+    }
+    Ok(options)
+}
+
+// The connection driver (paho runs this internally): keeps `connected` in step with the broker.
+#[cfg(feature = "mqtt")]
+fn spawnConnectionDriver(mut connection: rumqttc::Connection, connected: Arc<AtomicBool>) {
+    std::thread::spawn(move || {
+        for notification in connection.iter() {
+            match notification {
+                Ok(rumqttc::Event::Incoming(rumqttc::Packet::ConnAck(_))) => connected.store(true, Ordering::SeqCst),
+                Ok(_) => {}
+                Err(_) => {
+                    connected.store(false, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+        }
+    });
+}
+
+// token := target.client.Connect(); token.WaitTimeout(reconnectInterval)
+#[cfg(feature = "mqtt")]
+fn waitConnected(connected: &AtomicBool) -> Result<()> {
+    let start = std::time::Instant::now();
+    while !connected.load(Ordering::SeqCst) {
+        if start.elapsed() >= reconnectInterval {
+            return Err(store::StoreError::NotConnected.into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 // NewMQTTTarget - creates new MQTT target.

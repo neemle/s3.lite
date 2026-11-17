@@ -220,13 +220,7 @@ impl RedisTarget {
         let mut conn = self.pool.as_ref().unwrap().Get()?;
         // defer conn.Close() -> Drop
 
-        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(std::convert::Into::into);
-        if let Err(pingErr) = pingErr {
-            if crate::pkg::net::IsConnRefusedErr(&pingErr) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            return Err(pingErr);
-        }
+        notConnectedIfRefused(pingRedis(&mut conn))?;
         self.pool.as_ref().unwrap().Put(conn);
         Ok(true)
     }
@@ -247,18 +241,7 @@ impl RedisTarget {
         let mut conn = self.pool.as_ref().unwrap().Get()?;
 
         if self.args.Format == event::NamespaceFormat {
-            let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
-            let key = format!("{}{}{}", eventData.S3.Bucket.Name, "/", objectName);
-
-            if eventData.EventName == event::ObjectRemovedDelete {
-                ::redis::cmd("HDEL").arg(&self.args.Key).arg(&key).query::<()>(&mut conn)?;
-            } else {
-                #[derive(Serialize)]
-                struct Records { Records: Vec<event::Event> }
-                let data = serde_json::to_vec(&Records { Records: vec![eventData.clone()] })?;
-
-                ::redis::cmd("HSET").arg(&self.args.Key).arg(&key).arg(data).query::<()>(&mut conn)?;
-            }
+            self.sendNamespace(&mut conn, &eventData)?;
         }
 
         if self.args.Format == event::AccessFormat {
@@ -270,51 +253,47 @@ impl RedisTarget {
         Ok(())
     }
 
+    // The namespace format: a hash of the objects, the removal of an object deletes its field.
+    fn sendNamespace(&self, conn: &mut RedisConn, eventData: &event::Event) -> Result<()> {
+        let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
+        let key = format!("{}{}{}", eventData.S3.Bucket.Name, "/", objectName);
+
+        if eventData.EventName == event::ObjectRemovedDelete {
+            ::redis::cmd("HDEL").arg(&self.args.Key).arg(&key).query::<()>(conn)?;
+            return Ok(());
+        }
+        let data = serde_json::to_vec(&RedisRecords { Records: vec![eventData.clone()] })?;
+
+        ::redis::cmd("HSET").arg(&self.args.Key).arg(&key).arg(data).query::<()>(conn)?;
+        Ok(())
+    }
+
     // SendFromStore - reads an event from store and sends it to redis.
     pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
         self.init()?;
 
         let mut conn = self.pool.as_ref().unwrap().Get()?;
 
-        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(std::convert::Into::into);
-        if let Err(pingErr) = pingErr {
-            if crate::pkg::net::IsConnRefusedErr(&pingErr) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            return Err(pingErr);
-        }
+        notConnectedIfRefused(pingRedis(&mut conn))?;
 
         if !self.firstPing.load(std::sync::atomic::Ordering::SeqCst) {
-            if let Err(err) = self.args.validateFormat(&mut conn) {
-                if crate::pkg::net::IsConnRefusedErr(&err) {
-                    return Err(store::StoreError::NotConnected.into());
-                }
-                return Err(err);
-            }
+            notConnectedIfRefused(self.args.validateFormat(&mut conn))?;
             self.firstPing.store(true, std::sync::atomic::Ordering::SeqCst);
         }
 
-        let eventData = match self.store.as_ref().unwrap().Get(&key) {
+        let queue = self.store.as_ref().unwrap();
+        let eventData = match queue.Get(&key) {
             Ok(v) => v,
-            Err(eErr) => {
-                // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-                // Such events will not exist and would've been already been sent successfully.
-                if crate::pkg::os::IsNotExist(&eErr) {
-                    return Ok(());
-                }
-                return Err(eErr);
-            }
+            // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
+            // Such events will not exist and would've been already been sent successfully.
+            Err(eErr) if crate::pkg::os::IsNotExist(&eErr) => return Ok(()),
+            Err(eErr) => return Err(eErr),
         };
 
-        if let Err(err) = self.send(eventData) {
-            if crate::pkg::net::IsConnRefusedErr(&err) {
-                return Err(store::StoreError::NotConnected.into());
-            }
-            return Err(err);
-        }
+        notConnectedIfRefused(self.send(eventData))?;
 
         // Delete the event from store.
-        self.store.as_ref().unwrap().Del(&key)
+        queue.Del(&key)
     }
 
     // Close - releases the resources used by the pool.
@@ -333,8 +312,7 @@ impl RedisTarget {
     pub fn initRedis(&self) -> Result<()> {
         let mut conn = self.pool.as_ref().unwrap().Get()?;
 
-        let pingErr: Result<()> = ::redis::cmd("PING").query::<()>(&mut conn).map_err(std::convert::Into::into);
-        if let Err(pingErr) = pingErr {
+        if let Err(pingErr) = pingRedis(&mut conn) {
             if !crate::pkg::net::IsConnRefusedErr(&pingErr) && !crate::pkg::net::IsConnResetErr(&pingErr) {
                 (self.loggerOnce)(&Ctx::background(), Some(&pingErr), &self.ID().String(), &[]);
             }
@@ -360,45 +338,13 @@ impl RedisTarget {
 // NewRedisTarget - creates new Redis target.
 #[cfg(feature = "redis")]
 pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) -> Result<Arc<RedisTarget>> {
-    let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
-    if args.QueueDir != "" {
-        let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-redis-", id));
-        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-        if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of Redis `{id}`: {err}"));
-        }
-        queueStore = Some(Arc::new(qs));
-    }
+    let queueStore = openRedisQueueStore(id, &args)?;
 
     let args2 = args.clone();
     let pool = RedisPool::New(
         3,
         Duration::from_mins(2),
-        Box::new(move || {
-            // TODO(port): redis.Dial("tcp", addr)
-            let client = ::redis::Client::open(format!("redis://{}", args2.Addr.String()))?;
-            let mut conn = client.get_connection()?;
-
-            if args2.Password != "" {
-                if args2.User != "" {
-                    if let Err(e) = ::redis::cmd("AUTH").arg(&args2.User).arg(&args2.Password).query::<()>(&mut conn) {
-                        // conn.Close()
-                        return Err(e.into());
-                    }
-                } else if let Err(e) = ::redis::cmd("AUTH").arg(&args2.Password).query::<()>(&mut conn) {
-                    // conn.Close()
-                    return Err(e.into());
-                }
-            }
-
-            // Must be done after AUTH
-            if let Err(e) = ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut conn) {
-                // conn.Close()
-                return Err(e.into());
-            }
-
-            Ok(conn)
-        }),
+        Box::new(move || dialRedis(&args2)),
         Box::new(|c: &mut RedisConn, t: SystemTime| {
             ::redis::cmd("PING").query::<()>(c)?;
             Ok(())
@@ -424,6 +370,66 @@ pub fn NewRedisTarget(id: &str, args: RedisArgs, loggerOnce: logger::LogOnce) ->
     Ok(target)
 }
 
+// The queue store of the target; None when no queue dir is configured.
+#[cfg(feature = "redis")]
+fn openRedisQueueStore(id: &str, args: &RedisArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
+    if args.QueueDir.is_empty() {
+        return Ok(None);
+    }
+    let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-redis-", id));
+    let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
+    if let Err(err) = qs.Open() {
+        return Err(anyhow!("unable to initialize the queue store of Redis `{id}`: {err}"));
+    }
+    Ok(Some(Arc::new(qs)))
+}
+
+// A new authenticated connection to the server.
+#[cfg(feature = "redis")]
+fn dialRedis(args: &RedisArgs) -> Result<RedisConn> {
+    // TODO(port): redis.Dial("tcp", addr)
+    let client = ::redis::Client::open(format!("redis://{}", args.Addr.String()))?;
+    let mut conn = client.get_connection()?;
+
+    redisAuth(args, &mut conn)?;
+
+    // Must be done after AUTH
+    ::redis::cmd("CLIENT").arg("SETNAME").arg("s3.lite").query::<()>(&mut conn)?;
+
+    Ok(conn)
+}
+
+#[cfg(feature = "redis")]
+fn redisAuth(args: &RedisArgs, conn: &mut RedisConn) -> Result<()> {
+    if args.Password.is_empty() {
+        return Ok(());
+    }
+    let mut auth = ::redis::cmd("AUTH");
+    if !args.User.is_empty() {
+        auth.arg(&args.User);
+    }
+    auth.arg(&args.Password).query::<()>(conn)?;
+    Ok(())
+}
+
+#[cfg(feature = "redis")]
+fn pingRedis(conn: &mut RedisConn) -> Result<()> {
+    ::redis::cmd("PING").query::<()>(conn)?;
+    Ok(())
+}
+
+// A refused connection means the target is offline.
+#[cfg(feature = "redis")]
+fn notConnectedIfRefused<T>(r: Result<T>) -> Result<T> {
+    r.map_err(|e| if crate::pkg::net::IsConnRefusedErr(&e) { store::StoreError::NotConnected.into() } else { e })
+}
+
+#[cfg(feature = "redis")]
+#[derive(Serialize)]
+struct RedisRecords {
+    Records: Vec<event::Event>,
+}
+
 #[cfg(feature = "redis")]
 impl store::Target for RedisTarget {
     fn Name(&self) -> String {
@@ -445,23 +451,21 @@ mod pool_tests {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         std::thread::spawn(move || {
-            for s in l.incoming() {
-                let mut s = match s {
-                    Ok(s) => s,
-                    Err(_) => return,
-                };
-                std::thread::spawn(move || {
-                    let mut b = [0u8; 1024];
-                    while let Ok(n) = s.read(&mut b) {
-                        let cmds = b[..n].iter().filter(|c| **c == 42).count().max(1);
-                        if n == 0 || s.write_all("+PONG\r\n".repeat(cmds).as_bytes()).is_err() {
-                            return;
-                        }
-                    }
-                });
+            for s in l.incoming().map_while(std::result::Result::ok) {
+                std::thread::spawn(move || answerPong(s));
             }
         });
         port
+    }
+
+    fn answerPong(mut s: std::net::TcpStream) {
+        let mut b = [0u8; 1024];
+        while let Ok(n) = s.read(&mut b) {
+            let cmds = b[..n].iter().filter(|c| **c == 42).count().max(1);
+            if n == 0 || s.write_all("+PONG\r\n".repeat(cmds).as_bytes()).is_err() {
+                return;
+            }
+        }
     }
 
     #[test]

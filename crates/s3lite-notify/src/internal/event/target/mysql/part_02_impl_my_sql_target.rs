@@ -201,44 +201,12 @@ impl MySQLTarget {
     }
 
     pub fn initMySQL(&self) -> Result<()> {
-        let args = &self.args;
-
-        // sql.Open("mysql", args.DSN)
-        let opts = match mysqlParseDSN(&args.DSN) {
-            Ok(o) => o,
-            Err(err) => {
-                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
-                return Err(err);
-            }
-        };
-        let mut constraints = ::mysql::PoolConstraints::new(0, if args.MaxOpenConnections > 0 { args.MaxOpenConnections as usize } else { 100 }).unwrap();
-        let pool = match ::mysql::Pool::new(::mysql::OptsBuilder::from_opts(opts).pool_opts(::mysql::PoolOpts::default().with_constraints(constraints))) {
-            Ok(p) => p,
-            Err(err) => {
-                let err: Error = err.into();
-                (self.loggerOnce)(&Ctx::background(), Some(&err), &self.ID().String(), &[]);
-                return Err(err);
-            }
-        };
+        let pool = self.openPool()?;
         *self.db.lock().unwrap() = Some(pool);
 
         // if args.MaxOpenConnections > 0 { target.db.SetMaxOpenConns(...) } -> applied via PoolConstraints above
 
-        let mut err = self.dbPing().err();
-        if let Some(e) = &err {
-            if !xnet::IsConnRefusedErr(e) && !xnet::IsConnResetErr(e) {
-                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
-            }
-        } else {
-            err = self.executeStmts().err();
-            if let Some(e) = &err {
-                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
-            } else {
-                self.firstPing.store(true, Ordering::SeqCst);
-            }
-        }
-
-        if let Some(err) = err {
+        if let Some(err) = self.pingAndPrepare() {
             *self.db.lock().unwrap() = None; // target.db.Close()
             return Err(err);
         }
@@ -250,39 +218,47 @@ impl MySQLTarget {
 
         Ok(())
     }
+
+    // sql.Open("mysql", args.DSN); failures are logged.
+    fn openPool(&self) -> Result<::mysql::Pool> {
+        let args = &self.args;
+        let opts = mysqlParseDSN(&args.DSN).inspect_err(|err| self.logFailure(err))?;
+        let constraints = ::mysql::PoolConstraints::new(0, if args.MaxOpenConnections > 0 { args.MaxOpenConnections as usize } else { 100 }).unwrap();
+        ::mysql::Pool::new(::mysql::OptsBuilder::from_opts(opts).pool_opts(::mysql::PoolOpts::default().with_constraints(constraints)))
+            .map_err(Error::from)
+            .inspect_err(|err| self.logFailure(err))
+    }
+
+    // Pings the server, then creates the tables and statements; the error of the first step that fails.
+    // A refused or reset connection is the normal "target offline" case and not logged.
+    fn pingAndPrepare(&self) -> Option<Error> {
+        if let Some(e) = self.dbPing().err() {
+            if !xnet::IsConnRefusedErr(&e) && !xnet::IsConnResetErr(&e) {
+                self.logFailure(&e);
+            }
+            return Some(e);
+        }
+        if let Some(e) = self.executeStmts().err() {
+            self.logFailure(&e);
+            return Some(e);
+        }
+        self.firstPing.store(true, Ordering::SeqCst);
+        None
+    }
+
+    fn logFailure(&self, err: &Error) {
+        (self.loggerOnce)(&Ctx::background(), Some(err), &self.ID().String(), &[]);
+    }
 }
 
 // NewMySQLTarget - creates new MySQL target.
 #[cfg(feature = "mysql")]
 pub fn NewMySQLTarget(id: &str, args: MySQLArgs, loggerOnce: logger::LogOnce) -> Result<Arc<MySQLTarget>> {
     let mut args = args;
-    let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
-    if args.QueueDir != "" {
-        let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-mysql-", id));
-        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-        if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of MySQL `{id}`: {err}"));
-        }
-        queueStore = Some(Arc::new(qs));
-    }
+    let queueStore = openMySQLQueueStore(id, &args)?;
 
     if args.DSN == "" {
-        // mysql.Config{User, Passwd, Net: "tcp", Addr, DBName, AllowNativePasswords: true, CheckConnLiveness: true}.FormatDSN()
-        let addr = args.Host.String() + ":" + &args.Port;
-        let mut dsn = String::new();
-        if args.User != "" || args.Password != "" {
-            dsn += &args.User;
-            if args.Password != "" {
-                dsn += ":";
-                dsn += &args.Password;
-            }
-            dsn += "@";
-        }
-        dsn += &format!("tcp({addr})");
-        dsn += "/";
-        dsn += &args.Database;
-
-        args.DSN = dsn;
+        args.DSN = mysqlDSNFromFields(&args);
     }
 
     let quitCh = tokio_util::sync::CancellationToken::new();
@@ -305,6 +281,39 @@ pub fn NewMySQLTarget(id: &str, args: MySQLArgs, loggerOnce: logger::LogOnce) ->
     }
 
     Ok(target)
+}
+
+// The queue store of the target; None when no queue dir is configured.
+#[cfg(feature = "mysql")]
+fn openMySQLQueueStore(id: &str, args: &MySQLArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
+    if args.QueueDir.is_empty() {
+        return Ok(None);
+    }
+    let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-mysql-", id));
+    let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
+    if let Err(err) = qs.Open() {
+        return Err(anyhow!("unable to initialize the queue store of MySQL `{id}`: {err}"));
+    }
+    Ok(Some(Arc::new(qs)))
+}
+
+// mysql.Config{User, Passwd, Net: "tcp", Addr, DBName, AllowNativePasswords: true, CheckConnLiveness: true}.FormatDSN()
+#[cfg(feature = "mysql")]
+fn mysqlDSNFromFields(args: &MySQLArgs) -> String {
+    let addr = args.Host.String() + ":" + &args.Port;
+    let mut dsn = String::new();
+    if args.User != "" || args.Password != "" {
+        dsn += &args.User;
+        if args.Password != "" {
+            dsn += ":";
+            dsn += &args.Password;
+        }
+        dsn += "@";
+    }
+    dsn += &format!("tcp({addr})");
+    dsn += "/";
+    dsn += &args.Database;
+    dsn
 }
 
 #[cfg(feature = "mysql")]

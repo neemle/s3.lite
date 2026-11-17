@@ -81,15 +81,7 @@ pub fn mysqlParseDSN(dsn: &str) -> Result<::mysql::Opts> {
         Some(i) => (&userinfo[..i], &userinfo[i + 1..]),
         None => (userinfo, ""),
     };
-    // net(addr)
-    let addr = match (netaddr.find('('), netaddr.rfind(')')) {
-        (Some(a), Some(b)) if b > a => &netaddr[a + 1..b],
-        _ => "127.0.0.1:3306",
-    };
-    let (host, port) = match addr.rfind(':') {
-        Some(i) => (&addr[..i], addr[i + 1..].parse::<u16>().unwrap_or(3306)),
-        None => (addr, 3306),
-    };
+    let (host, port) = mysqlHostPort(mysqlNetAddr(netaddr));
     let b = ::mysql::OptsBuilder::new()
         .user(Some(user))
         .pass(Some(pass))
@@ -97,6 +89,23 @@ pub fn mysqlParseDSN(dsn: &str) -> Result<::mysql::Opts> {
         .tcp_port(port)
         .db_name(if dbname == "" { None } else { Some(dbname) });
     Ok(b.into())
+}
+
+// net(addr) -> addr
+#[cfg(feature = "mysql")]
+fn mysqlNetAddr(netaddr: &str) -> &str {
+    match (netaddr.find('('), netaddr.rfind(')')) {
+        (Some(a), Some(b)) if b > a => &netaddr[a + 1..b],
+        _ => "127.0.0.1:3306",
+    }
+}
+
+#[cfg(feature = "mysql")]
+fn mysqlHostPort(addr: &str) -> (&str, u16) {
+    match addr.rfind(':') {
+        Some(i) => (&addr[..i], addr[i + 1..].parse::<u16>().unwrap_or(3306)),
+        None => (addr, 3306),
+    }
 }
 
 // MySQLArgs - MySQL target arguments.
@@ -146,25 +155,7 @@ impl MySQLArgs {
             return Err(anyhow!("table unspecified"));
         }
 
-        if self.DSN != "" {
-            #[cfg(feature = "mysql")]
-            mysqlParseDSN(&self.DSN)?;
-            #[cfg(not(feature = "mysql"))]
-            if !self.DSN.contains('/') {
-                return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
-            }
-        } else {
-            // Some fields need to be specified when DSN is unspecified
-            if self.Port == "" {
-                return Err(anyhow!("unspecified port"));
-            }
-            if self.Port.parse::<i64>().is_err() {
-                return Err(anyhow!("invalid port"));
-            }
-            if self.Database == "" {
-                return Err(anyhow!("database unspecified"));
-            }
-        }
+        self.validateConnection()?;
 
         if self.QueueDir != ""
             && !Path::new(&self.QueueDir).is_absolute() {
@@ -175,6 +166,32 @@ impl MySQLArgs {
             return Err(anyhow!("maxOpenConnections cannot be less than zero"));
         }
 
+        Ok(())
+    }
+}
+
+impl MySQLArgs {
+    // The DSN, or the fields that make up a connection when there is none, must be valid.
+    fn validateConnection(&self) -> Result<()> {
+        if self.DSN != "" {
+            #[cfg(feature = "mysql")]
+            mysqlParseDSN(&self.DSN)?;
+            #[cfg(not(feature = "mysql"))]
+            if !self.DSN.contains('/') {
+                return Err(anyhow!("invalid DSN: missing the slash separating the database name"));
+            }
+            return Ok(());
+        }
+        // Some fields need to be specified when DSN is unspecified
+        if self.Port == "" {
+            return Err(anyhow!("unspecified port"));
+        }
+        if self.Port.parse::<i64>().is_err() {
+            return Err(anyhow!("invalid port"));
+        }
+        if self.Database == "" {
+            return Err(anyhow!("database unspecified"));
+        }
         Ok(())
     }
 }

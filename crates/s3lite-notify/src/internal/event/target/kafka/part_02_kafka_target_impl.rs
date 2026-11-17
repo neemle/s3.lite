@@ -11,9 +11,6 @@ use s3lite_kafka as sk;
 use std::path::Path;
 use super::*;
 
-pub(super) mod kafka_target_impl {
-use super::*;
-
 pub struct KafkaTarget {
     pub initOnce: once::Init,
 
@@ -119,37 +116,22 @@ impl KafkaTarget {
     // SendFromStore - reads an event from store and sends it to Kafka.
     pub fn SendFromStore(&self, key: store::Key) -> Result<()> {
         self.init()?;
-        let mut err: Option<Error> = None;
+        let queue = self.store.as_ref().unwrap();
+        let mut sendErr: Option<Error> = None;
         if key.ItemCount == 1 {
-            let event = match self.store.as_ref().unwrap().Get(&key) {
-                Ok(e) => e,
-                Err(e) => {
-                    if crate::pkg::os::IsNotExist(&e) {
-                        return Ok(());
-                    }
-                    return Err(e);
-                }
-            };
-            err = self.send(event).err();
+            let Some(event) = existingOnly(queue.Get(&key))? else { return Ok(()) };
+            sendErr = self.send(event).err();
         } else if key.ItemCount > 1 {
-            let events = match self.store.as_ref().unwrap().GetMultiple(&key) {
-                Ok(e) => e,
-                Err(e) => {
-                    if crate::pkg::os::IsNotExist(&e) {
-                        return Ok(());
-                    }
-                    return Err(e);
-                }
-            };
-            err = self.sendMultiple(events).err();
+            let Some(events) = existingOnly(queue.GetMultiple(&key))? else { return Ok(()) };
+            sendErr = self.sendMultiple(events).err();
         }
-        if let Some(err) = err {
+        if let Some(err) = sendErr {
             if isKafkaConnErr(&err) {
                 return Err(store::StoreError::NotConnected.into());
             }
             return Err(err);
         }
-        self.store.as_ref().unwrap().Del(&key)
+        queue.Del(&key)
     }
 
     // the message key (bucket/object) and the JSON payload of an event
@@ -210,26 +192,8 @@ impl KafkaTarget {
 
 // NewKafkaTarget - creates new Kafka target.
 pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) -> Result<Arc<KafkaTarget>> {
-    let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
-    if args.QueueDir != "" {
-        let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-kafka-", id));
-        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-        if let Err(err) = qs.Open() {
-            return Err(anyhow!("unable to initialize the queue store of Kafka `{id}`: {err}"));
-        }
-        queueStore = Some(Arc::new(qs));
-    }
-
-    let mut batch: Option<Arc<store::Batch<event::Event>>> = None;
-    if queueStore.is_some()
-        && args.BatchSize > 1 {
-            batch = Some(store::NewBatch::<event::Event>(store::BatchConfig {
-                Limit: args.BatchSize,
-                Log: Some(loggerOnce.clone()),
-                Store: queueStore.clone(),
-                CommitTimeout: args.BatchCommitTimeout,
-            }));
-        }
+    let queueStore = openKafkaQueueStore(id, &args)?;
+    let batch = newKafkaBatch(&args, &queueStore, &loggerOnce);
 
     let quitCh = tokio_util::sync::CancellationToken::new();
     let target = Arc::new(KafkaTarget {
@@ -249,6 +213,46 @@ pub fn NewKafkaTarget(id: &str, args: KafkaArgs, loggerOnce: logger::LogOnce) ->
     Ok(target)
 }
 
+// The queue store of the target; None when no queue dir is configured.
+fn openKafkaQueueStore(id: &str, args: &KafkaArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
+    if args.QueueDir.is_empty() {
+        return Ok(None);
+    }
+    let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-kafka-", id));
+    let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
+    if let Err(err) = qs.Open() {
+        return Err(anyhow!("unable to initialize the queue store of Kafka `{id}`: {err}"));
+    }
+    Ok(Some(Arc::new(qs)))
+}
+
+// The batch that groups queued events; only used with a queue store and a batch size above one.
+fn newKafkaBatch(
+    args: &KafkaArgs,
+    queueStore: &Option<Arc<dyn store::Store<event::Event>>>,
+    loggerOnce: &logger::LogOnce,
+) -> Option<Arc<store::Batch<event::Event>>> {
+    if queueStore.is_none() || args.BatchSize <= 1 {
+        return None;
+    }
+    Some(store::NewBatch::<event::Event>(store::BatchConfig {
+        Limit: args.BatchSize,
+        Log: Some(loggerOnce.clone()),
+        Store: queueStore.clone(),
+        CommitTimeout: args.BatchCommitTimeout,
+    }))
+}
+
+// The last event key in a successful batch is sent in the channel at most once by the replayEvents(); such events
+// do not exist anymore and were already sent successfully: a missing item is None, not an error.
+fn existingOnly<T>(read: Result<T>) -> Result<Option<T>> {
+    match read {
+        Ok(v) => Ok(Some(v)),
+        Err(e) if crate::pkg::os::IsNotExist(&e) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 impl store::Target for KafkaTarget {
     fn Name(&self) -> String {
         KafkaTarget::Name(self)
@@ -263,5 +267,3 @@ pub fn isKafkaConnErr(err: &Error) -> bool {
     let s = err.to_string();
     s.contains("LeaderNotAvailable") || s.contains("Connection error") || s.contains("Retry exceeded deadline")
 }
-
-} // mod kafka_target_impl

@@ -275,56 +275,56 @@ pub fn NewWebhookTarget(ctx: tokio_util::sync::CancellationToken, id: &str, args
     let ctx = ctx.child_token();
     let cancel = ctx.clone();
 
-    let mut queueStore: Option<Arc<dyn store::Store<event::Event>>> = None;
-    if args.QueueDir != "" {
-        let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-webhook-", id));
-        let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
-        if let Err(err) = qs.Open() {
-            cancel.cancel();
-            return Err(anyhow!("unable to initialize the queue store of Webhook `{id}`: {err}"));
-        }
-        queueStore = Some(Arc::new(qs));
-    }
+    let queueStore = openWebhookQueueStore(id, &args).inspect_err(|_| cancel.cancel())?;
+    let addr = webhookAddr(&args)?;
 
-    let mut target = WebhookTarget {
+    let target = Arc::new(WebhookTarget {
         initOnce: Default::default(),
         id: event::TargetID { ID: id.to_string(), Name: "webhook".to_string() },
-        args: args.clone(),
+        args,
         loggerOnce,
         transport,
         httpClient: parking_lot::RwLock::new(None),
         store: queueStore,
         cancel,
         cancelCh: ctx,
-        addr: String::new(),
-    };
+        addr,
+    });
+    if target.store.is_some() {
+        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.cancelCh.clone(), target.loggerOnce.clone());
+    }
 
-    // Calculate the webhook addr with the port number format
-    target.addr = args.Endpoint.Host.clone();
+    Ok(target)
+}
+
+// The queue store of the target; None when no queue dir is configured.
+fn openWebhookQueueStore(id: &str, args: &WebhookArgs) -> Result<Option<Arc<dyn store::Store<event::Event>>>> {
+    if args.QueueDir.is_empty() {
+        return Ok(None);
+    }
+    let queueDir = Path::new(&args.QueueDir).join(format!("{}{}{}", storePrefix, "-webhook-", id));
+    let qs = store::NewQueueStore::<event::Event>(&queueDir.to_string_lossy(), args.QueueLimit, event::StoreExtension);
+    if let Err(err) = qs.Open() {
+        return Err(anyhow!("unable to initialize the queue store of Webhook `{id}`: {err}"));
+    }
+    Ok(Some(Arc::new(qs)))
+}
+
+// The webhook addr with the port number format: the endpoint host, plus the default port of the scheme when it has none.
+fn webhookAddr(args: &WebhookArgs) -> Result<String> {
+    let mut addr = args.Endpoint.Host.clone();
     // net.SplitHostPort(args.Endpoint.Host) -> "missing port in address"
     let missingPort = crate::pkg::net::SplitHostPort(&args.Endpoint.Host)
         .err()
         .is_some_and(|e| e.to_string().contains("missing port in address"));
     if missingPort {
         match args.Endpoint.Scheme.to_lowercase().as_str() {
-            "http" => {
-                target.addr += ":80";
-            }
-            "https" => {
-                target.addr += ":443";
-            }
-            _ => {
-                return Err(anyhow!("unsupported scheme"));
-            }
+            "http" => addr += ":80",
+            "https" => addr += ":443",
+            _ => return Err(anyhow!("unsupported scheme")),
         }
     }
-
-    let target = Arc::new(target);
-    if target.store.is_some() {
-        store::StreamItems(target.store.clone().unwrap(), target.clone(), target.cancelCh.clone(), target.loggerOnce.clone());
-    }
-
-    Ok(target)
+    Ok(addr)
 }
 
 impl store::Target for WebhookTarget {

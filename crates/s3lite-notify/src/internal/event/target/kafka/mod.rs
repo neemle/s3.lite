@@ -8,6 +8,3 @@ pub use part_01_kafka_block::*;
 #[cfg(feature = "kafka")]
 pub use part_02_kafka_target_impl::*;
 
-
-#[cfg(feature = "kafka")]
-pub use kafka_target_impl::*;

@@ -217,38 +217,11 @@ impl ElasticsearchTarget {
         let client = self.client.lock().unwrap().clone().unwrap();
 
         if self.args.Format == event::NamespaceFormat {
-            let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
-
-            // Calculate a hash of the key for the id of the ES document.
-            // Id's are limited to 512 bytes in V7+, so we need to do this.
-            let keyHash: String;
-            {
-                let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
-                if client.isAtleastV7() {
-                    // New will never return error since key is 256 bit
-                    let mut k = [0u64; 4];
-                    for i in 0..4 {
-                        k[i] = u64::from_le_bytes(magicHighwayHash256Key[i * 8..i * 8 + 8].try_into().unwrap());
-                    }
-                    let hh = highway::HighwayHasher::new(highway::Key(k));
-                    let h = hh.hash256(key.as_bytes()); // hh.Write(key); hh.Sum(nil)
-                    let mut hashBytes: Vec<u8> = Vec::with_capacity(32);
-                    for w in h.iter() {
-                        hashBytes.extend_from_slice(&w.to_le_bytes());
-                    }
-                    keyHash = base64::engine::general_purpose::URL_SAFE.encode(&hashBytes);
-                } else {
-                    keyHash = key;
-                }
-            }
-
-            let err;
+            let keyHash = documentID(client.isAtleastV7(), &eventData)?;
             if eventData.EventName == event::ObjectRemovedDelete {
-                err = client.removeEntry(ctx, &self.args.Index, &keyHash);
-            } else {
-                err = client.updateEntry(ctx, &self.args.Index, &keyHash, eventData);
+                return client.removeEntry(ctx, &self.args.Index, &keyHash);
             }
-            return err;
+            return client.updateEntry(ctx, &self.args.Index, &keyHash, eventData);
         }
 
         if self.args.Format == event::AccessFormat {
@@ -268,14 +241,10 @@ impl ElasticsearchTarget {
 
         let eventData = match self.store.as_ref().unwrap().Get(&key) {
             Ok(v) => v,
-            Err(eErr) => {
-                // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
-                // Such events will not exist and wouldve been already been sent successfully.
-                if crate::pkg::os::IsNotExist(&eErr) {
-                    return Ok(());
-                }
-                return Err(eErr);
-            }
+            // The last event key in a successful batch will be sent in the channel atmost once by the replayEvents()
+            // Such events will not exist and wouldve been already been sent successfully.
+            Err(eErr) if crate::pkg::os::IsNotExist(&eErr) => return Ok(()),
+            Err(eErr) => return Err(eErr),
         };
 
         if let Err(err) = self.send(eventData) {
@@ -401,4 +370,27 @@ impl store::Target for ElasticsearchTarget {
     fn SendFromStore(&self, key: store::Key) -> Result<()> {
         ElasticsearchTarget::SendFromStore(self, key)
     }
+}
+
+// The id of the ES document of an object event (namespace format): the object key, hashed on V7+.
+fn documentID(atLeastV7: bool, eventData: &event::Event) -> Result<String> {
+    let objectName = crate::pkg::url::QueryUnescape(&eventData.S3.Object.Key)?;
+    let key = eventData.S3.Bucket.Name.clone() + "/" + &objectName;
+    if !atLeastV7 {
+        return Ok(key);
+    }
+    // Calculate a hash of the key for the id of the ES document.
+    // Id's are limited to 512 bytes in V7+, so we need to do this.
+    // New will never return error since key is 256 bit
+    let mut k = [0u64; 4];
+    for i in 0..4 {
+        k[i] = u64::from_le_bytes(magicHighwayHash256Key[i * 8..i * 8 + 8].try_into().unwrap());
+    }
+    let hh = highway::HighwayHasher::new(highway::Key(k));
+    let h = hh.hash256(key.as_bytes()); // hh.Write(key); hh.Sum(nil)
+    let mut hashBytes: Vec<u8> = Vec::with_capacity(32);
+    for w in h.iter() {
+        hashBytes.extend_from_slice(&w.to_le_bytes());
+    }
+    Ok(base64::engine::general_purpose::URL_SAFE.encode(&hashBytes))
 }

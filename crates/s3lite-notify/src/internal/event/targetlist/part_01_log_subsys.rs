@@ -262,40 +262,36 @@ impl TargetList {
     pub fn sendSync(&self, event: Event, targetIDset: TargetIDSet) {
         // var wg sync.WaitGroup -> scoped threads join at scope end (wg.Wait())
         std::thread::scope(|wg| {
-            for id in targetIDset.iter() {
-                let target = match self.get(id) {
-                    Some(target) => target,
-                    None => continue,
-                };
+            for (id, target) in targetIDset.iter().filter_map(|id| Some((id, self.get(id)?))) {
                 let event = &event;
-                wg.spawn(move || {
-                    self.currentSendCalls.fetch_add(1, Ordering::SeqCst);
-                    self.incCurrentSendCalls(id);
-                    self.incTotalEvents(id);
-                    // defer list.decCurrentSendCalls(id)
-                    // defer list.currentSendCalls.Add(-1)
-                    // defer wg.Done()
-                    struct Deferred<'a>(&'a TargetList, &'a TargetID);
-                    impl<'a> Drop for Deferred<'a> {
-                        fn drop(&mut self) {
-                            self.0.currentSendCalls.fetch_add(-1, Ordering::SeqCst);
-                            self.0.decCurrentSendCalls(self.1);
-                        }
-                    }
-                    let _deferred = Deferred(self, id);
-
-                    if let Err(err) = target.Save(event.clone()) {
-                        self.eventsErrorsTotal.fetch_add(1, Ordering::SeqCst);
-                        self.incFailedEvents(id);
-                        let mut reqInfo = logger::ReqInfo::default();
-                        reqInfo.AppendTags("targetID", &id.String());
-                        // TODO(port): context.Background() dropped; SetReqInfo(ctx, reqInfo)
-                        logger::LogOnceIf(&logger::SetReqInfo(&s3lite_kernel::domain::kernel::global_context::GlobalContext, reqInfo), logSubsys, &err, &id.String(), &[]);
-                    }
-                });
+                wg.spawn(move || self.saveToTarget(id, target, event));
             }
         });
         self.totalEvents.fetch_add(1, Ordering::SeqCst);
+    }
+
+    // Saves one event to one target, counting the call and the failure.
+    fn saveToTarget(&self, id: &TargetID, target: Arc<dyn Target>, event: &Event) {
+        self.currentSendCalls.fetch_add(1, Ordering::SeqCst);
+        self.incCurrentSendCalls(id);
+        self.incTotalEvents(id);
+        // defer list.decCurrentSendCalls(id)
+        // defer list.currentSendCalls.Add(-1)
+        // defer wg.Done()
+        struct Deferred<'a>(&'a TargetList, &'a TargetID);
+        impl<'a> Drop for Deferred<'a> {
+            fn drop(&mut self) {
+                self.0.currentSendCalls.fetch_add(-1, Ordering::SeqCst);
+                self.0.decCurrentSendCalls(self.1);
+            }
+        }
+        let _deferred = Deferred(self, id);
+
+        if let Err(err) = target.Save(event.clone()) {
+            self.eventsErrorsTotal.fetch_add(1, Ordering::SeqCst);
+            self.incFailedEvents(id);
+            logTargetError(id, &err);
+        }
     }
 
     pub fn sendAsync(&self, event: Event, targetIDset: TargetIDSet) {
@@ -304,17 +300,11 @@ impl TargetList {
             self.eventsSkipped.fetch_add(self.queueLen() as i64, Ordering::SeqCst);
             return;
         }
-        match self.queue.try_send(asyncEvent { ev: event, targetSet: targetIDset.Clone() }) {
-            Ok(()) => {}
-            Err(_) => {
-                self.eventsSkipped.fetch_add(1, Ordering::SeqCst);
-                let err = anyhow!("concurrent target notifications exceeded {maxConcurrentAsyncSend}, configured notification target is too slow to accept events for the incoming request rate");
-                for id in targetIDset.iter() {
-                    let mut reqInfo = logger::ReqInfo::default();
-                    reqInfo.AppendTags("targetID", &id.String());
-                    // TODO(port): context.Background() dropped; SetReqInfo(ctx, reqInfo)
-                    logger::LogOnceIf(&logger::SetReqInfo(&s3lite_kernel::domain::kernel::global_context::GlobalContext, reqInfo), logSubsys, &err, &id.String(), &[]);
-                }
+        if self.queue.try_send(asyncEvent { ev: event, targetSet: targetIDset.Clone() }).is_err() {
+            self.eventsSkipped.fetch_add(1, Ordering::SeqCst);
+            let err = anyhow!("concurrent target notifications exceeded {maxConcurrentAsyncSend}, configured notification target is too slow to accept events for the incoming request rate");
+            for id in targetIDset.iter() {
+                logTargetError(id, &err);
             }
         }
     }
@@ -366,26 +356,7 @@ impl TargetList {
             wk.Take().await;
             let list = self.clone();
             let wk = wk.clone();
-            let worker = spawn_supervised("event target send worker", list.ctx.clone(), move || {
-                let list = list.clone();
-                async move {
-                    loop {
-                        let av = {
-                            let mut rx = list.queueRx.lock().await;
-                            tokio::select! {
-                                av = rx.recv() => av,
-                                _ = list.ctx.cancelled() => { None }
-                            }
-                        };
-                        match av {
-                            Some(av) => {
-                                s3lite_rt::blocking(|| list.sendSync(av.ev, av.targetSet));
-                            }
-                            None => break,
-                        }
-                    }
-                }
-            });
+            let worker = spawn_supervised("event target send worker", list.ctx.clone(), move || runSendWorker(list.clone()));
             // defer wk.Give(): once the supervised worker has ended for good (restarts included).
             tokio::spawn(async move {
                 let _ = worker.await;
@@ -404,5 +375,29 @@ impl TargetList {
             tokio::spawn(async move { list.startSendWorkers(workers).await });
         });
         self.clone()
+    }
+}
+
+// Logs (once) a failure of the target `id`, tagged with its ID.
+fn logTargetError(id: &TargetID, err: &Error) {
+    let mut reqInfo = logger::ReqInfo::default();
+    reqInfo.AppendTags("targetID", &id.String());
+    // TODO(port): context.Background() dropped; SetReqInfo(ctx, reqInfo)
+    logger::LogOnceIf(&logger::SetReqInfo(&s3lite_kernel::domain::kernel::global_context::GlobalContext, reqInfo), logSubsys, err, &id.String(), &[]);
+}
+
+// One send worker: takes events off the queue and sends them until the list is cancelled.
+async fn runSendWorker(list: Arc<TargetList>) {
+    while let Some(av) = nextAsyncEvent(&list).await {
+        s3lite_rt::blocking(|| list.sendSync(av.ev, av.targetSet));
+    }
+}
+
+// The next queued event; None once the list is cancelled or the queue closed.
+async fn nextAsyncEvent(list: &TargetList) -> Option<asyncEvent> {
+    let mut rx = list.queueRx.lock().await;
+    tokio::select! {
+        av = rx.recv() => av,
+        _ = list.ctx.cancelled() => None,
     }
 }

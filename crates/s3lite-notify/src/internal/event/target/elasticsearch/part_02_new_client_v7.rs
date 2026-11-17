@@ -73,28 +73,23 @@ impl esClient for esClientV7 {
     fn createIndex(&self, args: &ElasticsearchArgs) -> Result<()> {
         let res = esBlock(async { self.req(reqwest::Method::GET, &format!("/_resolve/index/{}", args.Index), Duration::from_secs(5)).send().await })?;
 
-        let mut found = false;
         let v: HashMap<String, serde_json::Value> = match esBlock(res.json()) {
             Ok(v) => v,
             Err(err) => return Err(anyhow!("Error parsing response body: {err}")),
         };
 
-        if let Some(indices) = v.get("indices").and_then(|v| v.as_array()) {
-            for index in indices {
-                if let Some(name) = index.as_object()
-                    && name.get("name").and_then(|n| n.as_str()) == Some(args.Index.as_str()) {
-                        found = true;
-                        break;
-                    }
-            }
+        let found = v.get("indices").and_then(|v| v.as_array()).is_some_and(|indices| {
+            indices.iter().any(|index| {
+                index.as_object().and_then(|name| name.get("name")).and_then(|n| n.as_str()) == Some(args.Index.as_str())
+            })
+        });
+        if found {
+            return Ok(());
         }
 
-        if !found {
-            let resp = esBlock(async { self.req(reqwest::Method::PUT, &format!("/{}", args.Index), Duration::from_secs(5)).send().await })?;
-            if !resp.status().is_success() {
-                return Err(anyhow!("Create index err: {v:?}"));
-            }
-            return Ok(());
+        let resp = esBlock(async { self.req(reqwest::Method::PUT, &format!("/{}", args.Index), Duration::from_secs(5)).send().await })?;
+        if !resp.status().is_success() {
+            return Err(anyhow!("Create index err: {v:?}"));
         }
         Ok(())
     }

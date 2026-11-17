@@ -107,21 +107,7 @@ impl PostgreSQLArgs {
             }
         }
 
-        if self.ConnectionString != "" {
-            // No pq API doesn't help to validate connection string
-            // prior connection, so no validation for now.
-        } else {
-            // Some fields need to be specified when ConnectionString is unspecified
-            if self.Port == "" {
-                return Err(anyhow!("unspecified port"));
-            }
-            if self.Port.parse::<i64>().is_err() {
-                return Err(anyhow!("invalid port"));
-            }
-            if self.Database == "" {
-                return Err(anyhow!("database unspecified"));
-            }
-        }
+        self.validateConnection()?;
 
         if self.QueueDir != ""
             && !Path::new(&self.QueueDir).is_absolute() {
@@ -132,6 +118,26 @@ impl PostgreSQLArgs {
             return Err(anyhow!("maxOpenConnections cannot be less than zero"));
         }
 
+        Ok(())
+    }
+}
+
+impl PostgreSQLArgs {
+    // Some fields need to be specified when ConnectionString is unspecified. No pq API helps to validate a
+    // connection string prior to connecting, so there is no validation of it for now.
+    fn validateConnection(&self) -> Result<()> {
+        if self.ConnectionString != "" {
+            return Ok(());
+        }
+        if self.Port == "" {
+            return Err(anyhow!("unspecified port"));
+        }
+        if self.Port.parse::<i64>().is_err() {
+            return Err(anyhow!("invalid port"));
+        }
+        if self.Database == "" {
+            return Err(anyhow!("database unspecified"));
+        }
         Ok(())
     }
 }
@@ -347,41 +353,15 @@ impl PostgreSQLTarget {
     }
 
     pub fn initPostgreSQL(&self) -> Result<()> {
-        let args = &self.args;
-
-        // sql.Open("postgres", target.connString)
-        // TODO(port): lib/pq sslmode handling; NoTls is used here
-        // the connection task must be spawned from inside the runtime context (init runs on a plain thread)
-        let connString = self.connString.clone();
-        let client = psqlBlock(async move {
-            let (client, connection) = tokio_postgres::connect(&connString, tokio_postgres::NoTls).await?;
-            tokio::spawn(async move {
-                let _ = connection.await;
-            });
-            Ok::<_, tokio_postgres::Error>(client)
-        })?;
+        let client = self.connect()?;
         *self.db.lock().unwrap() = Some(Arc::new(client));
 
-        if args.MaxOpenConnections > 0 {
+        if self.args.MaxOpenConnections > 0 {
             // Set the maximum connections limit
             // TODO(port): SetMaxOpenConns - a single connection is used
         }
 
-        let mut err = self.dbPing().err();
-        if let Some(e) = &err {
-            if !xnet::IsConnRefusedErr(e) && !xnet::IsConnResetErr(e) {
-                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
-            }
-        } else {
-            err = self.executeStmts().err();
-            if let Some(e) = &err {
-                (self.loggerOnce)(&Ctx::background(), Some(e), &self.ID().String(), &[]);
-            } else {
-                self.firstPing.store(true, Ordering::SeqCst);
-            }
-        }
-
-        if let Some(err) = err {
+        if let Some(err) = self.pingAndPrepare() {
             *self.db.lock().unwrap() = None; // target.db.Close()
             return Err(err);
         }
@@ -392,6 +372,41 @@ impl PostgreSQLTarget {
         }
 
         Ok(())
+    }
+
+    // sql.Open("postgres", target.connString)
+    // TODO(port): lib/pq sslmode handling; NoTls is used here
+    // the connection task must be spawned from inside the runtime context (init runs on a plain thread)
+    fn connect(&self) -> Result<tokio_postgres::Client> {
+        let connString = self.connString.clone();
+        Ok(psqlBlock(async move {
+            let (client, connection) = tokio_postgres::connect(&connString, tokio_postgres::NoTls).await?;
+            tokio::spawn(async move {
+                let _ = connection.await;
+            });
+            Ok::<_, tokio_postgres::Error>(client)
+        })?)
+    }
+
+    // Pings the server, then creates the tables and statements; the error of the first step that fails.
+    // A refused or reset connection is the normal "target offline" case and not logged.
+    fn pingAndPrepare(&self) -> Option<Error> {
+        if let Some(e) = self.dbPing().err() {
+            if !xnet::IsConnRefusedErr(&e) && !xnet::IsConnResetErr(&e) {
+                self.logFailure(&e);
+            }
+            return Some(e);
+        }
+        if let Some(e) = self.executeStmts().err() {
+            self.logFailure(&e);
+            return Some(e);
+        }
+        self.firstPing.store(true, Ordering::SeqCst);
+        None
+    }
+
+    fn logFailure(&self, err: &Error) {
+        (self.loggerOnce)(&Ctx::background(), Some(err), &self.ID().String(), &[]);
     }
 }
 
