@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/warm-backend-s3.go (182 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;

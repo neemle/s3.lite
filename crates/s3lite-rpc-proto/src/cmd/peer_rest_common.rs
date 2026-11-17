@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/peer-rest-common.go (84 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use std::time::Duration;

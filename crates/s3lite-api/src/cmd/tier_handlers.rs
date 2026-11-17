@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/tier-handlers.go (264 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use super::rest_kit::{AdminCall, AdminResult, set_header};
 use crate::prelude::*;

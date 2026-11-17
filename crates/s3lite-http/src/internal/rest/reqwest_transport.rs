@@ -1,6 +1,6 @@
 //! Rust-only: `rest::RoundTripper` over a `reqwest::Client` (the internode transport). The impl sits next to the trait
 //! because of the orphan rule; the response body is buffered.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;

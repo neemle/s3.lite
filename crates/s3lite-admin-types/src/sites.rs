@@ -1,5 +1,5 @@
 //! madmin-go shim: replication diff / MRF types (replication.go) -- site/bucket replication helpers
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};

@@ -1,6 +1,6 @@
 //! pkg shim `xtime` (owner: G5) -- pkg/xtime
 //! Duration with day ("d") and week ("w") units, used by batch job YAML.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::fmt;
 

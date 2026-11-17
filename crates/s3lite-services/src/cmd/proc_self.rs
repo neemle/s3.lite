@@ -1,6 +1,6 @@
 //! Process metrics of the running server read from /proc/self (Linux): open file
 //! descriptors, soft limits, I/O counters and the CPU/memory figures of the stat file, on top of the `procfs` crate.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use anyhow::Result;
 
 /// Counters of /proc/self/io.

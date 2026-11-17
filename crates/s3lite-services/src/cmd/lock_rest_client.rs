@@ -1,6 +1,6 @@
 //! Facade over s3lite-rpc-client plus `newLockAPI`, which needs the process-wide local locker (`globalLockServer`,
 //! `newLocker`) and therefore stays in the root crate.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::dsync;

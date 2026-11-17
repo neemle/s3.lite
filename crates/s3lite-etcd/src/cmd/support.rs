@@ -1,5 +1,5 @@
 //! The items of other `cmd` stems that the etcd stem uses (relocated here to cut the back edge into the root crate).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

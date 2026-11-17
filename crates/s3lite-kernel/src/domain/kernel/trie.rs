@@ -1,5 +1,5 @@
 //! pkg shim `trie` (owner: G5) -- pkg/trie
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::collections::BTreeMap;
 

@@ -1,5 +1,5 @@
 //! pkg shim `wildcard` (owner: G5) -- pkg/wildcard
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 /// MatchSimple - finds whether the text matches/satisfies the pattern string.

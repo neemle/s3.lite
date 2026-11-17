@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/peer-s3-server.go (309 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::admin_types;

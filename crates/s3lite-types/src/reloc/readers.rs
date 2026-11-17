@@ -2,7 +2,7 @@
 //! layer (W3 relocation R2, `cmd::object_api_utils` re-exports them).
 //!
 //! `GetObjectReader` carries the `ObjectInfo` of what it reads (the type lives in this crate since W3 phase 2).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::cmd::ObjectInfo;
 use crate::prelude::*;
 use rand::Rng;

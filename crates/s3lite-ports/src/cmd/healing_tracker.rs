@@ -2,7 +2,7 @@
 //! and its pure accessors live in the ports crate because the `StorageAPI` port names it (and it holds an
 //! `Arc<dyn StorageAPI>`); the parts that publish to the process-wide heal state (`update`, `save`) stay in the root
 //! crate as the extension trait `healingTrackerPersist`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;

@@ -36,7 +36,7 @@
 //! `ProxyMetric` (with its msgp codec) used to live in `cmd::bucket_replication_metrics`; the site replication DTO
 //! `ReplProxyMetric` converts from it, so the type moved down and `cmd` re-exports it. `NetDevLine` lives in
 //! `s3lite-kernel` and is re-exported by `metrics`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 // Lower crates this crate consumes; the moved files keep their `crate::domain::kernel::..`, `crate::vendor::..`,
 // `crate::internal::ioutil`, `crate::pkg::set`, `crate::sio::..`, `crate::s3_client::..` paths.

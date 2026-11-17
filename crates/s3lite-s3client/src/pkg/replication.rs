@@ -1,5 +1,5 @@
 //! s3client/pkg/replication -- bucket replication configuration (client side model).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 // Error is the error type for this module.

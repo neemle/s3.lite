@@ -16,7 +16,7 @@
 //!   muxConnectError        map(1): "Error" str.
 //!   pingMsg                map(1): "t" time ext 5.
 //!   pongMsg                map(3): "nf" bool, "e" str or nil, "t" time ext 5.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::{connectReq, connectResp, message, muxConnectError, pingMsg, pongMsg, Flags, HandlerID, Op};
 use crate::prelude::*;
 use std::time::SystemTime;

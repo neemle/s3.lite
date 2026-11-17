@@ -1,5 +1,5 @@
 //! pkg shim `words` (owner: G5) -- pkg/words
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 /// DamerauLevenshteinDistance calculates distance between two strings using an algorithm

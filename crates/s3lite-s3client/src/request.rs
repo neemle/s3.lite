@@ -3,7 +3,7 @@
 //!
 //! Mirrors `api.go` (`newRequest`, `executeMethod`, `makeTargetURL`), `retry.go`,
 //! `api-error-response.go` and `bucket-cache.go` of S3 client v7.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::base::*;
 use chrono::{DateTime, Utc};

@@ -4,7 +4,7 @@
 //! Step A of the AppState migration (spec "AppState design"): the `global*` statics of the Go port are fields of the
 //! per-context structs below, with exactly the type and initial value they had, so every use site only changed from
 //! `globalFoo` to `<ctx>.foo` of the state a function is given.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 mod rt;
 mod cfg;

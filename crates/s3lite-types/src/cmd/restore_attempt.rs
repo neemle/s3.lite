@@ -1,7 +1,7 @@
 //! The restore attempt vocabulary (W3 phase 2): the marker key, the restore errors and timeouts, `restoreAttempt` with
 //! `targets` / `owns`. The part of the pools layer that needs the drive set (`restoreGeneration`, heal, publication) stays
 //! in `cmd::restore_attempt`, which adds `ownsGeneration` as the extension trait `RestoreAttemptGeneration`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;

@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/grid/msg_string.go (40 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

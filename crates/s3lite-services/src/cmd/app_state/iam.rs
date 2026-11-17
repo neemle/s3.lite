@@ -1,5 +1,5 @@
 //! AppState context `iam`: IAM system, auth plugins, active credentials.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

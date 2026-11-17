@@ -40,7 +40,7 @@
 //!
 //! Internals (the BER codec, `LDAPResult`, `ConnStream`, the DN decoder helpers) are private.
 // The Go-derived public names (`ParseDN`, `Conn::Bind`, `LDAPResultSuccess`, ...) are the contract.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 pub(crate) use s3lite_kernel::domain;
 mod prelude;

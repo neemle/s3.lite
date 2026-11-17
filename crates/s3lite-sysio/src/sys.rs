@@ -2,7 +2,7 @@
 //! (process resource limits: open files, memory, threads)
 //!
 //! Linux only: RLIMIT_NOFILE and RLIMIT_AS are used directly and `GetMaxThreads` reads /proc/sys/kernel/threads-max.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 // extra crates: libc (already in Cargo.toml)

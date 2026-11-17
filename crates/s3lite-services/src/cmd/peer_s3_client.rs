@@ -1,7 +1,7 @@
 //! Facade over s3lite-rpc-client plus the cluster-level fan-out that still needs the erasure helpers
 //! (`reduceWriteQuorumErrs`, `bucketOpIgnoredErrs`, `isAllBucketsNotFound`) and the local bucket operations:
 //! `localPeerS3Client` (this node's side of `peerS3Client`), `S3PeerSys` and `newPeerS3Clients`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use s3lite_time::Timestamp;
 use crate::prelude::*;

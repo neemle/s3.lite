@@ -85,7 +85,7 @@
 //! `PopulatePublicKey` with an unknown role ARN panicked (`unwrap` on the missing provider, Go: nil dereference); it
 //! returns an error. `Config::LookupUser` panicked for a role whose provider has no vendor (`unwrap` of the absent
 //! vendor provider, Go: call on a nil interface); it now reports an enabled user, as its comment states.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod internal;

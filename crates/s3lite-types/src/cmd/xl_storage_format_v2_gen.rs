@@ -3,7 +3,7 @@
 //! are not ported (nothing in the port streams these types; Msgsize is only a capacity hint).
 //!
 //! Generated-port code: it mirrors the Go generator output (long straight-line bodies by design).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use indexmap::IndexMap;

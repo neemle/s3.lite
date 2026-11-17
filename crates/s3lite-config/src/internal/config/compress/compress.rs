@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/config/compress/compress.go (171 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;

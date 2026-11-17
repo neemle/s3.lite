@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/config/api/api.go (347 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::config;

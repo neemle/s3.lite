@@ -3,7 +3,7 @@
 //! They are part of the frozen on-wire / on-disk vocabulary (REST route prefixes are built from them), so the values
 //! must never change. They live in the kernel so that the vocabulary crates below the service layer (for example
 //! `s3lite-rpc-proto`) can use them without depending on the root crate's handler files.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 /// SlashSeparator - slash separator.
 pub const SlashSeparator: &str = "/";

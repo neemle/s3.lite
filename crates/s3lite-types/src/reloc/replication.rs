@@ -1,5 +1,5 @@
 //! Relocation step: see `reloc/mod.rs`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use serde::{Deserialize, Serialize};

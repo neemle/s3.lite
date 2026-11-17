@@ -1,5 +1,5 @@
 //! pkg shim `sync` (owner: G5) -- pkg/sync
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 /// errgroup - pkg/sync/errgroup

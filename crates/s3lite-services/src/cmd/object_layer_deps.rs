@@ -5,7 +5,7 @@
 //! nothing could build a second, independent object layer. Here the constructor reads its shared handles from an
 //! explicit [`ObjectLayerDeps`] and hands back an [`ObjectLayerParts`]; the composition code ([`ObjectLayerParts::install`])
 //! is the only place that publishes them.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::internal::bpool;
 use crate::internal::grid;

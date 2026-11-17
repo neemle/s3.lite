@@ -1,6 +1,6 @@
 //! `http.Header` of the client API: a map from canonical header names to their values (user metadata of an upload, the
 //! headers of a copy source, the headers of a download).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_kernel::domain::kernel::headerkey::canonical_mime_key;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};

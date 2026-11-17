@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 //! Reader of the legacy password protected payload format (salt | algorithm id | nonce | DARE stream, key derived
 //! with argon2id or PBKDF2). The server only reads it: legacy at-rest IAM and config objects were written in this
 //! format (`services::iam_object_store::decryptDataWith` tries it with the root credential before the KMS).

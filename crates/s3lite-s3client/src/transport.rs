@@ -4,7 +4,7 @@
 //! an `http::Request` with a streamed body, handing it to the transport and turning the streamed `http::Response` back
 //! into a `reqwest::Response`, so everything above `dispatch` (retry, error decoding, streaming bodies) is the same for
 //! both stacks.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use http_body_util::BodyExt;
 pub use s3lite_kernel::domain::kernel::roundtrip::RoundTripper;

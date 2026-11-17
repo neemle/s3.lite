@@ -1,5 +1,5 @@
 //! s3client/pkg/tags -- object/bucket tagging.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 // Error contains tag specific error.

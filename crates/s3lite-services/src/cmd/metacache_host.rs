@@ -4,7 +4,7 @@
 //! manager and every listing; nothing is installed process-wide. The node's manager is built over
 //! [`metacacheOf`] (`infra.metacache`, installed while the process state is wired); tests build their own
 //! manager over their own host.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

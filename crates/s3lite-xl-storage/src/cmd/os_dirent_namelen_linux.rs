@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/os-dirent_namelen_linux.go (45 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

@@ -1,5 +1,5 @@
 //! The canonical spelling of an HTTP header name, as Go's `textproto.CanonicalMIMEHeaderKey` writes it.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 /// `textproto.CanonicalMIMEHeaderKey`: the first letter and every letter after a hyphen upper case, the others lower
 /// case (`x-amz-date` becomes `X-Amz-Date`). A key with a byte that is not an RFC 7230 token character (a space, say)

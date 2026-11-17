@@ -5,7 +5,7 @@
 //! for work to heal through the heal state (the background heal sequence). A service value is two references into the
 //! process state and one into the leader lock slot, so it is `Copy`; the entry points ([`initDataScanner`],
 //! `xlStorageNSScanner`) build it once with [`ScannerService::of`] and hand it down.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

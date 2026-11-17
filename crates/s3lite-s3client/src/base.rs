@@ -1,5 +1,5 @@
 //! Local import seam of the client implementation files (std / anyhow / bytes only).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub use anyhow::{anyhow, bail};
 pub use bytes::Bytes;
 pub use std::collections::HashMap;

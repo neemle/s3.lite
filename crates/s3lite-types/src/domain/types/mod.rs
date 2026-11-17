@@ -1,5 +1,5 @@
 //! Go package `types` (the vocabulary files of `domain::types`).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub mod last_minute;
 pub use last_minute::*;
 mod last_minute_gen;

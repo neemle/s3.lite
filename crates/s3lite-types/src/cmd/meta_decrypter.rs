@@ -4,7 +4,7 @@
 //! sealed under its object key. The key unsealing needs the KMS of the running server, so the caller hands the stems a
 //! [`MetaDecrypter`]: the server's configuration state implements it (`s3lite-services`), and a caller that has no
 //! server (or does not read the checksums) passes [`NoDecrypter`], which leaves the checksum sealed.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::ObjectInfo;
 
 /// Opens metadata that was sealed under the object key of an object.

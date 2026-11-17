@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/healthcheck-main.go (304 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use s3lite_api::prelude::*;
 use std::sync::LazyLock;

@@ -1,6 +1,6 @@
 //! Go package `internal/config`: only the `notify` sub-system lives in this crate. The core (key/value
 //! model, parse, help, certs) is `s3lite-config`, glob re-exported so the moved files keep their old paths.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod notify;

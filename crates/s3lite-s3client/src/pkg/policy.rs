@@ -1,5 +1,5 @@
 //! s3client/pkg/policy -- legacy bucket access policy data structures.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use super::set::{self, StringSet};
 use std::borrow::Cow;

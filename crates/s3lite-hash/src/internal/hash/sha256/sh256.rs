@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/hash/sha256/sh256.go (32 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use sha2::Digest;

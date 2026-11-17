@@ -1,5 +1,5 @@
 //! AppState context `scanner`: Data scanner counters, metrics, sleepers, usage caches.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

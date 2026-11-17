@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 //! madmin-go v3 `logger` package: `logger/log` (console/server log entries) and `logger/audit`
 //! (audit log entries), plus the `LogKind` / `LogMask` helpers from the admin_types root package
 //! (re-exported from `info.rs` so `admin_types::LogMask` resolves through the glob re-exports).

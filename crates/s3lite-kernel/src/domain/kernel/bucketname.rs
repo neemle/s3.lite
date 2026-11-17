@@ -8,7 +8,7 @@
 //!
 //! The error texts are part of the contract: they are what the S3 client reports for an invalid name. The
 //! Go-spelled wrappers ([`CheckValidBucketName`] and friends) keep the ported call sites unchanged.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 use regex::Regex;
 use std::fmt;

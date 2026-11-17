@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/admin-handlers-idp-openid.go (248 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use crate::internal::auth;

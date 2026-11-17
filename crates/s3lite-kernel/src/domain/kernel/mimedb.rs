@@ -1,6 +1,6 @@
 //! pkg shim `mimedb` (owner: G5) -- pkg/mimedb (db.go + resolve-db.go, v3.16.1)
 //! Extension -> MIME type database: the real 1203 entry table (generated from db.go).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::LazyLock;
 

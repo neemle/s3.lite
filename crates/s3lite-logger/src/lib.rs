@@ -81,7 +81,7 @@
 //! `Store::Get` of a file without any value is an error (Go indexes out of range). The rotating writer's `listen` loop
 //! ends when the writer is closed (Go keeps rotating on the closed pipe) and `Close` waits for it, so every accepted
 //! write is in the file when `Close` returns (Go closes the file under bytes the listener has read but not written).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod internal;

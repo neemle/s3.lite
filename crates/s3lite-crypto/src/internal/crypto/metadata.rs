@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/crypto/metadata.go (174 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::http as xhttp;

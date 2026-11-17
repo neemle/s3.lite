@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/http/listener.go (194 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use tokio::sync::mpsc;

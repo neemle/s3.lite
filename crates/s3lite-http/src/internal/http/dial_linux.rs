@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/http/dial_linux.go (134 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 //go:build linux

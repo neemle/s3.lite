@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/event/event.go (102 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::admin_types; // madmin-go/v3

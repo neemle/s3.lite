@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 //! madmin-go v3 performance test types: speedtest (object / drive), netperf, site netperf, client perf.
 use crate::prelude::*;
 use std::time::Duration as StdDuration;

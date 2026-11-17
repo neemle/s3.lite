@@ -5,7 +5,7 @@
 //! the state) and `Copy`; the drives keep the host they are opened with and nothing is installed process-wide. The
 //! composition code builds it with [`RootXlStorageHost::of`] (`ObjectLayerDeps::from_state`, the storage REST
 //! registration, `ScannerService::of`); tests build their own host.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

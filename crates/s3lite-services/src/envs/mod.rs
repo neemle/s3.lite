@@ -2,7 +2,7 @@
 //! (`types_env::withEndpointCtx`). The hosts of `s3lite-erasure`, `s3lite-rpc-client`, `s3lite-xl-storage` and
 //! `s3lite-metacache` are passed to the engine, the clients, the drives and the listing cache through `ObjectLayerDeps`
 //! and the constructors; nothing is installed process-wide.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub mod types_env;
 
 /// The names of the lower crates' `cmd` namespaces that the installers (and the services they call) use.

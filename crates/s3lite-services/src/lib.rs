@@ -51,7 +51,7 @@
 //! parser, idempotent applier, and the server half over the object layer, IAM and the namespace lock); `serverMain` calls
 //! `first_start::server::run_server_bootstrap`.
 //! s3lite-services (rank R7): the application/service layer of the server.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub mod prelude;
 pub mod envs;
 pub mod first_start;

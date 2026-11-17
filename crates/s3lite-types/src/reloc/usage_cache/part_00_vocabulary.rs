@@ -1,6 +1,6 @@
 //! Vocabulary the data-usage cache is built from: the histogram intervals, the per-object scanner summary and the
 //! replication config the scanner caches per bucket.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 
 #[derive(Clone, Debug, Default)]

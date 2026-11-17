@@ -3,7 +3,7 @@
 //! state it was built over on every call (the state is set late in the boot sequence and the drive config is
 //! reloadable), so one value serves every client. The clients keep the host they are built with; nothing is installed
 //! process-wide. Composition code passes [`rpcHostOf`]; tests build their own host.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_rpc_client::RpcClientHost;

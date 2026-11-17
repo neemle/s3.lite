@@ -110,7 +110,7 @@
 //!   beyond the interleave and drops the tail for limit 0; the block writer names the second entry of every block after the
 //!   first as its `First` (so `pastPrefix` can wrongly report a block as past a prefix it starts with); the merge emits an
 //!   object after the same-named directory when the directory comes from a lower drive index.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub mod prelude;
 pub mod host;
 pub mod peer;

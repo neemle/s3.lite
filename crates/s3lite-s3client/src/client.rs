@@ -6,7 +6,7 @@
 //!
 //! The network layer is real: hand written Signature V4/V2 (`signer.rs`), request building,
 //! retry and error decoding (`request.rs`), XML (de)serialisation (`xml.rs`) on top of reqwest.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};

@@ -1,6 +1,6 @@
 //! Go package `internal`: only `logger` (the sink half) lives in this crate; the other names are the consumed lower
 //! crates, visible to the moved files under their old paths and never re-exported.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod logger;

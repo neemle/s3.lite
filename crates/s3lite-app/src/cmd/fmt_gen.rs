@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/fmt-gen.go (119 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use s3lite_api::prelude::*;
 use s3lite_kernel::domain::kernel::gojson;

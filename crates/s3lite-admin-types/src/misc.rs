@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 //! madmin-go v3 misc items: admin API version, service actions, notification target status.
 use crate::prelude::*;
 use super::users::str_newtype;

@@ -67,7 +67,7 @@
 //!
 //! # Platform notes
 //! Linux is the only supported platform: there are no per-OS fallbacks in this crate.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod domain;

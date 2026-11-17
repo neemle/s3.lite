@@ -1,5 +1,5 @@
 //! AppState context `tiers`: Tier configuration manager and metrics.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};

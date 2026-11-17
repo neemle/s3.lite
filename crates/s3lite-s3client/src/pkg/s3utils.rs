@@ -1,5 +1,5 @@
 //! s3client/pkg/s3utils
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::LazyLock;
 use regex::Regex;

@@ -1,6 +1,6 @@
 //! Go package `internal/event`, the rules half: names, ARNs, target IDs, rules, rule maps and the bucket
 //! notification configuration. The targets and the target list live in the notify layer (root crate for now).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 mod arn;
 pub use arn::*;

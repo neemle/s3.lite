@@ -1,5 +1,5 @@
 //! Relocation step: see `reloc/mod.rs`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::time::Duration;
 

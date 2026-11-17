@@ -1,7 +1,7 @@
 //! Small helpers the drive stems used to take from sibling stems of the root `cmd` namespace: context-cancelled test,
 //! the subsystem log wrappers, the scanner-channel and format-file helpers and the lifetime erasure of the Go-shaped
 //! `WalkDir` parameter. Crate-private; the stems find them through the private `use` lines of [`crate::cmd`].
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{self, Subsys};
 use tokio::sync::mpsc;

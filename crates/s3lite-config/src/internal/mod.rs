@@ -1,6 +1,6 @@
 //! Go package `internal`: only `config` lives in this crate; the other names are the consumed lower crates, visible to
 //! the moved files under their old paths and never re-exported.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 mod auth;

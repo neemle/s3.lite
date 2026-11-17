@@ -18,7 +18,7 @@
 //! ```
 //! Server reply: `101 Switching Protocols` with `Upgrade: websocket`, `Connection: Upgrade` and
 //! `Sec-WebSocket-Accept: base64(sha1(key + GUID))`. Error replies are the ones gobwas picks (405, 400, 426).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use anyhow::{anyhow, Error, Result};
 use base64::Engine;
 use std::collections::HashMap;

@@ -5,7 +5,7 @@
 //! They live here and not in the kernel because they need the logger (`FatalIf`), the config errors and the S3 client's
 //! `StringSet`, all of which sit above the kernel. The pure half (`sortIPs`, `isHostIP`) and the DNS cache are in
 //! `s3lite_kernel::domain::kernel::hostaddr`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_config::internal::config;

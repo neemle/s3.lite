@@ -82,7 +82,7 @@
 //! No documented panics; the crate spawns no tasks and catches none. Every parser takes untrusted input, so malformed
 //! documents (truncated, wrong element, invalid UTF-8, hostile entities, deep nesting, failing readers) return an
 //! error; `tests/it/panics.rs` runs one hostile corpus through all of them.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_s3client as s3_client;

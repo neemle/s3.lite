@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/metrics-v3-logger-webhook.go (59 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

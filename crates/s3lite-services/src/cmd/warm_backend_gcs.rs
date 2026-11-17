@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/warm-backend-gcs.go (229 lines), on the `object_store` crate (see `warm_backend_objstore`).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::admin_types;

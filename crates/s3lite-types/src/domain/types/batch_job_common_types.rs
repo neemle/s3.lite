@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/batch-job-common-types.go (290 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::pkg::wildcard;

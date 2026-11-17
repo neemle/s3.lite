@@ -4,7 +4,7 @@
 //! (`MetaPrefix`, `S3LITE_INTERNAL_META_PREFIX`). A version decoded from `xl.meta` is rewritten to the logical prefix
 //! (both spellings are accepted, so objects written with either one read correctly), and a version about to be encoded
 //! is rewritten to the configured one before its header (whose signature covers the keys) is computed.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use indexmap::IndexMap;

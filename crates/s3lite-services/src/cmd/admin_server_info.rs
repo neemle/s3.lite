@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/admin-server-info.go (171 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::admin_types;

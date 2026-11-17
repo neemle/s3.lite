@@ -1,5 +1,5 @@
 //! pkg shim `workers` (owner: G5) -- pkg/workers
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

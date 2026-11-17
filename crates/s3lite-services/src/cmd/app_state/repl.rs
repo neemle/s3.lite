@@ -1,5 +1,5 @@
 //! AppState context `repl`: Bucket and site replication, bucket targets, bandwidth monitor, transports.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

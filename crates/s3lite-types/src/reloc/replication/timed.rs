@@ -1,5 +1,5 @@
 //! Timed replication counters (last minute / last hour / since uptime) shared by the bucket and site replication stats.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::domain::types::last_minute::*;
 

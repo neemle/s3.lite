@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/bucket/bandwidth/reader.go (107 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use futures::future::BoxFuture;

@@ -2,7 +2,7 @@
 //!
 //! Go models `ServerSide` as an interface; call sites compare (`!=`), clone and store it in
 //! `Option<ServerSide>`, so it is a closed enum here.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use base64::Engine as _;
 

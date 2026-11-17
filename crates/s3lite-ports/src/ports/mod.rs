@@ -1,6 +1,6 @@
 //! Port traits of the hexagonal architecture, one module per port family (see the crate documentation for the table of
 //! traits, their implementers and the planned interface split).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 pub mod object;
 pub mod storage;

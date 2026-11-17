@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/grid/grid.go (243 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::bpool;

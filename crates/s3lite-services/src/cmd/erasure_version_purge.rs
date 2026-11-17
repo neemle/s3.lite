@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/erasure-version-purge.go (87 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

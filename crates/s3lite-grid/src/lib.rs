@@ -108,7 +108,7 @@
 //! The moved files keep their `crate::vendor`, `crate::admin_types`, `crate::pkg::net` and `crate::internal::{logger,
 //! pubsub, bpool, ioutil, hash, http, deadlineconn, dsync, bucket}` paths; the private re-exports at the end of this
 //! file and in `internal` resolve them to the lower crates.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 pub mod internal;
 pub mod prelude;

@@ -76,7 +76,7 @@
 //! `internal::s3select`, `vendor::{participle, simdjson, parquetgo}` and the five Go-parity tests with their
 //! fixtures. The response sink the framing writes to (`internal::ResponseSink`, a boxed `std::io::Write`) is local to
 //! this crate (`internal/mod.rs`), so it does not depend on the HTTP crate.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub(crate) use s3lite_kernel::domain;

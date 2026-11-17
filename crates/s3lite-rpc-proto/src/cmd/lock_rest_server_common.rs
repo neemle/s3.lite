@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/lock-rest-server-common.go (28 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

@@ -3,7 +3,7 @@
 //! The root package (`s3lite`) is a trivial binary that calls [`main`]; everything that wires the process together
 //! lives here, at the top rank (R9): the process entry (`cmd`: CLI, `serverMain`, `commonMain`, signals), the
 //! installers of the library crates' environments (`bootstrap`) and nothing else.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 mod bootstrap;
 mod cmd;
 

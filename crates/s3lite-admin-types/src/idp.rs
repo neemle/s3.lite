@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 //! madmin-go v3 identity provider (IDP / LDAP / OpenID) types (part B).
 use crate::prelude::*;
 use chrono::{DateTime, Utc};

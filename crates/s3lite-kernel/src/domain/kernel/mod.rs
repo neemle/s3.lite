@@ -1,5 +1,5 @@
 //! s3.lite-kernel (Z0): small pure helpers, ids, pubsub, buffers. Moved from internal/* and pkg/*.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 pub mod once;
 pub mod ids;

@@ -1,5 +1,5 @@
 //! AppState context `tele`: Trace bus, request statistics, metric collectors, profiler, bootstrap tracer.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::time::UNIX_EPOCH;

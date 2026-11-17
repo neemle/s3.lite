@@ -2,7 +2,7 @@
 //! and must not be a dependency: the deployment ID that is stamped on every entry and the server version the http sink
 //! announces. The root crate installs the real readers once at start-up (`install_hooks` of the root
 //! `internal::logger` facade); until then the defaults apply (empty deployment ID and version).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;

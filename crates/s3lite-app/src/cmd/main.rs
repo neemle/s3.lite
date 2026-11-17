@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/main.go (229 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use s3lite_api::prelude::*;
 

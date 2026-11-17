@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/replica-content.go (205 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use futures::future::BoxFuture;

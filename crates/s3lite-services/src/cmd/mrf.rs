@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/mrf.go (290 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use s3lite_ctx::Ctx;
 use super::*;

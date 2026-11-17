@@ -1,5 +1,5 @@
 //! pkg shim `ellipses` (owner: G5) -- pkg/ellipses
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::sync::LazyLock;
 use regex::Regex;

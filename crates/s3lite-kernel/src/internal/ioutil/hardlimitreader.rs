@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/ioutil/hardlimitreader.go (56 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use std::io::Read;

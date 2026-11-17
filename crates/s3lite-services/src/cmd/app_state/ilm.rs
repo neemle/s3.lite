@@ -1,5 +1,5 @@
 //! AppState context `ilm`: Lifecycle system, expiry and transition state, restore capability.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

@@ -3,7 +3,7 @@
 //! One method is required: [`RoundTripper::RoundTripStreaming`], request body and response body both streamed. The
 //! buffered forms are defaults on top of it; a transport that wants to treat buffered exchanges specially (the gzip
 //! decoding of the internode transport) overrides them.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use anyhow::Result;
 use async_trait::async_trait;
 use bytes::Bytes;

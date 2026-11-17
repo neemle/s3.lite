@@ -1,5 +1,5 @@
 //! pkg shim `os` (owner: G5) -- pkg/os
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 fn ioKind(err: &Error) -> Option<std::io::ErrorKind> {

@@ -1,6 +1,6 @@
 //! PORT OF go-src/internal/logger/targets.go (286 lines): the part that builds http and kafka targets from the
 //! configuration (the registry itself lives in crate `s3lite-logger`).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 //! madmin-go v3 tier-commands.go / tier-config.go / tier-*.go: remote (warm) tier configuration and stats.
 use s3lite_time::Timestamp;
 use crate::prelude::*;

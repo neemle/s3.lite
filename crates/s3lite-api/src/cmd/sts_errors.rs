@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/sts-errors.go (174 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;

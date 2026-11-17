@@ -35,7 +35,7 @@
 //!   cannot choose one itself when several backends are linked).
 //!
 // The frozen public names keep their upstream spelling (`PutObject`, `StatObject`, `AK`, ...).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 mod prelude;

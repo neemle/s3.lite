@@ -7,7 +7,7 @@
 //! [`ENV_INTERNAL_META_PREFIX`], so that a volume written by the upstream server stays readable and writable. Reading
 //! accepts both spellings in either letter case; writing emits the configured one, keeping the case style of the key
 //! (`X-...-Internal-name` or `x-...-internal-name`). All nodes of a cluster must use the same value.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use std::borrow::Cow;
 
 /// Environment variable that selects the prefix of internal metadata keys on disk and on the wire.

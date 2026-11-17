@@ -1,7 +1,7 @@
 //! Facade over s3lite-rpc-client plus the peer calls whose payload types still live in the root crate (metrics, tier
 //! stats, lock maps, metacache, speed test, service signals): they are an extension trait of `peerRESTClient`
 //! (call syntax unchanged) and move down with the types they name.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::grid;

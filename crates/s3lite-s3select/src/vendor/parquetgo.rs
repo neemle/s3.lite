@@ -2,7 +2,7 @@
 //! the `parquet` crate (v53) record API. The whole input is read into memory; nested groups are flattened to
 //! "a.b.c" column names (like parquet-go FlatName); lists/maps are surfaced as `Value::Array` / `Value::Map`.
 //! TODO(port): raw physical values (INT96, unsigned ints, decimals) go through the high-level Row API conversions.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use crate::internal::s3select::sql;
 use ::parquet::file::reader::{FileReader as PqFileReader, SerializedFileReader};

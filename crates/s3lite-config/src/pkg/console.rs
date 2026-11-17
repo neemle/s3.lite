@@ -1,6 +1,6 @@
 //! pkg shim `console` (owner: G5) -- pkg/console
 //! (colored console printing helpers: Print*/Debug*/Info*/Error*/Fatal*, SetColor/Colorize)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 
 use std::sync::LazyLock;

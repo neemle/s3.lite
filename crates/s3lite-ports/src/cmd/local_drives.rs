@@ -7,7 +7,7 @@
 //! Updates of the two must be serialised through [`LocalDrives::mu`], the way Go holds `globalLocalDrivesMu`: a
 //! reconnect or a format heal replaces a drive in both. Reads that take one lock only (`snapshot`, `get`) are safe
 //! without it.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use parking_lot::RwLock;
 use std::collections::HashMap;

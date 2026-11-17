@@ -1,7 +1,7 @@
 //! The handles the composition root owns for the lifetime of one server run: the log-rotate
 //! output. It was a `globalLoggerOutput` static; now `serverMain` creates one [`RootHandles`]
 //! and passes clones to the tasks that need them (the signal handler and the logger start-up).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use parking_lot::Mutex;
 use std::sync::Arc;

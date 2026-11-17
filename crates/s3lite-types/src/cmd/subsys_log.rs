@@ -1,6 +1,6 @@
 //! The four subsystem log wrappers the type stems call (`cmd::logging` of the root has the same names for the rest of the
 //! server); each is one `SubsysLogIf` / `SubsysLogOnceIf` call of s3lite-logger (R7). Crate-private.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::{self, Subsys};
 

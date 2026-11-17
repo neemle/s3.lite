@@ -10,7 +10,7 @@
 //!
 //! Additive on-disk state only: a new object under `buckets/<bucket>/.purged-markers/` of the system bucket, which
 //! older nodes never read.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

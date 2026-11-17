@@ -6,7 +6,7 @@
 //! Persistence (`load` / `save` through `objectIO`) and the conversions that need object-layer types (`dui`,
 //! `bucketsUsageInfo`, `tiersUsageInfo`) stay in the root crate, where they extend the types of this module through
 //! extension traits with the same method names.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 // Names that the moved parts used to get from the `cmd` namespace, from the std prelude of the root crate or from
 // sibling stems.
 pub(crate) use crate::prelude::*;

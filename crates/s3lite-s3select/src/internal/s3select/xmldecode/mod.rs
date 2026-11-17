@@ -5,7 +5,7 @@
 //!
 //! Go reads from an `io.Reader`; the whole request body is in memory here, so `getc` just indexes the slice (a read error
 //! other than EOF cannot happen). Strict mode only: `Strict = true`, no `AutoClose`, no `Entity` map, no `CharsetReader`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 mod decoder;
 mod lexer;

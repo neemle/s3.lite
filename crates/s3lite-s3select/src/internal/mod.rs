@@ -1,5 +1,5 @@
 //! Go package `internal`: the s3select engine plus the consumed lower-crate modules under their old names.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub use s3lite_config::internal::config;

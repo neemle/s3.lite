@@ -1,7 +1,7 @@
 //! Host and IP address helpers: ordering of local addresses for display, IP-literal detection and the process-wide
 //! DNS cache. Moved down from the root `cmd::net` stem (W3 relocation R1); the parts of that stem that need the logger,
 //! the config errors or the `StringSet` of the S3 client live in `s3lite-types` (`reloc::hostnet`).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::domain::kernel::net;
 use std::sync::LazyLock;
 use anyhow::{anyhow, Result};

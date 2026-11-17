@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/event/target/redis.go (382 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;

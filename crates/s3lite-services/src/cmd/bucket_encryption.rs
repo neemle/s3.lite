@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/bucket-encryption.go (53 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use crate::internal::bucket::encryption as sse;

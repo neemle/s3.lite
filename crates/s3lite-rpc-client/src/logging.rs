@@ -1,5 +1,5 @@
 //! The two log wrappers of `cmd::logging` the clients use (`bugLogIf`, `peersLogIf`).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::internal::grid;
 use crate::internal::logger;
 use s3lite_ctx::Ctx;

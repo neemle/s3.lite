@@ -1,5 +1,5 @@
 //! Layered `cmd` namespace of this crate (technique E3 of the workspace split plan).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 use crate::env::{internodeTransport, RpcClientHost};
 use crate::logging::{bugLogIf, peersLogIf};

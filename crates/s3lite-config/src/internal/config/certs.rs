@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/config/certs.go (114 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use rustls::pki_types::pem::PemObject as _;
 use super::*;
 use crate::prelude::*;

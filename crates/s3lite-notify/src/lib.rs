@@ -57,7 +57,7 @@
 //! # Cut edges
 //! `crate::cmd::GlobalContext` (the kernel's `global_context::GlobalContext` now) and `crate::ports::events::{EventTarget,
 //! TargetStore}` (defined in `targetlist`, re-exported by the root's `ports::events`).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 #![warn(unused_must_use)]
 
 pub mod internal;

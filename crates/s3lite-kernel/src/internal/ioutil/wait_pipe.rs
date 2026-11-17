@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/ioutil/wait_pipe.go (63 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use std::io::{Read, Write};

@@ -1,7 +1,7 @@
 //! The server facts `s3lite-types` needs. The endpoint stems get them as an explicit [`EndpointCtx`] built by
 //! [`withEndpointCtx`] from a process state. (The xl.meta writers get their stamp and version limit from the drive host,
 //! `XlStorageHost::xl_meta_settings`, and the object-info stems their decrypter as a parameter, `MetaDecrypter`.)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::cmd::*;
 use super::lower::*;
 use s3lite_kernel::domain::kernel::set::StringSet;

@@ -1,5 +1,5 @@
 //! `url.Values`: a query / form multimap and the strict query parser.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::escape::{s3_escape, unescape, Mode};
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};

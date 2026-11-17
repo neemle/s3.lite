@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/event-notification.go (260 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;

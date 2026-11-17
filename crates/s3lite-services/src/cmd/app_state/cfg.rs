@@ -1,5 +1,5 @@
 //! AppState context `cfg`: Reloadable configuration groups, KMS, DNS store, etcd client (design: ConfigHandles).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub use crate::domain::policy;
 pub use s3lite_kernel::pkg::env;
 pub use crate::domain::kernel::net;

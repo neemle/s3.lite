@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/store/batch.go (140 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;

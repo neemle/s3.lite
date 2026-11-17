@@ -1,5 +1,5 @@
 //! madmin-go shim: config constants (config-commands / constants)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};

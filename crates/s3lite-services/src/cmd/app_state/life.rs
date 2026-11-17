@@ -1,5 +1,5 @@
 //! AppState context `life`: HTTP server handle, signal channels, service freeze gate.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

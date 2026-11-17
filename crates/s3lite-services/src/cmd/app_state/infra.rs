@@ -1,5 +1,5 @@
 //! AppState context `infra`: Object layer slot, local drives, locks, grid, transports, operation timeouts, pool metrics.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

@@ -5,7 +5,7 @@
 //!
 //! The audit entry points (`AuditLog`, `AuditLogWith`) take the request head and the response headers of the call; they are
 //! adapters over the core's `AuditLogWith`.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 use crate::cmd::ReqHead;
 use crate::internal::{handlers, http as xhttp};

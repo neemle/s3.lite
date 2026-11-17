@@ -35,7 +35,7 @@
 //! # Facades
 //! None: since W7 the root package has no facade stems. The binary and the integration tests import
 //! `s3lite_api::cmd::*` (the whole application and inbound `cmd` namespace) or the owning lower crate directly.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 // The Send/Sync proof of the boxed admin handler futures walks the whole `AppState` (s3select ASTs are deep Box types):
 // clippy's driver needs more than the default depth of 128 once a handler holds `&AppState` across an await.
 #![recursion_limit = "256"]

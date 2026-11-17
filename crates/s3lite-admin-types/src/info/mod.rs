@@ -1,4 +1,4 @@
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 //! madmin-go v3 info-commands.go: server / storage / backend / drive information.
 //!
 //! Also re-exports (for `admin_types::X` paths) the items living in `client.rs` and `logger.rs`, because

@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/lock/lock_nix.go (102 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use std::os::unix::fs::OpenOptionsExt;

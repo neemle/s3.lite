@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/xl-storage-format-v2-legacy.go (236 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;

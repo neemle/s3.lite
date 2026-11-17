@@ -1,5 +1,5 @@
 //! AppState context `rt`: Topology, listener addresses, server mode flags, TLS material, config directories (design: RuntimeInfo).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;

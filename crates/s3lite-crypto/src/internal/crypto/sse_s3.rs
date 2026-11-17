@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/crypto/sse-s3.go (221 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::domain::kernel::global_context::GlobalContext;
 use crate::prelude::*;

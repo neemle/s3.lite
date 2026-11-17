@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/http/transports.go (203 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;

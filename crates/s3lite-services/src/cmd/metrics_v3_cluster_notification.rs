@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/metrics-v3-cluster-notification.go (51 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

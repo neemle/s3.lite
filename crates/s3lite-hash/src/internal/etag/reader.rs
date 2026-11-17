@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/etag/reader.go (198 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

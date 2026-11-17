@@ -1,6 +1,6 @@
 //! The helpers of the S3 surface that outlived the old handlers: the listing limits, the URL encoding of names in listings
 //! (`encoding-type=url`) and the location of a created object.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::domain::kernel::pathx;
 use crate::internal::handlers;

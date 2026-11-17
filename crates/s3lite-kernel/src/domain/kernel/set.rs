@@ -1,5 +1,5 @@
 //! pkg shim `set` (owner: G5) -- pkg/set
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use std::collections::BTreeSet;
 use std::fmt;

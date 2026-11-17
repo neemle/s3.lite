@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/site-replication-metrics.go (288 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;

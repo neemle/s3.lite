@@ -4,7 +4,7 @@
 //! reloadable configuration (site region, API config, KMS), the bucket systems (bucket policy) and what the IAM system
 //! reports to (peer notification, site replication). Functions below the handlers take an `AuthCtx` instead of
 //! reading the process state.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::super::*;
 
 #[derive(Clone, Copy)]

@@ -55,7 +55,7 @@
 //! # Global state
 //! Read once from the environment: `_S3LITE_DSYNC_TRACE=1` (trace lines to stdout), `_S3LITE_LOCK_RETRY_INTERVAL`
 //! (ms); the derived statics are `dsyncLog`, `lockRetryMinInterval`, `lockRetryBackOff`. No other process-wide state.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 mod drwmutex;
 mod prelude;

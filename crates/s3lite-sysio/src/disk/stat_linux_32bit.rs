@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/disk/stat_linux_32bit.go (89 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/amztime/iso8601_time.go (59 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;

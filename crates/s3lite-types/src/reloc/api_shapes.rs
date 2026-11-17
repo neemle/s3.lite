@@ -3,7 +3,7 @@
 //! (`pub use s3lite_types::reloc::api_shapes::*;`) so every `crate::cmd::Bucket` path keeps resolving.
 //!
 //! The serde attributes are unchanged: the element order and names are the S3 wire format (golden_xml pins them).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use crate::prelude::*;
 use serde::ser::{SerializeMap, Serializer};
 use serde::Serialize;

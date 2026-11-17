@@ -1,5 +1,5 @@
 //! PORT OF go-src/cmd/background-heal-ops.go (189 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;

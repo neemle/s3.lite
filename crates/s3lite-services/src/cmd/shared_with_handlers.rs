@@ -1,6 +1,6 @@
 //! Items that the Go package keeps in handler files (`api_router`, `common_main`, `server_main`, the per-bucket-config
 //! handlers, ...) but that the services need: relocated here so the services never depend on the inbound crate.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use s3lite_metacache::cmd::metacache::metacache;
 use s3lite_time::Timestamp;

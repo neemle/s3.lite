@@ -67,7 +67,7 @@
 //! # Back references
 //! None to the root crate. Names the stems used from other `cmd` stems come from the lower crates through the private
 //! `use` lines of [`cmd`] (technique E3 of the split plan) or from the crate-private `support` module.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub mod prelude;
 pub mod env;
 pub mod cmd;

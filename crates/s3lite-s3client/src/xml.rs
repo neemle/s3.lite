@@ -1,6 +1,6 @@
 //! Tiny XML DOM used to (de)serialise the S3 wire documents (hand written, on top of the
 //! quick-xml tokenizer; namespaces are ignored, elements are matched by local name).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 

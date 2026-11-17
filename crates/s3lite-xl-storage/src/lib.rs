@@ -95,7 +95,7 @@
 //! `diskFormat` (reads `xl.this`, `xl.sets` and `xl.distributionAlgo` of `format.json`; the full `formatErasureV3`
 //! and its migration stay in the root crate) and the `erase_writer_lifetime` helper of `WalkDir` (the remote drive of
 //! the root crate has the same lines).
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 pub mod prelude;
 pub mod host;
 pub mod cmd;

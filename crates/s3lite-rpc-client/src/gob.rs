@@ -8,7 +8,7 @@
 //! Call-site conflict: Go's `dec.Decode(&v)` appears both as `Decode::<T>()` and
 //! `Decode(&mut v)`. `Decode<T>() -> Result<T>` is the primary form; `DecodeInto(&mut v)`
 //! is the out-parameter form.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use anyhow::{anyhow, Error, Result};
 use std::collections::HashMap;
 mod wire;

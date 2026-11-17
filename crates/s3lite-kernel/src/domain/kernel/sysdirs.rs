@@ -6,7 +6,7 @@
 //! server this product descends from. The value is read once at boot, validated by [`SysDirs::new`], and carried as an explicit value by the object
 //! layer, the drives and the format code. The name travels in inter-node storage REST calls as the volume name, so all
 //! nodes of one cluster must use the same value.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use std::sync::Arc;
 
 /// Environment variable that overrides the system directory name.

@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/s3select/json/args.go (96 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 

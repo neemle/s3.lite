@@ -1,5 +1,5 @@
 //! PORT OF go-src/internal/bucket/bandwidth/measurement.go (92 lines)
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};

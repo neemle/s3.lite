@@ -40,7 +40,7 @@
 //! 100000, far above what a 2 MiB stack can hold), so a hostile peer could abort the process; nesting up to a few
 //! thousand levels is fine. That limit belongs to `s3lite-msgp` (reported in the W3 rpc-proto result spec). The crate has no global state
 //! beyond the three `SentinelErr` statics and spawns nothing.
-#![allow(unused, dead_code)] #![warn(unused_must_use)]
+#![warn(unused_must_use)]
 
 pub(crate) use s3lite_kernel::domain;
 mod prelude;
