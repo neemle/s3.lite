@@ -2,7 +2,7 @@
 use crate::common::*;
 use crate::memstore::MemS3;
 use s3lite_s3client::credentials::{self, Provider, Value};
-use s3lite_s3client::{PutObjectOptions, SnowballObject, SnowballOptions};
+use s3lite_s3client::{PutObjectOptions};
 use s3lite_testkit::{catch_panic, panic_message};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
@@ -89,20 +89,3 @@ async fn a_panic_during_an_unknown_size_upload_leaves_the_upload_for_the_server_
     assert!(c.BucketExists(&(), "bucket").await.unwrap());
 }
 
-#[tokio::test]
-async fn a_panicking_close_callback_does_not_poison_the_client() {
-    let s3 = MemS3::start().await;
-    let c = client(&s3.fake);
-    let c2 = c.clone();
-    let (tx, rx) = tokio::sync::mpsc::channel(1);
-    let mut o = SnowballObject { Key: "k".into(), Size: 1, Content: Box::new(b"x".to_vec()), ..Default::default() };
-    o.Close = Some(Box::new(|| panic!("close callback exploded")));
-    tx.send(o).await.unwrap();
-    drop(tx);
-    let join = tokio::spawn(async move { c2.PutObjectsSnowball(&(), "bucket", SnowballOptions::default(), rx).await });
-    let err = join.await.unwrap_err();
-    assert!(err.is_panic());
-    assert_eq!(panic_message(err.into_panic().as_ref()), "close callback exploded");
-    assert_eq!(s3.fake.count(), 0, "nothing was uploaded");
-    assert!(c.BucketExists(&(), "bucket").await.unwrap());
-}

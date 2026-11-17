@@ -56,7 +56,6 @@ reqwest = { workspace = true, features = ["rustls", "stream", "json"] }
 rustls = { workspace = true }
 url = { workspace = true }
 mime = { workspace = true }
-mime_guess = { workspace = true }
 minisign-verify = { workspace = true }
 self-replace = { workspace = true }
 multer = { workspace = true }

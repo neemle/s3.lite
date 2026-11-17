@@ -32,39 +32,6 @@ use crate::internal::logger;
 use crate::internal::s3select;
 use super::*;
 
-impl objectAPIHandlers {
-
-    // HeadObjectHandler - the zip-archive extension of HEAD Object (x-minio-extract); plain reads are served by the s3s adapter.
-    pub async fn HeadObjectHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = newContext(r, w, "HeadObject");
-        let _audit = logger::auditDefer(&ctx, &mut *w, &mut *r, { let auth = self.auth(); move |r| mustGetClaimsFromTokenWith(&auth, r) }, &[]);
-
-        let objectAPI = self.ObjectAPI();
-        if objectAPI.is_none() {
-            writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(ErrServerNotInitialized));
-            return;
-        }
-        let objectAPI = objectAPI.unwrap();
-
-        let vars = mux::Vars(r);
-        let bucket = vars.get("bucket").cloned().unwrap_or_default();
-        let object = match unescapePath(vars.get("object").map(std::string::String::as_str).unwrap_or("")) {
-            Ok(o) => o,
-            Err(err) => {
-                writeErrorResponse(&ctx, w, toAPIError(&ctx, &err), &r.URL);
-                return;
-            }
-        };
-
-        if r.Header.Get(xSrvExtract) == "true" && object.contains(archivePattern) {
-            self.headObjectInArchiveFileHandler(&ctx, objectAPI, &bucket, &object, w, r).await;
-        } else {
-            // Reads are served by the s3s adapter; this route only answers the zip-archive extension.
-            writeErrorResponseHeadersOnly(w, errorCodes.ToAPIErr(ErrNotImplemented));
-        }
-    }
-}
-
 // ArcRoundTripper lets a shared Arc<dyn http::RoundTripper> be boxed as an owned http::RoundTripper.
 pub struct ArcRoundTripper(pub Arc<dyn http::RoundTripper>);
 

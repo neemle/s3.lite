@@ -20,7 +20,7 @@
 //!   [`cmd::nsScannerResp`] (msgp maps with the keys `id`, `m`, `c` and `u`, `f`; nil pointers are msgp nil).
 //! * [`cmd::peer_rest_common`]: `peerRESTVersion` (`"v39"`), `peerRESTVersionPrefix`, `peerRESTPrefix`
 //!   (`"/minio/peer"`), `peerRESTPath` (`"/minio/peer/v39"`), the `peerRESTMethod*` routes, the `peerREST*` query keys
-//!   (`peerRESTBucket` and `peerRESTListenBucket` are both `"bucket"`, as in Go) and `restartUpdateDelay` (250 ms).
+//!   and `restartUpdateDelay` (250 ms).
 //! * [`cmd::lock_rest_server_common`]: the sentinel errors `LockError::Conflict` ("lock conflict"),
 //!   `LockError::NotInitialized` ("lock not initialized") and `LockError::NotFound` ("lock not found"); their texts travel to
 //!   the peer as error strings.

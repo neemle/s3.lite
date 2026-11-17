@@ -14,7 +14,7 @@ const OBJECT_SUBRESOURCES: [(&str, &[Method]); 4] = [
 ];
 
 /// The sub-resources of other operations: a request that names one of them is not ours.
-const FOREIGN: [&str; 7] = ["uploadId", "uploads", "select", "restore", "attributes", "lambdaArn", "torrent"];
+const FOREIGN: [&str; 6] = ["uploadId", "uploads", "select", "restore", "attributes", "torrent"];
 
 /// Where the request goes: `Some(true)` is answered by s3s, `None` is not decided here.
 pub(crate) fn claims(m: &Method, on_object: bool, keys: &HashSet<String>) -> Option<bool> {

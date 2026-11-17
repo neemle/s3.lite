@@ -54,10 +54,6 @@ pub const peerRESTSha256Sum: &str = "sha256sum";
 pub const peerRESTReleaseInfo: &str = "releaseinfo";
 pub const peerRESTExecAt: &str = "exec-at";
 
-pub const peerRESTListenBucket: &str = "bucket";
-pub const peerRESTListenPrefix: &str = "prefix";
-pub const peerRESTListenSuffix: &str = "suffix";
-pub const peerRESTListenEvents: &str = "events";
 pub const peerRESTLogMask: &str = "log-mask";
 
 pub const restartUpdateDelay: Duration = Duration::from_millis(250);

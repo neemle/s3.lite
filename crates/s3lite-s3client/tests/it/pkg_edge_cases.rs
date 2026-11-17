@@ -2,7 +2,7 @@
 use s3lite_s3client::replication::MetricName;
 use s3lite_s3client::set::{CreateStringSet, StringSet};
 use s3lite_s3client::tags::{self, ErrInvalidTagKeyUnique};
-use s3lite_s3client::{BucketVersioningConfiguration, LegalHoldStatus, ReplicationStatus, RetentionMode, SnowballObject, URL};
+use s3lite_s3client::{BucketVersioningConfiguration, LegalHoldStatus, ReplicationStatus, RetentionMode, URL};
 use serde::de::{Deserialize, Deserializer, Visitor};
 use std::collections::{BTreeSet, HashSet};
 
@@ -82,13 +82,6 @@ fn versioning_configuration_predicates() {
     let off = BucketVersioningConfiguration { Status: "Suspended".into(), ..Default::default() };
     assert!(!off.Enabled() && off.Suspended() && !off.MFADeleteEnabled());
     assert!(!BucketVersioningConfiguration::default().Enabled());
-}
-
-#[test]
-fn snowball_objects_print_their_key_and_size() {
-    let o = SnowballObject { Key: "dir/k".into(), Size: 12, ..Default::default() };
-    let text = format!("{o:?}");
-    assert!(text.contains("dir/k") && text.contains("12"), "{}", text);
 }
 
 #[test]

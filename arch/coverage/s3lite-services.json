@@ -4,21 +4,21 @@
  "gate": null,
  "lines": {
   "covered": 3294,
-  "total": 78446,
-  "percent": 4.1991,
-  "uncovered": 75152
+  "total": 78275,
+  "percent": 4.2082,
+  "uncovered": 74981
  },
  "functions": {
   "covered": 202,
-  "total": 6322,
-  "percent": 3.1952,
-  "uncovered": 6120
+  "total": 6310,
+  "percent": 3.2013,
+  "uncovered": 6108
  },
  "regions": {
   "covered": 2574,
-  "total": 50996,
-  "percent": 5.0475,
-  "uncovered": 48422
+  "total": 50871,
+  "percent": 5.0599,
+  "uncovered": 48297
  },
  "branches": {
   "covered": 0,
@@ -1245,12 +1245,6 @@
    "regions": [0, 81],
    "branches": [0, 0]
   },
-  "crates/s3lite-services/src/cmd/format_string.rs": {
-   "lines": [0, 8],
-   "functions": [0, 1],
-   "regions": [0, 5],
-   "branches": [0, 0]
-  },
   "crates/s3lite-services/src/cmd/global_heal/part_01_bg_healing_uuid.rs": {
    "lines": [0, 94],
    "functions": [0, 4],
@@ -2425,12 +2419,6 @@
    "lines": [0, 81],
    "functions": [0, 9],
    "regions": [0, 36],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-services/src/cmd/untar.rs": {
-   "lines": [0, 163],
-   "functions": [0, 11],
-   "regions": [0, 120],
    "branches": [0, 0]
   },
   "crates/s3lite-services/src/cmd/user_provider_utils.rs": {

@@ -152,8 +152,7 @@ impl BatchJobReplicateV1 {
         let job = Arc::new(job);
         let mut retry = false;
         for attempts in 1..=retryAttempts {
-            let (walkTx, walkRx) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
-            let (slowTx, slowRx) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
+            let (walkTx, mut walkRx) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(100);
             let ctx = ctx.child();
             let cancelCause = ctx.clone();
             let stop = {
@@ -164,103 +163,6 @@ impl BatchJobReplicateV1 {
                     }
                     cancelCause.cancel_with_cause(Some(err));
                 })
-            };
-
-            let mut slowCh = if r.Source.Snowball.Disable == Some(false) && r.Source.Type.isSrv() && r.Target.Type.isSrv() {
-                let r = r.clone();
-                let ctx = ctx.clone();
-                let apiArc = apiArc.clone();
-                let job = job.clone();
-                let stop = stop.clone();
-                let host = u.Host.clone();
-                let secure = u.Scheme == "https";
-                let cred = cred.clone();
-                let mut walkCh = walkRx;
-                tokio::spawn(async move {
-                    // Snowball currently needs the high level S3 client Client, not the Core one
-                    let cl = match s3c::New(
-                        &host,
-                        &s3c::Options {
-                            Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, &cred.SessionToken),
-                            Secure: secure,
-                            Transport: app.repl.instance_transport(),
-                            BucketLookup: lookupStyle(&r.Target.Path),
-                            MaxRetries: s3c::NoRetries,
-                            ..Default::default()
-                        },
-                    ) {
-                        Ok(cl) => cl,
-                        Err(err) => {
-                            batchLogOnceIf(&ctx, Some(&err), &format!("{}s3c.New", job.ID), &[]);
-                            return;
-                        }
-                    };
-
-                    // Already validated before arriving here
-                    let smallerThan = units::parse_bytes(r.Source.Snowball.SmallerThan.as_ref().unwrap()).unwrap_or(0);
-
-                    let snowballBatch = *r.Source.Snowball.Batch.as_ref().unwrap() as usize;
-                    let mut batch: Vec<ObjectInfo> = Vec::with_capacity(snowballBatch);
-                    let writeFn = |batch: Vec<ObjectInfo>| {
-                        let r = r.clone();
-                        let ctx = ctx.clone();
-                        let api = apiArc.clone();
-                        let job = job.clone();
-                        let stop = stop.clone();
-                        let cl = cl.clone();
-                        let slowTx = slowTx.clone();
-                        async move {
-                            if !batch.is_empty() {
-                                match r.writeAsArchive(&ctx, &*api, &cl, batch.clone(), &r.Target.Prefix, BatchActor { app, sub: job.Submitter.as_ref().unwrap() }).await {
-                                    Err(err) => {
-                                        if isBatchJobStopped(&err) {
-                                            stop(err);
-                                            return;
-                                        }
-                                        if ctx.err().is_some() {
-                                            return;
-                                        }
-                                        batchLogOnceIf(&ctx, Some(&err), &format!("{}writeAsArchive", job.ID), &[]);
-                                        for b in batch.iter() {
-                                            let _ = slowTx.send(itemOrErr { Item: b.clone(), Err: None }).await;
-                                        }
-                                    }
-                                    Ok(()) => {
-                                        ri.get().trackCurrentBucketBatch(&r.Source.Bucket, &batch);
-                                        app.batch.batch_jobs_metrics.save(&job.ID, ri.get());
-                                        // persist in-memory state to disk after every 10secs.
-                                        let e = ri.get().updateAfter(&ctx, &*api, Duration::from_secs(10), &job).await.err();
-                                        batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter", job.ID), &[]);
-                                    }
-                                }
-                            }
-                        }
-                    };
-                    while let Some(obj) = walkCh.recv().await {
-                        if ctx.cause_err().is_some() {
-                            continue;
-                        }
-                        if obj.Err.is_some() || obj.Item.DeleteMarker || !obj.Item.VersionPurgeStatus.Empty() || obj.Item.Size >= smallerThan as i64 {
-                            let _ = slowTx.send(obj).await;
-                            continue;
-                        }
-
-                        batch.push(obj.Item);
-
-                        if batch.len() < snowballBatch {
-                            continue;
-                        }
-                        writeFn(batch.clone()).await;
-                        batch.clear();
-                    }
-                    if ctx.cause_err().is_none() {
-                        writeFn(batch.clone()).await;
-                    }
-                    drop(slowTx); // xioutil.SafeClose(slowCh)
-                });
-                slowRx
-            } else {
-                walkRx
             };
 
             let workerSize: i64 = env::Get("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
@@ -308,7 +210,7 @@ impl BatchJobReplicateV1 {
             let mut prevObj = String::new();
 
             let mut skipReplicate = false;
-            while let Some(res) = slowCh.recv().await {
+            while let Some(res) = walkRx.recv().await {
                 if ctx.cause_err().is_some() {
                     // Refused or canceled: schedule nothing more.
                     continue;

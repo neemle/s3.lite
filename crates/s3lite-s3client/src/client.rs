@@ -588,16 +588,6 @@ impl Client {
         rx
     }
 
-    /// PutObjectsSnowball - put a stream of objects as a single tar archive (s3.lite extension).
-    pub async fn PutObjectsSnowball<C: ?Sized>(&self, ctx: &C, bucketName: &str, opts: SnowballOptions, mut objs: mpsc::Receiver<SnowballObject>) -> Result<()> {
-        super::snowball::putObjectsSnowball(self, bucketName, opts, objs).await
-    }
-
-    /// PutObjectFanOut - s3.lite extension fan-out PUT.
-    pub async fn PutObjectFanOut<C: ?Sized, R: tokio::io::AsyncRead + Unpin + Send>(&self, ctx: &C, bucketName: &str, fanOutData: R, fanOutReq: Vec<PutObjectFanOutEntry>) -> Result<Vec<PutObjectFanOutResponse>> {
-        super::snowball::putObjectFanOut(self, bucketName, fanOutData, fanOutReq).await
-    }
-
     // ---- tagging / retention ------------------------------------------------------------------
 
     /// GetObjectTagging fetches object tag(s) with options to target a specific object version in a versioned bucket.

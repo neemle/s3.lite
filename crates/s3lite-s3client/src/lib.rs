@@ -13,7 +13,7 @@
 //! |---|---|
 //! | Construction | [`New`] / [`NewCore`] build a [`Client`] / [`Core`] from an endpoint (`host[:port]`, optionally with scheme and path prefix) and [`Options`] (credentials, `Secure`, fixed `Region`, [`BucketLookupType`], `MaxRetries`). Without a `Region` the bucket location is looked up once per bucket and cached |
 //! | Credentials | [`credentials::Provider`] (`Retrieve` / `IsExpired`) wrapped by [`credentials::Credentials`] (cached, refreshed on expiry or after `Expire()`); static V2 / V4, environment (`NewEnvAWS`, `NewEnvSrv`), `Chain`, and the network providers `NewIAM`, `NewSTSAssumeRole`, `NewSTSWebIdentity`, `NewSTSClientGrants`, `NewLDAPIdentity`. Network providers block the calling thread on a private helper thread, so call `Get` from a multi-threaded runtime or `spawn_blocking` |
-//! | Client | [`Client`]: bucket calls (`MakeBucket`, `BucketExists`, `ListBuckets`, versioning, object lock, raw sub-resources, tagging), object calls (`StatObject`, lazy [`Object`] reader from `GetObject`, `PutObject` with [`PutObjectOptions`], `RemoveObject`, `RemoveObjects`, `ListObjects`, tagging, retention, legal hold), `Presign*`, `HealthCheck` and the s3.lite extensions `PutObjectsSnowball` / `PutObjectFanOut` |
+//! | Client | [`Client`]: bucket calls (`MakeBucket`, `BucketExists`, `ListBuckets`, versioning, object lock, raw sub-resources, tagging), object calls (`StatObject`, lazy [`Object`] reader from `GetObject`, `PutObject` with [`PutObjectOptions`], `RemoveObject`, `RemoveObjects`, `ListObjects`, tagging, retention, legal hold), `Presign*`, `HealthCheck` |
 //! | Low level | [`Core`] derefs to the client and adds `CopyObject`, `CopyObjectPart`, `ListObjects` (V1) / `ListObjectsV2` pages, single-PUT `PutObject` with caller supplied digests and the multipart primitives (`NewMultipartUpload`, `PutObjectPart`, `ListObjectParts`, `CompleteMultipartUpload`, `AbortMultipartUpload`) |
 //! | Signer | [`signer`]: [`signer::SignRequest`], `SignV4`, `PreSignV4`, `StreamingSignV4` + [`signer::StreamingChunker`], `SignV2`, `PreSignV2`; pure functions, golden-tested against the AWS documentation examples |
 //! | Helpers | [`s3utils`] (endpoint classification, bucket and object name validation, path encoding), [`set::StringSet`], [`tags`], [`encrypt`] (SSE-S3, SSE-KMS, SSE-C descriptors), [`policy`] and [`replication`] (data models), [`xml`] (the small DOM the client parses responses with) |
@@ -51,7 +51,6 @@ mod object;
 mod request;
 mod transport;
 pub mod signer;
-mod snowball;
 pub mod xml;
 
 pub use pkg::{credentials, encrypt, policy, replication, s3utils, set, tags};
@@ -60,7 +59,6 @@ pub use types::*;
 pub use client::*;
 pub use transport::{IntoClientTransport, TransportHandle};
 pub use object::Object;
-pub use snowball::SnowballContentResolver;
 
 #[cfg(test)]
 mod tests;

@@ -41,13 +41,7 @@ impl EventNotifier {
         // TODO(port): Go `evnot == nil` check; receiver is never nil in Rust
         let region = evnot.app.cfg.site.read().Region();
         for (tid, _) in evnot.targetList.TargetMap() {
-            // httpclient target is part of ListenNotification
-            // which doesn't need to be listed as part of the ARN list
-            // This list is only meant for external targets, filter
-            // this out pro-actively.
-            if !tid.ID.starts_with("httpclient+") {
-                arns.push(tid.ToARN(&region).String());
-            }
+            arns.push(tid.ToARN(&region).String());
         }
 
         arns
@@ -236,12 +230,12 @@ impl eventArgs {
     }
 }
 
-// sendEvent publishes an event to the listeners and the notification targets of the process.
+// sendEvent publishes an event to the notification targets of the process.
 pub fn sendEvent(args: eventArgs) {
     sendEventTo(app(), args)
 }
 
-// sendEventTo publishes an event to the listeners and the notification targets of the given notification context.
+// sendEventTo publishes an event to the notification targets of the given notification context.
 pub fn sendEventTo(app: &AppState, mut args: eventArgs) {
     let notify = &app.notify;
     // avoid generating a notification for REPLICA creation event.
@@ -254,10 +248,6 @@ pub fn sendEventTo(app: &AppState, mut args: eventArgs) {
     // remove sensitive encryption entries in metadata.
     crypto::RemoveSensitiveEntries(&mut args.Object.UserDefined);
     crypto::RemoveInternalEntries(&mut args.Object.UserDefined);
-
-    if notify.http_listen.NumSubscribers(pubsub::MaskFromMaskable(&args.EventName)) > 0 {
-        notify.http_listen.Publish(args.ToEvent(app, false));
-    }
 
     notify.event_notifier.Send(args);
 }

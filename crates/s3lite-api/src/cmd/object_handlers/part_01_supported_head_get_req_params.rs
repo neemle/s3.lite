@@ -72,49 +72,4 @@ use super::*;
 
 
 
-// supportedHeadGetReqParams - supported request parameters for GET and HEAD presigned request.
-pub static supportedHeadGetReqParams: std::sync::LazyLock<HashMap<String, String>> = std::sync::LazyLock::new(|| {
-    let mut m = HashMap::new();
-    m.insert("response-expires".to_string(), xhttp::Expires.to_string());
-    m.insert("response-content-type".to_string(), xhttp::ContentType.to_string());
-    m.insert("response-cache-control".to_string(), xhttp::CacheControl.to_string());
-    m.insert("response-content-encoding".to_string(), xhttp::ContentEncoding.to_string());
-    m.insert("response-content-language".to_string(), xhttp::ContentLanguage.to_string());
-    m.insert("response-content-disposition".to_string(), xhttp::ContentDisposition.to_string());
-    m
-});
-
-
-// minCompressibleSize is the minimum size at which we enable compression.
-pub const minCompressibleSize: i64 = 4096;
-
-// setHeadGetRespHeaders - set any requested parameters as response headers.
-// ReqPtr is a lifetime-erased raw pointer to a handler-owned value (the request). Go closures capture `r` by
-// reference; callbacks stored in ObjectOptions (CheckPrecondFn) must be 'static, so they capture a ReqPtr instead.
-// The callback only runs while the handler frame that created it is alive.
-pub struct ReqPtr<T: ?Sized>(pub *mut T);
-unsafe impl<T: ?Sized> Send for ReqPtr<T> {}
-unsafe impl<T: ?Sized> Sync for ReqPtr<T> {}
-impl<T: ?Sized> Clone for ReqPtr<T> {
-    fn clone(&self) -> Self {
-        ReqPtr(self.0)
-    }
-}
-impl<T: ?Sized> ReqPtr<T> {
-    pub fn new(r: &mut T) -> ReqPtr<T> {
-        ReqPtr(r as *mut T)
-    }
-    // SAFETY: see the type comment; the pointee outlives every call of the callback.
-    pub fn get<'a>(&self) -> &'a mut T {
-        unsafe { &mut *self.0 }
-    }
-}
-
-pub fn setHeadGetRespHeaders(w: &mut dyn xhttp::ResponseWriter, reqParams: &url::Values) {
-    for (k, v) in reqParams.iter() {
-        if let Some(header) = supportedHeadGetReqParams.get(&k.to_lowercase()) {
-            w.Header().insert(header.clone(), vec![v.join(",")]);
-        }
-    }
-}
 pub use s3lite_types::reloc::misc::{compressionAlgorithmV1, compressionAlgorithmV2};

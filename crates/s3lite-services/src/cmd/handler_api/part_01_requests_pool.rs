@@ -50,7 +50,6 @@ pub struct apiConfigFields {
     pub staleUploadsCleanupInterval: SignedDuration,
     pub deleteCleanupInterval: SignedDuration,
     pub enableODirect: bool,
-    pub gzipObjects: bool,
     pub rootAccess: bool,
     pub syncEvents: bool,
     pub objectMaxVersions: i64,
@@ -181,7 +180,6 @@ impl apiConfig {
         t.staleUploadsExpiry = cfg.StaleUploadsExpiry;
         t.deleteCleanupInterval = cfg.DeleteCleanupInterval;
         t.enableODirect = cfg.EnableODirect;
-        t.gzipObjects = cfg.GzipObjects;
         t.rootAccess = cfg.RootAccess;
         t.syncEvents = cfg.SyncEvents;
         t.objectMaxVersions = cfg.ObjectMaxVersions;
@@ -199,12 +197,6 @@ impl apiConfig {
         let t = self.mu.read();
 
         t.enableODirect
-    }
-
-    pub fn shouldGzipObjects(&self) -> bool {
-        let t = self.mu.read();
-
-        t.gzipObjects
     }
 
     pub fn permitRootAccess(&self) -> bool {

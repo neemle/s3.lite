@@ -64,8 +64,6 @@ clap = { version = "4", features = ["derive", "env", "string"] }
 reed-solomon-erasure = "6"
 zstd = "0.14"
 flate2 = "1"
-lz4_flex = "0.14"
-tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 libc = "0.2"
 indexmap = "2"
@@ -124,7 +122,6 @@ procfs = "0.18"
 minisign-verify = "0.3"
 self-replace = "1"
 multer = "3"
-mime_guess = "2"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 sd-notify = "0.5"
 terminal_size = "0.4"

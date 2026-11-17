@@ -162,40 +162,6 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     }
 }
 
-// ObjectInfoArchive: `ArchiveInfo` needs the object-metadata decrypter, so it is an extension of the type that lives in
-// `s3lite-types` (the decrypter is part of this stem).
-#[async_trait::async_trait]
-pub trait ObjectInfoArchive {
-    async fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>>;
-}
-
-#[async_trait::async_trait]
-impl ObjectInfoArchive for ObjectInfo {
-    // ArchiveInfo returns any saved zip archive meta information.
-    // It will be decrypted if needed.
-    async fn ArchiveInfo(&self, h: &http::Header) -> Option<Vec<u8>> {
-        let o = self;
-        if o.UserDefined.is_empty() {
-            return None;
-        }
-        let z = o.UserDefined.get(archiveInfoMetadataKey)?;
-        let mut data = z.as_bytes().to_vec();
-        if let Some(v) = o.UserDefined.get(archiveTypeMetadataKey)
-            && v == archiveTypeEnc {
-                match (o.metadataDecrypter(h))(archiveTypeEnc.to_string(), data.clone()).await {
-                    Ok(decrypted) => {
-                        data = decrypted;
-                    }
-                    Err(err) => {
-                        encLogIf(&GlobalContext, err, &[]);
-                        return None;
-                    }
-                }
-            }
-        Some(data)
-    }
-}
-
 // decryptSealedMeta unseals the object key of `o` (with the SSE-C customer key `key`, empty for the other kinds) and
 // decrypts `input`, which was sealed by `metadataEncrypter` under `baseKey`.
 async fn decryptSealedMeta(o: &ObjectInfo, key: &[u8], baseKey: &str, input: &[u8]) -> Result<Vec<u8>> {

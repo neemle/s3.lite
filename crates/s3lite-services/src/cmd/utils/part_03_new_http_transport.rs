@@ -105,12 +105,6 @@ pub fn unescapeGeneric(p: &str, escapeFn: impl Fn(&str) -> Result<String>) -> Re
     Ok(trimLeadingSlash(&ep))
 }
 
-// unescapePath is similar to unescapeGeneric but for specifically
-// path unescaping.
-pub fn unescapePath(p: &str) -> Result<String> {
-    unescapeGeneric(p, url::PathUnescape)
-}
-
 // similar to unescapeGeneric but never returns any error if the unescaping
 // fails, returns the input as is in such occasion, not meant to be
 // used where strict validation is expected.

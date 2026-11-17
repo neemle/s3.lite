@@ -60,4 +60,4 @@ pub static stopRebalanceRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::NoPay
 pub static cleanupUploadIDCacheMetaRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::NoPayload>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::NoPayload>(grid::HandlerClearUploadID, Arc::new(grid::NewMSS), Arc::new(grid::NewNoPayload)));
 pub static restoreCapabilityRPC: LazyLock<grid::SingleHandler<grid::MSS, grid::MSS>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, grid::MSS>(grid::HandlerRestoreCapability, Arc::new(grid::NewMSS), Arc::new(grid::NewMSS)));
 pub static consoleLogRPC: LazyLock<grid::StreamTypeHandler<grid::MSS, grid::NoPayload, grid::Bytes>> = LazyLock::new(|| grid::NewStream::<grid::MSS, grid::NoPayload, grid::Bytes>(grid::HandlerConsoleLog, Some(Arc::new(grid::NewMSS)), None, Some(Arc::new(grid::NewBytes))).WithOutCapacity(100));
-pub static listenRPC: LazyLock<grid::StreamTypeHandler<grid::URLValues, grid::NoPayload, grid::Bytes>> = LazyLock::new(|| grid::NewStream::<grid::URLValues, grid::NoPayload, grid::Bytes>(grid::HandlerListen, Some(Arc::new(grid::NewURLValues)), None, Some(Arc::new(grid::NewBytes))).WithOutCapacity(100));
+

@@ -6,26 +6,17 @@ use http::{HeaderMap, Method, Uri};
 use s3lite_kernel::domain::kernel::objnames::sysReservedBucket;
 use std::collections::HashSet;
 
-const NOT_YET: [&str; 7] = [
+const NOT_YET: [&str; 6] = [
     "x-amz-server-side-encryption",
     "x-amz-copy-source",
     "x-amz-tagging",
     "x-amz-object-lock",
     "x-amz-bucket-object-lock",
-    "x-amz-snowball",
     "x-minio-",
 ];
-/// What stays on the old router even for the operations that serve SSE, tagging, object lock and the replication sentinels
-/// themselves (the write pipeline): copies and the snowball extract.
-const OLD_ROUTER_ONLY: [&str; 1] = ["x-amz-snowball"];
-/// The header of the snowball extract (`PutObjectsSnowball`, batch replicate): the old router unpacks the tar only when it is `true`.
-const SNOWBALL_EXTRACT: &str = "x-amz-meta-snowball-auto-extract";
-/// The sub-resources of an object that GetObject and HeadObject do not serve (tagging, ACL, retention, legal hold, lambda,
+/// The sub-resources of an object that GetObject and HeadObject do not serve (tagging, ACL, retention, legal hold,
 /// torrent, parts listing, select); any other query parameter is ignored by a read, like S3 does.
-const OBJECT_SUBRESOURCES: [&str; 8] = ["acl", "tagging", "retention", "legal-hold", "lambdaArn", "torrent", "uploadId", "select"];
-
-/// A read of a file inside a zip archive stays on the old router (the extension is not part of the S3 surface).
-const ARCHIVE_EXTRACT: [&str; 2] = ["x-minio-extract", "x-s3lite-extract"];
+const OBJECT_SUBRESOURCES: [&str; 7] = ["acl", "tagging", "retention", "legal-hold", "torrent", "uploadId", "select"];
 
 enum Kind {
     Root,
@@ -60,7 +51,7 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
 /// The shape of the request (method, sub-resources, headers) against what the adapter serves.
 fn claims_by_shape(m: &Method, h: &HeaderMap, (kind, keys): (&Kind, &HashSet<String>)) -> bool {
     if matches!(kind, Kind::Object) && is_write(m, keys) {
-        return !carries_old_router_only(h); // the write path serves SSE, tagging, object lock and replication headers itself
+        return true; // the write path serves SSE, tagging, object lock and replication headers itself
     }
     if matches!(kind, Kind::Bucket) && config_op(m, keys) {
         return true; // the bucket configuration operations carry no pipeline headers
@@ -94,21 +85,9 @@ fn is_write(m: &Method, keys: &HashSet<String>) -> bool {
     }
 }
 
-fn carries_old_router_only(h: &HeaderMap) -> bool {
-    let extract = h.get(SNOWBALL_EXTRACT).is_some_and(|v| v.as_bytes() == b"true");
-    extract
-        || h.keys().any(|k| {
-            let n = k.as_str();
-            OLD_ROUTER_ONLY.iter().any(|p| n.starts_with(p))
-        })
-}
-
 fn carries_unported_feature(m: &Method, keys: &HashSet<String>, h: &HeaderMap) -> bool {
     let read = matches!(*m, Method::GET | Method::HEAD) || (*m == Method::POST && keys.contains("select"));
-    if read {
-        return ARCHIVE_EXTRACT.iter().any(|name| h.contains_key(*name));
-    }
-    h.keys().any(|k| NOT_YET.iter().any(|p| k.as_str().starts_with(p)))
+    !read && h.keys().any(|k| NOT_YET.iter().any(|p| k.as_str().starts_with(p)))
 }
 
 fn kind_of(path: &str) -> Kind {
@@ -232,10 +211,22 @@ mod tests {
         assert!(put_with(None));
     }
 
+    /// The snowball extract is not part of the S3 surface: the header is user metadata of an ordinary PutObject.
     #[test]
-    fn the_snowball_extract_put_stays_on_the_old_router() {
-        assert!(!put_with(Some((SNOWBALL_EXTRACT, "true"))));
-        assert!(!put_with(Some(("x-amz-snowball-extract", "true"))));
+    fn the_snowball_extract_headers_make_an_ordinary_put_object() {
+        assert!(put_with(Some(("x-amz-meta-snowball-auto-extract", "true"))));
+        assert!(put_with(Some(("x-amz-snowball-extract", "true"))));
+    }
+
+    /// The zip archive reads and the lambda reads are gone: a read that names them is an ordinary GetObject or HeadObject.
+    #[test]
+    fn the_archive_and_lambda_reads_are_ordinary_reads() {
+        for m in [Method::GET, Method::HEAD] {
+            let mut h = HeaderMap::new();
+            h.insert("x-minio-extract", "true".parse().unwrap());
+            assert!(claims(&m, &"/b/a.zip/inner.txt".parse().unwrap(), &h));
+            assert!(claims(&m, &"/b/k?lambdaArn=arn".parse().unwrap(), &HeaderMap::new()));
+        }
     }
 
     fn claimed(method: Method, target: &str) -> bool {
@@ -255,10 +246,5 @@ mod tests {
         assert!(claimed(Method::PUT, &format!("/b/k?tagging&{id}")));
         assert!(claimed(Method::PUT, &format!("/b/k?retention&{id}")));
         assert!(claimed(Method::PUT, &format!("/b/k?legal-hold&{id}")));
-    }
-
-    #[test]
-    fn an_extract_header_that_is_not_true_is_an_ordinary_put() {
-        assert!(put_with(Some((SNOWBALL_EXTRACT, "false"))));
     }
 }

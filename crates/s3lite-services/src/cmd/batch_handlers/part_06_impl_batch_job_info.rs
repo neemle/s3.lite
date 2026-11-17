@@ -257,17 +257,6 @@ impl batchJobInfo {
         self.countItem(info.Size, info.DeleteMarker, success);
     }
 
-    pub fn trackCurrentBucketBatch(&mut self, bucket: &str, batch: &[ObjectInfo]) {
-        let mu = self.mu.clone();
-        let _g = mu.write();
-
-        self.Bucket = bucket.to_string();
-        for i in 0..batch.len() {
-            self.Object = batch[i].Name.clone();
-            self.countItem(batch[i].Size, batch[i].DeleteMarker, true);
-        }
-    }
-
     pub fn resetReplicationAttempt(&mut self) {
         let mu = self.mu.clone();
         let _g = mu.write();

@@ -27,11 +27,7 @@ pub fn getURLScheme(tls: bool) -> String {
 // Block size used in erasure coding version 2.
 pub const blockSizeV2: i64 = 1 * units::MIB;
 
-pub const archiveTypeEnc: &str = "zip-enc";
-pub const archiveTypeMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-type"); // "x-minio-internal-archive-type"
-pub const archiveInfoMetadataKey: &str = const_format::concatcp!(ReservedMetadataPrefixLower, "archive-info"); // "x-minio-internal-archive-info"
-
-/// The failure of a rename. It stays a type of its own (not a bare `io::Error`) because the classification of a failed
+// The failure of a rename. It stays a type of its own (not a bare `io::Error`) because the classification of a failed
 /// open or stat (`asPathErr`) must not treat a missing rename source like a missing path component.
 #[derive(Debug, thiserror::Error)]
 #[error("rename {from} {to}: {source}")]

@@ -5,7 +5,6 @@
 //!
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`
 //! (default minioadmin) select the server. Without a reachable server the test is skipped.
-use s3lite_time::Timestamp;
 use crate::common::rd;
 use s3lite_s3client::{self as s3_client, credentials};
 
@@ -189,28 +188,6 @@ async fn s3_client_smoke() {
     }
     let _ = c.RemoveBucket(&ctx, &vb).await;
     println!("tagging/versioning ok");
-
-    // ---- snowball (tar with auto extract) and fan-out
-    let (tx, rx) = tokio::sync::mpsc::channel(4);
-    for (k, body) in [("snow/a.txt", b"hello".to_vec()), ("snow/dir/b.txt", b"xyz".to_vec())] {
-        tx.send(s3_client::SnowballObject { Key: k.into(), Size: body.len() as i64, ModTime: Timestamp::now(), Content: Box::new(body), ..Default::default() }).await.unwrap();
-    }
-    drop(tx);
-    c.PutObjectsSnowball(&ctx, &bucket, s3_client::SnowballOptions { Opts: po(), ..Default::default() }, rx).await.expect("snowball");
-    assert_eq!(c.StatObject(&ctx, &bucket, "snow/a.txt", Default::default()).await.expect("extracted a").Size, 5);
-    assert_eq!(read_all(c.GetObject(&ctx, &bucket, "snow/dir/b.txt", Default::default()).await.unwrap()).await, b"xyz".to_vec());
-    println!("snowball ok");
-    let fan = c
-        .PutObjectFanOut(&ctx, &bucket, rd(b"fan-out-data".to_vec()), vec![s3_client::PutObjectFanOutEntry { Key: "fan/1".into(), ..Default::default() }, s3_client::PutObjectFanOutEntry { Key: "fan/2".into(), ContentType: "text/plain".into(), ..Default::default() }])
-        .await
-        .expect("fan out");
-    assert_eq!(fan.len(), 2, "{fan:?}");
-    assert!(fan.iter().all(|f| f.Error == ""), "{fan:?}");
-    assert_eq!(c.StatObject(&ctx, &bucket, "fan/2", Default::default()).await.expect("fan/2").Size, 12);
-    println!("fan-out ok");
-    for k in ["snow/a.txt", "snow/dir/b.txt", "fan/1", "fan/2"] {
-        c.RemoveObject(&ctx, &bucket, k, Default::default()).await.unwrap();
-    }
 
     // ---- remove
     c.RemoveObject(&ctx, &bucket, "copy.bin", Default::default()).await.expect("remove");

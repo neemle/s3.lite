@@ -18,10 +18,6 @@ const GET_SUBRESOURCES: [&str; 8] =
 const PUT_SUBRESOURCES: [&str; 3] = ["versioning", "tagging", "acl"];
 const DELETE_SUBRESOURCES: [&str; 2] = ["tagging", "website"];
 
-/// The query of a listing may carry `encoding-type` and the extension flags that older clients sent (`metadata`): they
-/// select nothing here.
-const IGNORED: [&str; 1] = ["metadata"];
-
 /// True when the adapter serves a request to the service root (`bucket` false) or to a bucket (`bucket` true).
 pub(crate) fn serves(m: &Method, bucket: bool, v2: bool, keys: &HashSet<String>) -> bool {
     if !bucket {
@@ -45,17 +41,13 @@ fn only(keys: &HashSet<String>, allowed: &[&str]) -> bool {
     keys.iter().all(|k| allowed.contains(&k.as_str()))
 }
 
-fn within(keys: &HashSet<String>, allowed: &[&str]) -> bool {
-    keys.iter().all(|k| allowed.contains(&k.as_str()) || IGNORED.contains(&k.as_str()))
-}
-
 /// ListObjects (no `list-type` or one other than 2), ListObjectsV2 (`list-type=2`) and ListObjectVersions (`versions`).
 fn listing(v2: bool, keys: &HashSet<String>) -> bool {
     if keys.contains("versions") {
-        return within(keys, &LIST_VERSIONS_KEYS);
+        return only(keys, &LIST_VERSIONS_KEYS);
     }
     if v2 {
-        return within(keys, &LIST_V2_KEYS);
+        return only(keys, &LIST_V2_KEYS);
     }
-    within(keys, &LIST_V1_KEYS)
+    only(keys, &LIST_V1_KEYS)
 }

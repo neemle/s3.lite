@@ -184,8 +184,6 @@ def list_argument_errors():
     check("missing-bucket-versions", answer(s3.list_object_versions, Bucket=b + "-none") == ("NoSuchBucket", 404))
     bad_number = with_query("ListObjectsV2", "max-keys=abc")
     check("max-keys-not-a-number", answer(bad_number.list_objects_v2, Bucket=b)[1] == 400, answer(bad_number.list_objects_v2, Bucket=b))
-    ignored = with_query("ListObjectsV2", "metadata=true")
-    check("metadata-parameter-ignored", [o["Key"] for o in ignored.list_objects_v2(Bucket=b)["Contents"]] == ["k"])
 
 
 @case

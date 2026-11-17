@@ -100,45 +100,6 @@ impl peerRESTClient {
         }).await;
     }
 
-    pub async fn doListen(&self, ctx: &grid::Ctx, listenCh: &mpsc::Sender<Vec<u8>>, v: url::Values) {
-        let conn = (self.gridConn)();
-        if conn.is_none() {
-            return;
-        }
-        let st = listenRPC.Call(ctx.clone(), asStreamer(&conn), grid::NewURLValuesWith(v.0.clone())).await;
-        let mut st = match st {
-            Ok(s) => s,
-            Err(err) => return,
-        };
-        // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = st.Results(|mut b: grid::Bytes| -> Result<()> {
-            let data = b.0.take().unwrap_or_default();
-            match listenCh.try_send(data) {
-                Ok(()) => {}
-                Err(_) => {
-                    // Do not block on slow receivers.
-                    b.Recycle();
-                }
-            }
-            Ok(())
-        }).await;
-    }
-
-    // Listen - listen on peers.
-    pub fn Listen(self: &Arc<Self>, ctx: grid::Ctx, listenCh: mpsc::Sender<Vec<u8>>, v: url::Values) {
-        let client = self.clone();
-        tokio::spawn(async move {
-            loop {
-                client.doListen(&ctx, &listenCh, v.clone()).await;
-                if ctx.is_cancelled() {
-                    return;
-                }
-                // There was error in the REST request, retry after sometime as probably the peer is down.
-                tokio::time::sleep(Duration::from_secs(5)).await;
-            }
-        });
-    }
-
     // Trace - send http trace request to peer nodes
     pub fn Trace(self: &Arc<Self>, ctx: grid::Ctx, traceCh: mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
         let client = self.clone();

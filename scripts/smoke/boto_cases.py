@@ -1073,6 +1073,34 @@ def put_with_version_id_query():
 
 
 @case
+def dropped_extensions_are_plain_s3():
+    """The snowball extract, the zip archive reads, the GetObject lambda and the metadata listing flag are not part of the
+    S3 surface: the same requests are answered like an ordinary PutObject / GetObject / HeadObject."""
+    import io, tarfile, zipfile
+    tar = io.BytesIO()
+    with tarfile.open(fileobj=tar, mode="w") as t:
+        info = tarfile.TarInfo("inner/a.txt")
+        info.size = 5
+        t.addfile(info, io.BytesIO(b"hello"))
+    s3.put_object(Bucket=B, Key="snow/pack.tar", Body=tar.getvalue(), Metadata={"snowball-auto-extract": "true"})
+    check("snowball-put-is-a-plain-object", s3.get_object(Bucket=B, Key="snow/pack.tar")["Body"].read() == tar.getvalue())
+    check("snowball-nothing-extracted", error_of(lambda: s3.head_object(Bucket=B, Key="snow/inner/a.txt"))[1] == 404)
+    zipped = io.BytesIO()
+    with zipfile.ZipFile(zipped, "w") as z:
+        z.writestr("in.txt", "zipped")
+    s3.put_object(Bucket=B, Key="zip/a.zip", Body=zipped.getvalue())
+    def extract(params, **_):
+        params["headers"]["x-minio-extract"] = "true"
+    s3.meta.events.register("before-call.s3.GetObject", extract)
+    try:
+        body = s3.get_object(Bucket=B, Key="zip/a.zip")["Body"].read()
+    finally:
+        s3.meta.events.unregister("before-call.s3.GetObject", extract)
+    check("zip-extract-header-is-ignored", body == zipped.getvalue())
+    check("zip-inner-path-is-no-such-key", error_of(lambda: s3.get_object(Bucket=B, Key="zip/a.zip/in.txt"))[0] == "NoSuchKey")
+
+
+@case
 def cleanup():
     n = 0
     for pg in s3.get_paginator("list_objects_v2").paginate(Bucket=B):

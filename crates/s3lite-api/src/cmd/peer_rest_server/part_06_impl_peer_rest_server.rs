@@ -147,18 +147,6 @@ pub fn registerPeerRESTHandlers(app: &'static AppState, gm: &grid::Manager) -> a
     reg!(headBucketRPC, HeadBucketHandler);
     reg!(healBucketRPC, HealBucketHandler);
     reg!(listBucketsRPC, ListBucketsHandler);
-    {
-        let s = server.clone();
-        let mut hnd = grid::StreamTypeHandler::clone(&*listenRPC);
-        logger::FatalIf(
-            hnd.RegisterNoInput(gm, Arc::new(move |ctx: grid::Ctx, v: grid::URLValues, out: mpsc::Sender<grid::Bytes>| {
-                let s = s.clone();
-                async move { s.ListenHandler(ctx, v, out).await }.boxed()
-            }), &[]).err().as_ref(),
-            "unable to register handler",
-            &[],
-        );
-    }
     reg!(loadBucketMetadataRPC, LoadBucketMetadataHandler);
     reg!(loadGroupRPC, LoadGroupHandler);
     reg!(loadPolicyMappingRPC, LoadPolicyMappingHandler);

@@ -20,13 +20,6 @@ pub fn mustGetRequestID(t: Timestamp) -> String {
     format!("{:X}", t.timestamp_nanos_opt().unwrap_or(0))
 }
 
-// setEventStreamHeaders to allow proxies to avoid buffering proxy responses
-pub fn setEventStreamHeaders(w: &mut dyn xhttp::ResponseWriter) {
-    w.Header().Set(xhttp::ContentType, "text/event-stream");
-    w.Header().Set(xhttp::CacheControl, "no-cache"); // nginx to turn off buffering
-    w.Header().Set("X-Accel-Buffering", "no"); // nginx to turn off buffering
-}
-
 // Write http common headers
 pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter) {
     // Set the "Server" http header.

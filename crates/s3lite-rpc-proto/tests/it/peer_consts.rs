@@ -47,10 +47,6 @@ const WIRE: &[(&str, &str, &str)] = &[
     ("peerRESTSha256Sum", peerRESTSha256Sum, "sha256sum"),
     ("peerRESTReleaseInfo", peerRESTReleaseInfo, "releaseinfo"),
     ("peerRESTExecAt", peerRESTExecAt, "exec-at"),
-    ("peerRESTListenBucket", peerRESTListenBucket, "bucket"),
-    ("peerRESTListenPrefix", peerRESTListenPrefix, "prefix"),
-    ("peerRESTListenSuffix", peerRESTListenSuffix, "suffix"),
-    ("peerRESTListenEvents", peerRESTListenEvents, "events"),
     ("peerRESTLogMask", peerRESTLogMask, "log-mask"),
     ("peerRESTVersionPrefix", peerRESTVersionPrefix, "/v39"),
     ("peerRESTPrefix", peerRESTPrefix, "/minio/peer"),
@@ -82,11 +78,6 @@ fn peer_route_suffixes_are_slash_prefixed_and_unique() {
     assert!(routes.iter().all(|(_, v, _)| v.starts_with('/')));
     let unique: std::collections::HashSet<_> = routes.iter().map(|(_, v, _)| *v).collect();
     assert_eq!(unique.len(), routes.len());
-}
-
-#[test]
-fn peer_listen_bucket_shares_the_bucket_key() {
-    assert_eq!(peerRESTListenBucket, peerRESTBucket);
 }
 
 #[test]

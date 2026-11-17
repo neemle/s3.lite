@@ -86,8 +86,6 @@ arc-swap = { workspace = true }
 tracing = { workspace = true }
 zstd = { workspace = true }
 flate2 = { workspace = true }
-lz4_flex = { workspace = true }
-tar = { workspace = true }
 zip = { workspace = true }
 glob = { workspace = true }
 parquet = { workspace = true, features = ["snap", "zstd", "flate2-rust_backend"] }
@@ -96,7 +94,6 @@ const_format = { workspace = true }
 rmp = { workspace = true }
 siphasher = { workspace = true }
 dirs = { workspace = true }
-bzip2 = { workspace = true }
 num_cpus = { workspace = true }
 which = { workspace = true }
 subtle = { workspace = true }

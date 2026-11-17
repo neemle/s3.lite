@@ -3,22 +3,22 @@
  "crate": "s3lite-s3client",
  "gate": null,
  "lines": {
-  "covered": 4990,
-  "total": 4996,
-  "percent": 99.8799,
-  "uncovered": 6
+  "covered": 4723,
+  "total": 4728,
+  "percent": 99.8942,
+  "uncovered": 5
  },
  "functions": {
-  "covered": 728,
-  "total": 728,
+  "covered": 712,
+  "total": 712,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 4029,
-  "total": 4161,
-  "percent": 96.8277,
-  "uncovered": 132
+  "covered": 3867,
+  "total": 3991,
+  "percent": 96.893,
+  "uncovered": 124
  },
  "branches": {
   "covered": 0,
@@ -115,12 +115,6 @@
    "lines": [269, 269],
    "functions": [40, 40],
    "regions": [165, 166],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-s3client/src/snowball.rs": {
-   "lines": [267, 268],
-   "functions": [16, 16],
-   "regions": [162, 170],
    "branches": [0, 0]
   },
   "crates/s3lite-s3client/src/types/part_01_header.rs": {

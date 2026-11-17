@@ -37,20 +37,17 @@
   }
  },
  "accessor_uses": {
-  "total": 37,
+  "total": 33,
   "by_crate": {
-   "s3lite-api": 5,
+   "s3lite-api": 4,
    "s3lite-app": 1,
-   "s3lite-s3-api": 5,
+   "s3lite-s3-api": 2,
    "s3lite-services": 26
   },
   "by_file": {
-   "crates/s3lite-api/src/cmd/admin_router/part_01_macro_h.rs": 1,
    "crates/s3lite-api/src/cmd/object_handlers_common/part_02_check_preconditions.rs": 1,
    "crates/s3lite-api/src/cmd/storage_rest_server/part_01_err_disk_stale.rs": 3,
    "crates/s3lite-app/src/lib.rs": 1,
-   "crates/s3lite-s3-api/src/access.rs": 2,
-   "crates/s3lite-s3-api/src/front.rs": 1,
    "crates/s3lite-s3-api/src/post.rs": 1,
    "crates/s3lite-s3-api/src/write.rs": 1,
    "crates/s3lite-services/src/cmd/admin_handler_utils.rs": 1,
@@ -76,24 +73,21 @@
   }
  },
  "refs": {
-  "total": 49,
+  "total": 45,
   "by_crate": {
-   "s3lite-api": 5,
+   "s3lite-api": 4,
    "s3lite-app": 1,
    "s3lite-http": 7,
-   "s3lite-s3-api": 5,
+   "s3lite-s3-api": 2,
    "s3lite-services": 28,
    "s3lite-types": 3
   },
   "by_file": {
-   "crates/s3lite-api/src/cmd/admin_router/part_01_macro_h.rs": 1,
    "crates/s3lite-api/src/cmd/object_handlers_common/part_02_check_preconditions.rs": 1,
    "crates/s3lite-api/src/cmd/storage_rest_server/part_01_err_disk_stale.rs": 3,
    "crates/s3lite-app/src/lib.rs": 1,
    "crates/s3lite-http/src/internal/handlers/proxy/part_01_x_forwarded_for.rs": 3,
    "crates/s3lite-http/src/internal/http/server.rs": 4,
-   "crates/s3lite-s3-api/src/access.rs": 2,
-   "crates/s3lite-s3-api/src/front.rs": 1,
    "crates/s3lite-s3-api/src/post.rs": 1,
    "crates/s3lite-s3-api/src/write.rs": 1,
    "crates/s3lite-services/src/cmd/admin_handler_utils.rs": 1,

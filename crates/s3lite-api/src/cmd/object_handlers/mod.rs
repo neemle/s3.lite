@@ -4,10 +4,6 @@
 mod part_01_supported_head_get_req_params;
 mod part_03_impl_object_api_handlers;
 mod part_05_impl_object_api_handlers;
-mod part_06_impl_object_api_handlers;
-mod part_08_impl_object_api_handlers;
 pub use part_01_supported_head_get_req_params::*;
 pub use part_03_impl_object_api_handlers::*;
 pub use part_05_impl_object_api_handlers::*;
-pub use part_06_impl_object_api_handlers::*;
-pub use part_08_impl_object_api_handlers::*;

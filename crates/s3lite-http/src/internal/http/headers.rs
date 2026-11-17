@@ -77,16 +77,6 @@ pub const AmzObjectLockLegalHold: &str = "X-Amz-Object-Lock-Legal-Hold";
 pub const AmzObjectLockBypassGovernance: &str = "X-Amz-Bypass-Governance-Retention";
 pub const AmzBucketReplicationStatus: &str = "X-Amz-Replication-Status";
 
-// AmzSnowballExtract will trigger unpacking of an archive content
-pub const AmzSnowballExtract: &str = "X-Amz-Meta-Snowball-Auto-Extract";
-// SrvSnowballIgnoreDirs will skip creating empty directory objects.
-pub const SrvSnowballIgnoreDirs: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Dirs";
-// SrvSnowballIgnoreErrors will ignore recoverable errors, typically single files failing to upload.
-// An error will be printed to console instead.
-pub const SrvSnowballIgnoreErrors: &str = "X-Amz-Meta-Minio-Snowball-Ignore-Errors";
-// SrvSnowballPrefix will apply this prefix (plus / at end) to all extracted objects
-pub const SrvSnowballPrefix: &str = "X-Amz-Meta-Minio-Snowball-Prefix";
-
 // Object lock enabled
 pub const AmzObjectLockEnabled: &str = "x-amz-bucket-object-lock-enabled";
 

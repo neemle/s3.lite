@@ -59,31 +59,8 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
             t.Path(&r.path);
         }
 
-        // Object operations
-        // HeadObject
-        router.Methods(&[http::MethodHead]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, HeadObjectHandler), &[]));
-
-        // GetObject with lambda ARNs
-        router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectLambdaHandler), &[traceHdrsS3HFlag])).
-            Queries(&["lambdaArn", "{lambdaArn:.*}"]);
-        // GetObject
-        router.Methods(&[http::MethodGet]).Path("/{object:.+}").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, GetObjectHandler), &[traceHdrsS3HFlag]));
-
-        // PutObject with auto-extract support for zip
-        router.Methods(&[http::MethodPut]).Path("/{object:.+}").
-            HeadersRegexp(xhttp::AmzSnowballExtract, "true").
-            HandlerFunc(api.s3APIMiddleware(mv!(api, PutObjectExtractHandler), &[traceHdrsS3HFlag]));
-
-
         // Bucket operations
 
-        // ListenNotification
-        router.Methods(&[http::MethodGet]).
-            HandlerFunc(api.s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
-            Queries(&["events", "{events:.*}"]);
         // ResetBucketReplicationStatus - s3.lite extension API
         router.Methods(&[http::MethodGet]).
             HandlerFunc(api.s3APIMiddleware(mv!(api, ResetBucketReplicationStatusHandler), &[])).
@@ -123,14 +100,6 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         }
 
     }
-
-    // Root operation
-
-    // ListenNotification
-    apiRouter.Methods(&[http::MethodGet]).Path(SlashSeparator).
-        HandlerFunc(api.s3APIMiddleware(mv!(api, ListenNotificationHandler), &[noThrottleS3HFlag, traceHdrsS3HFlag])).
-        Queries(&["events", "{events:.*}"]);
-
 
     // S3 browser with signature v4 adds '//' for ListBuckets request, so rather
     // than failing with UnknownAPIRequest we simply handle it for now.

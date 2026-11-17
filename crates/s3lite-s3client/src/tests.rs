@@ -3,7 +3,6 @@ use s3lite_time::Timestamp;
 use crate::client::*;
 use crate::pkg::credentials;
 use crate::request::*;
-use crate::snowball::*;
 use crate::types::*;
 use std::time::Duration;
 
@@ -299,52 +298,6 @@ fn list_results_decode_url_encoding_and_synthesise_markers() {
 }
 
 #[test]
-fn tar_building_blocks() {
-    let r = paxRecord("path", "abc");
-    assert_eq!(String::from_utf8(r.clone()).unwrap(), format!("{} path=abc\n", r.len()));
-    let r = paxRecord("minio.metadata.Content-Type", &"x".repeat(100));
-    assert_eq!(String::from_utf8(r.clone()).unwrap().split(' ').next().unwrap().parse::<usize>().unwrap(), r.len());
-    // the record length is self-describing at every digit boundary
-    for n in [1usize, 5, 6, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 990, 991, 992, 993, 994] {
-        let r = paxRecord("k", &"v".repeat(n));
-        let text = String::from_utf8(r.clone()).unwrap();
-        assert_eq!(text.split(' ').next().unwrap().parse::<usize>().unwrap(), r.len(), "n={n}");
-    }
-    let mut out = Vec::new();
-    tarAppend(&mut out, "a/b.txt", b"hello", 0, &[("minio.versionId".into(), "v1".into())]);
-    assert_eq!(out.len() % 512, 0);
-    assert_eq!(&out[257..262], b"ustar");
-    // names over 100 bytes travel as PAX path records
-    let mut long = Vec::new();
-    tarAppend(&mut long, &"n".repeat(150), b"", 5, &[]);
-    assert_eq!(long[156], b'x');
-    // octal fields truncate to the field width, header sizes of 8 GiB and more use the PAX size record
-    let h = tarHeader("big", 1 << 33, -5, b'0');
-    assert_eq!(&h[124..135], b"00000000000");
-    assert_eq!(&h[136..147], b"00000000000", "negative mtime clamps to zero");
-    let mut f = [0u8; 4];
-    octal(&mut f, 0o7777);
-    assert_eq!(&f, b"777\0");
-    let mut g = [0xffu8; 6];
-    octal(&mut g, 0o12);
-    assert_eq!(&g, b"00012\0");
-    let mut padded = Vec::new();
-    pad512(&mut padded, 512);
-    assert!(padded.is_empty());
-    pad512(&mut padded, 1);
-    assert_eq!(padded.len(), 511);
-}
-
-#[test]
-fn snowball_content_readers() {
-    assert!(contentReader(&42u8, None).is_none());
-    assert!(contentReader(&String::from("s"), None).is_some());
-    assert!(contentReader(&std::io::Cursor::new(vec![1u8]), None).is_some());
-    assert!(contentReader(&bytes::Bytes::from_static(b"b"), None).is_some());
-    assert!(contentReader(&vec![1u8], None).is_some());
-}
-
-#[test]
 fn part_number_and_kms_header_helpers() {
     assert!(checkPartNumber(1).is_ok() && checkPartNumber(10000).is_ok());
     let e = checkPartNumber(10001).unwrap_err();
@@ -380,18 +333,6 @@ fn helper_thread_panics_become_errors() {
     let e = onHelperThread(Box::new(|| std::panic::panic_any(42u8))).unwrap_err();
     assert!(e.to_string().contains("non-string panic payload"), "{}", e);
     assert_eq!(onHelperThread(Box::new(|| Err(anyhow::anyhow!("job error")))).unwrap_err().to_string(), "job error");
-}
-
-#[test]
-fn pax_records_cover_long_names_and_huge_entries() {
-    let own = vec![("k".to_string(), "v".to_string())];
-    assert_eq!(paxRecordsFor("short", 1, &own), own);
-    assert!(paxRecordsFor("short", 1, &[]).is_empty());
-    let long = "n".repeat(101);
-    assert_eq!(paxRecordsFor(&long, 1, &[]), vec![("path".to_string(), long.clone())]);
-    let huge = paxRecordsFor("short", 1 << 33, &[]);
-    assert_eq!(huge, vec![("size".to_string(), (1u64 << 33).to_string())]);
-    assert_eq!(paxRecordsFor("short", (1 << 33) - 1, &[]).len(), 0);
 }
 
 #[test]
