@@ -1450,9 +1450,6 @@ impl ClientInner {
                 if opts.MaxKeys > 0 {
                     meta = meta.q("max-keys", &opts.MaxKeys.to_string());
                 }
-                if opts.WithMetadata {
-                    meta = meta.q("metadata", "true");
-                }
             } else if opts.UseV1 {
                 meta = meta.q("prefix", &opts.Prefix).q("delimiter", delimiter).q("encoding-type", "url");
                 if keyMarker != "" {
@@ -1471,9 +1468,6 @@ impl ClientInner {
                 }
                 if opts.MaxKeys > 0 {
                     meta = meta.q("max-keys", &opts.MaxKeys.to_string());
-                }
-                if opts.WithMetadata {
-                    meta = meta.q("metadata", "true");
                 }
             }
             first = false;

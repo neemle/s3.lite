@@ -192,7 +192,7 @@ impl BatchJobReplicateV1 {
                         let mut prefixObjInfoCh = c.ListObjects(
                             &ctx,
                             &r.Source.Bucket,
-                            s3c::ListObjectsOptions { Prefix: prefix, WithVersions: srvSrc, Recursive: true, WithMetadata: true, ..Default::default() },
+                            s3c::ListObjectsOptions { Prefix: prefix, WithVersions: srvSrc, Recursive: true, ..Default::default() },
                         );
                         while let Some(obj) = prefixObjInfoCh.recv().await {
                             if objInfoTx.send(obj).await.is_err() {

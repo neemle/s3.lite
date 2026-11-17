@@ -52,10 +52,10 @@ async fn non_recursive_listing_returns_common_prefixes() {
     let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions::default())).await;
     assert_eq!(keys(&got), ["a.txt", "e.txt", "space key.txt", "dir/", "z/"], "objects first, then the common prefixes");
     assert_eq!(s3.fake.last().q("delimiter"), Some("/"));
-    let sub = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { Prefix: "dir/".into(), MaxKeys: 10, WithMetadata: true, ..Default::default() })).await;
+    let sub = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { Prefix: "dir/".into(), MaxKeys: 10, ..Default::default() })).await;
     assert_eq!(keys(&sub), ["dir/b.txt", "dir/c.txt", "dir/sub/"]);
     let r = s3.fake.last();
-    assert_eq!((r.q("prefix"), r.q("max-keys"), r.q("metadata")), (Some("dir/"), Some("10"), Some("true")));
+    assert_eq!((r.q("prefix"), r.q("max-keys"), r.q("metadata")), (Some("dir/"), Some("10"), None), "no extension flag is sent");
     // start-after only on the first request
     let after = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { Recursive: true, StartAfter: "dir/c.txt".into(), ..Default::default() })).await;
     assert_eq!(keys(&after), ["dir/sub/d.txt", "e.txt", "space key.txt", "z/"]);
@@ -82,7 +82,7 @@ async fn versioned_listing_marks_delete_markers_and_prefixes() {
     let last = "<ListVersionsResult><IsTruncated>false</IsTruncated><Version><Key>k3</Key><VersionId>v3</VersionId></Version></ListVersionsResult>";
     let fake = Fake::start(move |r| if r.q("key-marker").is_some() { Resp::xml(200, last) } else { Resp::xml(200, body) }).await;
     let c = client(&fake);
-    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { WithVersions: true, WithMetadata: true, MaxKeys: 5, Recursive: true, ..Default::default() })).await;
+    let got = collect(c.ListObjects(&(), "bucket", ListObjectsOptions { WithVersions: true, MaxKeys: 5, Recursive: true, ..Default::default() })).await;
     assert_eq!(keys(&got), ["k1", "k1", "p/", "k3"]);
     assert_eq!((got[0].VersionID.as_str(), got[0].IsLatest, got[0].IsDeleteMarker), ("v1", true, false));
     assert_eq!(got[0].UserMetadata.get("X-Amz-Meta-A").map(String::as_str), Some("b"));
@@ -90,7 +90,7 @@ async fn versioned_listing_marks_delete_markers_and_prefixes() {
     assert_eq!(got[0].ChecksumSHA256, "c");
     assert!(got[1].IsDeleteMarker);
     let reqs = fake.requests();
-    assert!(reqs[0].has_query("versions") && reqs[0].q("max-keys") == Some("5") && reqs[0].q("metadata") == Some("true"));
+    assert!(reqs[0].has_query("versions") && reqs[0].q("max-keys") == Some("5") && reqs[0].q("metadata").is_none());
     assert_eq!((reqs[1].q("key-marker"), reqs[1].q("version-id-marker")), (Some("k2"), Some("vm")));
     // truncated without markers stops instead of looping
     let stuck = constant(Resp::xml(200, "<ListVersionsResult><IsTruncated>true</IsTruncated><Version><Key>a</Key></Version></ListVersionsResult>")).await;

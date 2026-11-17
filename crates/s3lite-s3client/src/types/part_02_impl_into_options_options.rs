@@ -377,8 +377,6 @@ pub struct RemoveObjectError {
 pub struct ListObjectsOptions {
     // Include objects versions in the listing
     pub WithVersions: bool,
-    // Include objects metadata in the listing
-    pub WithMetadata: bool,
     // Only list objects with the prefix
     pub Prefix: String,
     // Ignore '/' delimiter
