@@ -79,7 +79,7 @@ pub async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectIn
         }
         let keys: Vec<String> = userDefined.keys().cloned().collect();
         for k in keys {
-            if k.eq_ignore_ascii_case(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationReset)) {
+            if k.eq_ignore_ascii_case(&format!("{ReservedMetadataPrefixLower}{ReplicationReset}")) {
                 let v = userDefined.remove(&k).unwrap();
                 userDefined.insert(targetResetHeader(&roleArn), v);
             }

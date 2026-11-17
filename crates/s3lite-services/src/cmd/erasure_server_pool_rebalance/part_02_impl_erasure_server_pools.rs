@@ -90,15 +90,15 @@ impl erasureServerPools {
                             match &rebalErr {
                                 Some(e) if s3lite_ctx::is_canceled(e) => {
                                     status = rebalStopped;
-                                    traceMsg = format!("stopped at {}", now);
+                                    traceMsg = format!("stopped at {now}");
                                 }
                                 None => {
                                     status = rebalCompleted;
-                                    traceMsg = format!("completed at {}", now);
+                                    traceMsg = format!("completed at {now}");
                                 }
                                 Some(e) => {
                                     status = rebalFailed;
-                                    traceMsg = format!("stopped at {} with err: {}", now, e);
+                                    traceMsg = format!("stopped at {now} with err: {e}");
                                 }
                             }
 

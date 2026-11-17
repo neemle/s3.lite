@@ -72,7 +72,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
     let (poolIdx, setIdx) = (endpoint.PoolIdx, endpoint.SetIdx);
     let disk = getStorageViaEndpoint(&z.deps.drives, &endpoint);
     if disk.is_none() {
-        return Err(anyhow!("Unexpected error disk must be initialized by now after formatting: {}", endpoint));
+        return Err(anyhow!("Unexpected error disk must be initialized by now after formatting: {endpoint}"));
     }
     let disk = disk.unwrap();
 
@@ -87,7 +87,7 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
     }
 
     // Prevent parallel erasure set healing
-    let locker = z.NewNSLock(z.sys().meta(), &format!("new-drive-healing/{}/{}", poolIdx, setIdx));
+    let locker = z.NewNSLock(z.sys().meta(), &format!("new-drive-healing/{poolIdx}/{setIdx}"));
     let lkctx = match locker.GetLock(ctx, &z.deps.heal.new_disk_healing_timeout).await {
         Ok(l) => l,
         Err(err) => {
@@ -108,12 +108,12 @@ pub async fn healFreshDisk(ctx: &Ctx, z: &erasureServerPools, endpoint: Endpoint
             if err.chain().any(|e| e.to_string() == StorageError::FileNotFound.to_string()) {
                 return Ok(());
             }
-            healingLogIf(ctx, anyhow!("Unable to load healing tracker on '{}': {}, re-initializing..", disk, err), &[]);
+            healingLogIf(ctx, anyhow!("Unable to load healing tracker on '{disk}': {err}, re-initializing.."), &[]);
             initHealingTracker(disk.clone(), &mustGetUUID(), z.sys())
         }
     };
 
-    healingLogEvent(ctx, &format!("Healing drive '{}' - 'mc admin heal alias/ --verbose' to check the current status.", endpoint), &[]);
+    healingLogEvent(ctx, &format!("Healing drive '{endpoint}' - 'mc admin heal alias/ --verbose' to check the current status."), &[]);
 
     let mut buckets = z.ListBuckets(ctx, BucketOptions::default()).await.unwrap_or_default();
     // Buckets data are dispersed in multiple pools/sets, make

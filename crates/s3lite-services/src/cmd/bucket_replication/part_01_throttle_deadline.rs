@@ -159,7 +159,7 @@ pub async fn checkRemoteEndpoint(app: &'static AppState, ctx: &Ctx, epURL: &url:
     let reqURL = url::URL {
         Scheme: epURL.Scheme.clone(),
         Host: epURL.Host.clone(),
-        Path: format!("{}{}", healthCheckPathPrefix, healthCheckReadinessPath),
+        Path: format!("{healthCheckPathPrefix}{healthCheckReadinessPath}"),
         ..Default::default()
     };
 

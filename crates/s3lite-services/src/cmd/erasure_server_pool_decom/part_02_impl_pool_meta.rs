@@ -133,11 +133,11 @@ impl poolMeta {
         let format = u16::from_le_bytes([data[0], data[1]]);
         match format {
             poolMetaFormat => {}
-            _ => return Err(poolMetaCorrupt(format!("poolMeta: unknown format: {}", format)).into()),
+            _ => return Err(poolMetaCorrupt(format!("poolMeta: unknown format: {format}")).into()),
         }
         let version = u16::from_le_bytes([data[2], data[3]]);
         if version as i32 != poolMetaVersion {
-            return Err(poolMetaCorrupt(format!("poolMeta: unknown version: {}", version)).into());
+            return Err(poolMetaCorrupt(format!("poolMeta: unknown version: {version}")).into());
         }
 
         // OK, parse data.
@@ -200,7 +200,7 @@ impl poolMeta {
         for (i, eset) in pools.iter().enumerate() {
             if let Err(err) = saveConfig(ctx, eset.as_ref(), poolMetaName, &buf).await {
                 if !s3lite_ctx::is_canceled(&err) {
-                    storageLogIf(ctx, Some(&anyhow!("saving pool.bin for pool index {} failed with: {}", i, err)), &[]);
+                    storageLogIf(ctx, Some(&anyhow!("saving pool.bin for pool index {i} failed with: {err}")), &[]);
                 }
                 return Err(err);
             }
@@ -248,7 +248,7 @@ impl erasureServerPools {
             if s3lite_errkit::find::<_, poolMetaCorrupt>(&err).is_none() {
                 return Err(err);
             }
-            decomLogIf(ctx, Some(&anyhow!("pool.bin is not usable, continuing without decommission state (the file is left untouched): {}", err)), &[]);
+            decomLogIf(ctx, Some(&anyhow!("pool.bin is not usable, continuing without decommission state (the file is left untouched): {err}")), &[]);
             meta = poolMeta::default();
             degraded = true;
         }
@@ -297,12 +297,12 @@ impl erasureServerPools {
                             return;
                         }
                         if configRetriableErrors(Some(&err)) {
-                            decomLogIf(&ctx, Some(&anyhow!("Unable to resume decommission of pools {:?}: {}: retrying..", pools, err)), &[]);
+                            decomLogIf(&ctx, Some(&anyhow!("Unable to resume decommission of pools {pools:?}: {err}: retrying..")), &[]);
                             let jitter = rand::rng().random::<f64>();
                             tokio::time::sleep(Duration::from_secs(1) + Duration::from_secs_f64(jitter * 5.0)).await;
                             continue;
                         }
-                        decomLogIf(&ctx, Some(&anyhow!("Unable to resume decommission of pool {:?}: {}", pools, err)), &[]);
+                        decomLogIf(&ctx, Some(&anyhow!("Unable to resume decommission of pool {pools:?}: {err}")), &[]);
                         return;
                     }
                 }

@@ -58,7 +58,7 @@ pub async fn apply(spec: &BootstrapSpec, root: &str, ports: &dyn BootstrapPorts)
     ports
         .lock()
         .await
-        .map_err(|e| anyhow!("cannot take the cluster lock for the environment bootstrap: {:#}", e))?;
+        .map_err(|e| anyhow!("cannot take the cluster lock for the environment bootstrap: {e:#}"))?;
     let result = apply_locked(spec, root, ports).await;
     ports.unlock().await;
     result
@@ -91,13 +91,13 @@ async fn apply_key(ports: &dyn BootstrapPorts, key: &AccessKeySpec, root: &str) 
     let state = ports
         .key_state(key)
         .await
-        .map_err(|e| anyhow!("cannot look up access key {:?}: {:#}", name, e))?;
+        .map_err(|e| anyhow!("cannot look up access key {name:?}: {e:#}"))?;
     match state {
         KeyState::Absent => {
             ports
                 .create_key(key, root)
                 .await
-                .map_err(|e| anyhow!("cannot create access key {:?}: {:#}", name, e))?;
+                .map_err(|e| anyhow!("cannot create access key {name:?}: {e:#}"))?;
             Ok(ReportItem::KeyCreated(name))
         }
         KeyState::Present { parent, secret_matches } if parent == root => Ok(if secret_matches {
@@ -106,9 +106,7 @@ async fn apply_key(ports: &dyn BootstrapPorts, key: &AccessKeySpec, root: &str) 
             ReportItem::KeyExistsWithOtherSecret(name)
         }),
         KeyState::Present { .. } => Err(anyhow!(
-            "{}: access key {:?} already exists and is not a service account of the root user; refusing to modify it",
-            ENV_ACCESS_KEY,
-            name
+            "{ENV_ACCESS_KEY}: access key {name:?} already exists and is not a service account of the root user; refusing to modify it"
         )),
     }
 }

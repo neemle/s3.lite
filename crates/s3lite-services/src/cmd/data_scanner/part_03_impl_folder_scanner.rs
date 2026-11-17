@@ -50,7 +50,7 @@ impl folderScanner {
                 let mut activeLifeCycle: Option<Arc<lifecycle::Lifecycle>> = None;
                 if f.oldCache.Info.lifeCycle.is_some() && f.oldCache.Info.lifeCycle.as_ref().unwrap().HasActiveRules(&prefix) {
                     if f.dataUsageScannerDebug {
-                        console::Debugf(&format!("{} Prefix {:?} has active rules\n", scannerLogPrefix, prefix));
+                        console::Debugf(&format!("{scannerLogPrefix} Prefix {prefix:?} has active rules\n"));
                     }
                     activeLifeCycle = f.oldCache.Info.lifeCycle.clone();
                 }
@@ -86,7 +86,7 @@ impl folderScanner {
 
                     if isReservedOrInvalidBucket(&bucket, false, &f.svc.rt.sys_dirs()) {
                         if f.dataUsageScannerDebug {
-                            console::Debugf(&format!("{} invalid bucket: {}, entry: {}\n", scannerLogPrefix, bucket, entName));
+                            console::Debugf(&format!("{scannerLogPrefix} invalid bucket: {bucket}, entry: {entName}\n"));
                         }
                         return Err(anyhow::Error::new(StorageError::DoneForNow));
                     }
@@ -515,7 +515,7 @@ impl folderScanner {
                                 let cancel = cancel.clone();
                                 move |errs: &[Option<Error>]| {
                                     if dataUsageScannerDebug {
-                                        console::Debugf(&format!("{} too many errors: {:?}\n", healObjectsPrefix, errs));
+                                        console::Debugf(&format!("{healObjectsPrefix} too many errors: {errs:?}\n"));
                                     }
                                     cancel.cancel();
                                 }
@@ -529,7 +529,7 @@ impl folderScanner {
                     stopFn();
                     if let Err(e) = &err
                         && f.dataUsageScannerDebug && !s3lite_errkit::has(e, &StorageError::FileNotFound) {
-                            console::Debugf(&format!("{} checking returned value {} ({:?})\n", healObjectsPrefix, e, e));
+                            console::Debugf(&format!("{healObjectsPrefix} checking returned value {e} ({e:?})\n"));
                         }
 
                     // Add unless healing returned an error.

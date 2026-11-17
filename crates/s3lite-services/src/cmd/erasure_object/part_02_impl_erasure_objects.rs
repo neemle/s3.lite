@@ -106,7 +106,7 @@ impl erasureObjects {
                     continue;
                 }
                 let checksumInfo = metaArr[index].Erasure.GetChecksumInfo(partNumber as i64);
-                let partPath = pathJoin(&[object, &metaArr[index].DataDir, &format!("part.{}", partNumber)]);
+                let partPath = pathJoin(&[object, &metaArr[index].DataDir, &format!("part.{partNumber}")]);
                 readers[index] = Some(Arc::new(tokio::sync::Mutex::new(newBitrotReader(disk.clone(), metaArr[index].Data.clone().unwrap_or_default(), bucket, &partPath, tillOffset,
                     checksumInfo.Algorithm, checksumInfo.Hash, erasure.ShardSize()))));
 
@@ -250,7 +250,7 @@ impl erasureObjects {
         tags.insert("set".to_string(), self.setIndex.to_string());
         tags.insert("pool".to_string(), self.poolIndex.to_string());
         tags.insert("merrs".to_string(), joinErrs(errs));
-        tags.insert("derrs".to_string(), format!("{:?}", dataErrsByPart));
+        tags.insert("derrs".to_string(), format!("{dataErrsByPart:?}"));
         if m.IsValid() {
             tags.insert("sz".to_string(), m.Size.to_string());
             tags.insert("mt".to_string(), m.ModTime.to_iso8601_basic());
@@ -285,7 +285,7 @@ impl erasureObjects {
         // TODO(port): runtime.Caller(1) has no direct equivalent
         let (file, line, cok) = ("", 0, false);
         if cok {
-            tags.insert("caller".to_string(), format!("{}:{}", file, line));
+            tags.insert("caller".to_string(), format!("{file}:{line}"));
         }
 
         // defer auditDanglingObjectDeletion(...) is emulated at the end of the function (tags is mutated below).
@@ -318,7 +318,7 @@ impl erasureObjects {
             } else {
                 errStr = "<nil>".to_string();
             }
-            tags.insert(format!("ddisk-{}", index), errStr);
+            tags.insert(format!("ddisk-{index}"), errStr);
         }
 
         auditDanglingObjectDeletion(bucket, object, &m.VersionID, &tags);

@@ -220,7 +220,7 @@ impl BatchJobPool {
                 incomplete = true;
                 continue;
             }
-            if result.Item.Name.starts_with(&format!("{}{}", batchJobReportsPrefix, slashSeparator)) {
+            if result.Item.Name.starts_with(&format!("{batchJobReportsPrefix}{slashSeparator}")) {
                 continue;
             }
             // ignore batch-replicate.bin and batch-rotate.bin entries

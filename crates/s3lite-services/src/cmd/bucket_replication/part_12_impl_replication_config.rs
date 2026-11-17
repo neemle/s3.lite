@@ -174,7 +174,7 @@ impl replicationResyncer {
                         }
                         if updt {
                             match saveResyncStatus(ctx, bucket, brs, objectAPI.clone()).await { Err(err) => {
-                                replLogIf(ctx, anyhow!("could not save resync metadata to drive for {} - {}", bucket, err), &[]);
+                                replLogIf(ctx, anyhow!("could not save resync metadata to drive for {bucket} - {err}"), &[]);
                             } _ => {
                                 lastResyncStatusSave.insert(bucket.clone(), brs.LastUpdate);
                             }}

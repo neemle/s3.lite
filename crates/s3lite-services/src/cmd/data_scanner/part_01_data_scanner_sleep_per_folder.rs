@@ -235,7 +235,7 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
                     tmp = cycleInfo.MarshalMsg(tmp).unwrap_or_default();
                     let serr = saveConfig(&ctx, &objAPI, dataUsageBloomNamePath, &tmp).await;
                     if let Err(serr) = serr {
-                        scannerLogIf(&ctx, anyhow!("{}, Object {}", serr, dataUsageBloomNamePath), &[]);
+                        scannerLogIf(&ctx, anyhow!("{serr}, Object {dataUsageBloomNamePath}"), &[]);
                     }
                 }
             }

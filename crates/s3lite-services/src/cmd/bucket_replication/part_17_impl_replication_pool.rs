@@ -171,12 +171,12 @@ impl ReplicationPool {
             let format = u16::from_le_bytes([data[0], data[1]]);
             if format as i32 == mrfMetaFormat {
             } else {
-                return Err(anyhow!("replication mrf: unknown format: {}", format));
+                return Err(anyhow!("replication mrf: unknown format: {format}"));
             }
             let version = u16::from_le_bytes([data[2], data[3]]);
             if version as i32 == mrfMetaVersion {
             } else {
-                return Err(anyhow!("replication mrf: unknown version: {}", version));
+                return Err(anyhow!("replication mrf: unknown version: {version}"));
             }
 
             // OK, parse data.

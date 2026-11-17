@@ -190,7 +190,7 @@ fn parse_flags(flags: Option<&str>) -> Result<(bool, bool), String> {
                 object_lock = true;
                 versioning = true;
             }
-            other => return Err(format!("unknown flag {:?} ({})", other, FLAGS_HELP)),
+            other => return Err(format!("unknown flag {other:?} ({FLAGS_HELP})")),
         }
     }
     Ok((versioning, object_lock))
@@ -228,8 +228,7 @@ fn parse_access_key(ak: Option<String>, sk: Option<String>, errs: &mut Vec<SpecE
 fn check_access_key(ak: &str, errs: &mut Vec<SpecError>) {
     if ak.len() < ACCESS_KEY_MIN || ak.len() > ACCESS_KEY_MAX {
         let msg = format!(
-            "length must be between {} and {} characters",
-            ACCESS_KEY_MIN, ACCESS_KEY_MAX
+            "length must be between {ACCESS_KEY_MIN} and {ACCESS_KEY_MAX} characters"
         );
         errs.push(SpecError::new(ENV_ACCESS_KEY, &msg));
     }
@@ -240,7 +239,7 @@ fn check_access_key(ak: &str, errs: &mut Vec<SpecError>) {
 
 fn check_secret_key(sk: &str, errs: &mut Vec<SpecError>) {
     if sk.len() < SECRET_KEY_MIN {
-        let msg = format!("must be at least {} characters long", SECRET_KEY_MIN);
+        let msg = format!("must be at least {SECRET_KEY_MIN} characters long");
         errs.push(SpecError::new(ENV_SECRET_KEY, &msg));
     }
 }
@@ -300,7 +299,7 @@ mod tests {
             "a_b",
             "x".repeat(64).as_str(),
         ] {
-            let m = msg(&[(ENV_BUCKETS, &format!("good-one,{}", bad))]);
+            let m = msg(&[(ENV_BUCKETS, &format!("good-one,{bad}"))]);
             assert!(m.starts_with("S3LITE_DEFAULT_BUCKETS: entry 2"), "{bad}: {m}");
             assert!(m.contains("not a valid S3 bucket name"), "{bad}: {m}");
         }
@@ -352,7 +351,7 @@ mod tests {
     #[test]
     fn debug_output_redacts_the_secret() {
         let s = parse(&[(ENV_ACCESS_KEY, "appkey"), (ENV_SECRET_KEY, "hunter2hunter2")]).unwrap();
-        assert!(!format!("{:?}", s).contains("hunter2"));
+        assert!(!format!("{s:?}").contains("hunter2"));
     }
 
     #[test]

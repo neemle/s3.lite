@@ -331,7 +331,7 @@ impl erasureServerPools {
                         }
                         Err(err) => {
                             let setN = units::ordinal(setIdx + 1);
-                            rebalanceLogIf(&ctx, Some(&anyhow!("listing objects from {} set failed with {}", setN, err)), &[&format!("rebalance-listing-failed{}", setN)]);
+                            rebalanceLogIf(&ctx, Some(&anyhow!("listing objects from {setN} set failed with {err}")), &[&format!("rebalance-listing-failed{setN}")]);
                         }
                     }
                     wk2.Give();

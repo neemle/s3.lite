@@ -80,7 +80,7 @@ impl BucketMetadata {
             }
             if let Some(corsErr) = corsErr {
                 b.corsConfig = None;
-                b.corsConfigErr = Some(s3lite_errkit::Shared::new(anyhow!("invalid bucket CORS configuration: {}", corsErr)));
+                b.corsConfigErr = Some(s3lite_errkit::Shared::new(anyhow!("invalid bucket CORS configuration: {corsErr}")));
             } else {
                 b.corsConfig = cfg.map(Arc::new);
             }

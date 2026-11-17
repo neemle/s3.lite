@@ -331,8 +331,8 @@ pub fn replaceObjectLockMetadata(metadata: &mut HashMap<String, String>, state: 
     for key in [
         xhttp::AmzObjectLockMode.to_lowercase(), xhttp::AmzObjectLockRetainUntilDate.to_lowercase(),
         xhttp::AmzObjectLockLegalHold.to_lowercase(),
-        format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp),
-        format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp),
+        format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"),
+        format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"),
     ] {
         // Metadata updates use maps.Copy at the set layer. Empty values also
         // clear a previous value there, including timestamp-only removals.
@@ -348,7 +348,7 @@ pub fn mergedPoolObjectInfo(copies: &[PoolObjInfo]) -> ObjectInfo {
     let mut oi = copies[0].ObjInfo.clone();
     // maps.Clone: oi.UserDefined was cloned above; a nil map becomes an empty one
     replaceObjectLockMetadata(&mut oi.UserDefined, &mergePoolLockState(copies));
-    let tsKey = format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp);
+    let tsKey = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
     for copy in &copies[1..] {
         let ts = copy.ObjInfo.UserDefined.get(&tsKey).cloned().unwrap_or_default();
         let stamp = time_ParseRFC3339Nano(&ts).unwrap_or_else(|_| time_Zero());
@@ -451,7 +451,7 @@ impl erasureServerPools {
             if tags != "" || oi.UserTags != "" {
                 oi.UserDefined.insert(xhttp::AmzObjectTagging.to_string(), tags.clone());
             }
-            let key = format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp);
+            let key = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
             let exists = updatedUserDefined.contains_key(&key);
             if exists || oi.UserDefined.get(&key).is_some_and(|v| v != "") {
                 oi.UserDefined.insert(key.clone(), updatedUserDefined.get(&key).cloned().unwrap_or_default());

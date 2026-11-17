@@ -31,7 +31,7 @@ pub async fn storeDataUsageInBackend(ctx: &CancellationToken, objAPI: Arc<dyn Ob
             }
         };
         if attempts > 10 {
-            let _ = saveConfig(&cctx, &objAPI, &format!("{}.bkp", dataUsageObjNamePath), &dataUsageJSON).await; // Save a backup every 10th update.
+            let _ = saveConfig(&cctx, &objAPI, &format!("{dataUsageObjNamePath}.bkp"), &dataUsageJSON).await; // Save a backup every 10th update.
             attempts = 1;
         }
         if let Err(err) = saveConfig(&cctx, &objAPI, dataUsageObjNamePath, &dataUsageJSON).await {
@@ -75,7 +75,7 @@ pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn
                         let ok = matches!(
                             tokio::time::timeout(
                                 Duration::from_secs(2),
-                                cache.load(&ctx, er.clone(), &format!("{}{}{}", bucket, slashSeparator, dataUsageCacheName))
+                                cache.load(&ctx, er.clone(), &format!("{bucket}{slashSeparator}{dataUsageCacheName}"))
                             )
                             .await,
                             Ok(Ok(_))
@@ -90,7 +90,7 @@ pub async fn loadPrefixUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn
                             let root = root.unwrap();
 
                             for (id, usageInfo) in cache.flattenChildrens(&root) {
-                                let prefix = decodeDirObject(id.strip_prefix(&format!("{}{}", bucket, slashSeparator)).unwrap_or(&id));
+                                let prefix = decodeDirObject(id.strip_prefix(&format!("{bucket}{slashSeparator}")).unwrap_or(&id));
                                 // decodeDirObject to avoid any __XLDIR__ objects
                                 *m.entry(prefix).or_insert(0) += usageInfo.Size as u64;
                             }
@@ -109,7 +109,7 @@ pub async fn loadDataUsageFromBackend(ctx: &CancellationToken, objAPI: Arc<dyn O
     let cctx = Ctx::from(ctx);
     let mut buf = readConfig(&cctx, &objAPI, dataUsageObjNamePath).await;
     if buf.is_err() {
-        buf = readConfig(&cctx, &objAPI, &format!("{}.bkp", dataUsageObjNamePath)).await;
+        buf = readConfig(&cctx, &objAPI, &format!("{dataUsageObjNamePath}.bkp")).await;
         if let Err(err) = &buf {
             if s3lite_errkit::has(err, &ConfigError::NotFound) {
                 return Ok(DataUsageInfo::default());

@@ -241,13 +241,13 @@ impl BucketMetadataSys {
                         meta.BucketTargetsConfigMetaJSON = b;
                     }
                     Err(err) => {
-                        return Err(anyhow!("Error encrypting bucket target metadata {}", err));
+                        return Err(anyhow!("Error encrypting bucket target metadata {err}"));
                     }
                 }
                 meta.BucketTargetsConfigUpdatedAt = updatedAt;
                 meta.BucketTargetsConfigMetaUpdatedAt = updatedAt;
             } else {
-                return Err(anyhow!("Unknown bucket {} metadata update requested {}", bucket, configFile));
+                return Err(anyhow!("Unknown bucket {bucket} metadata update requested {configFile}"));
             }
             self.saveMetadata(&ctx, &objAPI, &mut meta).await?;
             result = bucketMetadataUpdate { meta: meta, updatedAt: updatedAt, changed: true };

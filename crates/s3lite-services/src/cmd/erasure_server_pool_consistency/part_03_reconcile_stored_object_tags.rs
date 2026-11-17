@@ -16,7 +16,7 @@ use super::*;
 // whereas FileInfo.Metadata retains the raw storage key.
 pub fn reconcileStoredObjectTags(metadata: &mut HashMap<String, String>, storedTags: &str, storedTimestamp: impl AsRef<str>) {
     let storedTimestamp: &str = storedTimestamp.as_ref();
-    let key = format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp);
+    let key = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
     let Ok(stamp) = time_ParseRFC3339Nano(storedTimestamp) else {
         return;
     };

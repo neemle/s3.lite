@@ -55,7 +55,7 @@ impl erasureServerPools {
                 }).await {
                     Ok(res) => res,
                     Err(err) => {
-                        return Err(wrapErr(format!("decommissionObject: NewMultipartUpload() {}", err), err));
+                        return Err(wrapErr(format!("decommissionObject: NewMultipartUpload() {err}"), err));
                     }
                 };
                 // defer z.AbortMultipartUpload(ctx, bucket, objInfo.Name, res.UploadID, ObjectOptions{NoAuditLog: true})
@@ -65,7 +65,7 @@ impl erasureServerPools {
                         let hr = match hash::NewReader(ctx, Box::new(rebalanceSrcReader::new(gr, part.Size)), part.Size, "", "", part.ActualSize) {
                             Ok(hr) => Arc::new(hr),
                             Err(err) => {
-                                return Err(anyhow!("decommissionObject: hash.NewReader() {}", err));
+                                return Err(anyhow!("decommissionObject: hash.NewReader() {err}"));
                             }
                         };
                         let partIndex = part.Index.clone();
@@ -82,7 +82,7 @@ impl erasureServerPools {
                             }).await {
                             Ok(pi) => pi,
                             Err(err) => {
-                                return Err(wrapErr(format!("decommissionObject: PutObjectPart() {}", err), err));
+                                return Err(wrapErr(format!("decommissionObject: PutObjectPart() {err}"), err));
                             }
                         };
                         parts[i] = CompletePart {
@@ -104,7 +104,7 @@ impl erasureServerPools {
                         ..Default::default()
                     }).await;
                     match r {
-                        Err(err) => Err(wrapErr(format!("decommissionObject: CompleteMultipartUpload() {}", err), err)),
+                        Err(err) => Err(wrapErr(format!("decommissionObject: CompleteMultipartUpload() {err}"), err)),
                         Ok(_) => Ok(()),
                     }
                 }.await;
@@ -115,7 +115,7 @@ impl erasureServerPools {
             let hr = match hash::NewReader(ctx, Box::new(rebalanceSrcReader::new(gr, -1)), objInfo.Size, "", "", actualSize) {
                 Ok(hr) => Arc::new(hr),
                 Err(err) => {
-                    return Err(anyhow!("decommissionObject: hash.NewReader() {}", err));
+                    return Err(anyhow!("decommissionObject: hash.NewReader() {err}"));
                 }
             };
 
@@ -138,7 +138,7 @@ impl erasureServerPools {
                     ..Default::default()
                 }).await;
             match r {
-                Err(err) => Err(wrapErr(format!("decommissionObject: PutObject() {}", err), err)),
+                Err(err) => Err(wrapErr(format!("decommissionObject: PutObject() {err}"), err)),
                 Ok(_) => Ok(()),
             }
         }.await;

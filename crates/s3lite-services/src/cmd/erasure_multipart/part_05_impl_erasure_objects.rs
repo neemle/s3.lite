@@ -103,7 +103,7 @@ impl erasureObjects {
         result.Parts = Vec::with_capacity(partNums.len());
         let mut partMetaPaths: Vec<String> = vec![String::new(); partNums.len()];
         for (i, part) in partNums.iter().enumerate() {
-            partMetaPaths[i] = pathJoin(&[&partPath, &format!("part.{}.meta", part)]);
+            partMetaPaths[i] = pathJoin(&[&partPath, &format!("part.{part}.meta")]);
         }
 
         // Read parts in quorum

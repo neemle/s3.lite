@@ -65,7 +65,7 @@ impl erasureServerPools {
             let copies = self.metadataPoolInfos(ctx, dstBucket, dstObject, dstOpts.clone()).await?;
             let stored = mergedPoolObjectInfo(&copies);
             reconcileStoredObjectLock(&mut srcInfo.UserDefined, storedObjectLockState(&stored.UserDefined));
-            reconcileStoredObjectTags(&mut srcInfo.UserDefined, &stored.UserTags, stored.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp)).cloned().unwrap_or_default());
+            reconcileStoredObjectTags(&mut srcInfo.UserDefined, &stored.UserTags, stored.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}")).cloned().unwrap_or_default());
             dstOpts.replicaObjectInfo = Some(method_value!(self.arc(), replicaObjectInfo, (ctx, bucket, object, opts), (&ctx, &bucket, &object, opts)));
             let idx = poolIdx;
             let oi = self.serverPools[idx as usize].CopyObject(ctx, srcBucket, srcObject, dstBucket, dstObject, srcInfo, srcOpts, dstOpts).await;
@@ -213,7 +213,7 @@ impl erasureServerPools {
         if let Some(e) = &err
             && !s3lite_errkit::is_stream_end(e) {
                 if !isErrBucketNotFound(e) {
-                    storageLogOnceIf(ctx, Some(e), &format!("erasure-list-objects-path-{}", bucket), &[]);
+                    storageLogOnceIf(ctx, Some(e), &format!("erasure-list-objects-path-{bucket}"), &[]);
                 }
                 return Err(toObjectErr(err.unwrap(), &[bucket]));
             }

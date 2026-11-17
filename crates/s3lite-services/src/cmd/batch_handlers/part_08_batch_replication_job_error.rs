@@ -83,7 +83,7 @@ impl BatchJobReplicateV1 {
                 if isErrBucketNotFound(&err) {
                     return Err(batchReplicationJobError {
                         Code: "NoSuchSourceBucket".to_string(),
-                        Description: format!("The specified bucket {} does not exist", localBkt),
+                        Description: format!("The specified bucket {localBkt} does not exist"),
                         HTTPStatusCode: http::StatusNotFound as i64,
                         ..Default::default()
                     }
@@ -156,7 +156,7 @@ impl BatchJobReplicateV1 {
                 ..Default::default()
             },
         )?;
-        c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
+        c.SetAppInfo(&format!("s3lite-{batchJobPrefix}"), &format!("{} {}", r.APIVersion, job.ID));
 
         let vcfg = match c.GetBucketVersioning(ctx, &remoteBkt).await {
             Ok(v) => v,

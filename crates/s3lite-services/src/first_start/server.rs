@@ -35,10 +35,10 @@ fn process_env(key: &str) -> Option<String> {
 pub fn spec_from_process_env(root_access_key: &str) -> Option<BootstrapSpec> {
     let spec = match parse_env(&process_env) {
         Ok(s) => s,
-        Err(errs) => fatal_start(&anyhow!("{}", errs)),
+        Err(errs) => fatal_start(&anyhow!("{errs}")),
     };
     if let Err(e) = spec.check_against_root(root_access_key) {
-        fatal_start(&anyhow!("{}", e));
+        fatal_start(&anyhow!("{e}"));
     }
     (!spec.is_empty()).then_some(spec)
 }

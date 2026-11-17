@@ -76,7 +76,7 @@ pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Reques
     let vid = r.Form.Get(xhttp::VersionID).trim().to_string();
     if vid != "" && vid != nullVersionID {
         if let Err(err) = uuid::Uuid::parse_str(&vid) {
-            s3LogIf(ctx, Err::<(), Error>(anyhow!("{}", err)), &[]);
+            s3LogIf(ctx, Err::<(), Error>(anyhow!("{err}")), &[]);
             return Err(anyhow::Error::new(InvalidVersionID {
                 Bucket: bucket.to_string(),
                 Object: object.to_string(),

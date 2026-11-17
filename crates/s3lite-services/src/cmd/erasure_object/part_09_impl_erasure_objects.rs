@@ -187,7 +187,7 @@ impl erasureObjects {
 
             fi.Metadata.insert(xhttp::AmzObjectTagging.to_string(), tags.to_string());
             fi.ReplicationState = opts.PutReplicationState();
-            let tsKey = format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp);
+            let tsKey = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
             let stamp = monotonicMetadataTimestamp(&opts.UserDefined.get(&tsKey).cloned().unwrap_or_default(), &fi.Metadata.get(&tsKey).cloned().unwrap_or_default());
             fi.Metadata.extend(opts.UserDefined.clone().into_iter());
             if stamp != "" {
@@ -334,7 +334,7 @@ impl erasureObjects {
             let werr = match writer.await {
                 Ok(Err(e)) => Some(e),
                 Ok(Ok(())) => None,
-                Err(e) => Some(anyhow!("{}", e)),
+                Err(e) => Some(anyhow!("{e}")),
             };
             // Go: pw.CloseWithError(err) hands the read error to the tier PUT; the in-memory stream of the port only
             // reports EOF, so the writer error (the cause) wins over the resulting short-read error of the PUT.

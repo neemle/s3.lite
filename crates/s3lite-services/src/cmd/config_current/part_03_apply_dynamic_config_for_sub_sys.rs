@@ -85,7 +85,7 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
     }
     let subSystemValue: Vec<&str> = subSys.splitn(2, config::SubSystemSeparator).collect();
     if subSystemValue.len() == 0 {
-        return Err(config::Errorf(&format!("invalid number of arguments {}", subSys)));
+        return Err(config::Errorf(&format!("invalid number of arguments {subSys}")));
     }
 
     let subSys = subSystemValue[0];
@@ -95,7 +95,7 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
         None => match config::HelpDeprecatedSubSysMap.read().get(subSys).cloned() {
             Some(h) => h,
             None => {
-                return Err(config::Errorf(&format!("unknown sub-system {}", subSys)));
+                return Err(config::Errorf(&format!("unknown sub-system {subSys}")));
             }
         },
     };
@@ -125,7 +125,7 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
         }
         help.0.push(config::HelpKV {
             Key: key,
-            Description: format!("enable {} target, default is 'off'", subSys),
+            Description: format!("enable {subSys} target, default is 'off'"),
             Optional: false,
             Type: "on|off".to_string(),
             ..Default::default()

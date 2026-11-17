@@ -147,7 +147,7 @@ impl BatchJobReplicateV1 {
             },
         )?);
 
-        c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
+        c.SetAppInfo(&format!("s3lite-{batchJobPrefix}"), &format!("{} {}", r.APIVersion, job.ID));
 
         let job = Arc::new(job);
         let mut retry = false;
@@ -388,7 +388,7 @@ impl BatchJobReplicateV1 {
                 let e = ri.get().updateAfter(&GlobalContext, api, Duration::from_secs(0), &job).await.err();
                 batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
                 if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
-                    batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {}", err)), &format!("{}notify", job.ID), &[]);
+                    batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.ID), &[]);
                 }
                 return Ok(());
             }
@@ -410,7 +410,7 @@ impl BatchJobReplicateV1 {
             batchLogOnceIf(&ctx, e.as_ref(), &format!("{}updateAfter3", job.ID), &[]);
 
             if let Err(err) = r.Notify(&ctx, ri.get()).await {
-                batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {}", err)), &format!("{}notify", job.ID), &[]);
+                batchLogOnceIf(&ctx, Some(&anyhow!("unable to notify {err}")), &format!("{}notify", job.ID), &[]);
             }
 
             cancelCause.cancel_with_cause(None);

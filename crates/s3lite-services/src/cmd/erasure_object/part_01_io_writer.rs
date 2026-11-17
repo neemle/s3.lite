@@ -165,7 +165,7 @@ impl erasureObjects {
                     stored = replicaStoredObjectInfo(&GlobalContext, &wrapped, dstBucket, dstObject, &dstOpts.VersionID).await?;
                 }
                 reconcileStoredObjectLock(&mut srcInfo.UserDefined, storedObjectLockState(&stored.UserDefined));
-                reconcileStoredObjectTags(&mut srcInfo.UserDefined, &stored.UserTags, stored.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp)).cloned().unwrap_or_default());
+                reconcileStoredObjectTags(&mut srcInfo.UserDefined, &stored.UserTags, stored.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}")).cloned().unwrap_or_default());
             }
 
             filterOnlineDisksInplace(&fi, &metaArr, &mut onlineDisks);

@@ -86,7 +86,7 @@ impl erasureServerPools {
             }
         }
         // Should not happen, but print values just in case.
-        storageLogIf(ctx, Some(&anyhow!("reached end of serverPools (total: {}, atTotal: {}, choose: {})", total, atTotal, choose)), &[]);
+        storageLogIf(ctx, Some(&anyhow!("reached end of serverPools (total: {total}, atTotal: {atTotal}, choose: {choose})")), &[]);
         -1
     }
 

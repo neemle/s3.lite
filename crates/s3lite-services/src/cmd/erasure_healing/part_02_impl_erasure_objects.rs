@@ -340,7 +340,7 @@ impl erasureObjects {
                                 continue;
                             }
                             let checksumInfo = copyPartsMetadata[i].Erasure.GetChecksumInfo(partNumber as i64);
-                            let partPath = pathJoin(&[object, &srcDataDir, &format!("part.{}", partNumber)]);
+                            let partPath = pathJoin(&[object, &srcDataDir, &format!("part.{partNumber}")]);
                             readers[i] = Some(Arc::new(tokio::sync::Mutex::new(newBitrotReader(disk.clone(), copyPartsMetadata[i].Data.clone().unwrap_or_default(), bucket, &partPath, tillOffset, checksumAlgo,
                                 checksumInfo.Hash, erasure.ShardSize()))));
                             prefer[i] = disk.Hostname() == "";
@@ -351,7 +351,7 @@ impl erasureObjects {
                                 continue;
                             }
                             let disk = disk.as_ref().unwrap();
-                            let partPath = pathJoin(&[&tmpID, &dstDataDir, &format!("part.{}", partNumber)]);
+                            let partPath = pathJoin(&[&tmpID, &dstDataDir, &format!("part.{partNumber}")]);
                             if inlineBuffers.len() > 0 {
                                 let mut buf = grid::GetByteBufferCap(erasure.ShardFileSize(latestMeta.Size) as usize + 64);
                                 buf.clear();
@@ -410,7 +410,7 @@ impl erasureObjects {
 
                         // If all disks are having errors, we give up.
                         if disksToHealCount == 0 {
-                            return (result, Some(anyhow!("all drives had write errors, unable to heal {}/{}", bucket, object)));
+                            return (result, Some(anyhow!("all drives had write errors, unable to heal {bucket}/{object}")));
                         }
                     }
                 }

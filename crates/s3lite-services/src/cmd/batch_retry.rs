@@ -99,7 +99,7 @@ impl batchJobInfo {
         saveCtx.cancel();
         if let Err(saveErr) = saveErr {
             // errors.Join(err, saveErr)
-            let joined = anyhow!("{}\n{}", err, saveErr);
+            let joined = anyhow!("{err}\n{saveErr}");
             return Err(batchUnavailable("saving paused job", Some(joined)).unwrap());
         }
         Err(err)

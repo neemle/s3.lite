@@ -189,7 +189,7 @@ impl allHealState {
         for (k, hSeq) in ahs.healSeqMap.iter() {
             if !hSeq.hasEnded() && (HasPrefix(k, &hpath) || HasPrefix(&hpath, k)) {
                 errMsg = "The provided heal sequence path overlaps with an existing ".to_string() +
-                    &format!("heal path: {}", k);
+                    &format!("heal path: {k}");
                 return (Vec::new(), errorCodes.ToAPIErr(ErrHealOverlappingPaths), errMsg);
             }
         }

@@ -193,7 +193,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
 
     let mut attempt = 1;
     loop {
-        let err = bootstrapTrace(&*deps, &format!("poolMeta.Init: loading pool metadata, attempt: {}", attempt), async {
+        let err = bootstrapTrace(&*deps, &format!("poolMeta.Init: loading pool metadata, attempt: {attempt}"), async {
             z.Init(ctx).await // Initializes all pools.
         }).await;
         if let Err(err) = err {
@@ -201,7 +201,7 @@ pub async fn newErasureServerPools(ctx: &Ctx, endpointServerPools: EndpointServe
                 logger::Fatal(&err, "Unable to initialize backend", &[]);
             }
             let retry = Duration::from_secs_f64(rand::random::<f64>() * 5.0);
-            storageLogIf(ctx, Some(&anyhow!("Unable to initialize backend: {}, retrying in {:?}", err, retry)), &[]);
+            storageLogIf(ctx, Some(&anyhow!("Unable to initialize backend: {err}, retrying in {retry:?}")), &[]);
             tokio::time::sleep(retry).await;
             attempt += 1;
             continue;

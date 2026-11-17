@@ -84,7 +84,7 @@ impl erasureObjects {
 
         let mut started = tracker.Started();
         if started.is_zero() || started == *timeSentinel {
-            healingLogIf(ctx, &anyhow!("unexpected tracker healing start time found: {:?}", started), &[]);
+            healingLogIf(ctx, &anyhow!("unexpected tracker healing start time found: {started:?}"), &[]);
             started = Timestamp::default();
         }
 
@@ -103,7 +103,7 @@ impl erasureObjects {
 
             let info = match tracker.disk().unwrap().DiskInfo(ctx, DiskInfoOptions::default()).await {
                 Ok(info) => info,
-                Err(err) => return Err(anyhow!("unable to get disk information before healing it: {}", err)),
+                Err(err) => return Err(anyhow!("unable to get disk information before healing it: {err}")),
             };
 
             let mut numHealers: u64;
@@ -605,7 +605,7 @@ impl erasureObjects {
             // Last sanity check
             let queuedBuckets = tracker.QueuedBuckets();
             if queuedBuckets.len() > 0 {
-                return Err(anyhow!("not all buckets were healed: {:?}", queuedBuckets));
+                return Err(anyhow!("not all buckets were healed: {queuedBuckets:?}"));
             }
 
             Ok(())

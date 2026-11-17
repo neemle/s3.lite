@@ -149,7 +149,7 @@ impl expiryState {
                         }
                         // ignoreNotFoundErr(err) != nil is unreachable here: it was handled above.
                     } else {
-                        bugLogIf(&es.ctx, anyhow!("Invalid work type - {:?}", v), &[]);
+                        bugLogIf(&es.ctx, anyhow!("Invalid work type - {v:?}"), &[]);
                     }
                 }
             }

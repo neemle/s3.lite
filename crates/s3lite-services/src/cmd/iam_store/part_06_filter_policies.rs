@@ -89,14 +89,14 @@ impl IAMStoreSys {
                             continue;
                         }
                     if let Err(e) = err {
-                        return Err(anyhow!("load IAM policy {:?}: {}", name, e));
+                        return Err(anyhow!("load IAM policy {name:?}: {e}"));
                     }
                     match loaded.get(name) {
                         Some(found) => {
                             p = found.clone();
                         }
                         None => {
-                            return Err(anyhow!("load IAM policy {:?} returned no document", name));
+                            return Err(anyhow!("load IAM policy {name:?} returned no document"));
                         }
                     }
                 }

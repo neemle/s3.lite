@@ -145,7 +145,7 @@ impl BatchJobReplicateV1 {
             },
         )?;
 
-        c.SetAppInfo(&format!("s3lite-{}", batchJobPrefix), &format!("{} {}", r.APIVersion, job.ID));
+        c.SetAppInfo(&format!("s3lite-{batchJobPrefix}"), &format!("{} {}", r.APIVersion, job.ID));
         let core = Arc::new(s3c::Core { Client: c.clone() });
 
         let workerSize: i64 = env::Get("_S3LITE_BATCH_REPLICATION_WORKERS", &(std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2).to_string()).parse::<i64>()?;
@@ -215,7 +215,7 @@ impl BatchJobReplicateV1 {
                 if let Some(objErr) = obj.Err {
                     let sc = s3c::ToErrorResponse(&objErr).StatusCode;
                     if sc == http::StatusUnauthorized || sc == http::StatusForbidden {
-                        stop(batchJobAuthzError { reason: format!("source listing denied: {}", objErr) }.into());
+                        stop(batchJobAuthzError { reason: format!("source listing denied: {objErr}") }.into());
                     } else {
                         stop(batchListingError(objErr).unwrap());
                     }
@@ -337,7 +337,7 @@ impl BatchJobReplicateV1 {
                     batchLogIf(&ctx, Some(&e), &[]);
                 }
                 if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
-                    batchLogIf(&ctx, Some(&anyhow!("unable to notify {}", err)), &[]);
+                    batchLogIf(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
                 }
                 return Ok(());
             }
@@ -361,7 +361,7 @@ impl BatchJobReplicateV1 {
             }
 
             if let Err(err) = r.Notify(&ctx, ri.get()).await {
-                batchLogIf(&ctx, Some(&anyhow!("unable to notify {}", err)), &[]);
+                batchLogIf(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
             }
 
             cancelCause.cancel_with_cause(None);

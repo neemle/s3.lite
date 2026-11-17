@@ -72,7 +72,7 @@ impl purgeRecord {
 
 /// purgeRecordPrefix is the system-bucket prefix of the records of one bucket.
 pub fn purgeRecordPrefix(bucket: &str) -> String {
-    format!("{}/{}/{}/", bucketMetaPrefix, bucket, purgedMarkersDir)
+    format!("{bucketMetaPrefix}/{bucket}/{purgedMarkersDir}/")
 }
 
 /// purgeRecordPath is the system-bucket path of the record of one version (the object name is hashed: it can hold

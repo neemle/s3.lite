@@ -40,7 +40,7 @@ impl erasureServerPools {
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !opts.NoLock {
             // Lock the bucket name before creating.
-            let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{}.lck", bucket)]);
+            let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
             let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
             ctx = lkctx.Context();
             lock = Some((lk, lkctx)); // defer lk.Unlock(lkctx)
@@ -66,7 +66,7 @@ impl erasureServerPools {
             let verify: Result<()> = async {
                 let err = self.Walk(ctx, bucket, "", results, WalkOptions { Limit: 1, ..Default::default() }).await;
                 if let Err(err) = err {
-                    s3LogIf(ctx, Some(&anyhow!("unable to verify if the bucket {} is empty: {}", bucket, err)), &[]);
+                    s3LogIf(ctx, Some(&anyhow!("unable to verify if the bucket {bucket} is empty: {err}")), &[]);
                     return Err(toObjectErr(err, &[bucket]));
                 }
 
@@ -77,7 +77,7 @@ impl erasureServerPools {
                     r = resultsRx.recv() => {
                         if let Some(r) = r {
                             if let Some(rerr) = r.Err {
-                                s3LogIf(ctx, Some(&anyhow!("unable to verify if the bucket {} is empty: {}", bucket, rerr)), &[]);
+                                s3LogIf(ctx, Some(&anyhow!("unable to verify if the bucket {bucket} is empty: {rerr}")), &[]);
                                 return Err(toObjectErr(rerr, &[bucket]));
                             }
                             return Err(toObjectErr(anyhow::Error::new(StorageError::VolumeNotEmpty), &[bucket]));

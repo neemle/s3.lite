@@ -102,7 +102,7 @@ impl erasureObjects {
                 match gres {
                     Ok(curr) => {
                         reconcileStoredObjectLock(&mut fi.Metadata, storedObjectLockState(&curr.UserDefined));
-                        reconcileStoredObjectTags(&mut fi.Metadata, &curr.UserTags, curr.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp)).cloned().unwrap_or_default());
+                        reconcileStoredObjectTags(&mut fi.Metadata, &curr.UserTags, curr.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}")).cloned().unwrap_or_default());
                     }
                     Err(gerr) if isErrVersionNotFound(&gerr) || isErrObjectNotFound(&gerr) => {
                         // No existing version to order against: keep the upload's own accepted
@@ -407,12 +407,12 @@ impl erasureObjects {
 
             // Save the consolidated actual size.
             if opts.ReplicationRequest {
-                let v = opts.UserDefined.get(&format!("{}Actual-Object-Size", ReservedMetadataPrefix)).cloned().unwrap_or_default();
+                let v = opts.UserDefined.get(&format!("{ReservedMetadataPrefix}Actual-Object-Size")).cloned().unwrap_or_default();
                 if v != "" {
-                    fi.Metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), v);
+                    fi.Metadata.insert(format!("{ReservedMetadataPrefix}actual-size"), v);
                 }
             } else {
-                fi.Metadata.insert(format!("{}actual-size", ReservedMetadataPrefix), objectActualSize.to_string());
+                fi.Metadata.insert(format!("{ReservedMetadataPrefix}actual-size"), objectActualSize.to_string());
             }
 
             if opts.DataMovement {

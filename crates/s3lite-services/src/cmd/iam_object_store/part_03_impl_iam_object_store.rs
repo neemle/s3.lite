@@ -41,7 +41,7 @@ impl IAMObjectStore {
             let (userMP, err) = iamOS.loadMappedPolicyInternal(ctx, &userName, userType, isGroup).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return (index, userMP, Some(err.context(format!("unable to load the user policy map `{}`", userName))));
+                    return (index, userMP, Some(err.context(format!("unable to load the user policy map `{userName}`"))));
                 }
             (index, userMP, None)
         })).await;

@@ -44,7 +44,7 @@ impl erasureServerPools {
             if let Some(e) = &err
                 && !s3lite_errkit::is_stream_end(e) {
                     if !isErrBucketNotFound(e) {
-                        storageLogOnceIf(&ctx, Some(e), &format!("erasure-list-objects-path-{}", bucket), &[]);
+                        storageLogOnceIf(&ctx, Some(e), &format!("erasure-list-objects-path-{bucket}"), &[]);
                     }
                     return Err(toObjectErr(err.unwrap(), &[bucket]));
                 }

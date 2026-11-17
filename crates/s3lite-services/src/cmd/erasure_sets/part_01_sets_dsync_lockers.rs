@@ -157,7 +157,7 @@ pub fn findDiskIndexByDiskID(refFormat: &formatErasureV3, diskID: &str) -> Resul
         return Err(StorageError::DiskNotFound.into());
     }
     if diskID == offlineDiskUUID {
-        return Err(anyhow!("DriveID: {} is offline", diskID));
+        return Err(anyhow!("DriveID: {diskID} is offline"));
     }
     for i in 0..refFormat.Erasure.Sets.len() {
         let mut j = 0;
@@ -169,7 +169,7 @@ pub fn findDiskIndexByDiskID(refFormat: &formatErasureV3, diskID: &str) -> Resul
         }
     }
 
-    Err(anyhow!("DriveID: {} not found", diskID))
+    Err(anyhow!("DriveID: {diskID} not found"))
 }
 
 // findDiskIndex - returns the i,j'th position of the input `format` against the reference

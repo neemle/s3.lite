@@ -159,7 +159,7 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                 Ok(v) => v,
                 Err(err) => {
                     rinfo.ReplicationStatus = replication::Failed.clone();
-                    replLogIf(ctx, anyhow!("failure setting options for replication bucket:{} err:{}", bucket, err), &[]);
+                    replLogIf(ctx, anyhow!("failure setting options for replication bucket:{bucket} err:{err}"), &[]);
                     rinfo.Err = Some(Arc::new(err));
                     sendEventTo(app, eventArgs {
                         EventName: event::ObjectReplicationNotTracked,

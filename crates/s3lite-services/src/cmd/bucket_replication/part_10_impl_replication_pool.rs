@@ -32,7 +32,7 @@ impl ReplicationPool {
     /// getWorkerCh gets a worker channel deterministically based on bucket and object names.
     /// Must be able to grab read lock from p.
     pub fn getWorkerCh(&self, bucket: &str, object: &str, sz: i64) -> Option<tokio::sync::mpsc::Sender<Box<dyn ReplicationWorkerOperation>>> {
-        let h = xxhash_rust::xxh3::xxh3_64(format!("{}{}", bucket, object).as_bytes());
+        let h = xxhash_rust::xxh3::xxh3_64(format!("{bucket}{object}").as_bytes());
         let _mu = self.mu.read();
         let workers = self.workers.read();
         if workers.len() == 0 {

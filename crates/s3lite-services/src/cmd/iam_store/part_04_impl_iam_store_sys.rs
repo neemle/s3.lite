@@ -170,7 +170,7 @@ impl IAMStoreSys {
                     let err = iamOS.loadGroup(ctx, &group, &mut cache.iamGroupsMap).await;
                     if let Err(e) = &err
                         && !s3lite_errkit::has(e, &IamError::NoSuchGroup) {
-                            return Err(anyhow!("unable to load the group: {}", e));
+                            return Err(anyhow!("unable to load the group: {e}"));
                         }
                     if let Err(e) = &err
                         && s3lite_errkit::has(e, &IamError::NoSuchGroup) {
@@ -187,7 +187,7 @@ impl IAMStoreSys {
                 let err = iamOS.loadMappedPolicy(ctx, group, regUser, true, &cache.iamGroupPolicyMap).await;
                 if let Err(e) = &err
                     && !s3lite_errkit::has(e, &IamError::NoSuchPolicy) {
-                        return Err(anyhow!("unable to load the policy mapping for the group: {}", e));
+                        return Err(anyhow!("unable to load the policy mapping for the group: {e}"));
                     }
                 if let Err(e) = &err
                     && s3lite_errkit::has(e, &IamError::NoSuchPolicy) {

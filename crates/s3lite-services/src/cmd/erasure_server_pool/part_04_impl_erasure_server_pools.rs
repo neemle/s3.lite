@@ -174,7 +174,7 @@ impl erasureServerPools {
 
             if !opts.NoLock {
                 // Lock the bucket name before creating.
-                let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{}.lck", bucket)]);
+                let lk = self.NewNSLock(self.sys().tmp(), &[&format!("{bucket}.lck")]);
                 let lkctx = lk.GetLock(&ctx, &self.deps.operation_timeout).await?;
 
                 ctx = lkctx.Context();

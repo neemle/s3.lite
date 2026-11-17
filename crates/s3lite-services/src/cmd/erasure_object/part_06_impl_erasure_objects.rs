@@ -92,7 +92,7 @@ impl erasureObjects {
                 if opts.ReplicaLockReconcile
                     && let Ok(obj) = &objres {
                         reconcileStoredObjectLock(&mut opts.UserDefined, storedObjectLockState(&obj.UserDefined));
-                        reconcileStoredObjectTags(&mut opts.UserDefined, &obj.UserTags, obj.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp)).cloned().unwrap_or_default());
+                        reconcileStoredObjectTags(&mut opts.UserDefined, &obj.UserTags, obj.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}")).cloned().unwrap_or_default());
                     }
             }
 

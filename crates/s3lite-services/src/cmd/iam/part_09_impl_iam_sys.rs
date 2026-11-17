@@ -64,7 +64,7 @@ impl IAMSys {
             let arn = match arn::Parse(&roleArn) {
                 Ok(a) => a,
                 Err(err) => {
-                    iamLogIf(&GlobalContext, Some(&anyhow!("error parsing role ARN {}: {}", roleArn, err)), &[]);
+                    iamLogIf(&GlobalContext, Some(&anyhow!("error parsing role ARN {roleArn}: {err}")), &[]);
                     return false;
                 }
             };
@@ -153,7 +153,7 @@ impl IAMSys {
             let arn = match arn::Parse(&roleArn) {
                 Ok(a) => a,
                 Err(err) => {
-                    iamLogIf(&GlobalContext, Some(&anyhow!("error parsing role ARN {}: {}", roleArn, err)), &[]);
+                    iamLogIf(&GlobalContext, Some(&anyhow!("error parsing role ARN {roleArn}: {err}")), &[]);
                     return false;
                 }
             };
@@ -163,7 +163,7 @@ impl IAMSys {
             policies = match self.PolicyDBGet(parentUser, &args.Groups).await {
                 Ok(p) => p,
                 Err(err) => {
-                    iamLogIf(&GlobalContext, Some(&anyhow!("error fetching policies on {}: {}", parentUser, err)), &[]);
+                    iamLogIf(&GlobalContext, Some(&anyhow!("error fetching policies on {parentUser}: {err}")), &[]);
                     return false;
                 }
             };

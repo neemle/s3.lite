@@ -273,7 +273,7 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
                         if !s3lite_errkit::has(&lockErr, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
                             return Err(lockErr);
                         }
-                        internalLogOnceIf(ctx, anyhow!("unable to persist bucket metadata migration for {}, using the legacy configuration in memory: {}", bucket, lockErr), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
+                        internalLogOnceIf(ctx, anyhow!("unable to persist bucket metadata migration for {bucket}, using the legacy configuration in memory: {lockErr}"), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
                         b.applyLegacyConfigs(&configs);
                     }
                 }
@@ -302,7 +302,7 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
                 if !s3lite_errkit::has(&lockErr, &BucketMetadataError::BucketMetadataMigrationLockUnavailable) {
                     return Err(lockErr);
                 }
-                internalLogOnceIf(ctx, anyhow!("unable to persist encrypted bucket target metadata for {}, using the existing configuration in memory: {}", bucket, lockErr), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
+                internalLogOnceIf(ctx, anyhow!("unable to persist encrypted bucket target metadata for {bucket}, using the existing configuration in memory: {lockErr}"), &("bucket-metadata-migration-lock-".to_string() + bucket), &[]);
                 return Ok(b);
             }
         }

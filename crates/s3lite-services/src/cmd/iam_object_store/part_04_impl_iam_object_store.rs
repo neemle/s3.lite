@@ -49,7 +49,7 @@ impl IAMObjectStore {
             let (policyDoc, err) = iamOS.loadPolicy(ctx, &policyName).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &IamError::NoSuchPolicy) {
-                    return (index, policyDoc, Some(err.context(format!("unable to load the policy doc `{}`", policyName))));
+                    return (index, policyDoc, Some(err.context(format!("unable to load the policy doc `{policyName}`"))));
                 }
             (index, policyDoc, None)
         })).await;
@@ -324,7 +324,7 @@ impl IAMObjectStore {
         let took = purgeStart.elapsed().as_secs_f64();
         if took > maxDurationSecondsForLog {
             // Log if we took a lot of time to load.
-            logger::Info(&format!("IAM expired STS purge took {:.2}s", took), &[]);
+            logger::Info(&format!("IAM expired STS purge took {took:.2}s"), &[]);
         }
 
         // Store the newly populated map in the iam cache. This takes care of

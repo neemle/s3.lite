@@ -82,7 +82,7 @@ impl BatchJobExpire {
             if let Err(err) = rule.Validate() {
                 return Err(batchExpireJobError {
                     Code: "InvalidArgument".to_string(),
-                    Description: format!("Invalid batch expire rule: {}", err),
+                    Description: format!("Invalid batch expire rule: {err}"),
                     HTTPStatusCode: http::StatusBadRequest as i64,
                 }.into());
             }
@@ -91,7 +91,7 @@ impl BatchJobExpire {
         if let Err(err) = self.Retry.Validate() {
             return Err(batchExpireJobError {
                 Code: "InvalidArgument".to_string(),
-                Description: format!("Invalid batch expire retry configuration: {}", err),
+                Description: format!("Invalid batch expire retry configuration: {err}"),
                 HTTPStatusCode: http::StatusBadRequest as i64,
             }.into());
         }

@@ -162,7 +162,7 @@ impl<'a> ConfigApplier<'a> {
             Err(e) => (String::new(), String::new(), String::new(), Some(e)),
         };
         if let Some(e) = &err {
-            configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {}", e)), &[]);
+            configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {e}")), &[]);
         }
         if err.is_none() && dnsURL != "" {
             bootstrapTraceMsg(self.app, "initialize remote bucket DNS store");
@@ -176,7 +176,7 @@ impl<'a> ConfigApplier<'a> {
                 }
                 Err(e) => {
                     *self.app.cfg.dns_config.write() = None;
-                    configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {}", e)), &[]);
+                    configLogIf(ctx, Some(&anyhow!("Unable to initialize remote webhook DNS config {e}")), &[]);
                 }
             }
         }
@@ -186,7 +186,7 @@ impl<'a> ConfigApplier<'a> {
         let etcdCfg = match etcd::LookupConfig(s.kv(config::EtcdSubSys, config::Default), globalRootCADers()) {
             Ok(c) => c,
             Err(e) => {
-                configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {}", e)), &[]);
+                configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {e}")), &[]);
                 etcd::Config::default()
             }
         };
@@ -198,7 +198,7 @@ impl<'a> ConfigApplier<'a> {
                 }
                 Err(e) => {
                     *self.app.cfg.etcd_client.write() = None;
-                    configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {}", e)), &[]);
+                    configLogIf(ctx, Some(&anyhow!("Unable to initialize etcd config: {e}")), &[]);
                 }
             }
             self.lookup_core_dns(ctx, &etcdCfg).await;
@@ -233,7 +233,7 @@ impl<'a> ConfigApplier<'a> {
             }
             Err(e) => {
                 *cfg.dns_config.write() = None;
-                configLogIf(ctx, Some(&anyhow!("Unable to initialize DNS config for {:?}: {}", domainNames, e)), &[]);
+                configLogIf(ctx, Some(&anyhow!("Unable to initialize DNS config for {domainNames:?}: {e}")), &[]);
             }
         }
     }
@@ -242,7 +242,7 @@ impl<'a> ConfigApplier<'a> {
         let siteCfg = match config::LookupSite(s.kv(config::SiteSubSys, config::Default), s.kv(config::RegionSubSys, config::Default)) {
             Ok(c) => c,
             Err(e) => {
-                configLogIf(ctx, Some(&anyhow!("Invalid site configuration: {}", e)), &[]);
+                configLogIf(ctx, Some(&anyhow!("Invalid site configuration: {e}")), &[]);
                 Default::default()
             }
         };
@@ -264,7 +264,7 @@ impl<'a> ConfigApplier<'a> {
             }
             Err(e) => {
                 *self.app.notify.notify_target_list.write() = None;
-                configLogIf(ctx, Some(&anyhow!("Unable to initialize notification target(s): {}", e)), &[]);
+                configLogIf(ctx, Some(&anyhow!("Unable to initialize notification target(s): {e}")), &[]);
             }
         }
 
@@ -275,7 +275,7 @@ impl<'a> ConfigApplier<'a> {
             }
             Err(e) => {
                 *self.app.notify.lambda_target_list.write() = None;
-                configLogIf(ctx, Some(&anyhow!("Unable to initialize lambda target(s): {}", e)), &[]);
+                configLogIf(ctx, Some(&anyhow!("Unable to initialize lambda target(s): {e}")), &[]);
             }
         }
     }
@@ -290,7 +290,7 @@ impl<'a> ConfigApplier<'a> {
         let apiConfig = match api::LookupConfig(a.s.kv(config::APISubSys, config::Default)) {
             Ok(c) => c,
             Err(err) => {
-                configLogIf(a.ctx, Some(&anyhow!("Invalid api configuration: {}", err)), &[]);
+                configLogIf(a.ctx, Some(&anyhow!("Invalid api configuration: {err}")), &[]);
                 Default::default()
             }
         };
@@ -302,7 +302,7 @@ impl<'a> ConfigApplier<'a> {
     fn apply_compress(&self, a: &ApplyArgs<'_>) -> Result<()> {
         let cmpCfg = match compress::LookupConfig(a.s.kv(config::CompressionSubSys, config::Default)) {
             Ok(c) => c,
-            Err(err) => return Err(anyhow!("Unable to setup Compression: {}", err)),
+            Err(err) => return Err(anyhow!("Unable to setup Compression: {err}")),
         };
         let _g = self.app.cfg.compress_config_mu.lock();
         *self.app.cfg.compress_config.write() = cmpCfg;
@@ -314,7 +314,7 @@ impl<'a> ConfigApplier<'a> {
             let sc = match storageclass::LookupConfig(a.s.kv(config::StorageClassSubSys, config::Default), *setDriveCount) {
                 Ok(sc) => sc,
                 Err(err) => {
-                    configLogIf(a.ctx, Some(&anyhow!("Unable to initialize storage class config: {}", err)), &[]);
+                    configLogIf(a.ctx, Some(&anyhow!("Unable to initialize storage class config: {err}")), &[]);
                     break;
                 }
             };
@@ -328,7 +328,7 @@ impl<'a> ConfigApplier<'a> {
         let transport = self.app.repl.remote_target_transport.read().as_ref().map(|_| reqwest::Client::new()) /* TODO(compile): subnet transport is a reqwest::Client, the global is a dyn net_http::RoundTripper */;
         match subnet::LookupConfig(a.s.kv(config::SubnetSubSys, config::Default), transport) {
             Err(err) => {
-                configLogIf(a.ctx, Some(&anyhow!("Unable to parse subnet configuration: {}", err)), &[]);
+                configLogIf(a.ctx, Some(&anyhow!("Unable to parse subnet configuration: {err}")), &[]);
             }
             Ok(subnetConfig) => {
                 self.app.cfg.subnet_config.write().Update(subnetConfig, self.app.rt.is_cicd.load(Ordering::SeqCst));
@@ -340,7 +340,7 @@ impl<'a> ConfigApplier<'a> {
     fn apply_callhome(&self, a: &ApplyArgs<'_>) {
         match callhome::LookupConfig(a.s.kv(config::CallhomeSubSys, config::Default)) {
             Err(err) => {
-                configLogIf(a.ctx, Some(&anyhow!("Unable to load callhome config: {}", err)), &[]);
+                configLogIf(a.ctx, Some(&anyhow!("Unable to load callhome config: {err}")), &[]);
             }
             Ok(mut callhomeCfg) => {
                 if callhomeCfg.Enable {
@@ -355,11 +355,11 @@ impl<'a> ConfigApplier<'a> {
     fn apply_drive(&self, a: &ApplyArgs<'_>) {
         match drive::LookupConfig(a.s.kv(config::DriveSubSys, config::Default)) {
             Err(err) => {
-                configLogIf(a.ctx, Some(&anyhow!("Unable to load drive config: {}", err)), &[]);
+                configLogIf(a.ctx, Some(&anyhow!("Unable to load drive config: {err}")), &[]);
             }
             Ok(driveConfig) => {
                 if let Err(err) = self.app.cfg.drive_config.write().Update(driveConfig) {
-                    configLogIf(a.ctx, Some(&anyhow!("Unable to update drive config: {}", err)), &[]);
+                    configLogIf(a.ctx, Some(&anyhow!("Unable to update drive config: {err}")), &[]);
                 }
             }
         }
@@ -367,7 +367,7 @@ impl<'a> ConfigApplier<'a> {
 
     fn apply_browser(&self, a: &ApplyArgs<'_>) -> Option<Error> {
         match browser::LookupConfig(a.s.kv(config::BrowserSubSys, config::Default)) {
-            Err(err) => Some(anyhow!("Unable to apply browser config: {}", err)),
+            Err(err) => Some(anyhow!("Unable to apply browser config: {err}")),
             Ok(browserCfg) => {
                 self.app.cfg.browser_config.write().Update(browserCfg);
                 None
@@ -377,7 +377,7 @@ impl<'a> ConfigApplier<'a> {
 
     fn apply_heal(&self, a: &ApplyArgs<'_>) -> Option<Error> {
         match heal::LookupConfig(a.s.kv(config::HealSubSys, config::Default)) {
-            Err(err) => Some(anyhow!("Unable to apply heal config: {}", err)),
+            Err(err) => Some(anyhow!("Unable to apply heal config: {err}")),
             Ok(healCfg) => {
                 self.app.heal.heal_config.write().Update(healCfg);
                 None
@@ -387,7 +387,7 @@ impl<'a> ConfigApplier<'a> {
 
     fn apply_batch(&self, a: &ApplyArgs<'_>) -> Option<Error> {
         match batch::LookupConfig(a.s.kv(config::BatchSubSys, config::Default)) {
-            Err(err) => Some(anyhow!("Unable to apply batch config: {}", err)),
+            Err(err) => Some(anyhow!("Unable to apply batch config: {err}")),
             Ok(batchCfg) => {
                 self.app.batch.batch_config.write().Update(batchCfg);
                 None
@@ -397,7 +397,7 @@ impl<'a> ConfigApplier<'a> {
 
     fn apply_scanner(&self, a: &ApplyArgs<'_>) -> Option<Error> {
         let scannerCfg = match scanner::LookupConfig(a.s.kv(config::ScannerSubSys, config::Default)) {
-            Err(err) => return Some(anyhow!("Unable to apply scanner config: {}", err)),
+            Err(err) => return Some(anyhow!("Unable to apply scanner config: {err}")),
             Ok(c) => c,
         };
         // update dynamic scanner values.
@@ -412,7 +412,7 @@ impl<'a> ConfigApplier<'a> {
 
     fn apply_ilm(&self, a: &ApplyArgs<'_>) -> Option<Error> {
         let ilmCfg = match { let (c, e) = ilm::LookupConfig(a.s.kv(config::ILMSubSys, config::Default)); e.map(|_| c) } {
-            Err(err) => return Some(anyhow!("Unable to apply ilm config: {}", err)),
+            Err(err) => return Some(anyhow!("Unable to apply ilm config: {err}")),
             Ok(c) => c,
         };
         if let Some(ts) = self.app.ilm.transition_state.read().as_ref() {
@@ -430,7 +430,7 @@ async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::LoggerWebhookSubSys) {
         Ok(c) => c,
         Err(err) => {
-            configLogIf(a.ctx, Some(&anyhow!("Unable to load logger webhook config: {}", err)), &[]);
+            configLogIf(a.ctx, Some(&anyhow!("Unable to load logger webhook config: {err}")), &[]);
             Default::default()
         }
     };
@@ -445,7 +445,7 @@ async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     // Webhook workers outlive the bounded configuration reload.
     let errs = logger::UpdateHTTPWebhooks(&GlobalContext, &loggerCfg.HTTP).await;
     if errs.len() > 0 {
-        configLogIf(a.ctx, Some(&anyhow!("Unable to update logger webhook config: {:?}", errs)), &[]);
+        configLogIf(a.ctx, Some(&anyhow!("Unable to update logger webhook config: {errs:?}")), &[]);
     }
 }
 
@@ -453,7 +453,7 @@ async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::AuditWebhookSubSys) {
         Ok(c) => c,
         Err(err) => {
-            configLogIf(a.ctx, Some(&anyhow!("Unable to load audit webhook config: {}", err)), &[]);
+            configLogIf(a.ctx, Some(&anyhow!("Unable to load audit webhook config: {err}")), &[]);
             Default::default()
         }
     };
@@ -469,7 +469,7 @@ async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
     // Both the queue worker and disk replay follow the server lifetime.
     let errs = logger::UpdateAuditWebhooks(&GlobalContext, &loggerCfg.AuditWebhook).await;
     if errs.len() > 0 {
-        configLogIf(a.ctx, Some(&anyhow!("Unable to update audit webhook targets: {:?}", errs)), &[]);
+        configLogIf(a.ctx, Some(&anyhow!("Unable to update audit webhook targets: {errs:?}")), &[]);
     }
 }
 
@@ -477,7 +477,7 @@ async fn apply_audit_kafka(a: &ApplyArgs<'_>) {
     let mut loggerCfg = match logger::LookupConfigForSubSys(a.ctx, a.s, config::AuditKafkaSubSys) {
         Ok(c) => c,
         Err(err) => {
-            configLogIf(a.ctx, Some(&anyhow!("Unable to load audit kafka config: {}", err)), &[]);
+            configLogIf(a.ctx, Some(&anyhow!("Unable to load audit kafka config: {err}")), &[]);
             Default::default()
         }
     };
@@ -492,6 +492,6 @@ async fn apply_audit_kafka(a: &ApplyArgs<'_>) {
     // The Kafka disk replay follows the server lifetime as well.
     let errs = logger::UpdateAuditKafkaTargets(&GlobalContext, &loggerCfg).await;
     if errs.len() > 0 {
-        configLogIf(a.ctx, Some(&anyhow!("Unable to update audit kafka targets: {:?}", errs)), &[]);
+        configLogIf(a.ctx, Some(&anyhow!("Unable to update audit kafka targets: {errs:?}")), &[]);
     }
 }

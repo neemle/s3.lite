@@ -154,12 +154,12 @@ pub async fn loadBucketResyncMetadata(ctx: &Ctx, bucket: &str, objAPI: Arc<dyn O
     let format = u16::from_le_bytes([data[0], data[1]]);
     if format as i32 == resyncMetaFormat {
     } else {
-        return Err(anyhow!("resyncMeta: unknown format: {}", format));
+        return Err(anyhow!("resyncMeta: unknown format: {format}"));
     }
     let version = u16::from_le_bytes([data[2], data[3]]);
     if version as i32 == resyncMetaVersion {
     } else {
-        return Err(anyhow!("resyncMeta: unknown version: {}", version));
+        return Err(anyhow!("resyncMeta: unknown version: {version}"));
     }
     // OK, parse data.
     brs.UnmarshalMsg(&data[4..])?;

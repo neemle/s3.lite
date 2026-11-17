@@ -116,7 +116,7 @@ pub fn parseSizeFromContentRange(h: &http::Header) -> Result<i64> {
         return Err(anyhow!("invalid Content-Range header {}", cr));
     };
     if parts.len() != 4 {
-        return Err(anyhow!("invalid Content-Range header {}", cr));
+        return Err(anyhow!("invalid Content-Range header {cr}"));
     }
     if &parts[3] == "*" {
         return Ok(-1);

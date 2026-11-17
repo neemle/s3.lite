@@ -79,7 +79,7 @@ impl erasureServerPools {
         // Check if disks are healing on in-case of VMware vsphere deployments.
         if opts.Maintenance && opts.DeploymentType == vmware
             && drivesHealing > 0 {
-                healingLogIf(&logger::SetReqInfo(ctx, reqInfo.clone()), Some(&anyhow!("Total drives to be healed {}", drivesHealing)), &[]);
+                healingLogIf(&logger::SetReqInfo(ctx, reqInfo.clone()), Some(&anyhow!("Total drives to be healed {drivesHealing}")), &[]);
             }
 
         let mut usingDefaults = false;
@@ -213,7 +213,7 @@ impl erasureServerPools {
         let copies = self.metadataPoolInfos(ctx, bucket, object, opts.clone()).await?;
         // Ordinary reads and replication can return any owning pool. Persist one
         // revision beyond all copies, so the returned value and every pool agree.
-        let tsKey = format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp);
+        let tsKey = format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}");
         let mut stamp = opts.UserDefined.get(&tsKey).cloned().unwrap_or_default();
         if stamp != "" {
             for copy in copies.iter() {
@@ -342,7 +342,7 @@ impl erasureServerPools {
         let mut opts = opts;
         let object = encodeDirObject(object);
         if self.SinglePool() {
-            return Err(anyhow!("error decommissioning {}/{}", bucket, object));
+            return Err(anyhow!("error decommissioning {bucket}/{object}"));
         }
         let mut lock: Option<(Arc<dyn RWLocker>, LockContext)> = None;
         if !opts.NoLock {

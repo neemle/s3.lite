@@ -35,7 +35,7 @@ pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::S
     }
     item.UpdatedAt = r.timestamp();
     if path.starts_with(iamConfigUsersPrefix) {
-        let name = trimIAMKey(path, iamConfigUsersPrefix, &format!("/{}", iamIdentityFile));
+        let name = trimIAMKey(path, iamConfigUsersPrefix, &format!("/{iamIdentityFile}"));
         item.Type = madmin::SRIAMItemIAMUser.to_string();
         item.IAMUser = Some(madmin::SRIAMUser { AccessKey: name.to_string(), IsDeleteReq: true, ..Default::default() });
     } else if path.starts_with(iamConfigSTSPrefix) {
@@ -43,21 +43,21 @@ pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::S
             return (item, false);
         }
         item.Type = iamSTSDeleteType.to_string();
-        item.Name = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile)).to_string();
+        item.Name = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{iamIdentityFile}")).to_string();
     } else if path.starts_with(iamConfigServiceAccountsPrefix) {
-        let name = trimIAMKey(path, iamConfigServiceAccountsPrefix, &format!("/{}", iamIdentityFile));
+        let name = trimIAMKey(path, iamConfigServiceAccountsPrefix, &format!("/{iamIdentityFile}"));
         if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == iam.active_cred.read().AccessKey {
             return (item, false);
         }
         item.Type = madmin::SRIAMItemSvcAcc.to_string();
         item.SvcAccChange = Some(madmin::SRSvcAccChange { Delete: Some(madmin::SRSvcAccDelete { AccessKey: name.to_string(), ..Default::default() }), ..Default::default() });
     } else if path.starts_with(iamConfigGroupsPrefix) {
-        let name = trimIAMKey(path, iamConfigGroupsPrefix, &format!("/{}", iamGroupMembersFile));
+        let name = trimIAMKey(path, iamConfigGroupsPrefix, &format!("/{iamGroupMembersFile}"));
         item.Type = madmin::SRIAMItemGroupInfo.to_string();
         item.GroupInfo = Some(madmin::SRGroupInfo { UpdateReq: madmin::GroupAddRemove { Group: name.to_string(), IsRemove: true, ..Default::default() }, ..Default::default() });
     } else if path.starts_with(iamConfigPoliciesPrefix) {
         item.Type = madmin::SRIAMItemPolicy.to_string();
-        item.Name = trimIAMKey(path, iamConfigPoliciesPrefix, &format!("/{}", iamPolicyFile)).to_string();
+        item.Name = trimIAMKey(path, iamConfigPoliciesPrefix, &format!("/{iamPolicyFile}")).to_string();
     } else if path.starts_with(iamConfigPolicyDBPrefix) {
         let Some((prefix, name)) = path.strip_prefix(iamConfigPolicyDBPrefix).unwrap_or(path).split_once('/') else {
             return (item, false);
@@ -302,7 +302,7 @@ impl IAMStoreSys {
 // its immutable STS token (or early-revocation retention) has expired. Only the
 // old token-key mapping is removed; the reusable parent mapping is unaffected.
 pub async fn expireIAMSTSConfig(ctx: &Ctx, store: &dyn IAMStorageAPI, path: &str) -> Result<()> {
-    let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{}", iamIdentityFile));
+    let key = trimIAMKey(path, iamConfigSTSPrefix, &format!("/{iamIdentityFile}"));
     if let Err(err) = store.deleteIAMConfig(ctx, &getMappedPolicyPath(key, stsUser, false)).await
         && !s3lite_errkit::has(&err, &ConfigError::NotFound) {
             return Err(err);

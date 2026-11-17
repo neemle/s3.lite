@@ -59,7 +59,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Cr
     }
 
     let mut m = match getClaimsFromTokenWithSecret(&cr.SessionToken, &currentSecretKey) {
-        Err(err) => return Err(anyhow!("unable to get svc acc claims: {}", err)),
+        Err(err) => return Err(anyhow!("unable to get svc acc claims: {err}")),
         Ok(m) => m,
     };
 

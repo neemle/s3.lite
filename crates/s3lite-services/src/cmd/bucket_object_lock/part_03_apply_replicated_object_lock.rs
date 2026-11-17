@@ -36,7 +36,7 @@ pub fn applyReplicatedObjectLock(metadata: &mut HashMap<String, String>, stored:
         if retentionMode.Valid() {
             metadata.insert(xhttp::AmzObjectLockMode.to_lowercase(), retentionMode.to_string());
             metadata.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), amztime::ISO8601Format(retentionDate.Time.unwrap_or_else(goZeroTime)));
-            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), formatRFC3339Nano(&UTCNow()));
+            metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"), formatRFC3339Nano(&UTCNow()));
         }
     } else if !stored.retentionIsOlderThan(srcRetentionTimestamp) {
         // The stored update is at least as new as this replica's, or the replica
@@ -50,7 +50,7 @@ pub fn applyReplicatedObjectLock(metadata: &mut HashMap<String, String>, stored:
             metadata.insert(xhttp::AmzObjectLockMode.to_lowercase(), retentionMode.to_string());
             metadata.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), amztime::ISO8601Format(retentionDate.Time.unwrap_or_else(goZeroTime)));
         }
-        metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), formatRFC3339Nano(&srcRetentionTimestamp));
+        metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"), formatRFC3339Nano(&srcRetentionTimestamp));
     }
 
     // Legal hold has no removal in S3: an explicitly empty header is already
@@ -60,11 +60,11 @@ pub fn applyReplicatedObjectLock(metadata: &mut HashMap<String, String>, stored:
     if !replicaTrusted {
         if legalHold.Status.Valid() {
             metadata.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), legalHold.Status.to_string());
-            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), formatRFC3339Nano(&UTCNow()));
+            metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"), formatRFC3339Nano(&UTCNow()));
         }
     } else if legalHold.Status.Valid() && stored.legalHoldIsOlderThan(srcLegalholdTimestamp) {
         metadata.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), legalHold.Status.to_string());
-        metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), formatRFC3339Nano(&srcLegalholdTimestamp));
+        metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"), formatRFC3339Nano(&srcLegalholdTimestamp));
     } else {
         stored.restoreLegalHold(metadata);
     }
@@ -93,14 +93,14 @@ pub fn reconcileStoredObjectLock(metadata: &mut HashMap<String, String>, stored:
         // present).
         metadata.remove(&xhttp::AmzObjectLockMode.to_lowercase());
         metadata.remove(&xhttp::AmzObjectLockRetainUntilDate.to_lowercase());
-        metadata.remove(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp));
+        metadata.remove(&format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"));
         stored.restoreRetention(metadata);
     }
 
     let incomingLegalHoldTS = parseRFC3339Nano(&incoming.legalHoldTimestamp).unwrap_or_else(|_| goZeroTime());
     if incoming.legalHold == "" || !stored.legalHoldIsOlderThan(incomingLegalHoldTS) {
         metadata.remove(&xhttp::AmzObjectLockLegalHold.to_lowercase());
-        metadata.remove(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp));
+        metadata.remove(&format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"));
         stored.restoreLegalHold(metadata);
     }
 }

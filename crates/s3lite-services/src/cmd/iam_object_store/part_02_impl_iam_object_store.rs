@@ -248,7 +248,7 @@ impl IAMObjectStore {
             let (user, err) = iamOS.loadUserIdentity(ctx, &userName, userType).await;
             if let Err(err) = err
                 && !s3lite_errkit::has(&err, &IamError::NoSuchUser) {
-                    return (index, user, Some(err.context(format!("unable to load the user `{}`", userName))));
+                    return (index, user, Some(err.context(format!("unable to load the user `{userName}`"))));
                 }
             (index, user, None)
         })).await;

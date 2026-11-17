@@ -159,9 +159,9 @@ pub fn storedObjectLockState(metadata: &HashMap<String, String>) -> objectLockSt
     objectLockState {
         mode: get(xhttp::AmzObjectLockMode.to_lowercase()),
         retainUntil: get(xhttp::AmzObjectLockRetainUntilDate.to_lowercase()),
-        retentionTimestamp: get(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp)),
+        retentionTimestamp: get(format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}")),
         legalHold: get(xhttp::AmzObjectLockLegalHold.to_lowercase()),
-        legalHoldTimestamp: get(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp)),
+        legalHoldTimestamp: get(format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}")),
     }
 }
 
@@ -330,7 +330,7 @@ impl objectLockStateOps for objectLockState {
         // The stored timestamp orders the next update and must survive even when
         // the stored value is empty, which is how a removal is recorded.
         if s.retentionTimestamp != "" {
-            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp), s.retentionTimestamp.clone());
+            metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"), s.retentionTimestamp.clone());
         }
         if s.mode == "" {
             return;
@@ -342,7 +342,7 @@ impl objectLockStateOps for objectLockState {
     fn restoreLegalHold(&self, metadata: &mut HashMap<String, String>) {
         let s = self;
         if s.legalHoldTimestamp != "" {
-            metadata.insert(format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp), s.legalHoldTimestamp.clone());
+            metadata.insert(format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"), s.legalHoldTimestamp.clone());
         }
         if s.legalHold == "" {
             return;

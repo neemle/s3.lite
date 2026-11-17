@@ -116,7 +116,7 @@ impl BucketMetadataSys {
 
         for (index, err) in errs.iter().enumerate() {
             if let Some(err) = err {
-                internalLogOnceIf(ctx, anyhow!("Unable to load bucket metadata, will be retried: {}", err),
+                internalLogOnceIf(ctx, anyhow!("Unable to load bucket metadata, will be retried: {err}"),
                     &("load-bucket-metadata-".to_string() + &buckets[index]), &[logger::WarningKind]);
             }
         }

@@ -63,7 +63,7 @@ pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withDa
 }
 
 pub async fn delServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<()> {
-    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
+    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{uuidKV}{kvPrefix}")]);
     objAPI.DeleteObject(ctx, objAPI.sys_dirs().meta(), &historyFile, ObjectOptions {
         DeletePrefix: true,
         DeletePrefixObject: true, // use prefix delete on exact object (this is an optimization to avoid fan-out calls)
@@ -73,7 +73,7 @@ pub async fn delServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV:
 }
 
 pub async fn readServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<Vec<u8>> {
-    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{}{}", uuidKV, kvPrefix)]);
+    let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{uuidKV}{kvPrefix}")]);
     let data = readConfig(ctx, &objAPI, &historyFile).await?;
 
     decryptData(ctx, &data, &historyFile).await
@@ -190,7 +190,7 @@ pub async fn initConfigWith(app: &AppState, objAPI: Option<&dyn ObjectLayer>) ->
     }.await;
     // defer func() { if err != nil { bootstrapTraceMsg(app, ...) } }()
     if let Err(err) = &res {
-        bootstrapTraceMsg(app, &format!("loading configuration failed: {}", err));
+        bootstrapTraceMsg(app, &format!("loading configuration failed: {err}"));
     }
     res
 }

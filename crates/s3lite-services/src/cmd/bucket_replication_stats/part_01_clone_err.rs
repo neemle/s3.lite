@@ -15,7 +15,7 @@ use super::*;
 
 // clone of an error value (anyhow::Error is not Clone)
 pub(super) fn cloneErr<E: std::fmt::Display>(e: &Option<E>) -> Option<Error> {
-    e.as_ref().map(|e| anyhow!("{}", e))
+    e.as_ref().map(|e| anyhow!("{e}"))
 }
 
 // replicationMRFCounters are the live (atomically updated, Go: atomic.AddUint64) counters behind

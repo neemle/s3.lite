@@ -241,7 +241,7 @@ impl healSequence {
             match self.heal.background_heal_routine.tasks.try_send(task.clone()) {
                 Ok(()) => {
                     if *serverDebugLog {
-                        println!("Task in the queue: {:?}", task);
+                        println!("Task in the queue: {task:?}");
                     }
                 }
                 Err(_) => {
@@ -261,7 +261,7 @@ impl healSequence {
         tokio::select! {
             r = self.heal.background_heal_routine.tasks.send(task.clone()) => {
                 if *serverDebugLog {
-                    println!("Task in the queue: {:?}", task);
+                    println!("Task in the queue: {task:?}");
                 }
             }
             _ = self.ctx.cancelled() => {

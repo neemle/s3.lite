@@ -339,7 +339,7 @@ pub fn replicationResyncTrace(nodeName: String, resyncID: &str, startTime: Times
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    let funcName = format!("replication.(resyncID={})", resyncID);
+    let funcName = format!("replication.(resyncID={resyncID})");
     madmin::TraceInfo {
         TraceType: madmin::TraceReplicationResync,
         Time: startTime,

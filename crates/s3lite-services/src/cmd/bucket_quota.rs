@@ -80,7 +80,7 @@ impl BucketQuotaSys {
         if let Some(err) = &err
             && !s3lite_ctx::is_deadline_exceeded(err) && s3lite_errkit::find::<_, OperationTimedOut>(&err).is_none() {
                 if dui.BucketsUsage.len() > 0 {
-                    internalLogOnceIf(&GlobalContext, anyhow!("unable to retrieve usage information for bucket: {}, relying on older value cached in-memory: err({})", bucket, err), &("bucket-usage-cache-".to_string() + bucket), &[]);
+                    internalLogOnceIf(&GlobalContext, anyhow!("unable to retrieve usage information for bucket: {bucket}, relying on older value cached in-memory: err({err})"), &("bucket-usage-cache-".to_string() + bucket), &[]);
                 } else {
                     internalLogOnceIf(&GlobalContext, anyhow!("unable to retrieve usage information for bucket: %s, no reliable usage value available - quota will not be enforced"), &("bucket-usage-empty-".to_string() + bucket), &[]);
                 }
@@ -103,7 +103,7 @@ pub fn parseBucketQuota(bucket: &str, data: &[u8]) -> Result<madmin::BucketQuota
             internalLogIf(&GlobalContext, anyhow!("Detected older 'fifo' quota config, 'fifo' feature is removed and not supported anymore. Please clear your quota configs using 'mc quota clear alias/bucket' and use 'mc ilm add' for expiration of objects"), &[logger::WarningKind]);
             return Err(anyhow!("invalid quota type 'fifo'"));
         }
-        return Err(anyhow!("Invalid quota config {:#?}", quotaCfg));
+        return Err(anyhow!("Invalid quota config {quotaCfg:#?}"));
     }
     Ok(quotaCfg)
 }

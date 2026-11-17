@@ -82,7 +82,7 @@ pub fn getReplicationAction(oi1: &ObjectInfo, oi2: &s3c::ObjectInfo, opType: rep
     // HEAD does not report the tag revision. Equal values can hide a newer
     // deletion or re-addition, so scheduled metadata/heal work must deliver it.
     // Completed objects are still excluded by the existing scanner gates.
-    let (_, ok) = caseInsensitiveMap(&oi1.UserDefined).Lookup(&format!("{}{}", ReservedMetadataPrefixLower, TaggingTimestamp));
+    let (_, ok) = caseInsensitiveMap(&oi1.UserDefined).Lookup(&format!("{ReservedMetadataPrefixLower}{TaggingTimestamp}"));
     if ok {
         return replicateMetadata;
     }
@@ -187,7 +187,7 @@ pub fn retentionRemovedAtSource(oi: &ObjectInfo) -> bool {
     }
     // Representation (2): a recorded retention ordering timestamp with the mode value absent or
     // empty is a removal restoreRetention persisted without the empty public keys.
-    if oi.UserDefined.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp)) {
+    if oi.UserDefined.contains_key(&format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}")) {
         let (v, ok) = lkMap.Lookup(xhttp::AmzObjectLockMode);
         if !ok || v == "" {
             return true;

@@ -68,7 +68,7 @@ impl erasureObjects {
         // Need a unique name for the part being written in sysMetaBucket to
         // accommodate concurrent PutObjectPart requests
 
-        let partSuffix = format!("part.{}", partID);
+        let partSuffix = format!("part.{partID}");
         // Random UUID and timestamp for temporary part file.
         let tmpPart = format!("{}x{}", mustGetUUID(), Timestamp::now().timestamp_nanos_opt().unwrap_or_default());
         let tmpPartPath = pathJoin(&[&tmpPart, &partSuffix]);
@@ -204,7 +204,7 @@ impl erasureObjects {
             let partFI = match partInfo.MarshalMsg(Vec::new()) {
                 Ok(v) => v,
                 Err(err) => {
-                    return Err(toObjectErr(anyhow!("{}", err), &[self.sys().multipart(), &partPath]));
+                    return Err(toObjectErr(anyhow!("{err}"), &[self.sys().multipart(), &partPath]));
                 }
             };
 

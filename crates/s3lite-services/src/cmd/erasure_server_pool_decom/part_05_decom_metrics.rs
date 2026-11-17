@@ -101,7 +101,7 @@ impl erasureServerPools {
             };
             if isDecommissioned {
                 if *serverDebugLog {
-                    console::Debugln(&format!("decommission: already done, moving on {}", bucket));
+                    console::Debugln(&format!("decommission: already done, moving on {bucket}"));
                 }
 
                 let _g = self.poolMetaMutex.write().await;

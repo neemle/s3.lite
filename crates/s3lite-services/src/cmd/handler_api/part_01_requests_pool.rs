@@ -148,7 +148,7 @@ impl apiConfig {
         }
 
         if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-            logger::Info(&format!("Configured max API requests per node based on available memory: {}", apiRequestsMaxPerNode), &[]);
+            logger::Info(&format!("Configured max API requests per node based on available memory: {apiRequestsMaxPerNode}"), &[]);
         }
 
         if t.requestsPool.as_ref().map_or(0, |p| p.cap()) != apiRequestsMaxPerNode as usize {

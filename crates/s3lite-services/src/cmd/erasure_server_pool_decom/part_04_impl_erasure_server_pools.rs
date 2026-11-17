@@ -413,7 +413,7 @@ impl erasureServerPools {
                             Err(err) => {
                                 let setN = units::ordinal((setIdx + 1) as i64);
                                 let retryDur = Duration::from_secs_f64(rand::rng().random::<f64>() * 5.0);
-                                decomLogOnceIf(&ctx, Some(&anyhow!("listing objects from {} set failed with {}, retrying in {:?}", setN, err, retryDur)), &format!("decom-listing-failed{}", setN), &[]);
+                                decomLogOnceIf(&ctx, Some(&anyhow!("listing objects from {setN} set failed with {err}, retrying in {retryDur:?}")), &format!("decom-listing-failed{setN}"), &[]);
                                 tokio::select! {
                                     _ = ctx.cancelled() => {
                                         wk2.Give();

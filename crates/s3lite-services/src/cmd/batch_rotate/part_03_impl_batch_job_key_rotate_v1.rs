@@ -296,7 +296,7 @@ impl BatchJobKeyRotateV1 {
         }
 
         if let Err(err) = r.Notify(&GlobalContext, ri.get()).await {
-            batchLogIf(&ctx, Some(&anyhow!("unable to notify {}", err)), &[]);
+            batchLogIf(&ctx, Some(&anyhow!("unable to notify {err}")), &[]);
         }
         cancelCause.cancel_with_cause(None);
         Ok(())

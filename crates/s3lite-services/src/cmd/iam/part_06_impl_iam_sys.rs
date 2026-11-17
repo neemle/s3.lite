@@ -184,7 +184,7 @@ impl IAMSys {
             // coming from a policy claim based openid provider.
             let roleArns = puInfo.roleArns.ToSlice();
             if roleArns.len() == 0 {
-                iamLogIf(&GlobalContext, Some(&anyhow!("parentUser: {} had no roleArns mapped!", parentUser)), &[]);
+                iamLogIf(&GlobalContext, Some(&anyhow!("parentUser: {parentUser} had no roleArns mapped!")), &[]);
                 continue;
             }
             let roleArn = roleArns[0].clone();

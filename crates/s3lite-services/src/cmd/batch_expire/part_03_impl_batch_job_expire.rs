@@ -375,7 +375,7 @@ impl BatchJobExpire {
         // Notify expire jobs final status to the configured endpoint
         let buf = serde_json::to_vec(&*ri.get()).unwrap_or_default();
         if let Err(err) = r.Notify(&Ctx::default(), buf).await {
-            batchLogIf(&Ctx::default(), anyhow!("unable to notify {}", err), &[]);
+            batchLogIf(&Ctx::default(), anyhow!("unable to notify {err}"), &[]);
         }
 
         Ok(())

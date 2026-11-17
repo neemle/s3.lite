@@ -106,7 +106,7 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
         kms::EnvKMSSecretKey,
     ].into_iter().collect();
     for (key, value) in std::env::vars() {
-        let v = format!("{}={}", key, value);
+        let v = format!("{key}={value}");
         // The variables of the server, under their primary or a legacy spelling.
         if !envname::canonical(&key).trim_start_matches('_').starts_with("S3LITE_") {
             continue;

@@ -66,7 +66,7 @@ impl IAMSys {
             let (validatedParent, isUnderBaseDN) = match ldapCfg.GetValidatedUserDN(&mut conn, &parent) {
                 Ok(v) => v,
                 Err(err) => {
-                    collectedErrors.push(anyhow!("could not validate parent exists in LDAP directory: {}", err));
+                    collectedErrors.push(anyhow!("could not validate parent exists in LDAP directory: {err}"));
                     continue;
                 }
             };
@@ -89,7 +89,7 @@ impl IAMSys {
                 let (validatedGroup, _) = match ldapCfg.GetValidatedGroupDN(Some(&mut conn), group) {
                     Ok(v) => v,
                     Err(err) => {
-                        collectedErrors.push(anyhow!("could not validate group exists in LDAP directory: {}", err));
+                        collectedErrors.push(anyhow!("could not validate group exists in LDAP directory: {err}"));
                         continue;
                     }
                 };
@@ -117,7 +117,7 @@ impl IAMSys {
         if collectedErrors.len() > 0 {
             // errors.Join
             let joined = collectedErrors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
-            return (skippedAccessKeys, Some(anyhow!("errors validating LDAP DN: {}", joined)));
+            return (skippedAccessKeys, Some(anyhow!("errors validating LDAP DN: {joined}")));
         }
 
         // Replace the map values with the updated ones
@@ -179,7 +179,7 @@ impl IAMSys {
                 let (validatedDN, underBaseDN) = match dnValidator(&mut conn, k) {
                     Ok(v) => v,
                     Err(err) => {
-                        collectedErrors.push(anyhow!("could not validate `{}` exists in LDAP directory: {}", k, err));
+                        collectedErrors.push(anyhow!("could not validate `{k}` exists in LDAP directory: {err}"));
                         continue;
                     }
                 };
@@ -201,7 +201,7 @@ impl IAMSys {
         if collectedErrors.len() > 0 {
             // errors.Join
             let joined = collectedErrors.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join("\n");
-            return Err(anyhow!("errors validating LDAP DN: {}", joined));
+            return Err(anyhow!("errors validating LDAP DN: {joined}"));
         }
 
         let entityKeysInStorage = self.getStoredLDAPPolicyMappingKeys(ctx, isGroup).await;
@@ -222,8 +222,7 @@ impl IAMSys {
                 }
 
                 if policiesDiffer {
-                    return Err(anyhow!("multiple DNs map to the same LDAP DN[{}]: {:?}; please remove DNs that are not needed",
-                        normKey, origKeys));
+                    return Err(anyhow!("multiple DNs map to the same LDAP DN[{normKey}]: {origKeys:?}; please remove DNs that are not needed"));
                 }
 
                 if origKeys[1..].len() > 0 {

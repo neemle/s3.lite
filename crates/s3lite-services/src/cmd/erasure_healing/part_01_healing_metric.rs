@@ -224,12 +224,12 @@ impl erasureObjects {
 
         let (b, a) = result.GetCorruptedCounts();
         if b > 0 && b == a {
-            opts.Error = format!("unable to heal {} corrupted blocks on drives", b);
+            opts.Error = format!("unable to heal {b} corrupted blocks on drives");
         }
 
         let (b, a) = result.GetMissingCounts();
         if b > 0 && b == a {
-            opts.Error = format!("unable to heal {} missing blocks on drives", b);
+            opts.Error = format!("unable to heal {b} missing blocks on drives");
         }
 
         opts.Tags = HashMap::new();

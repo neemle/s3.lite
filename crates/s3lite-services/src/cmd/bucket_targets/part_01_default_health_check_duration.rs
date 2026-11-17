@@ -18,7 +18,7 @@ pub const defaultHealthCheckReloadDuration: Duration = Duration::from_secs(30 * 
 // helper: Go's url.URL.Host (host[:port])
 pub(super) fn urlHost(u: &url::Url) -> String {
     match (u.host_str(), u.port()) {
-        (Some(h), Some(p)) => format!("{}:{}", h, p),
+        (Some(h), Some(p)) => format!("{h}:{p}"),
         (Some(h), None) => h.to_string(),
         _ => String::new(),
     }

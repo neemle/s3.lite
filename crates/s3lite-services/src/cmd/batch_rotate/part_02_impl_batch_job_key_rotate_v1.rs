@@ -150,8 +150,8 @@ impl BatchJobKeyRotateV1 {
                 let (encReader, objEncKey) = newEncryptReader(&ctx.to_token(), Box::new(batchRotateSharedHash(rawReader.clone())), targetKind, &newKeyID, &[], &r.Bucket, &oi.Name, &mut encMetadata, newKeyContext.clone()).await?;
                 crypto::RemoveInternalEntries(&mut oi.UserDefined);
                 oi.UserDefined.remove(crypto::MetaContext);
-                oi.UserDefined.remove(&format!("{}compression", ReservedMetadataPrefix));
-                oi.UserDefined.remove(&format!("{}actual-size", ReservedMetadataPrefix));
+                oi.UserDefined.remove(&format!("{ReservedMetadataPrefix}compression"));
+                oi.UserDefined.remove(&format!("{ReservedMetadataPrefix}actual-size"));
                 oi.UserDefined.extend(encMetadata.into_iter());
 
                 let targetSize = ObjectInfo { Size: actualSize, ..Default::default() }.EncryptedSize();

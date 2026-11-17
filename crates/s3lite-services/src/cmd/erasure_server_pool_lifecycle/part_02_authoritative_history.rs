@@ -304,9 +304,9 @@ pub fn lifecycleLockState(metadata: &HashMap<String, String>) -> objectLockState
     objectLockState {
         mode: get(objectlock::AmzObjectLockMode),
         retainUntil: get(objectlock::AmzObjectLockRetainUntilDate),
-        retentionTimestamp: get(&format!("{}{}", ReservedMetadataPrefix, ObjectLockRetentionTimestamp)),
+        retentionTimestamp: get(&format!("{ReservedMetadataPrefix}{ObjectLockRetentionTimestamp}")),
         legalHold: get(objectlock::AmzObjectLockLegalHold),
-        legalHoldTimestamp: get(&format!("{}{}", ReservedMetadataPrefix, ObjectLockLegalHoldTimestamp)),
+        legalHoldTimestamp: get(&format!("{ReservedMetadataPrefix}{ObjectLockLegalHoldTimestamp}")),
         ..Default::default()
     }
 }
@@ -324,9 +324,9 @@ pub fn setLifecycleLockState(metadata: &mut HashMap<String, String>, state: &obj
     };
     set(objectlock::AmzObjectLockMode, &state.mode);
     set(objectlock::AmzObjectLockRetainUntilDate, &state.retainUntil);
-    set(&format!("{}{}", ReservedMetadataPrefix, ObjectLockRetentionTimestamp), &state.retentionTimestamp);
+    set(&format!("{ReservedMetadataPrefix}{ObjectLockRetentionTimestamp}"), &state.retentionTimestamp);
     set(objectlock::AmzObjectLockLegalHold, &state.legalHold);
-    set(&format!("{}{}", ReservedMetadataPrefix, ObjectLockLegalHoldTimestamp), &state.legalHoldTimestamp);
+    set(&format!("{ReservedMetadataPrefix}{ObjectLockLegalHoldTimestamp}"), &state.legalHoldTimestamp);
 }
 
 // newestLockState orders independently revised fields without weakening a

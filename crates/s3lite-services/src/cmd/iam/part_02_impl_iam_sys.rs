@@ -147,9 +147,9 @@ impl IAMSys {
             }
 
         if firstTime {
-            bootstrapTraceMsgLegacy(&format!("globalIAMSys.Load(): (duration: {:?})", loadDuration));
+            bootstrapTraceMsgLegacy(&format!("globalIAMSys.Load(): (duration: {loadDuration:?})"));
             if app().rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-                logger::Info("IAM load(startup) finished. (duration: %s)", &[&format!("{:?}", loadDuration)]);
+                logger::Info("IAM load(startup) finished. (duration: %s)", &[&format!("{loadDuration:?}")]);
             }
         }
 
@@ -183,7 +183,7 @@ impl IAMSys {
 
         match xtls::Lookup(s.kv(config::IdentityTLSSubSys, config::Default)) {
             Err(err) => {
-                iamLogIf(ctx, Some(&anyhow!("Unable to initialize X.509/TLS STS API: {}", err)), &[logger::WarningKind]);
+                iamLogIf(ctx, Some(&anyhow!("Unable to initialize X.509/TLS STS API: {err}")), &[logger::WarningKind]);
             }
             Ok(stsTLSConfig) => {
                 if stsTLSConfig.InsecureSkipVerify {
@@ -202,7 +202,7 @@ impl IAMSys {
                 match openid::LookupConfig(&mut s,
                     cfgHTTPClient(), Some(Arc::new(|| {})), &siteRegion).await {
                     Err(err) => {
-                        iamLogIf(ctx, Some(&anyhow!("Unable to initialize OpenID: {}", err)), &[logger::WarningKind]);
+                        iamLogIf(ctx, Some(&anyhow!("Unable to initialize OpenID: {err}")), &[logger::WarningKind]);
                     }
                     Ok(openidConfig) => {
                         openidInit = true;
@@ -216,7 +216,7 @@ impl IAMSys {
                 // Initialize if LDAP is enabled
                 let (ldapConfig, err) = xldap::Lookup(&mut s, globalRootCertStore());
                 if let Some(err) = err {
-                    iamLogIf(ctx, Some(&anyhow!("Unable to load LDAP configuration (LDAP configuration will be disabled!): {}", err)), &[logger::WarningKind]);
+                    iamLogIf(ctx, Some(&anyhow!("Unable to load LDAP configuration (LDAP configuration will be disabled!): {err}")), &[logger::WarningKind]);
                 } else {
                     ldapInit = true;
                     let _g = self.Lock();
@@ -230,7 +230,7 @@ impl IAMSys {
                     cfgHTTPClient(), drainRespFn(), &siteRegion).await;
                 match perr {
                     Err(err) => {
-                        iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthNPlugin: {}", err)), &[logger::WarningKind]);
+                        iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthNPlugin: {err}")), &[logger::WarningKind]);
                     }
                     Ok(()) => {
                         authNInit = true;
@@ -245,7 +245,7 @@ impl IAMSys {
                     Err(e) => (polplugin::Args::default(), Some(e)),
                 };
                 if let Some(err) = err {
-                    iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin: {}", err)), &[logger::WarningKind]);
+                    iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin: {err}")), &[logger::WarningKind]);
                 } else {
                     authZInit = true;
                 }
@@ -253,7 +253,7 @@ impl IAMSys {
                     match opa::LookupConfig(s.kv(config::PolicyOPASubSys, config::Default),
                         cfgHTTPClient(), drainRespFn()).await {
                         Err(err) => {
-                            iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin from legacy OPA config: {}", err)), &[]);
+                            iamLogIf(ctx, Some(&anyhow!("Unable to initialize AuthZPlugin from legacy OPA config: {err}")), &[]);
                         }
                         Ok(opaCfg) => {
                             authZPluginCfg.URL = opaCfg.URL;
@@ -272,16 +272,16 @@ impl IAMSys {
             if !openidInit || !ldapInit || !authNInit || !authZInit {
                 let retryInterval = Duration::from_secs_f64(r.random::<f64>() * 3.0);
                 if !openidInit {
-                    logger::Info("Waiting for OpenID to be initialized.. (retrying in %s)", &[&format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for OpenID to be initialized.. (retrying in %s)", &[&format!("{retryInterval:?}")]);
                 }
                 if !ldapInit {
-                    logger::Info("Waiting for LDAP to be initialized.. (retrying in %s)", &[&format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for LDAP to be initialized.. (retrying in %s)", &[&format!("{retryInterval:?}")]);
                 }
                 if !authNInit {
-                    logger::Info("Waiting for AuthN to be initialized.. (retrying in %s)", &[&format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for AuthN to be initialized.. (retrying in %s)", &[&format!("{retryInterval:?}")]);
                 }
                 if !authZInit {
-                    logger::Info("Waiting for AuthZ to be initialized.. (retrying in %s)", &[&format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for AuthZ to be initialized.. (retrying in %s)", &[&format!("{retryInterval:?}")]);
                 }
                 tokio::time::sleep(retryInterval).await;
                 continue;
@@ -328,11 +328,11 @@ impl IAMSys {
             if let Err(err) = saveIAMFormat(&retryCtx, &*iamStore.IAMStorageAPI).await {
                 if configRetriableErrors(Some(&err)) {
                     let retryInterval = Duration::from_secs_f64(r.random::<f64>() * 1.0);
-                    logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{retryInterval:?}")]);
                     tokio::time::sleep(retryInterval).await;
                     continue;
                 }
-                iamLogIf(ctx, Some(&anyhow!("IAM sub-system is partially initialized, unable to write the IAM format: {}", err)), &[logger::WarningKind]);
+                iamLogIf(ctx, Some(&anyhow!("IAM sub-system is partially initialized, unable to write the IAM format: {err}")), &[logger::WarningKind]);
                 return;
             }
 
@@ -350,11 +350,11 @@ impl IAMSys {
             if let Err(err) = self.Load(&retryCtx, true).await {
                 if configRetriableErrors(Some(&err)) {
                     let retryInterval = Duration::from_secs_f64(r.random::<f64>() * 1.0);
-                    logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{:?}", retryInterval)]);
+                    logger::Info("Waiting for the s3.lite IAM sub-system to be initialized.. possible cause (%v) (retrying in %s)", &[&err, &format!("{retryInterval:?}")]);
                     tokio::time::sleep(retryInterval).await;
                     continue;
                 }
-                iamLogIf(ctx, Some(&anyhow!("Unable to initialize IAM sub-system, some users may not be available: {}", err)), &[logger::WarningKind]);
+                iamLogIf(ctx, Some(&anyhow!("Unable to initialize IAM sub-system, some users may not be available: {err}")), &[logger::WarningKind]);
             }
             break;
         }

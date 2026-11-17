@@ -129,7 +129,7 @@ impl IAMSys {
                         }
                         match loaded.get(name) {
                             Some(doc) => doc.clone(),
-                            None => return Err(anyhow!("load IAM policy {:?} returned no document", name)),
+                            None => return Err(anyhow!("load IAM policy {name:?} returned no document")),
                         }
                     }
                 };

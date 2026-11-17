@@ -49,7 +49,7 @@ impl IAMSys {
         while let Some(event) = ch.recv().await {
             if let Err(err) = self.loadWatchedEvent(ctx, event).await {
                 // we simply log errors
-                iamLogIf(ctx, Some(&anyhow!("Failure in loading watch event: {}", err)), &[logger::WarningKind]);
+                iamLogIf(ctx, Some(&anyhow!("Failure in loading watch event: {err}")), &[logger::WarningKind]);
             }
         }
     }
@@ -98,7 +98,7 @@ impl IAMSys {
                         let took = refreshStart.elapsed().as_secs_f64();
                         if took > maxDurationSecondsForLog {
                             // Log if we took a lot of time to load.
-                            logger::Info("IAM refresh took (duration: %.2fs)", &[&format!("{:.2}", took)]);
+                            logger::Info("IAM refresh took (duration: %.2fs)", &[&format!("{took:.2}")]);
                         }
                     }}
 
@@ -204,11 +204,11 @@ impl IAMSys {
     pub fn GetRolePolicy(&self, arnStr: &str) -> Result<(arn::ARN, String)> {
         let roleArn = match arn::Parse(arnStr) {
             Ok(a) => a,
-            Err(err) => return Err(anyhow!("RoleARN parse err: {}", err)),
+            Err(err) => return Err(anyhow!("RoleARN parse err: {err}")),
         };
         let rolePolicy = match self.rolesMap.read().get(&roleArn) {
             Some(p) => p.clone(),
-            None => return Err(anyhow!("RoleARN {} is not defined.", arnStr)),
+            None => return Err(anyhow!("RoleARN {arnStr} is not defined.")),
         };
         Ok((roleArn, rolePolicy))
     }
@@ -235,7 +235,7 @@ impl IAMSys {
                     }
                     if let Err(e) = &err
                         && s3lite_errkit::has(e, &ConfigError::NotFound) {
-                            return Err(anyhow!("inbuilt policy `{}` not allowed to be deleted", policyName));
+                            return Err(anyhow!("inbuilt policy `{policyName}` not allowed to be deleted"));
                         }
                     err?;
                 }

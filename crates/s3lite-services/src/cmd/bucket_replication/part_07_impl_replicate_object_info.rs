@@ -283,12 +283,12 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                         return;
                     }
                 }
-                let (retTmStr, ok) = lkMap.Lookup(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockRetentionTimestamp));
+                let (retTmStr, ok) = lkMap.Lookup(&format!("{ReservedMetadataPrefixLower}{ObjectLockRetentionTimestamp}"));
                 if ok
                     && let Ok(ondiskTimestamp) = parseRFC3339Nano(&retTmStr) {
                         dstOpts.Internal.RetentionTimestamp = ondiskTimestamp;
                     }
-                let (lholdTmStr, ok) = lkMap.Lookup(&format!("{}{}", ReservedMetadataPrefixLower, ObjectLockLegalHoldTimestamp));
+                let (lholdTmStr, ok) = lkMap.Lookup(&format!("{ReservedMetadataPrefixLower}{ObjectLockLegalHoldTimestamp}"));
                 if ok
                     && let Ok(ondiskTimestamp) = parseRFC3339Nano(&lholdTmStr) {
                         dstOpts.Internal.LegalholdTimestamp = ondiskTimestamp;

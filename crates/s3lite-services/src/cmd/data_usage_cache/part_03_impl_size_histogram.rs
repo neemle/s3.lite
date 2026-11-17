@@ -175,7 +175,7 @@ impl DataUsageCacheIO for dataUsageCache {
             if !retry {
                 break;
             }
-            let r2 = load(d, ctx, &store, &format!("{}.bkp", name), Duration::from_secs(30)).await;
+            let r2 = load(d, ctx, &store, &format!("{name}.bkp"), Duration::from_secs(30)).await;
             if let Ok(retry) = r2
                 && !retry {
                     // Only return when we have valid data from the backup
@@ -187,7 +187,7 @@ impl DataUsageCacheIO for dataUsageCache {
         }
 
         if retries == 5 {
-            scannerLogOnceIf(&Ctx::from(ctx), anyhow!("maximum retry reached to load the data usage cache `{}`", name), "retry-loading-data-usage-cache", &[]);
+            scannerLogOnceIf(&Ctx::from(ctx), anyhow!("maximum retry reached to load the data usage cache `{name}`"), "retry-loading-data-usage-cache", &[]);
         }
 
         Ok(())
@@ -228,7 +228,7 @@ impl DataUsageCacheIO for dataUsageCache {
         // drive timeout by default is 2 minutes, we do not need to wait longer.
         let res = save(name.to_string(), Duration::from_secs(60)).await;
         // defer save(name+".bkp", 5*time.Second) // Keep a backup as well
-        let _ = save(format!("{}.bkp", name), Duration::from_secs(5)).await;
+        let _ = save(format!("{name}.bkp"), Duration::from_secs(5)).await;
         res
     }
 }

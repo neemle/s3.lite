@@ -79,7 +79,7 @@ pub async fn readConfigWithoutMigrateWith(app: &AppState, ctx: &Ctx, objAPI: &dy
     }
     if let Some(e) = &err
         && osIsPermission(e) {
-            logger::Info(&format!("Older config found but is not readable {}, proceeding to read config from other places", e), &[]);
+            logger::Info(&format!("Older config found but is not readable {e}, proceeding to read config from other places"), &[]);
         }
     if err.as_ref().is_some_and(|e| osIsNotExist(e) || osIsPermission(e)) || data.len() == 0 {
         data = match readConfig(&GlobalContext, &objAPI, &configFile).await {

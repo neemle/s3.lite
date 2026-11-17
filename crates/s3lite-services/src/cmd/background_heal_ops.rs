@@ -178,7 +178,7 @@ pub fn newHealRoutine() -> healRoutine {
     if envHealWorkers != "" {
         match envHealWorkers.parse::<i64>() {
             Err(err) => {
-                bugLogIf(&Ctx::default(), anyhow!("invalid _S3LITE_HEAL_WORKERS value: {}", err), &[]);
+                bugLogIf(&Ctx::default(), anyhow!("invalid _S3LITE_HEAL_WORKERS value: {err}"), &[]);
             }
             Ok(numHealers) => {
                 workers = numHealers as usize;
