@@ -133,7 +133,7 @@ impl<'a> ConditionValues<'a> {
     // Exposing every raw header value instead let a request satisfy a policy with a value the verifier never checked.
     fn add_content_sha256(&mut self) {
         if self.header.get(xhttp::AmzContentSha256).is_some() {
-            self.set(xhttp::AmzContentSha256, sha256CksumOf(self.head.form(), &self.header));
+            self.set(xhttp::AmzContentSha256, declared_payload_sha256(self.head.form(), &self.header));
             self.header.Del(xhttp::AmzContentSha256);
         }
     }
@@ -196,6 +196,17 @@ impl<'a> ConditionValues<'a> {
             _ => {}
         }
     }
+}
+
+// The payload hash the verification of the request is made against: the presigned query value (a presigned request is
+// unsigned-payload unless it says otherwise) or the first value of the header (the hash of the empty body without it).
+fn declared_payload_sha256(form: &url::Values, header: &http::Header) -> String {
+    let (default, value) = if form.contains_key(xhttp::AmzCredential) {
+        ("UNSIGNED-PAYLOAD", form.get(xhttp::AmzContentSha256).or_else(|| header.get(xhttp::AmzContentSha256)))
+    } else {
+        ("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", header.get(xhttp::AmzContentSha256))
+    };
+    value.and_then(|v| v.first()).map_or_else(|| default.to_string(), String::clone)
 }
 
 fn principal_type(username: &str, hasClaims: bool, isAccount: bool) -> &'static str {

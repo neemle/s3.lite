@@ -1,9 +1,10 @@
 //! What a successful write answers and announces: the response headers (`setPutObjHeaders`, SSE echo, checksums), the
 //! object-created events with the many-versions notice, and the replication of the written object.
+use crate::ctx::event_params;
 use crate::reply::Sink;
 use crate::write::Write;
 use s3lite_services::cmd::{
-    auditLogInternal, extractReqParams, extractRespElements, mustReplicate, scheduleReplication, sendEvent,
+    auditLogInternal, extractRespElements, mustReplicate, scheduleReplication, sendEvent,
     AuditLogOptions, ObjectInfoMetaCrypt, eventArgs,
 };
 use s3lite_services::internal::bucket::replication;
@@ -46,7 +47,7 @@ pub(crate) async fn announce(w: &Write, name: event::Name, api: &str, oi: &Objec
         EventName: name,
         BucketName: w.bucket.clone(),
         Object: oi.clone(),
-        ReqParams: extractReqParams(&w.shim).await,
+        ReqParams: event_params(w.state, &w.cx.ctx, &w.shim),
         RespElements: extractRespElements(sink.writer()),
         UserAgent: w.shim.UserAgent(),
         Host: handlers::GetSourceIP(&w.shim),

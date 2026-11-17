@@ -159,57 +159,6 @@ fn isPostPolicyForm(method: &str, contentType: &str) -> bool {
     mediaType.essence_str() == mime::MULTIPART_FORM_DATA.essence_str() && method == http::MethodPost
 }
 
-pub async fn validateAdminSignatureWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, region: &str) -> (auth::Credentials, bool, APIErrorCode) {
-    let mut cred = auth::Credentials::default();
-    let mut owner = false;
-    let mut s3Err = ErrAccessDenied;
-    let mut r = head.to_shim(ctx);
-    if r.Header.contains_key(xhttp::AmzContentSha256) &&
-        getRequestAuthType(&mut r) == authTypeSigned {
-        // Get credential information from the request.
-        (cred, owner, s3Err) = getReqAccessKeyV4With(auth, &r, region, serviceS3).await;
-        if s3Err != ErrNone {
-            return (cred, owner, s3Err);
-        }
-
-        // we only support V4 (no presign) with auth body
-        s3Err = isReqAuthenticatedWith(auth, ctx, &mut r, region, serviceS3).await;
-    }
-    if s3Err != ErrNone {
-        return (cred, owner, s3Err);
-    }
-
-    logger::GetReqInfo(ctx).unwrap().set_cred(cred.clone());
-    logger::GetReqInfo(ctx).unwrap().set_owner(owner);
-    logger::GetReqInfo(ctx).unwrap().set_region(auth.cfg.site.read().Region());
-
-    (cred, owner, ErrNone)
-}
-
-// checkAdminRequestAuth checks for authentication and authorization for the incoming
-// request. It only accepts V2 and V4 requests. Presigned, JWT and anonymous requests
-// are automatically rejected.
-pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead, action: policy::AdminAction, region: &str) -> (auth::Credentials, APIErrorCode) {
-    let (cred, owner, s3Err) = validateAdminSignatureWith(auth, ctx, head, region).await;
-    if s3Err != ErrNone {
-        return (cred, s3Err);
-    }
-    if auth.iam.iam_sys.IsAllowed(policy::Args {
-        AccountName: cred.AccessKey.clone(),
-        Groups: cred.Groups.clone(),
-        Action: policy::Action::from(action),
-        ConditionValues: getConditionValues(auth.iam, head, "", &cred),
-        IsOwner: owner,
-        Claims: cred.Claims.clone(),
-        ..Default::default()
-    }).await {
-        // Request is allowed return the appropriate access key.
-        return (cred, ErrNone);
-    }
-
-    (cred, ErrAccessDenied)
-}
-
 // Fetch the security token set by the client.
 pub fn getSessionToken(r: &http::Request) -> String {
     let token = r.Header.Get(xhttp::AmzSecurityToken);

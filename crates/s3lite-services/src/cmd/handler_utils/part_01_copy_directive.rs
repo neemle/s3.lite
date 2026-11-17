@@ -267,25 +267,12 @@ pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEH
     Ok(())
 }
 
-// Returns access credentials in the request Authorization header.
-pub async fn getReqAccessCred(r: &http::Request, region: &str) -> auth::Credentials {
-    let (mut cred, _, _) = getReqAccessKeyV4(r, region, serviceS3).await;
-    if cred.AccessKey.is_empty() {
-        let (c, _, _) = getReqAccessKeyV2(r).await;
-        cred = c;
-    }
-    cred
-}
-
-// Extract request params to be sent with event notification.
-pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
-
-    let region = app().cfg.site.read().Region();
-    let cred = getReqAccessCred(r, &region).await;
-
+// Extract request params to be sent with event notification: the caller (the credentials the request was authenticated with,
+// empty for an anonymous one), the region of the site and the source of the request.
+pub fn extractReqParams(cred: &auth::Credentials, region: String, r: &http::Request) -> HashMap<String, String> {
     let mut principalID = cred.AccessKey.clone();
     if !cred.ParentUser.is_empty() {
-        principalID = cred.ParentUser;
+        principalID = cred.ParentUser.clone();
     }
 
     // Success.

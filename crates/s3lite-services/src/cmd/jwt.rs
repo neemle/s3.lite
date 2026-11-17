@@ -109,7 +109,7 @@ pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Requ
         }
         let ucred = u.Credentials;
         // get embedded claims
-        let (eclaims, s3Err) = checkClaimsFromTokenWith(auth, req, &ucred);
+        let (eclaims, s3Err) = sigv4_verify::check_claims_from_token(auth, &req.Context(), &getSessionToken(req), &ucred);
         if s3Err != ErrNone {
             return Err(AuthTokenError::Authentication.into());
         }

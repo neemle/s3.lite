@@ -6473,6 +6473,7 @@ dependencies = [
  "s3lite-urlkit",
  "s3lite-xl-storage",
  "s3lite-xmlio",
+ "s3s-sigv4",
  "scopeguard",
  "serde",
  "serde_json",

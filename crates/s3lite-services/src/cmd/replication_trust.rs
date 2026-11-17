@@ -65,20 +65,10 @@ pub async fn replicationPermissionAllowed(ctx: &Ctx, r: &http::Request, bucket: 
 // header signature. Query grants and SigV2 requests cannot confer peer trust.
 // Call only after the request's signature has been verified.
 pub fn replicationHeadersSigned(r: &http::Request) -> bool {
-    if !isRequestSignatureV4(r) || isRequestPresignedSignatureV4(r) {
+    let Some(signed) = sigv4_verify::signed_header_names(&ReqHead::from_shim(r)) else {
         return false;
-    }
-    let (sig, errCode) = parseSignV4(&r.Header.Get(xhttp::Authorization), &app().cfg.site.read().Region(), serviceS3);
-    if errCode != ErrNone {
-        return false;
-    }
-    for name in replicationRequestHeaders.iter() {
-        let present = r.Header.get(&http::CanonicalHeaderKey(name)).is_some();
-        if present && !sig.SignedHeaders.contains(&name.to_lowercase()) {
-            return false;
-        }
-    }
-    true
+    };
+    replicationRequestHeaders.iter().all(|name| r.Header.get(&http::CanonicalHeaderKey(name)).is_none() || signed.contains(&name.to_lowercase()))
 }
 
 // evaluateReplicationTrust decides whether a request may carry replication

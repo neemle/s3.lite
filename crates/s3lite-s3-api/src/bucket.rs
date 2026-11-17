@@ -1,13 +1,13 @@
 //! Bucket operations: CreateBucket, HeadBucket and DeleteBucket (the namespace lifecycle with its site replication hooks and
 //! notification events). ListBuckets lives in `bucket_list`, the bucket configuration in `bucket_cfg`.
 use crate::convert::non_empty;
-use crate::ctx::Cx;
+use crate::ctx::{event_params, Cx};
 use crate::reply::Sink;
 use s3lite_http::internal::http as xhttp;
 use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
 use s3lite_services::cmd::{
-    authorizeRequestWith, eventArgs, globalSrvDefaultRegion, extractReqParams, extractRespElements, getSRBucketDeleteOp, isValidLocation, replLogIf,
+    authorizeRequestWith, eventArgs, globalSrvDefaultRegion, extractRespElements, getSRBucketDeleteOp, isValidLocation, replLogIf,
     sendEvent, AuthCtx,
 };
 use s3lite_services::internal::{event, handlers, logger};
@@ -80,7 +80,7 @@ async fn announce(cx: &Cx, bucket: &str, name: event::Name) {
     sendEvent(eventArgs {
         EventName: name,
         BucketName: bucket.to_string(),
-        ReqParams: extractReqParams(&cx.shim).await,
+        ReqParams: event_params(cx.state, &cx.ctx, &cx.shim),
         RespElements: extractRespElements(w),
         UserAgent: cx.shim.UserAgent(),
         Host: handlers::GetSourceIP(&cx.shim),

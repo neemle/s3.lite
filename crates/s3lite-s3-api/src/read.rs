@@ -1,14 +1,14 @@
 //! What GetObject and HeadObject share: the request context, the authorization with the stored tags of the object, the
 //! replication trust, the range, the expiry rule applied on read, the object lock filter and the response headers.
 //! The old handlers `getObjectHandler` and `headObjectHandler` did these steps inline; here each is a function.
-use crate::ctx::Cx;
+use crate::ctx::{event_params, Cx};
 use anyhow::Error;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
     applyExpiryRule, applyReplicationTrust, authorizeBucketRequestWith, authorizeRequestWith, eventArgs,
-    extractReqParams, extractRespElements,
+    extractRespElements,
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags,
     authorizeVersionedRequestWithUnreadTags, canReturnObjectTagsHeader,
     evalActionFromLifecycle, getConditionValues, getOpts, getReplicationConfig, hasReplicationMarker,
@@ -264,7 +264,7 @@ pub(crate) async fn access_event(cx: &Cx, bucket: &str, name: event::Name, reply
         EventName: name,
         BucketName: bucket.to_string(),
         Object: oi.clone(),
-        ReqParams: extractReqParams(&cx.shim).await,
+        ReqParams: event_params(cx.state, &cx.ctx, &cx.shim),
         RespElements: extractRespElements(w),
         UserAgent: cx.shim.UserAgent(),
         Host: handlers::GetSourceIP(&cx.shim),

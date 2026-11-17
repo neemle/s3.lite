@@ -258,7 +258,7 @@ zone = "domain"
 cargo = "s3lite-auth"
 description = "credentials, JWT, SigV2/SigV4 verification primitives"
 modules = [
-  "cmd::jwt", "cmd::signature_v2", "cmd::signature_v4", "cmd::signature_v4_parser", "cmd::signature_v4_utils",
+  "cmd::jwt", "cmd::sigv4_verify", "cmd::signature_v2", "cmd::signature_v4", "cmd::signature_v4_parser", "cmd::signature_v4_utils",
   "cmd::streaming_signature_v4", "cmd::streaming_v4_unsigned", "internal::auth", "internal::jwt",
   # M1.4(e): physically moved to src/domain/auth (internal::{auth,jwt,jwt_v4} stay re-export seams)
   "domain::auth::auth", "domain::auth::jwt", "domain::auth::jwt_v4",
@@ -1587,7 +1587,7 @@ s3lite-services = [
   "cmd::peer_rest_client", "cmd::peer_s3_client", "cmd::perf_tests", "cmd::policy_strict",
   "cmd::prepare_storage", "cmd::rebalancemetric_string", "cmd::rebalstatus_string",
   "cmd::replica_content", "cmd::replication_trust", "cmd::restore_attempt", "cmd::restore_capability",
-  "cmd::restore_stage", "cmd::scannermetric_string", "cmd::service", "cmd::shared_lock", "cmd::signature_v2",
+  "cmd::restore_stage", "cmd::scannermetric_string", "cmd::service", "cmd::shared_lock", "cmd::sigv4_verify", "cmd::signature_v2",
   "cmd::signature_v4", "cmd::signature_v4_parser", "cmd::signature_v4_utils", "cmd::site_replication",
   "cmd::site_replication_metadata", "cmd::site_replication_metrics", "cmd::site_replication_metrics_gen",
   "cmd::site_replication_utils", "cmd::site_replication_utils_gen", "cmd::speedtest", "cmd::storage_rest_client",

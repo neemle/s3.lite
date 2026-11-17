@@ -1,14 +1,14 @@
 //! RestoreObject, step by step like the old `PostRestoreObjectHandler`: the request is validated, the transitioned object
 //! is resolved, a native restore registers its attempt (and the restore lock) on the version, the reply goes out and a
 //! background task rehydrates the object (or evaluates the select query of a SELECT restore).
-use crate::ctx::Cx;
+use crate::ctx::{event_params, Cx};
 use crate::errors::from_api;
 use anyhow::Error;
 use s3lite_ports::cmd::object_api_interface::{ObjectOptions, TransitionOptions};
 use s3lite_ports::cmd::engine_vocab::restoreOwner;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_services::cmd::{
-    eventArgs, extractReqParams, getTransitionedObjectReader, nativeRestoreAvailable, postRestoreOpts, s3LogIf,
+    eventArgs, getTransitionedObjectReader, nativeRestoreAvailable, postRestoreOpts, s3LogIf,
     sendEvent, block_on_sync, errorCodeMapExt, RestoreObjectRequestValidate,
 };
 use s3lite_services::internal::bucket::lifecycle;
@@ -168,7 +168,7 @@ async fn access_event(cx: &Cx, bucket: &str, info: &ObjectInfo) -> eventArgs {
     eventArgs {
         BucketName: bucket.to_string(),
         Object: info.clone(),
-        ReqParams: extractReqParams(&cx.shim).await,
+        ReqParams: event_params(cx.state, &cx.ctx, &cx.shim),
         UserAgent: cx.shim.UserAgent(),
         Host: handlers::GetSourceIP(&cx.shim),
         ..Default::default()

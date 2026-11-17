@@ -5,10 +5,8 @@ use super::*;
 use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
-use crate::vendor::net_http as http;
 use s3lite_ctx::Ctx;
 use s3lite_sitepb::pb;
-use s3lite_urlkit as url;
 
 fn invalid_request() -> Error {
     errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument))
@@ -18,8 +16,8 @@ fn invalid_request() -> Error {
 /// (what the admin API checks after the signature of a request); None otherwise.
 pub async fn siteCallerSecret(app: &'static AppState, access_key: &str, action: policy::AdminAction) -> Option<String> {
     let auth = AuthCtx::of(app);
-    let head = http::Request::new("POST", url::URL::default());
-    let (cred, owner, err) = checkKeyValidWith(&auth, &head, access_key).await;
+    let head = ReqHead::new(&::http::Method::POST, &::http::Uri::from_static("/"), &::http::HeaderMap::new(), "", false);
+    let (cred, owner, err) = sigv4_verify::check_key_valid(&auth, &Ctx::background(), "", access_key).await;
     if err != ErrNone {
         return None;
     }
@@ -30,7 +28,7 @@ pub async fn siteCallerSecret(app: &'static AppState, access_key: &str, action: 
             AccountName: cred.AccessKey.clone(),
             Groups: cred.Groups.clone(),
             Action: policy::Action::from(action),
-            ConditionValues: getConditionValues(auth.iam, &ReqHead::from_shim(&head), "", &cred),
+            ConditionValues: getConditionValues(auth.iam, &head, "", &cred),
             IsOwner: owner,
             Claims: cred.Claims.clone(),
             ..Default::default()

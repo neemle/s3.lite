@@ -375,6 +375,7 @@ pub mod service;
 pub use service::*;
 pub mod shared_lock;
 pub use shared_lock::*;
+pub mod sigv4_verify;
 pub mod signature_v2;
 pub use signature_v2::*;
 pub mod signature_v4_parser;

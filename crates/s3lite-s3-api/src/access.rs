@@ -9,11 +9,8 @@ use crate::call::{Call, SharedCall};
 use crate::ctx::{new_ctx, Prepared};
 use crate::errors::from_code;
 use s3lite_ctx::Ctx;
-use s3lite_services::cmd::{
-    isRequestPresignedSignatureV4, isRequestSignatureV4, parseCredentialHeader, parsePreSignV4, parseSignV4, serviceS3, AppState,
-    authorizeRequestWith, checkKeyValidWith, AuthCtx,
-};
-use s3lite_services::internal::{auth, http as xhttp, logger};
+use s3lite_services::cmd::{authorizeRequestWith, sigv4_verify, AppState, AuthCtx, ReqHead};
+use s3lite_services::internal::{auth, logger};
 use s3lite_services::vendor::net_http as nh;
 use s3s::access::{S3Access, S3AccessContext};
 use s3s::auth::{S3Auth, SecretKey};
@@ -91,9 +88,9 @@ impl S3Access for IamAccess {
         let (bucket, key) = split(cx.s3_path());
         let prepared = prepare(&call, &op, (&bucket, &key));
         call.identify(&prepared, api_name(&op), &bucket);
-        check_region(self.state, &prepared.shim, &op)?;
+        check_region(self.state, &prepared.head, &op)?;
         let access_key = cx.credentials().map(|c| c.access_key.clone());
-        let caller = identify(self.state, &prepared.ctx, &prepared.shim, access_key.as_deref()).await?;
+        let caller = identify(self.state, &prepared.ctx, &prepared.head, access_key.as_deref()).await?;
         if op == "ListBuckets" && caller.cred.AccessKey.is_empty() {
             return Err(s3_error!(AccessDenied));
         }
@@ -118,13 +115,13 @@ fn split(path: &S3Path) -> (String, String) {
 }
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
-pub(crate) async fn identify(state: &AppState, ctx: &Ctx, shim: &nh::Request, access_key: Option<&str>) -> S3Result<Caller> {
+pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access_key: Option<&str>) -> S3Result<Caller> {
     let info = logger::GetReqInfo(ctx).ok_or_else(|| from_code(ErrServerNotInitialized))?;
     info.set_region(state.cfg.site.read().Region());
     let Some(ak) = access_key else {
         return Ok(Caller { cred: auth::Credentials::default(), owner: false });
     };
-    let (cred, owner, err) = checkKeyValidWith(&AuthCtx::of(state), shim, ak).await;
+    let (cred, owner, err) = sigv4_verify::check_key_valid(&AuthCtx::of(state), ctx, &head.session_token(), ak).await;
     if err != ErrNone {
         return Err(from_code(err));
     }
@@ -155,21 +152,19 @@ async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) ->
 
 /// The credential of a browser form (`x-amz-credential`) is in the region of the site as well.
 pub(crate) fn check_form_region(state: &AppState, credential: &str) -> S3Result<()> {
-    let region = state.cfg.site.read().Region();
-    let verdict = parseCredentialHeader(&format!("Credential={credential}"), &region, serviceS3).1;
-    if verdict == ErrAuthorizationHeaderMalformed { Err(from_code(verdict)) } else { Ok(()) }
+    let site = state.cfg.site.read().Region();
+    match sigv4_verify::credential_region(credential) {
+        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code(ErrAuthorizationHeaderMalformed)),
+        _ => Ok(()),
+    }
 }
 
 /// The signing region must be the one of the site (an empty site region accepts any); ListBuckets and GetBucketLocation take
 /// a signature of any region, as the clients that look the region up sign with a default.
-fn check_region(state: &AppState, shim: &nh::Request, op: &str) -> S3Result<()> {
-    let region = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { state.cfg.site.read().Region() };
-    let verdict = if isRequestSignatureV4(shim) {
-        parseSignV4(&shim.Header.Get(xhttp::Authorization), &region, serviceS3).1
-    } else if isRequestPresignedSignatureV4(shim) {
-        parsePreSignV4(&shim.Form, &region, serviceS3).1
-    } else {
-        ErrNone
-    };
-    if verdict == ErrAuthorizationHeaderMalformed { Err(from_code(verdict)) } else { Ok(()) }
+fn check_region(state: &AppState, head: &ReqHead, op: &str) -> S3Result<()> {
+    let site = if matches!(op, "ListBuckets" | "GetBucketLocation") { String::new() } else { state.cfg.site.read().Region() };
+    match sigv4_verify::signed_region(head) {
+        Some(region) if !sigv4_verify::region_matches(&region, &site) => Err(from_code(ErrAuthorizationHeaderMalformed)),
+        _ => Ok(()),
+    }
 }

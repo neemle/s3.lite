@@ -12,9 +12,9 @@ use futures::{StreamExt, TryStreamExt};
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
 use s3lite_ports::ports::object::ObjectRef;
 use s3lite_services::cmd::{
-    AppState, extractMetadataFromReq, getContentSha256Cksum, getMustReplicateOptions, isCompressible, isMaxObjectSize,
+    AppState, extractMetadataFromReq, getMustReplicateOptions, isCompressible, isMaxObjectSize,
     isRawSSECReplica, isReplicaTrusted, mustGetUUIDBytes, newObjSweeper, newS2CompressReader, putOptsFromReq,
-    serviceS3, skipContentSha256Cksum, objSweeper, ObjRef,
+    objSweeper, ObjRef,
 };
 use s3lite_services::cmd::{enqueueTransitionImmediate, lcEventSrc_s3PutObject};
 use s3lite_services::internal::bucket::replication;
@@ -113,7 +113,7 @@ impl Job {
 
     /// The body through the optional compressor and the hash reader that verifies size, MD5, SHA-256 and checksums.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
-        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(&self.w.shim) };
+        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(self.w.state, &self.w.shim) };
         let (input, comp) = if self.compress() { compress(&self.w, input, &mut self.metadata, &self.trailers)? } else { (input, Compression::none()) };
         self.opts.IndexCB = comp.index;
         self.opts.WantChecksum = comp.checksum;
@@ -337,14 +337,17 @@ fn force_md5(state: &AppState, h: &nh::Header, kms: bool) -> Vec<u8> {
     if !etagpkg::ContentMD5Requested(&h.to_header_map()) && random { mustGetUUIDBytes() } else { Vec::new() }
 }
 
-/// The SHA-256 the client declared for the payload; none for streaming and unsigned payloads (s3s verifies the chunk
-/// signatures itself).
-pub(crate) fn payload_sha256(shim: &nh::Request) -> String {
-    let declared = shim.Header.Get("X-Amz-Content-Sha256");
-    if declared.starts_with("STREAMING-") || skipContentSha256Cksum(shim) {
-        return String::new();
-    }
-    getContentSha256Cksum(shim, serviceS3)
+/// The SHA-256 of the empty body, which broken clients declare for a body they send.
+const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/// The SHA-256 the client declared for the payload (the query of a presigned request first, then the header); none when it
+/// declared none, an unsigned or a streaming payload (s3s verifies the chunk signatures itself), or the hash of the empty
+/// body with a body, which a deployment without strict S3 compatibility lets pass.
+pub(crate) fn payload_sha256(state: &AppState, shim: &nh::Request) -> String {
+    let queried = shim.Form.contains_key("X-Amz-Credential").then(|| shim.Form.Get("X-Amz-Content-Sha256")).filter(|v| !v.is_empty());
+    let declared = queried.unwrap_or_else(|| shim.Header.Get("X-Amz-Content-Sha256"));
+    let broken_client = declared == EMPTY_SHA256 && shim.ContentLength > 0 && !state.rt.server_ctxt.read().StrictS3Compat;
+    if declared.starts_with("STREAMING-") || declared == "UNSIGNED-PAYLOAD" || broken_client { String::new() } else { declared }
 }
 
 /// The trailer header map the hash reader reads the trailing checksum from once the body is consumed.

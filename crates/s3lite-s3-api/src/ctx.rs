@@ -10,13 +10,14 @@ use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::ConnMeta;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{authorizeRequestWith, globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState, AuthCtx, ReqHead};
+use s3lite_services::cmd::{authorizeRequestWith, extractReqParams, globalDeploymentID, mustGetRequestID, newObjectLayerFn, AppState, AuthCtx, ReqHead};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ErrNone, ErrServerNotInitialized};
 use s3lite_services::internal::logger;
 use s3lite_services::vendor::net_http as nh;
 use s3lite_urlkit as nu;
 use s3s::{S3Request, S3Result};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The id of the request, generated before s3s sees it (the response header carries the same value).
@@ -69,6 +70,13 @@ impl Cx {
     pub(crate) fn deny(&self, code: APIErrorCode) -> s3s::S3Error {
         from_code(code)
     }
+}
+
+/// The request params of an event notification: the caller the access hook recorded in the request info, the region of the
+/// site and the source of the request.
+pub(crate) fn event_params(state: &AppState, ctx: &Ctx, shim: &nh::Request) -> HashMap<String, String> {
+    let cred = logger::GetReqInfo(ctx).map(|info| info.Cred.get()).unwrap_or_default();
+    extractReqParams(&cred, state.cfg.site.read().Region(), shim)
 }
 
 /// The facts of the connection a request arrived on (peer address, TLS state), as the server put them into the request

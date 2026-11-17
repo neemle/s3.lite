@@ -9,10 +9,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use s3lite_kernel::domain::kernel::net::ParseHost;
 use s3lite_kernel::domain::kernel::objnames::hasBadPathComponent;
-use s3lite_services::cmd::{
-    isRequestJWT, isRequestPostPolicySignatureV4, isRequestPresignedSignatureV2, isRequestPresignedSignatureV4,
-    isRequestSignatureV2, isRequestSignatureV4, stringsHasPrefixFold, userMetadataKeyPrefixes, validSSEReplicationHeaders,
-};
+use s3lite_services::cmd::{stringsHasPrefixFold, userMetadataKeyPrefixes, validSSEReplicationHeaders};
 use s3lite_services::internal::crypto::{self, Type as _};
 use s3lite_services::vendor::net_http as nh;
 use s3lite_types::reloc::api_errors::{
@@ -143,15 +140,18 @@ fn path_components(shim: &nh::Request) -> Result<(), Reject> {
 
 /// Two authentication types in one request (an Authorization header and a presigned query, say).
 fn multiple_auth(shim: &nh::Request) -> Result<(), Reject> {
-    let kinds: [fn(&nh::Request) -> bool; 6] = [
-        isRequestSignatureV2,
-        isRequestPresignedSignatureV2,
-        isRequestSignatureV4,
-        isRequestPresignedSignatureV4,
-        isRequestJWT,
-        isRequestPostPolicySignatureV4,
+    let authorization = shim.Header.Get("Authorization");
+    let v4 = authorization.starts_with("AWS4-HMAC-SHA256");
+    let form_post = shim.Method == "POST" && shim.Header.Get("Content-Type").to_ascii_lowercase().starts_with("multipart/form-data");
+    let kinds = [
+        !v4 && authorization.starts_with("AWS"),
+        shim.Form.contains_key("AWSAccessKeyId"),
+        v4,
+        shim.Form.contains_key("X-Amz-Credential"),
+        authorization.starts_with("Bearer"),
+        form_post,
     ];
-    if kinds.iter().filter(|is| is(shim)).count() > 1 {
+    if kinds.iter().filter(|present| **present).count() > 1 {
         let note = "request has multiple authentication types, please use one".to_string();
         return Err(Reject::noted(ErrInvalidRequest, note));
     }
