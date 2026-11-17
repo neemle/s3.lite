@@ -81,27 +81,27 @@ impl ReaderArgs {
         match se.Name.Local.as_str() {
             "FileHeaderInfo" => self.setFileHeaderInfo(s),
             "RecordDelimiter" => {
-                if s.len() != 0 {
+                if !s.is_empty() {
                     self.RecordDelimiter = s;
                 }
                 Ok(())
             }
             "FieldDelimiter" => {
-                if s.len() != 0 {
+                if !s.is_empty() {
                     self.FieldDelimiter = s;
                 }
                 Ok(())
             }
             "QuoteCharacter" => {
                 if s.chars().count() > 1 {
-                    return Err(anyhow!("unsupported QuoteCharacter '{}'", s));
+                    return Err(anyhow!("unsupported QuoteCharacter '{s}'"));
                 }
                 self.QuoteCharacter = s;
                 Ok(())
             }
             "QuoteEscapeCharacter" => self.setQuoteEscapeCharacter(s),
             "Comments" => {
-                if s.len() != 0 {
+                if !s.is_empty() {
                     self.CommentCharacter = s;
                 }
                 Ok(())
@@ -112,7 +112,7 @@ impl ReaderArgs {
 
     fn setFileHeaderInfo(&mut self, s: String) -> Result<()> {
         let s = s.to_lowercase();
-        if s.len() != 0 {
+        if !s.is_empty() {
             if s != none && s != r#use && s != ignore {
                 return Err(anyhow!("unsupported FileHeaderInfo"));
             }
@@ -125,7 +125,7 @@ impl ReaderArgs {
         match s.chars().count() {
             0 => self.QuoteEscapeCharacter = defaultQuoteEscapeCharacter.to_string(),
             1 => self.QuoteEscapeCharacter = s,
-            _ => return Err(anyhow!("unsupported QuoteEscapeCharacter '{}'", s)),
+            _ => return Err(anyhow!("unsupported QuoteEscapeCharacter '{s}'")),
         }
         Ok(())
     }
@@ -185,12 +185,12 @@ impl WriterArgs {
             "QuoteCharacter" => match s.chars().count() {
                 0 => self.QuoteCharacter = "\x00".to_string(),
                 1 => self.QuoteCharacter = s,
-                _ => return Err(anyhow!("unsupported QuoteCharacter '{}'", s)),
+                _ => return Err(anyhow!("unsupported QuoteCharacter '{s}'")),
             },
             "QuoteEscapeCharacter" => match s.chars().count() {
                 0 => self.QuoteEscapeCharacter = defaultQuoteEscapeCharacter.to_string(),
                 1 => self.QuoteEscapeCharacter = s,
-                _ => return Err(anyhow!("unsupported QuoteCharacter '{}'", s)),
+                _ => return Err(anyhow!("unsupported QuoteCharacter '{s}'")),
             },
             _ => return Err(anyhow!("unrecognized option")),
         }
@@ -208,7 +208,7 @@ fn goBool<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<
         "" => Ok(Some(false)),
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(Some(true)),
         "0" | "f" | "F" | "FALSE" | "false" | "False" => Ok(Some(false)),
-        other => Err(<D::Error as serde::de::Error>::custom(format!("strconv.ParseBool: parsing {:?}: invalid syntax", other))),
+        other => Err(<D::Error as serde::de::Error>::custom(format!("strconv.ParseBool: parsing {other:?}: invalid syntax"))),
     }
 }
 
@@ -247,7 +247,7 @@ impl<'de> Deserialize<'de> for ReaderArgs {
         };
         if let Some(s) = sub.FileHeaderInfo {
             let s = s.to_lowercase();
-            if s.len() != 0 {
+            if !s.is_empty() {
                 if s != none && s != r#use && s != ignore {
                     return Err(bad("unsupported FileHeaderInfo".to_string()));
                 }
@@ -255,16 +255,16 @@ impl<'de> Deserialize<'de> for ReaderArgs {
             }
         }
         if let Some(s) = sub.RecordDelimiter
-            && s.len() != 0 {
+            && !s.is_empty() {
                 args.RecordDelimiter = s;
             }
         if let Some(s) = sub.FieldDelimiter
-            && s.len() != 0 {
+            && !s.is_empty() {
                 args.FieldDelimiter = s;
             }
         if let Some(s) = sub.QuoteCharacter {
             if s.chars().count() > 1 {
-                return Err(bad(format!("unsupported QuoteCharacter '{}'", s)));
+                return Err(bad(format!("unsupported QuoteCharacter '{s}'")));
             }
             args.QuoteCharacter = s;
         }
@@ -272,11 +272,11 @@ impl<'de> Deserialize<'de> for ReaderArgs {
             match s.chars().count() {
                 0 => {}
                 1 => args.QuoteEscapeCharacter = s,
-                _ => return Err(bad(format!("unsupported QuoteEscapeCharacter '{}'", s))),
+                _ => return Err(bad(format!("unsupported QuoteEscapeCharacter '{s}'"))),
             }
         }
         if let Some(s) = sub.Comments
-            && s.len() != 0 {
+            && !s.is_empty() {
                 args.CommentCharacter = s;
             }
         if let Some(b) = sub.AllowQuotedRecordDelimiter {
@@ -326,14 +326,14 @@ impl<'de> Deserialize<'de> for WriterArgs {
             match s.chars().count() {
                 0 => args.QuoteCharacter = "\x00".to_string(),
                 1 => args.QuoteCharacter = s,
-                _ => return Err(bad(format!("unsupported QuoteCharacter '{}'", s))),
+                _ => return Err(bad(format!("unsupported QuoteCharacter '{s}'"))),
             }
         }
         if let Some(s) = sub.QuoteEscapeCharacter {
             match s.chars().count() {
                 0 => args.QuoteEscapeCharacter = defaultQuoteEscapeCharacter.to_string(),
                 1 => args.QuoteEscapeCharacter = s,
-                _ => return Err(bad(format!("unsupported QuoteCharacter '{}'", s))),
+                _ => return Err(bad(format!("unsupported QuoteCharacter '{s}'"))),
             }
         }
         Ok(args)

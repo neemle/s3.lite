@@ -263,7 +263,7 @@ impl<'a> Decoder<'a> {
 
 /// procInst parses the `param="..."` or `param='...'` value out of s, "" if not found.
 fn proc_inst_param(param: &str, s: &str) -> String {
-    let param = format!("{}=", param);
+    let param = format!("{param}=");
     let lenp = param.len();
     let mut i = 0usize;
     let mut sep = 0u8;

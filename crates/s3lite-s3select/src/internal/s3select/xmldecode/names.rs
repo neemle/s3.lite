@@ -7,7 +7,7 @@ fn in_table(t: &[(u16, u16, u16)], c: char) -> bool {
     if r > 0xFFFF {
         return false;
     }
-    t.iter().any(|&(lo, hi, stride)| r >= lo as u32 && r <= hi as u32 && (r - lo as u32) % stride as u32 == 0)
+    t.iter().any(|&(lo, hi, stride)| r >= lo as u32 && r <= hi as u32 && (r - lo as u32).is_multiple_of(stride as u32))
 }
 
 pub(super) fn isNameByte(c: u8) -> bool {
@@ -16,10 +16,7 @@ pub(super) fn isNameByte(c: u8) -> bool {
 
 /// isName: the bytes must be valid UTF-8 (a RuneError of size 1 is not a name) and follow the XML name production.
 pub(super) fn isName(s: &[u8]) -> bool {
-    let st = match std::str::from_utf8(s) {
-        Ok(st) => st,
-        Err(_) => return false,
-    };
+    let Ok(st) = std::str::from_utf8(s) else { return false };
     let mut it = st.chars();
     match it.next() {
         Some(c) if in_table(FIRST, c) => {}

@@ -178,7 +178,7 @@ pub(super) fn tokenize(layout: &str) -> Vec<Tok> {
 // ---------------------------------------------------------------------------------------------
 
 pub(super) fn pad(n: i64, width: usize) -> String {
-    format!("{:0width$}", n, width = width)
+    format!("{n:0width$}")
 }
 
 pub(super) fn format_time(t: &Time, layout: &str) -> String {
@@ -203,17 +203,17 @@ pub(super) fn format_time(t: &Time, layout: &str) -> String {
             Tok::LongWeekDay => out.push_str(LONG_DAYS[wd]),
             Tok::WeekDay => out.push_str(&LONG_DAYS[wd][..3]),
             Tok::Day => out.push_str(&day.to_string()),
-            Tok::UnderDay => out.push_str(&format!("{:>2}", day)),
+            Tok::UnderDay => out.push_str(&format!("{day:>2}")),
             Tok::ZeroDay => out.push_str(&pad(day as i64, 2)),
-            Tok::UnderYearDay => out.push_str(&format!("{:>3}", yday)),
+            Tok::UnderYearDay => out.push_str(&format!("{yday:>3}")),
             Tok::ZeroYearDay => out.push_str(&pad(yday as i64, 3)),
             Tok::Hour => out.push_str(&pad(hour as i64, 2)),
             Tok::Hour12 => {
-                let h = if hour % 12 == 0 { 12 } else { hour % 12 };
+                let h = if hour.is_multiple_of(12) { 12 } else { hour % 12 };
                 out.push_str(&h.to_string())
             }
             Tok::ZeroHour12 => {
-                let h = if hour % 12 == 0 { 12 } else { hour % 12 };
+                let h = if hour.is_multiple_of(12) { 12 } else { hour % 12 };
                 out.push_str(&pad(h as i64, 2))
             }
             Tok::Minute => out.push_str(&min.to_string()),
@@ -238,7 +238,7 @@ pub(super) fn format_time(t: &Time, layout: &str) -> String {
             Tok::NumColonTZ => out.push_str("+00:00"),
             Tok::NumColonSecondsTZ => out.push_str("+00:00:00"),
             Tok::FracZero(n, sep) => {
-                let s = format!("{:09}", nsec);
+                let s = format!("{nsec:09}");
                 out.push(sep);
                 if n <= 9 {
                     out.push_str(&s[..n]);
@@ -248,7 +248,7 @@ pub(super) fn format_time(t: &Time, layout: &str) -> String {
                 }
             }
             Tok::FracNine(n, sep) => {
-                let s = format!("{:09}", nsec);
+                let s = format!("{nsec:09}");
                 let take = std::cmp::min(n, 9);
                 let digits = s[..take].trim_end_matches('0');
                 if !digits.is_empty() {
@@ -272,7 +272,7 @@ pub(super) fn goTimeQuote(s: &str) -> String {
         if (c as u32) < 0x20 || (c as u32) >= 0x80 {
             let mut b = [0u8; 4];
             for byte in c.encode_utf8(&mut b).bytes() {
-                out.push_str(&format!("\\x{:02x}", byte));
+                out.push_str(&format!("\\x{byte:02x}"));
             }
         } else {
             if c == '"' || c == '\\' {

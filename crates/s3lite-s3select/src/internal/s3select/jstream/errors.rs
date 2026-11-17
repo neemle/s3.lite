@@ -74,9 +74,9 @@ fn strconvQuote(c: u8) -> String {
         0x0b => "\\v".to_string(),
         b'\\' => "\\\\".to_string(),
         b'"' => "\\\"".to_string(),
-        0x00..=0x1f | 0x7f => format!("\\x{:02x}", c),
-        0x80..=0xa0 | 0xad => format!("\\u{:04x}", c),
+        0x00..=0x1f | 0x7f => format!("\\x{c:02x}"),
+        0x80..=0xa0 | 0xad => format!("\\u{c:04x}"),
         _ => (c as char).to_string(),
     };
-    format!("\"{}\"", body)
+    format!("\"{body}\"")
 }

@@ -105,7 +105,7 @@ impl<'a> PCtx<'a> {
             PErr::Unexpected { tok, expected } => {
                 let t = &self.toks[*tok];
                 let shown = if t.EOF() { "<EOF>".to_string() } else { t.Value.clone() };
-                let exp = if expected.is_empty() { String::new() } else { format!(" (expected {})", expected) };
+                let exp = if expected.is_empty() { String::new() } else { format!(" (expected {expected})") };
                 format_error(Some(t), &format!("unexpected token {}{}", quote(&shown), exp))
             }
             PErr::Msg { msg, tok } => format_error(tok.map(|i| &self.toks[i]), msg),
@@ -200,10 +200,7 @@ impl<'a> PCtx<'a> {
     }
 
     fn capture(&mut self, field: FieldRef, node: Option<NodeId>) -> PR {
-        let node = match node {
-            Some(n) => n,
-            None => return (None, None),
-        };
+        let Some(node) = node else { return (None, None) };
         let (v, err) = self.node(node);
         if let Some(e) = err {
             if let Some(v) = &v {

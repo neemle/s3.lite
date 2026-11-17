@@ -115,7 +115,7 @@ impl<'de> Deserialize<'de> for ReaderArgs {
         match contentType.as_str() {
             document | lines => {}
             _ => {
-                return Err(<D::Error as serde::de::Error>::custom(errInvalidJSONType(anyhow!("invalid ContentType '{}'", contentType)).ErrorMessage()));
+                return Err(<D::Error as serde::de::Error>::custom(errInvalidJSONType(anyhow!("invalid ContentType '{contentType}'")).ErrorMessage()));
             }
         }
         Ok(ReaderArgs { ContentType: contentType, unmarshaled: true })
@@ -135,7 +135,7 @@ impl<'de> Deserialize<'de> for WriterArgs {
         match delim.len() {
             0 => delim = defaultRecordDelimiter.to_string(),
             1 | 2 => {}
-            _ => return Err(<D::Error as serde::de::Error>::custom(format!("invalid RecordDelimiter '{}'", delim))),
+            _ => return Err(<D::Error as serde::de::Error>::custom(format!("invalid RecordDelimiter '{delim}'"))),
         }
         Ok(WriterArgs { RecordDelimiter: delim, unmarshaled: true })
     }

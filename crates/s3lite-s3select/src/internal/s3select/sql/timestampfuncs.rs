@@ -54,15 +54,11 @@ fn goTimeParse(layout: &str, s: &str) -> Result<Time> {
     }
     pat.push('$');
     let re = regex::Regex::new(&pat).unwrap();
-    let caps = match re.captures(s) {
-        Some(c) => c,
-        // the exact text of Go's time.ParseError (which element failed, quoting) comes from the faithful time parser
-        None => {
-            return Err(match crate::vendor::time::Parse(layout, s) {
-                Err(e) => e,
-                Ok(_) => anyhow!("parsing time \"{}\" as \"{}\": cannot parse", s, layout),
-            })
-        }
+    let Some(caps) = re.captures(s) else {
+        return Err(match crate::vendor::time::Parse(layout, s) {
+            Err(e) => e,
+            Ok(_) => anyhow!("parsing time \"{s}\" as \"{layout}\": cannot parse"),
+        })
     };
     let mut idx = 1;
     let year: i32 = caps[idx].parse()?;
@@ -105,11 +101,11 @@ fn goTimeParse(layout: &str, s: &str) -> Result<Time> {
         }
     }
     let tz = chrono::FixedOffset::east_opt(offset).ok_or_else(|| anyhow!("zone offset out of range"))?;
-    let nd = chrono::NaiveDate::from_ymd_opt(year, month, day).ok_or_else(|| anyhow!("parsing time \"{}\": day out of range", s))?;
-    let nt = chrono::NaiveTime::from_hms_nano_opt(hour, min, sec, nsec).ok_or_else(|| anyhow!("parsing time \"{}\": hour out of range", s))?;
+    let nd = chrono::NaiveDate::from_ymd_opt(year, month, day).ok_or_else(|| anyhow!("parsing time \"{s}\": day out of range"))?;
+    let nt = chrono::NaiveTime::from_hms_nano_opt(hour, min, sec, nsec).ok_or_else(|| anyhow!("parsing time \"{s}\": hour out of range"))?;
     match tz.from_local_datetime(&nd.and_time(nt)).single() {
         Some(t) => Ok(t),
-        None => Err(anyhow!("parsing time \"{}\": invalid", s)),
+        None => Err(anyhow!("parsing time \"{s}\": invalid")),
     }
 }
 
@@ -134,7 +130,7 @@ fn goTimeFormat(t: &Time, layout: &str) -> String {
         _ => {
             let frac = format!("{:09}", t.nanosecond() % 1_000_000_000);
             let frac = frac.trim_end_matches('0');
-            let frac = if frac.is_empty() { String::new() } else { format!(".{}", frac) };
+            let frac = if frac.is_empty() { String::new() } else { format!(".{frac}") };
             format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}{}", t.year(), t.month(), t.day(), t.hour(), t.minute(), t.second(), frac, zone(t))
         }
     }

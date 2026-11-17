@@ -29,7 +29,7 @@ pub static SQLParser: std::sync::LazyLock<participle::Parser<Select>> = std::syn
     let symbols = sqlLexer.Symbols();
     let names: Vec<&str> = symbols.iter().map(std::string::String::as_str).collect();
     let grammar = participle::engine::Grammar::build("Select", GRAMMAR, &names)
-        .unwrap_or_else(|e| panic!("participle: {}", e));
+        .unwrap_or_else(|e| panic!("participle: {e}"));
     participle::MustBuild::<Select>(vec![
         participle::Engine(std::sync::Arc::new(grammar)),
         participle::Lexer(&*sqlLexer),

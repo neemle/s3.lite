@@ -35,12 +35,9 @@ pub fn jsonpathEval(p: &[Arc<JSONPathElement>], v: &any) -> Result<(any, bool)> 
             return Ok((Some(Arc::new(Missing {})), false));
         } else if let Some(kvs) = va.downcast_ref::<simdjson::Object>() {
             let elem = kvs.FindKey(&key, None);
-            let elem = match elem {
-                None => {
-                    // Key not found - return nil result
-                    return Ok((Some(Arc::new(Missing {})), false));
-                }
-                Some(e) => e,
+            let Some(elem) = elem else {
+                // Key not found - return nil result
+                return Ok((Some(Arc::new(Missing {})), false));
             };
             let val = IterToValue(elem.Iter)?;
             return jsonpathEval(&p[1..], &val);
@@ -50,10 +47,7 @@ pub fn jsonpathEval(p: &[Arc<JSONPathElement>], v: &any) -> Result<(any, bool)> 
     } else if p[0].Index.is_some() {
         let idx = p[0].Index.unwrap();
 
-        let arr = match va.downcast_ref::<Vec<any>>() {
-            Some(a) => a,
-            None => return Err(errIndexLookup()),
-        };
+        let Some(arr) = va.downcast_ref::<Vec<any>>() else { return Err(errIndexLookup()) };
 
         if idx as usize >= arr.len() {
             return Ok((None, false));
@@ -76,10 +70,7 @@ pub fn jsonpathEval(p: &[Arc<JSONPathElement>], v: &any) -> Result<(any, bool)> 
             return Err(errWildcardObjectLookup());
         }
     } else if p[0].ArrayWildcard {
-        let arr = match va.downcast_ref::<Vec<any>>() {
-            Some(a) => a,
-            None => return Err(errWildcardArrayLookup()),
-        };
+        let Some(arr) = va.downcast_ref::<Vec<any>>() else { return Err(errWildcardArrayLookup()) };
 
         // Lookup remainder of path in each array element and
         // make result array.

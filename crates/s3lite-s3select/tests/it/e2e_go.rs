@@ -105,7 +105,7 @@ fn events(b: &[u8]) -> Value {
         }
         let mt = hd.get(":message-type").cloned().unwrap_or_default();
         let et = hd.get(":event-type").or(hd.get(":error-code")).cloned().unwrap_or_default();
-        let name = format!("{}/{}", mt, et);
+        let name = format!("{mt}/{et}");
         if name.ends_with("/Records") {
             rec.extend_from_slice(payload);
         } else if name.ends_with("/Cont") || name.ends_with("/Progress") {
@@ -141,9 +141,9 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
                 None if s3lite_errkit::find::<_, s3lite_xmlio::SyntaxError>(&e).is_some() => err_result(
                     400,
                     "MalformedXML",
-                    &format!("The XML you provided was not well-formed or did not validate against our published schema. ({})", e),
+                    &format!("The XML you provided was not well-formed or did not validate against our published schema. ({e})"),
                 ),
-                None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({})", e)),
+                None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({e})")),
             };
         }
     };
@@ -158,7 +158,7 @@ async fn run(object: Vec<u8>, req: &[u8]) -> Value {
     if let Err(e) = sel.Open(Box::new(rsc)) {
         return match AsSelectError(&e) {
             Some((code, msg, status)) => err_result(status, &code, &msg),
-            None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({})", e)),
+            None => err_result(500, "InternalError", &format!("We encountered an internal error, please try again.: cause({e})")),
         };
     }
     let out = Arc::new(Mutex::new(Vec::new()));

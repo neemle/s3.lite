@@ -157,7 +157,7 @@ impl Value {
             ValueData::Bool(x) => format!("{}:{}", x, self.GetTypeString()),
             ValueData::Int64(x) => format!("{}:{}", x, self.GetTypeString()),
             ValueData::Float64(x) => format!("{}:{}", formatFloatG(*x), self.GetTypeString()),
-            ValueData::Time(x) => format!("{}:TIMESTAMP", x),
+            ValueData::Time(x) => format!("{x}:TIMESTAMP"),
             ValueData::String(x) => format!("\"{}\":{}", x, self.GetTypeString()),
             ValueData::Bytes(x) => format!("\"{}\":BYTES", String::from_utf8_lossy(x)),
             ValueData::Array(x) => {

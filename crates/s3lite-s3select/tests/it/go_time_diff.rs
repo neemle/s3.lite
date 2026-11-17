@@ -21,7 +21,7 @@ fn build(spec: &serde_json::Value) -> Timestamp {
         "zero" => Timestamp::default(),
         "unix" => time::Unix(spec["sec"].as_i64().unwrap_or(0), spec["nsec"].as_i64().unwrap_or(0)),
         "rfc3339" => time::Parse(time::RFC3339Nano, spec["text"].as_str().unwrap()).unwrap(),
-        k => panic!("kind {}", k),
+        k => panic!("kind {k}"),
     }
 }
 
@@ -50,7 +50,7 @@ fn table_matches_go() {
         let t = build(&c["spec"]);
         let mut chk = |what: &str, got: String, want: String| {
             if got != want {
-                bad.push(format!("{} {}: rust {:?} go {:?}", name, what, got, want));
+                bad.push(format!("{name} {what}: rust {got:?} go {want:?}"));
             }
         };
         chk("isZero", t.is_zero().to_string(), c["isZero"].to_string());
@@ -79,14 +79,14 @@ fn table_matches_go() {
         let (back, rest) = msgp::ReadTimeBytes(&raw).unwrap();
         chk("msgp_back", format!("{:?}{}", pair(back), rest.len()), format!("{:?}0", pair(t)));
         for (layout, want) in c["formats"].as_object().unwrap() {
-            chk(&format!("Format({:?})", layout), t.Format(layout), want.as_str().unwrap().to_string());
+            chk(&format!("Format({layout:?})"), t.Format(layout), want.as_str().unwrap().to_string());
         }
         chk("Weekday", t.Weekday().to_string(), c["weekday"].to_string());
         chk("YearDay", t.YearDay().to_string(), c["yearDay"].to_string());
         let (y, m, d) = t.Date();
-        chk("Date", format!("[{},{},{}]", y, m, d), c["date"].to_string().replace(' ', ""));
+        chk("Date", format!("[{y},{m},{d}]"), c["date"].to_string().replace(' ', ""));
         let (h, mi, s) = t.Clock();
-        chk("Clock", format!("[{},{},{}]", h, mi, s), c["clock"].to_string().replace(' ', ""));
+        chk("Clock", format!("[{h},{mi},{s}]"), c["clock"].to_string().replace(' ', ""));
         let ops: Vec<(&str, Timestamp)> = vec![
             ("add_1h", t.Add(time::Hour)),
             ("add_neg1h", t.Add(-3_600_000_000_000i64)),
@@ -131,7 +131,7 @@ fn parse_matches_go() {
             }
             (Err(_), false) => {}
             (Ok(t), false) => bad.push(format!("Parse({:?}, {:?}) = {:?}, Go errors", layout, value, pair(t))),
-            (Err(e), true) => bad.push(format!("Parse({:?}, {:?}) fails ({}), Go parses", layout, value, e)),
+            (Err(e), true) => bad.push(format!("Parse({layout:?}, {value:?}) fails ({e}), Go parses")),
         }
     }
     assert!(bad.is_empty(), "{} differences from Go:\n{}", bad.len(), bad.join("\n"));

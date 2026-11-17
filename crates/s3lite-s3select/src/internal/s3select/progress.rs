@@ -37,7 +37,7 @@ pub struct countUpReader {
 // Max bzip2 concurrency across calls. 50% of GOMAXPROCS.
 // TODO(port): pbzip2.CreateConcurrencyPool((runtime.GOMAXPROCS(0) + 1) / 2) - parallel bzip2 not available; using the bzip2 crate.
 pub static bz2Limiter: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
-    (std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1) + 1) / 2
+    std::thread::available_parallelism().map(std::num::NonZero::get).unwrap_or(1).div_ceil(2)
 });
 
 impl countUpReader {
@@ -147,10 +147,7 @@ impl IoCloser for progressReaderHandle {
 }
 
 pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: CompressionType) -> Result<Arc<progressReader>> {
-    let rc = match rc {
-        None => return Err(anyhow!("newProgressReader: nil reader provided")),
-        Some(rc) => rc,
-    };
+    let Some(rc) = rc else { return Err(anyhow!("newProgressReader: nil reader provided")) };
     let rc = Arc::new(PMutex::new(rc));
     let scannedReader = newCountUpReader(Box::new(sharedReadCloser(rc.clone())));
     let mut pr = progressReader {
@@ -162,10 +159,10 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
     let r: Box<dyn Read + Send>;
 
     if compType == noneType {
-        r = Box::new(countUpReaderHandle(scannedReader.clone()));
+        r = Box::new(countUpReaderHandle(scannedReader));
     } else if compType == gzipType {
         // gzip.NewReader (pgzip) reads the header eagerly
-        let gzr = match gzipNewReader(Box::new(countUpReaderHandle(scannedReader.clone()))) {
+        let gzr = match gzipNewReader(Box::new(countUpReaderHandle(scannedReader))) {
             Ok(gzr) => gzr,
             Err(err) => {
                 if err == CompErr::Header || err == CompErr::Checksum {
@@ -180,12 +177,12 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
     } else if compType == bzip2Type {
         let cancel = CancellationToken::new();
         // TODO(port): pbzip2.NewReader(ctx, scannedReader, DecompressionOptions(BZConcurrency, BZConcurrencyPool(bz2Limiter)))
-        r = Box::new(Bzip2Reader::new(Box::new(countUpReaderHandle(scannedReader.clone()))));
+        r = Box::new(Bzip2Reader::new(Box::new(countUpReaderHandle(scannedReader))));
         pr.closedMu.lock().closer = Some(Box::new(nopReadCloser { fn_: Some(Box::new(move || cancel.cancel())) }));
     } else if compType == zstdType {
         // Set a max window of 64MB. More than reasonable.
         // TODO(port): zstd.WithDecoderConcurrency(2)
-        let zr = match ZstdReader::new(countUpReaderHandle(scannedReader.clone())) {
+        let zr = match ZstdReader::new(countUpReaderHandle(scannedReader)) {
             Ok(zr) => zr,
             Err(err) => {
                 return Err(errInvalidCompression(Some(err.into()), compType).into());
@@ -195,13 +192,13 @@ pub fn newProgressReader(rc: Option<Box<dyn IoReadCloser + Send>>, compType: Com
         // pr.closer = zr.IOReadCloser()
         pr.closedMu.lock().closer = Some(Box::new(nopReadCloser { fn_: None }));
     } else if compType == lz4Type {
-        r = Box::new(Lz4Reader::new(countUpReaderHandle(scannedReader.clone())));
+        r = Box::new(Lz4Reader::new(countUpReaderHandle(scannedReader)));
     } else if compType == s2Type {
         // s2.NewReader(scannedReader): decodes both S2 and Snappy framed streams.
-        r = Box::new(s2::NewReaderSync(countUpReaderHandle(scannedReader.clone())));
+        r = Box::new(s2::NewReaderSync(countUpReaderHandle(scannedReader)));
     } else if compType == snappyType {
         // s2.NewReader(scannedReader, s2.ReaderMaxBlockSize(64<<10))
-        r = Box::new(s2::NewReaderSyncOpts(countUpReaderHandle(scannedReader.clone()), vec![s2::ReaderMaxBlockSize(64 << 10)]));
+        r = Box::new(s2::NewReaderSyncOpts(countUpReaderHandle(scannedReader), vec![s2::ReaderMaxBlockSize(64 << 10)]));
     } else {
         return Err(errInvalidCompressionFormat(Some(anyhow!("unknown compression type '{}'", compType.0))).into());
     }

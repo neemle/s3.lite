@@ -34,14 +34,11 @@ impl Reader {
     /// Read - reads single record.
     pub fn Read(&mut self, dst: Option<Box<dyn sql::Record>>) -> Result<Box<dyn sql::Record>> {
         let r = self;
-        let v = match r.valueCh.recv() {
-            Ok(v) => v,
-            Err(_) => {
-                if let Some(err) = r.decoder.Err() {
-                    return Err(Error::new(errJSONParsingError(err)));
-                }
-                return Err(io_EOF());
+        let Ok(v) = r.valueCh.recv() else {
+            if let Some(err) = r.decoder.Err() {
+                return Err(Error::new(errJSONParsingError(err)));
             }
+            return Err(io_EOF());
         };
 
         let kvs: jstream::KVS;

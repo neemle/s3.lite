@@ -244,7 +244,7 @@ impl decoderCore {
 
 /// utf16.DecodeRune
 pub(super) fn utf16DecodeRune(r1: i32, r2: i32) -> i32 {
-    if 0xd800 <= r1 && r1 < 0xdc00 && 0xdc00 <= r2 && r2 < 0xe000 {
+    if (0xd800..0xdc00).contains(&r1) && (0xdc00..0xe000).contains(&r2) {
         return (((r1 - 0xd800) << 10) | (r2 - 0xdc00)) + 0x10000;
     }
     0xFFFD

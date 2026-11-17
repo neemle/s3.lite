@@ -29,7 +29,7 @@ fn time_format_and_parse_match_go() {
             let got = t.Format(l);
             let want = row[2 + i].as_str().unwrap();
             if got != want {
-                bad.push(format!("Unix({},{}).Format({:?}): rust {:?} go {:?}", sec, nsec, l, got, want));
+                bad.push(format!("Unix({sec},{nsec}).Format({l:?}): rust {got:?} go {want:?}"));
             }
         }
         let isZero = row[2 + layouts.len()].as_bool().unwrap();
@@ -43,13 +43,13 @@ fn time_format_and_parse_match_go() {
             Ok(t) => {
                 let got = serde_json::json!([l, s, "ok", t.unix(), t.Nanosecond()]);
                 if got != *row {
-                    bad.push(format!("Parse({:?},{:?}): rust {} go {}", l, s, got, row));
+                    bad.push(format!("Parse({l:?},{s:?}): rust {got} go {row}"));
                 }
             }
             Err(e) => {
                 let got = serde_json::json!([l, s, "err", e.to_string()]);
                 if got != *row {
-                    bad.push(format!("Parse({:?},{:?}): rust {} go {}", l, s, got, row));
+                    bad.push(format!("Parse({l:?},{s:?}): rust {got} go {row}"));
                 }
             }
         }

@@ -170,7 +170,7 @@ pub fn inferTypeForArithOp(a: &mut Value) -> Result<()> {
     } else {
         s = format!("{:?}", a.value);
     }
-    let err = anyhow!("Could not convert {:?} to a number", s);
+    let err = anyhow!("Could not convert {s:?} to a number");
     Err(errInvalidDataType(err).into())
 }
 
@@ -274,10 +274,7 @@ pub fn inferTypeAsTimestamp(v: &mut Value) -> Result<()> {
 // inferTypeAsString is used to convert untyped values to string - it
 // is called when the caller requires a string context to proceed.
 pub fn inferTypeAsString(v: &mut Value) {
-    let b = match v.ToBytes() {
-        Some(b) => b,
-        None => return,
-    };
+    let Some(b) = v.ToBytes() else { return };
 
     v.setString(String::from_utf8_lossy(&b).into_owned());
 }

@@ -155,7 +155,7 @@ impl In {
         if self.JPathExpr.is_some() {
             let jp = self.JPathExpr.as_ref().unwrap();
             // Check if the path expression is valid
-            if jp.PathExpr.len() > 0
+            if !jp.PathExpr.is_empty()
                 && jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
                     && jp.BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase()
                 {
@@ -214,7 +214,7 @@ impl PrimaryTerm {
         } else if self.JPathExpr.is_some() {
             let jp = self.JPathExpr.as_ref().unwrap();
             // Check if the path expression is valid
-            if jp.PathExpr.len() > 0
+            if !jp.PathExpr.is_empty()
                 && jp.BaseKey.as_ref().unwrap().String() != s.From.as_ref().unwrap().As
                     && jp.BaseKey.as_ref().unwrap().String().to_lowercase() != baseTableName.to_lowercase()
                 {
@@ -274,7 +274,7 @@ impl FuncExpr {
                     exprA = self.Count.as_ref().unwrap().ExprArg.as_ref().unwrap().analyze(s);
                 } else {
                     if self.SFunc.as_ref().unwrap().ArgsList.len() != 1 {
-                        return qProp { err: Some(anyhow!("{} takes exactly one argument", funcName)), ..Default::default() };
+                        return qProp { err: Some(anyhow!("{funcName} takes exactly one argument")), ..Default::default() };
                     }
                     exprA = self.SFunc.as_ref().unwrap().ArgsList[0].analyze(s);
                 }
@@ -289,8 +289,8 @@ impl FuncExpr {
             }
 
             sqlFnCoalesce => {
-                if self.SFunc.as_ref().unwrap().ArgsList.len() == 0 {
-                    return qProp { err: Some(anyhow!("{} needs at least one argument", funcName)), ..Default::default() };
+                if self.SFunc.as_ref().unwrap().ArgsList.is_empty() {
+                    return qProp { err: Some(anyhow!("{funcName} needs at least one argument")), ..Default::default() };
                 }
                 for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
                     result.combine(arg.analyze(s));
@@ -300,7 +300,7 @@ impl FuncExpr {
 
             sqlFnNullIf => {
                 if self.SFunc.as_ref().unwrap().ArgsList.len() != 2 {
-                    return qProp { err: Some(anyhow!("{} needs exactly 2 arguments", funcName)), ..Default::default() };
+                    return qProp { err: Some(anyhow!("{funcName} needs exactly 2 arguments")), ..Default::default() };
                 }
                 for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
                     result.combine(arg.analyze(s));
@@ -310,7 +310,7 @@ impl FuncExpr {
 
             sqlFnCharLength | sqlFnCharacterLength => {
                 if self.SFunc.as_ref().unwrap().ArgsList.len() != 1 {
-                    return qProp { err: Some(anyhow!("{} needs exactly 2 arguments", funcName)), ..Default::default() };
+                    return qProp { err: Some(anyhow!("{funcName} needs exactly 2 arguments")), ..Default::default() };
                 }
                 for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
                     result.combine(arg.analyze(s));
@@ -320,7 +320,7 @@ impl FuncExpr {
 
             sqlFnLower | sqlFnUpper => {
                 if self.SFunc.as_ref().unwrap().ArgsList.len() != 1 {
-                    return qProp { err: Some(anyhow!("{} needs exactly 2 arguments", funcName)), ..Default::default() };
+                    return qProp { err: Some(anyhow!("{funcName} needs exactly 2 arguments")), ..Default::default() };
                 }
                 for arg in self.SFunc.as_ref().unwrap().ArgsList.iter() {
                     result.combine(arg.analyze(s));
@@ -340,7 +340,7 @@ impl FuncExpr {
             }
 
             sqlFnSubstring => {
-                let errVal = anyhow!("Invalid argument(s) to {}", funcName);
+                let errVal = anyhow!("Invalid argument(s) to {funcName}");
                 let sub = self.Substring.as_ref().unwrap();
                 result.combine(sub.Expr.as_ref().unwrap().analyze(s));
                 if sub.From.is_some() {
@@ -360,8 +360,8 @@ impl FuncExpr {
             }
 
             sqlFnUTCNow => {
-                if self.SFunc.as_ref().unwrap().ArgsList.len() != 0 {
-                    result.err = Some(anyhow!("{}() takes no arguments", funcName));
+                if !self.SFunc.as_ref().unwrap().ArgsList.is_empty() {
+                    result.err = Some(anyhow!("{funcName}() takes no arguments"));
                 }
                 return result;
             }

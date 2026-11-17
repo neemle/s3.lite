@@ -115,7 +115,7 @@ impl<'a> Builder<'a> {
     }
 
     fn def(&self, name: &str) -> Result<&'a StructDef, String> {
-        self.defs.iter().find(|d| d.name == name).ok_or_else(|| format!("unknown struct {}", name))
+        self.defs.iter().find(|d| d.name == name).ok_or_else(|| format!("unknown struct {name}"))
     }
 
     fn parse_type(&mut self, name: &str) -> Result<NodeId, String> {
@@ -126,9 +126,9 @@ impl<'a> Builder<'a> {
         let mut sl = SLex::new(def)?;
         let id = self.push(Node::Strct { name: def.name, expr: usize::MAX });
         self.memo.insert(def.name, id);
-        let e = self.parse_disjunction(&mut sl, def)?.ok_or_else(|| format!("no grammar found in {}", name))?;
+        let e = self.parse_disjunction(&mut sl, def)?.ok_or_else(|| format!("no grammar found in {name}"))?;
         if sl.peek().is_some() {
-            return Err(format!("unexpected input in {}", name));
+            return Err(format!("unexpected input in {name}"));
         }
         self.nodes[id] = Node::Strct { name: def.name, expr: e };
         Ok(id)
@@ -202,7 +202,7 @@ impl<'a> Builder<'a> {
         sl.next();
         let expr = self.parse_disjunction(sl, def)?.ok_or("empty group")?;
         if sl.next() != Some(Tk::Ch(close)) {
-            return Err(format!("expected {}", close));
+            return Err(format!("expected {close}"));
         }
         Ok(self.push(Node::Group { expr, mode }))
     }
@@ -224,10 +224,10 @@ impl<'a> Builder<'a> {
     fn parse_reference(&mut self, sl: &mut SLex) -> Result<NodeId, String> {
         let name = match sl.next() {
             Some(Tk::Ident(n)) => n,
-            other => return Err(format!("expected identifier but got {:?}", other)),
+            other => return Err(format!("expected identifier but got {other:?}")),
         };
         if !self.symbols.contains(&name.as_str()) {
-            return Err(format!("unknown token type {:?}", name));
+            return Err(format!("unknown token type {name:?}"));
         }
         Ok(self.push(Node::Reference { typ: name }))
     }
@@ -235,14 +235,14 @@ impl<'a> Builder<'a> {
     fn parse_literal(&mut self, sl: &mut SLex) -> Result<NodeId, String> {
         let s = match sl.next() {
             Some(Tk::Str(s)) => s,
-            other => return Err(format!("expected quoted string but got {:?}", other)),
+            other => return Err(format!("expected quoted string but got {other:?}")),
         };
         let mut t = None;
         if sl.is_ch(':') {
             sl.next();
             match sl.next() {
                 Some(Tk::Ident(n)) if self.symbols.contains(&n.as_str()) => t = Some(n),
-                other => return Err(format!("bad literal type constraint {:?}", other)),
+                other => return Err(format!("bad literal type constraint {other:?}")),
             }
         }
         Ok(self.push(Node::Literal { s, t }))

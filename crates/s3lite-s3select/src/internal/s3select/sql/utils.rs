@@ -8,7 +8,7 @@ use crate::prelude::*;
 impl JSONPath {
     // String - returns the JSONPath representation
     pub fn String(&self) -> String {
-        if self.pathString.borrow().len() == 0 {
+        if self.pathString.borrow().is_empty() {
             let mut parts: Vec<String> = vec![String::new(); self.PathExpr.len() + 1];
             parts[0] = self.BaseKey.as_ref().unwrap().String();
             for (i, pe) in self.PathExpr.iter().enumerate() {
@@ -100,8 +100,8 @@ pub fn getLastKeypathComponent(e: &Expression) -> (String, bool) {
     }
 
     let operand = e.And[0].Condition[0].Operand.as_ref().unwrap().Operand.as_ref().unwrap();
-    if operand.Right.len() > 0
-        || operand.Left.as_ref().unwrap().Right.len() > 0
+    if !operand.Right.is_empty()
+        || !operand.Left.as_ref().unwrap().Right.is_empty()
         || operand.Left.as_ref().unwrap().Left.as_ref().unwrap().Negated.is_some()
         || operand.Left.as_ref().unwrap().Left.as_ref().unwrap().Primary.as_ref().unwrap().JPathExpr.is_none()
     {

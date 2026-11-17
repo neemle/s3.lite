@@ -132,7 +132,7 @@ pub fn parseLimit(v: Option<&LitValue>) -> Result<i64> {
         Some(v) => {
             // Go: int64(float64) of an out of range value is the x86-64 "integer indefinite" (math.MinInt64)
             let f = v.Int.unwrap();
-            let r = if f >= -9.223372036854775808e18 && f < 9.223372036854775808e18 { f as i64 } else { i64::MIN };
+            let r = if (-9.223372036854775808e18..9.223372036854775808e18).contains(&f) { f as i64 } else { i64::MIN };
             if r < 0 {
                 return Err(errBadLimitSpecified());
             }
@@ -156,8 +156,8 @@ impl SelectStatement {
             return Err(errDataSource(anyhow!("path not supported")).into());
         }
         let pathExpr = &from.Table.as_ref().unwrap().PathExpr;
-        let isKVS = rawVal.as_ref().map(|a| a.downcast_ref::<jstream::KVS>().is_some()).unwrap_or(false);
-        let isObj = rawVal.as_ref().map(|a| a.downcast_ref::<simdjson::Object>().is_some()).unwrap_or(false);
+        let isKVS = rawVal.as_ref().is_some_and(|a| a.downcast_ref::<jstream::KVS>().is_some());
+        let isObj = rawVal.as_ref().is_some_and(|a| a.downcast_ref::<simdjson::Object>().is_some());
         if isKVS {
             let (txedRec, _) = jsonpathEval(&pathExpr[1..], &rawVal)?;
 

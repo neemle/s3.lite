@@ -58,8 +58,8 @@ impl S3Select {
             // Index loop: a slice iterator over `dyn Record` (Send, not Sync) must not live across the await below.
             for qi in 0..*queueLen {
                 let outputRecord = match &outputQueue[qi] {
+                    Some(outputRecord) => outputRecord,
                     None => continue,
-                    Some(r) => r,
                 };
                 let before = buf.Len();
                 if let Err(e) = s3Select.marshal(&mut buf, outputRecord.as_ref()) {

@@ -35,7 +35,7 @@ pub fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<bool> {
 
         let mut ok: bool;
         if r == percent {
-            if s.len() == 0 {
+            if s.is_empty() {
                 hasLeadingPercent = true;
                 continue;
             }
@@ -54,7 +54,7 @@ pub fn evalSQLLike(text: &str, pattern: &str, escape: char) -> Result<bool> {
                 return Ok(true);
             }
         } else if r == underscore {
-            if s.len() == 0 {
+            if s.is_empty() {
                 (text, ok) = dropRune(&text);
                 if !ok {
                     return Ok(false);
@@ -112,7 +112,7 @@ pub fn matcher(text: &str, pat: &str, leadingPercent: bool) -> (String, bool) {
 
 pub fn dropRune(text: &str) -> (String, bool) {
     let r: Vec<char> = text.chars().collect();
-    if r.len() == 0 {
+    if r.is_empty() {
         return (String::new(), false);
     }
     (r[1..].iter().collect(), true)

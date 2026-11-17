@@ -27,8 +27,8 @@ impl std::fmt::Display for FErr {
         match self {
             FErr::Eof => f.write_str("EOF"),
             FErr::UnexpectedEof => f.write_str("unexpected EOF"),
-            FErr::Corrupt(o) => write!(f, "flate: corrupt input before offset {}", o),
-            FErr::Internal(m) => write!(f, "flate: internal error: {}", m),
+            FErr::Corrupt(o) => write!(f, "flate: corrupt input before offset {o}"),
+            FErr::Internal(m) => write!(f, "flate: internal error: {m}"),
             FErr::Io(m) => f.write_str(m),
         }
     }

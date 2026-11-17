@@ -193,8 +193,7 @@ pub static progressHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:cont
 /// </Progress>
 pub fn newProgressMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
     let payload = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Progress><BytesScanned>{}</BytesScanned><BytesProcessed>{}</BytesProcessed><BytesReturned>{}</BytesReturned></Stats>",
-        bytesScanned, bytesProcessed, bytesReturned
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Progress><BytesScanned>{bytesScanned}</BytesScanned><BytesProcessed>{bytesProcessed}</BytesProcessed><BytesReturned>{bytesReturned}</BytesReturned></Stats>"
     )
     .into_bytes();
     genMessage(progressHeader, &payload)
@@ -230,8 +229,7 @@ pub static statsHeader: &[u8] = b"\x0d:message-type\x07\x00\x05event\x0d:content
 /// </Stats>
 pub fn newStatsMessage(bytesScanned: i64, bytesProcessed: i64, bytesReturned: i64) -> Vec<u8> {
     let payload = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Stats><BytesScanned>{}</BytesScanned><BytesProcessed>{}</BytesProcessed><BytesReturned>{}</BytesReturned></Stats>",
-        bytesScanned, bytesProcessed, bytesReturned
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Stats><BytesScanned>{bytesScanned}</BytesScanned><BytesProcessed>{bytesProcessed}</BytesProcessed><BytesReturned>{bytesReturned}</BytesReturned></Stats>"
     )
     .into_bytes();
     genMessage(statsHeader, &payload)

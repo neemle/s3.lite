@@ -173,36 +173,27 @@ pub fn nullif(mut v1: Box<Value>, mut v2: Box<Value>) -> Result<Box<Value>> {
 
 pub fn charlen(v: &mut Value) -> Result<Box<Value>> {
     inferTypeAsString(v);
-    let s = match v.ToString() {
-        Some(s) => s,
-        None => {
-            let err = anyhow!("{}/{} expects a string argument", sqlFnCharLength, sqlFnCharacterLength);
-            return Err(errIncorrectSQLFunctionArgumentType(err).into());
-        }
+    let Some(s) = v.ToString() else {
+        let err = anyhow!("{sqlFnCharLength}/{sqlFnCharacterLength} expects a string argument");
+        return Err(errIncorrectSQLFunctionArgumentType(err).into());
     };
     Ok(FromInt(s.chars().count() as i64))
 }
 
 pub fn lowerCase(v: &mut Value) -> Result<Box<Value>> {
     inferTypeAsString(v);
-    let s = match v.ToString() {
-        Some(s) => s,
-        None => {
-            let err = anyhow!("{} expects a string argument", sqlFnLower);
-            return Err(errIncorrectSQLFunctionArgumentType(err).into());
-        }
+    let Some(s) = v.ToString() else {
+        let err = anyhow!("{sqlFnLower} expects a string argument");
+        return Err(errIncorrectSQLFunctionArgumentType(err).into());
     };
     Ok(FromString(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_lowercase()))
 }
 
 pub fn upperCase(v: &mut Value) -> Result<Box<Value>> {
     inferTypeAsString(v);
-    let s = match v.ToString() {
-        Some(s) => s,
-        None => {
-            let err = anyhow!("{} expects a string argument", sqlFnUpper);
-            return Err(errIncorrectSQLFunctionArgumentType(err).into());
-        }
+    let Some(s) = v.ToString() else {
+        let err = anyhow!("{sqlFnUpper} expects a string argument");
+        return Err(errIncorrectSQLFunctionArgumentType(err).into());
     };
     Ok(FromString(&crate::internal::s3select::rawbytes::stand_ins_to_replacement(&s).to_uppercase()))
 }
@@ -210,17 +201,13 @@ pub fn upperCase(v: &mut Value) -> Result<Box<Value>> {
 pub fn handleDateAdd(r: Option<&dyn Record>, d: &DateAddFunc, tableAlias: &str) -> Result<Box<Value>> {
     let mut q = d.Quantity.as_ref().unwrap().evalNode(r, tableAlias)?;
     let _ = inferTypeForArithOp(&mut q); // Go ignores the returned error
-    let qty = match q.ToFloat() {
-        Some(q) => q,
-        None => return Err(anyhow!("QUANTITY must be a numeric argument to {}()", sqlFnDateAdd)),
+    let Some(qty) = q.ToFloat() else {
+        return Err(anyhow!("QUANTITY must be a numeric argument to {sqlFnDateAdd}()"));
     };
 
     let mut ts = d.Timestamp.as_ref().unwrap().evalNode(r, tableAlias)?;
     inferTypeAsTimestamp(&mut ts)?;
-    let t = match ts.ToTimestamp() {
-        Some(t) => t,
-        None => return Err(anyhow!("{}() expects a timestamp argument", sqlFnDateAdd)),
-    };
+    let Some(t) = ts.ToTimestamp() else { return Err(anyhow!("{sqlFnDateAdd}() expects a timestamp argument")) };
 
     dateAdd(&d.DatePart.to_uppercase(), qty, t)
 }
@@ -228,16 +215,14 @@ pub fn handleDateAdd(r: Option<&dyn Record>, d: &DateAddFunc, tableAlias: &str) 
 pub fn handleDateDiff(r: Option<&dyn Record>, d: &DateDiffFunc, tableAlias: &str) -> Result<Box<Value>> {
     let mut tval1 = d.Timestamp1.as_ref().unwrap().evalNode(r, tableAlias)?;
     inferTypeAsTimestamp(&mut tval1)?;
-    let ts1 = match tval1.ToTimestamp() {
-        Some(t) => t,
-        None => return Err(anyhow!("{}() expects two timestamp arguments", sqlFnDateDiff)),
+    let Some(ts1) = tval1.ToTimestamp() else {
+        return Err(anyhow!("{sqlFnDateDiff}() expects two timestamp arguments"));
     };
 
     let mut tval2 = d.Timestamp2.as_ref().unwrap().evalNode(r, tableAlias)?;
     inferTypeAsTimestamp(&mut tval2)?;
-    let ts2 = match tval2.ToTimestamp() {
-        Some(t) => t,
-        None => return Err(anyhow!("{}() expects two timestamp arguments", sqlFnDateDiff)),
+    let Some(ts2) = tval2.ToTimestamp() else {
+        return Err(anyhow!("{sqlFnDateDiff}() expects two timestamp arguments"));
     };
 
     dateDiff(&d.DatePart.to_uppercase(), ts1, ts2)
@@ -254,12 +239,9 @@ pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias:
     // Evaluate the string argument
     let mut v1 = e.Expr.as_ref().unwrap().evalNode(r, tableAlias)?;
     inferTypeAsString(&mut v1);
-    let s = match v1.ToString() {
-        Some(s) => s,
-        None => {
-            let err = anyhow!("Incorrect argument type passed to {}", sqlFnSubstring);
-            return Err(errIncorrectSQLFunctionArgumentType(err).into());
-        }
+    let Some(s) = v1.ToString() else {
+        let err = anyhow!("Incorrect argument type passed to {sqlFnSubstring}");
+        return Err(errIncorrectSQLFunctionArgumentType(err).into());
     };
 
     // Assemble other arguments
@@ -272,12 +254,9 @@ pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias:
     // Evaluate the FROM argument
     let mut v2 = arg2.unwrap().evalNode(r, tableAlias)?;
     let _ = inferTypeForArithOp(&mut v2); // Go ignores the returned error
-    let startIdx = match v2.ToInt() {
-        Some(i) => i,
-        None => {
-            let err = anyhow!("Incorrect type for start index argument in {}", sqlFnSubstring);
-            return Err(errIncorrectSQLFunctionArgumentType(err).into());
-        }
+    let Some(startIdx) = v2.ToInt() else {
+        let err = anyhow!("Incorrect type for start index argument in {sqlFnSubstring}");
+        return Err(errIncorrectSQLFunctionArgumentType(err).into());
     };
 
     let mut length: i64 = -1;
@@ -285,16 +264,13 @@ pub fn handleSQLSubstring(r: Option<&dyn Record>, e: &SubstringFunc, tableAlias:
     if arg3.is_some() {
         let mut v3 = arg3.unwrap().evalNode(r, tableAlias)?;
         let _ = inferTypeForArithOp(&mut v3); // Go ignores the returned error
-        let lenInt = match v3.ToInt() {
-            Some(i) => i,
-            None => {
-                let err = anyhow!("Incorrect type for length argument in {}", sqlFnSubstring);
-                return Err(errIncorrectSQLFunctionArgumentType(err).into());
-            }
+        let Some(lenInt) = v3.ToInt() else {
+            let err = anyhow!("Incorrect type for length argument in {sqlFnSubstring}");
+            return Err(errIncorrectSQLFunctionArgumentType(err).into());
         };
         length = lenInt;
         if length < 0 {
-            let err = anyhow!("Negative length argument in {}", sqlFnSubstring);
+            let err = anyhow!("Negative length argument in {sqlFnSubstring}");
             return Err(errIncorrectSQLFunctionArgumentType(err).into());
         }
     }
@@ -316,10 +292,7 @@ pub fn handleSQLTrim(r: Option<&dyn Record>, e: &TrimFunc, tableAlias: &str) -> 
 
     let mut fromV = e.TrimFrom.as_ref().unwrap().evalNode(r, tableAlias)?;
     inferTypeAsString(&mut fromV);
-    let from = match fromV.ToString() {
-        Some(s) => s,
-        None => return Err(errNonStringTrimArg()),
-    };
+    let Some(from) = fromV.ToString() else { return Err(errNonStringTrimArg()) };
 
     let result = evalSQLTrim(e.TrimWhere.as_deref(), &chars, &from)?;
     Ok(FromString(&result))
@@ -330,20 +303,17 @@ pub fn handleSQLExtract(r: Option<&dyn Record>, e: &ExtractFunc, tableAlias: &st
 
     inferTypeAsTimestamp(&mut timeVal)?;
 
-    let t = match timeVal.ToTimestamp() {
-        Some(t) => t,
-        None => return Err(errNonTimestampArg()),
-    };
+    let Some(t) = timeVal.ToTimestamp() else { return Err(errNonTimestampArg()) };
 
     extract(&e.Timeword.to_uppercase(), t)
 }
 
 pub fn errUnsupportedCast(fromType: &str, toType: &str) -> Error {
-    anyhow!("Cannot cast from {} to {}", fromType, toType)
+    anyhow!("Cannot cast from {fromType} to {toType}")
 }
 
 pub fn errCastFailure(msg: &str) -> Error {
-    anyhow!("Error casting: {}", msg)
+    anyhow!("Error casting: {msg}")
 }
 
 // Allowed cast types

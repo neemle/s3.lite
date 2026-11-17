@@ -41,10 +41,7 @@ impl Expression {
         let mut result = false;
         for ex in self.And.iter() {
             let res = ex.evalNode(r, tableAlias)?;
-            let b = match res.ToBool() {
-                Some(b) => b,
-                None => return Err(errExpectedBool()),
-            };
+            let Some(b) = res.ToBool() else { return Err(errExpectedBool()) };
             if b {
                 return Ok(FromBool(true));
             }
@@ -65,10 +62,7 @@ impl AndCondition {
         let mut result = true;
         for ex in self.Condition.iter() {
             let res = ex.evalNode(r, tableAlias)?;
-            let b = match res.ToBool() {
-                Some(b) => b,
-                None => return Err(errExpectedBool()),
-            };
+            let Some(b) = res.ToBool() else { return Err(errExpectedBool()) };
             if !b {
                 return Ok(FromBool(false));
             }
@@ -87,10 +81,7 @@ impl Condition {
 
         // Compute NOT of condition
         let res = self.Not.as_ref().unwrap().evalNode(r, tableAlias)?;
-        let b = match res.ToBool() {
-            Some(b) => b,
-            None => return Err(errExpectedBool()),
-        };
+        let Some(b) = res.ToBool() else { return Err(errExpectedBool()) };
         Ok(FromBool(!b))
     }
 }
@@ -144,12 +135,9 @@ impl Like {
     pub fn evalLikeNode(&self, r: Option<&dyn Record>, arg: &mut Value, tableAlias: &str) -> Result<Box<Value>> {
         inferTypeAsString(arg);
 
-        let s = match arg.ToString() {
-            Some(s) => s,
-            None => {
-                let err = errLikeNonStrArg();
-                return Err(errLikeInvalidInputs(err).into());
-            }
+        let Some(s) = arg.ToString() else {
+            let err = errLikeNonStrArg();
+            return Err(errLikeInvalidInputs(err).into());
         };
 
         let mut pattern = self.Pattern.as_ref().unwrap().evalNode(r, tableAlias)?;
@@ -157,12 +145,9 @@ impl Like {
         // Infer pattern as string (in case it is untyped)
         inferTypeAsString(&mut pattern);
 
-        let patternStr = match pattern.ToString() {
-            Some(s) => s,
-            None => {
-                let err = errLikeNonStrArg();
-                return Err(errLikeInvalidInputs(err).into());
-            }
+        let Some(patternStr) = pattern.ToString() else {
+            let err = errLikeNonStrArg();
+            return Err(errLikeInvalidInputs(err).into());
         };
 
         let escape = runeZero;
@@ -171,12 +156,9 @@ impl Like {
 
             inferTypeAsString(&mut escapeVal);
 
-            let escapeStr = match escapeVal.ToString() {
-                Some(s) => s,
-                None => {
-                    let err = errLikeNonStrArg();
-                    return Err(errLikeInvalidInputs(err).into());
-                }
+            let Some(escapeStr) = escapeVal.ToString() else {
+                let err = errLikeNonStrArg();
+                return Err(errLikeInvalidInputs(err).into());
             };
 
             if escapeStr.chars().count() > 1 {
@@ -274,7 +256,7 @@ impl In {
 impl Operand {
     pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let mut lval = self.Left.as_ref().unwrap().evalNode(r, tableAlias)?;
-        if self.Right.len() == 0 {
+        if self.Right.is_empty() {
             return Ok(lval);
         }
 
@@ -293,7 +275,7 @@ impl Operand {
 impl MultOp {
     pub fn evalNode(&self, r: Option<&dyn Record>, tableAlias: &str) -> Result<Box<Value>> {
         let mut lval = self.Left.as_ref().unwrap().evalNode(r, tableAlias)?;
-        if self.Right.len() == 0 {
+        if self.Right.is_empty() {
             return Ok(lval);
         }
 
@@ -334,13 +316,12 @@ impl JSONPath {
         }
         let mut pathExpr = self.StripTableAlias(alias);
         let (_, rawVal) = r.unwrap().Raw();
-        let isObj = rawVal
-            .as_ref()
-            .map(|a| a.downcast_ref::<jstream::KVS>().is_some() || a.downcast_ref::<simdjson::Object>().is_some())
-            .unwrap_or(false);
+        let isObj = rawVal.as_ref().is_some_and(|a| {
+            a.downcast_ref::<jstream::KVS>().is_some() || a.downcast_ref::<simdjson::Object>().is_some()
+        });
         if isObj {
             let rowVal = rawVal;
-            if pathExpr.len() == 0 {
+            if pathExpr.is_empty() {
                 pathExpr = vec![Arc::new(JSONPathElement {
                     Key: Some(Box::new(ObjectKey { ID: self.BaseKey.clone(), ..Default::default() })),
                     ..Default::default()

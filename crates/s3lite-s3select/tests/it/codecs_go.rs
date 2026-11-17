@@ -63,7 +63,7 @@ fn answer(c: &str, data: Vec<u8>) -> String {
     let src = Counter { r: std::io::Cursor::new(data), n: n.clone() };
     let (total, sum, errs) = match c {
         "gz" => match gzipNewReader(Box::new(src)) {
-            Err(e) => (0, 0, format!("NEW:{}", e)),
+            Err(e) => (0, 0, format!("NEW:{e}")),
             Ok(mut z) => drain(&mut z),
         },
         "lz4" => drain(&mut Lz4Reader::new(src)),
@@ -92,17 +92,17 @@ fn codecs_match_go() {
         let (name, rest) = line.split_once('\t').unwrap();
         let (c, want) = rest.split_once('\t').unwrap();
         let obj = fx["objects"][name].as_str().or_else(|| fuzz["objects"][name].as_str());
-        let data = b64.decode(obj.unwrap_or_else(|| panic!("object {}", name))).unwrap();
+        let data = b64.decode(obj.unwrap_or_else(|| panic!("object {name}"))).unwrap();
         let got = answer(c, data);
         checked += 1;
         if got != want {
             if text_gap(name, want, &got) {
                 gaps += 1;
             } else {
-                bad.push(format!("{}\n   go  : {}\n   rust: {}", name, want, got));
+                bad.push(format!("{name}\n   go  : {want}\n   rust: {got}"));
             }
         }
     }
-    assert!(checked > 500, "{} objects", checked);
+    assert!(checked > 500, "{checked} objects");
     assert!(bad.is_empty(), "{} of {} objects differ from Go ({} zstd texts aside):\n{}", bad.len(), checked, gaps, bad.join("\n"));
 }

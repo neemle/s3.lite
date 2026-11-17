@@ -28,10 +28,7 @@ pub fn io_EOF() -> Error {
 
 /// err == io.EOF
 pub fn isEOF(err: &Error) -> bool {
-    match s3lite_errkit::find::<_, std::io::Error>(&err) {
-        Some(e) => e.kind() == std::io::ErrorKind::UnexpectedEof,
-        None => false,
-    }
+    s3lite_errkit::find::<_, std::io::Error>(&err).is_some_and(|e| e.kind() == std::io::ErrorKind::UnexpectedEof)
 }
 
 /// Shared handle to the raw input: used by the splitter (through buf) and by Close.

@@ -89,7 +89,7 @@ pub fn errQueryAnalysisFailure(err: Error) -> s3Error {
 pub fn errBadTableName(err: Error) -> s3Error {
     s3Error {
         code: "BadTableName".to_string(),
-        message: format!("The table name is not supported: {}", err),
+        message: format!("The table name is not supported: {err}"),
         statusCode: 400,
         cause: Some(err),
     }
@@ -98,7 +98,7 @@ pub fn errBadTableName(err: Error) -> s3Error {
 pub fn errDataSource(err: Error) -> s3Error {
     s3Error {
         code: "DataSourcePathUnsupported".to_string(),
-        message: format!("Data source: {}", err),
+        message: format!("Data source: {err}"),
         statusCode: 400,
         cause: Some(err),
     }

@@ -14,7 +14,7 @@ pub fn byte_char(b: u8) -> char {
 /// The byte a char stands for, if it is one of the stand-ins.
 pub fn char_byte(c: char) -> Option<u8> {
     let u = c as u32;
-    (u >= BASE + 0x80 && u <= BASE + 0xFF).then(|| (u - BASE) as u8)
+    (BASE + 0x80..=BASE + 0xFF).contains(&u).then(|| (u - BASE) as u8)
 }
 
 /// bytes -> String: valid sequences stay, each invalid byte becomes its stand-in.

@@ -79,10 +79,7 @@ impl Reader {
 // ConvertedType annotations. Ref:
 // https://github.com/apache/parquet-format/blob/master/LogicalTypes.md
 pub fn convertFromAnnotation(se: Option<&parquettypes::SchemaElement>, v: &parquetgo::Value) -> Result<sql::any> {
-    let se = match se {
-        None => return Ok(v.to_any()),
-        Some(se) => se,
-    };
+    let Some(se) = se else { return Ok(v.to_any()) };
 
     let mut value: sql::any;
     match v {

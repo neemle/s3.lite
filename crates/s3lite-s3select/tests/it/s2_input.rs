@@ -34,7 +34,7 @@ fn manifest() -> Vec<Value> {
 }
 
 fn sha(b: &[u8]) -> String {
-    Sha256::digest(b).iter().map(|x| format!("{:02x}", x)).collect()
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// Decodes `file` through the S3 Select progress reader; returns (plain, scanned bytes, processed bytes).

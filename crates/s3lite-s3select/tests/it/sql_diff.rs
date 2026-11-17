@@ -28,7 +28,7 @@ fn parse_select_statement_matches_go() {
         let want_msg = c["msg"].as_str().unwrap_or("");
         let (ok, code, msg) = verdict(q);
         if ok != want_ok || code != want_code || msg != want_msg {
-            bad.push(format!("{:?}\n   go   : ok={} {} {}\n   rust : ok={} {} {}", q, want_ok, want_code, want_msg, ok, code, msg));
+            bad.push(format!("{q:?}\n   go   : ok={want_ok} {want_code} {want_msg}\n   rust : ok={ok} {code} {msg}"));
         }
     }
     let shown: Vec<_> = bad.iter().take(25).cloned().collect();

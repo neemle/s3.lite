@@ -11,7 +11,7 @@ pub const aggFnMin: &str = "MIN";
 pub const aggFnSum: &str = "SUM";
 
 pub fn errNonNumericArg(fnStr: &str) -> Error {
-    anyhow!("{}() requires a numeric argument", fnStr)
+    anyhow!("{fnStr}() requires a numeric argument")
 }
 
 pub fn errInvalidAggregation() -> Error { anyhow!("Invalid aggregation seen") }
@@ -105,11 +105,8 @@ impl FuncExpr {
             aggFnAvg | aggFnSum => {
                 aggregate.runningCount += 1;
                 // Convert to float.
-                let f = match argVal.ToFloat() {
-                    Some(f) => f,
-                    None => {
-                        return Err(anyhow!("Could not convert value {:?} ({}) to a number", argVal.value, argVal.GetTypeString()));
-                    }
+                let Some(f) = argVal.ToFloat() else {
+                    return Err(anyhow!("Could not convert value {:?} ({}) to a number", argVal.value, argVal.GetTypeString()));
                 };
                 argVal.setFloat(f);
                 err = aggregate.runningSum.as_mut().unwrap().arithOp(opPlus, argVal);

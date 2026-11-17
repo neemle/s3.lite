@@ -185,7 +185,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                 while n < b.len() && b[n].is_ascii_uppercase() {
                     n += 1;
                 }
-                if n < 3 || n > 5 {
+                if !(3..=5).contains(&n) {
                     // "GMT+3" style not supported; accept 3..5 upper-case letters like Go
                     bad!("MST");
                 }
@@ -226,10 +226,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                     _ => bad!(elem),
                 };
                 let mut r = &v[1..];
-                let (hh, r1) = match take_digits(r, 2, 2) {
-                    Some(x) => x,
-                    None => bad!(elem),
-                };
+                let Some((hh, r1)) = take_digits(r, 2, 2) else { bad!(elem) };
                 r = r1;
                 let mut mm = 0;
                 let mut ss = 0;
@@ -241,7 +238,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                         r = &r[1..];
                     }
                     let (m, r2) = match take_digits(r, 2, 2) {
-                        Some(x) => x,
+                        Some((m, r2)) => (m, r2),
                         None => bad!(elem),
                     };
                     mm = m;
@@ -253,10 +250,7 @@ pub fn Parse(layout: &str, value: &str) -> Result<Time> {
                             }
                             r = &r[1..];
                         }
-                        let (s2, r3) = match take_digits(r, 2, 2) {
-                            Some(x) => x,
-                            None => bad!(elem),
-                        };
+                        let Some((s2, r3)) = take_digits(r, 2, 2) else { bad!(elem) };
                         ss = s2;
                         r = r3;
                     }

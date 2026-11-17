@@ -134,13 +134,13 @@ impl Value {
     pub fn String(&self) -> String {
         match &self.value {
             ValueData::Nil => "<nil>".to_string(),
-            ValueData::Bool(x) => format!("{}", x),
-            ValueData::String(x) => format!("{:?}", x),
-            ValueData::Int64(x) => format!("{}", x),
+            ValueData::Bool(x) => format!("{x}"),
+            ValueData::String(x) => format!("{x:?}"),
+            ValueData::Int64(x) => format!("{x}"),
             ValueData::Float64(x) => formatFloatG(*x),
-            ValueData::Time(x) => format!("{}", x),
+            ValueData::Time(x) => format!("{x}"),
             ValueData::Bytes(x) => {
-                let parts: Vec<String> = x.iter().map(|b| format!("0x{:x}", b)).collect();
+                let parts: Vec<String> = x.iter().map(|b| format!("0x{b:x}")).collect();
                 format!("[]byte{{{}}}", parts.join(", "))
             }
             ValueData::Array(x) => {
@@ -218,11 +218,8 @@ impl Value {
     // ORDER: int, float, bool, JSON (object or array), timestamp, string
     // If the content is valid JSON, the type will still be bytes.
     pub fn InferBytesType(&mut self) -> Result<()> {
-        let b = match self.ToBytes() {
-            Some(b) => b,
-            None => {
-                return Err(anyhow!("InferByteType: Input is not bytes, but {}", self.GetTypeString()));
-            }
+        let Some(b) = self.ToBytes() else {
+            return Err(anyhow!("InferByteType: Input is not bytes, but {}", self.GetTypeString()));
         };
 
         // Check for numeric inference
@@ -240,7 +237,7 @@ impl Value {
         }
 
         let asString = self.bytesToString().trim().to_string();
-        if b.len() > 0 && (asString.starts_with('{') || asString.starts_with('[')) {
+        if !b.is_empty() && (asString.starts_with('{') || asString.starts_with('[')) {
             return Ok(());
         }
 

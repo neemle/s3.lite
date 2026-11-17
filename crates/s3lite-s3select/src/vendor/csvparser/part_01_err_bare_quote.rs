@@ -44,10 +44,7 @@ pub(super) fn io_EOF() -> Error {
 }
 
 pub(super) fn is_eof(e: &Error) -> bool {
-    match s3lite_errkit::find::<_, std::io::Error>(&e) {
-        Some(e) => e.kind() == std::io::ErrorKind::UnexpectedEof,
-        None => false,
-    }
+    s3lite_errkit::find::<_, std::io::Error>(&e).is_some_and(|e| e.kind() == std::io::ErrorKind::UnexpectedEof)
 }
 
 pub(super) fn perr(startLine: i64, line: i64, col: usize, msg: &str) -> Error {

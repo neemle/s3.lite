@@ -120,10 +120,7 @@ pub fn IterToValue(iter: simdjson::Iter) -> Result<any> {
 
 // AnyToJSON converts a Go-`any` payload (as produced by IterToValue and the parquet reader) to a serde_json value.
 pub fn AnyToJSON(v: &any) -> serde_json::Value {
-    let a = match v {
-        None => return serde_json::Value::Null,
-        Some(a) => a,
-    };
+    let Some(a) = v else { return serde_json::Value::Null };
     if let Some(x) = a.downcast_ref::<String>() {
         return serde_json::Value::String(x.clone());
     }

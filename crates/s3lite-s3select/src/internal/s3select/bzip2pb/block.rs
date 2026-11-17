@@ -5,7 +5,7 @@
 const FINAL_INVALID: u16 = 0xffff;
 
 fn structural(s: &str) -> String {
-    format!("bzip2 data invalid: {}", s)
+    format!("bzip2 data invalid: {s}")
 }
 
 /// bitReader over the bytes of one block.
@@ -473,7 +473,7 @@ fn run_length_decode(tt: &[u32], mut t_pos: u32) -> Vec<u8> {
         if byte_repeats == 3 {
             byte_repeats = 0;
             if b > 0 {
-                out.extend(std::iter::repeat(last as u8).take(b as usize));
+                out.extend(std::iter::repeat_n(last as u8, b as usize));
                 last = -1;
             }
             continue;

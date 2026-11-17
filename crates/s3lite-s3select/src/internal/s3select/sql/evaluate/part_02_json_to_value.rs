@@ -7,10 +7,7 @@ use super::*;
 
 // jsonToValue will convert the json value to an internal value.
 pub fn jsonToValue(result: &any) -> Result<Box<Value>> {
-    let a = match result {
-        None => return Ok(FromNull()),
-        Some(a) => a,
-    };
+    let Some(a) = result else { return Ok(FromNull()) };
     if let Some(rval) = a.downcast_ref::<String>() {
         return Ok(FromString(rval));
     } else if let Some(rval) = a.downcast_ref::<f64>() {

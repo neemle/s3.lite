@@ -134,12 +134,12 @@ impl<R: Read> Scanner<R> {
             }
             Ok(n) => n,
             Err(e) => {
-                self.err = Some(format!("failed to read stream header: {}", e));
+                self.err = Some(format!("failed to read stream header: {e}"));
                 return false;
             }
         };
         if n != 4 {
-            self.err = Some(format!("stream header is too small: {}", n));
+            self.err = Some(format!("stream header is too small: {n}"));
             return false;
         }
         match parse_header(&header) {
@@ -269,8 +269,7 @@ impl<R: Read> Scanner<R> {
     fn no_magic(&mut self, window: &[u8], eof: bool) -> bool {
         if !eof {
             let msg = format!(
-                "failed to find next block within expected max buffer size of {}",
-                LOOKAHEAD
+                "failed to find next block within expected max buffer size of {LOOKAHEAD}"
             );
             self.err = Some(msg);
             return false;

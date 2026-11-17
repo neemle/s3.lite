@@ -194,7 +194,7 @@ impl CompressionType {
         } else if upper == lz4Type.0 {
             parsedType = lz4Type;
         } else {
-            return Err(errInvalidCompressionFormat(Some(anyhow!("invalid compression format '{}'", s))).into());
+            return Err(errInvalidCompressionFormat(Some(anyhow!("invalid compression format '{s}'"))).into());
         }
 
         Ok(parsedType)

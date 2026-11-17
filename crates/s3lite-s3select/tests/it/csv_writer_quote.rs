@@ -40,7 +40,7 @@ fn quote_inside_a_quoted_field_is_escaped_with_the_escape_character() {
 fn invalid_delimiters_are_rejected() {
     for bad in ['\0', '"', '\r', '\n', '\u{FFFD}'] {
         let (s, ok) = write(bad, '"', '"', false, &["a", "b"]);
-        assert!(!ok, "{:?}", bad);
+        assert!(!ok, "{bad:?}");
         assert_eq!(s, "");
     }
 }

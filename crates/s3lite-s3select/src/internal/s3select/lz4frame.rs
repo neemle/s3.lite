@@ -407,8 +407,7 @@ impl<R: Read> Lz4Reader<R> {
         let c = (checksum_zero(body) >> 8) as u8;
         if stored != c {
             return Err(listed(format!(
-                "{}: got {:x}; expected {:x}",
-                ERR_HEADER_CHECKSUM, c, stored
+                "{ERR_HEADER_CHECKSUM}: got {c:x}; expected {stored:x}"
             )));
         }
         self.check_flags(body)
@@ -428,7 +427,7 @@ impl<R: Read> Lz4Reader<R> {
         }
         if flags & 1 != 0 {
             let id = word(&body[body.len() - 4..]);
-            return Err(plain(format!("{}: dictionary ID {:#x}", ERR_DESCRIPTOR, id)));
+            return Err(plain(format!("{ERR_DESCRIPTOR}: dictionary ID {id:#x}")));
         }
         if !(4..=7).contains(&(flags >> 12 & 7)) {
             return Err(plain(ERR_BLOCK_SIZE.to_string()));
@@ -564,8 +563,7 @@ impl<R: Read> Lz4Reader<R> {
             let c = self.frame.checksum.sum32();
             if c != want {
                 return Err(listed(format!(
-                    "{}: got {:x}; expected {:x}",
-                    ERR_FRAME_CHECKSUM, c, want
+                    "{ERR_FRAME_CHECKSUM}: got {c:x}; expected {want:x}"
                 )));
             }
         }
@@ -601,9 +599,8 @@ impl<R: Read> Lz4Reader<R> {
 
     // after the end of a frame: its trailer and the next frame's header
     fn next_frame(&mut self) -> Result<(), CompErr> {
-        self.close_frame().map_err(|e| {
-            self.fail(&e, "{}[readState]");
-            e
+        self.close_frame().inspect_err(|e| {
+            self.fail(e, "{}[readState]");
         })?;
         self.reset_frame();
         self.start()

@@ -30,7 +30,7 @@ impl messageWriter {
         let mut keepAliveTicker = interval_at(Instant::now() + Duration::from_secs(1), Duration::from_secs(1));
         let mut progressTicker: Option<tokio::time::Interval> = None;
         if self.getProgressFunc.is_some() {
-            progressTicker = Some(interval_at(Instant::now() + Duration::from_secs(60), Duration::from_secs(60)));
+            progressTicker = Some(interval_at(Instant::now() + Duration::from_mins(1), Duration::from_mins(1)));
         }
         let mut recordStagingTicker = interval_at(Instant::now() + Duration::from_millis(500), Duration::from_millis(500));
 
@@ -161,10 +161,7 @@ impl messageWriter {
     /// Sends a single whole record.
     pub async fn SendRecord(&self, payload: BytesBuffer) -> Result<()> {
         let tx = self.payloadCh.lock().clone();
-        let tx = match tx {
-            Some(tx) => tx,
-            None => return Err(anyhow!("messageWriter is done")),
-        };
+        let Some(tx) = tx else { return Err(anyhow!("messageWriter is done")) };
         tokio::select! {
             r = tx.send(payload) => {
                 match r {

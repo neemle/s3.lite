@@ -66,10 +66,10 @@ pub fn floatCast(v: &Value) -> Result<f64> {
 pub fn stringCast(v: &Value) -> Result<String> {
     match &v.value {
         ValueData::Float64(x) => return Ok(formatFloatG(*x)),
-        ValueData::Int64(x) => return Ok(format!("{}", x)),
+        ValueData::Int64(x) => return Ok(format!("{x}")),
         ValueData::String(x) => return Ok(x.clone()),
         ValueData::Bytes(x) => return Ok(String::from_utf8_lossy(x).into_owned()),
-        ValueData::Bool(x) => return Ok(format!("{}", x)),
+        ValueData::Bool(x) => return Ok(format!("{x}")),
         ValueData::Nil => {
             // FIXME: verify this case is correct
             return Ok("NULL".to_string());

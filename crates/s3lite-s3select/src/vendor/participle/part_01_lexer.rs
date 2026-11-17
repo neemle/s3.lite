@@ -56,12 +56,9 @@ pub mod lexer {
             let mut col = 1usize;
             while offset < input.len() {
                 let rest = &input[offset..];
-                let caps = match self.re.captures(rest) {
-                    Some(c) => c,
-                    None => {
-                        let ch = rest.chars().next().unwrap_or(' ');
-                        return Err(anyhow!("{}:{}: invalid token {}", line, col, engine::quote_rune(ch)));
-                    }
+                let Some(caps) = self.re.captures(rest) else {
+                    let ch = rest.chars().next().unwrap_or(' ');
+                    return Err(anyhow!("{}:{}: invalid token {}", line, col, engine::quote_rune(ch)));
                 };
                 // first matched group decides the token type.
                 let mut ttype: Option<String> = None;
@@ -108,7 +105,7 @@ pub mod lexer {
     /// Each named sub-expression in the regular expression matches a token. Anonymous sub-expressions
     /// will be matched and discarded.
     pub fn Regexp(pattern: &str) -> Result<Definition> {
-        let re = regex::Regex::new(&format!("^(?:{})", pattern)).map_err(|e| anyhow!("{}", e))?;
+        let re = regex::Regex::new(&format!("^(?:{pattern})")).map_err(|e| anyhow!("{e}"))?;
         let names: Vec<String> = re.capture_names().map(|n| n.unwrap_or("").to_string()).collect();
         Ok(Definition { re: StdArc::new(re), names: StdArc::new(names) })
     }
@@ -205,7 +202,7 @@ impl<T: Grammar> Parser<T> {
         let toks = self.lexer.Lex(s)?;
         check_nesting(&toks)?;
         if let Some(g) = &self.engine {
-            engine::parse(g, &toks, &self.caseInsensitive).map_err(|m| anyhow!("{}", m))?;
+            engine::parse(g, &toks, &self.caseInsensitive).map_err(|m| anyhow!("{m}"))?;
         }
         let mut ctx = Ctx { toks: &toks, pos: 0, far: 0, ci: &self.caseInsensitive };
         match T::parse_root(&mut ctx) {

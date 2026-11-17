@@ -311,8 +311,7 @@ impl<R: Read> ZstdReader<R> {
         let max_block = window.min(MAX_COMPRESSED_BLOCK as u64);
         if out.len() as u64 > max_block {
             return Err(CompErr::Other(format!(
-                "output bigger than max block size ({})",
-                max_block
+                "output bigger than max block size ({max_block})"
             )));
         }
         Ok(out)

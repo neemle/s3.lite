@@ -11,7 +11,7 @@ fn build(spec: &serde_json::Value) -> Timestamp {
         "zero" => Timestamp::default(),
         "unix" => Timestamp::from_secs_nanos(spec["sec"].as_i64().unwrap_or(0), spec["nsec"].as_i64().unwrap_or(0)),
         "rfc3339" => Timestamp::parse_rfc3339(spec["text"].as_str().unwrap()).unwrap(),
-        k => panic!("kind {}", k),
+        k => panic!("kind {k}"),
     }
 }
 
@@ -23,7 +23,7 @@ fn want_pair(v: &serde_json::Value) -> (i64, i64) {
     (v["sec"].as_i64().unwrap(), v["nsec"].as_i64().unwrap())
 }
 
-const HOUR: Duration = Duration::from_secs(3600);
+const HOUR: Duration = Duration::from_hours(1);
 
 #[test]
 fn native_operations_match_go() {
@@ -35,7 +35,7 @@ fn native_operations_match_go() {
         let t = build(&c["spec"]);
         let mut chk = |what: &str, got: String, want: String| {
             if got != want {
-                bad.push(format!("{} {}: rust {:?} go {:?}", name, what, got, want));
+                bad.push(format!("{name} {what}: rust {got:?} go {want:?}"));
             }
         };
         let ops: Vec<(&str, Timestamp)> = vec![
@@ -69,7 +69,7 @@ fn native_operations_match_go() {
                 "20060102T150405Z" => t.to_iso8601_basic(),
                 _ => continue,
             };
-            chk(&format!("Format({:?})", layout), got, want.as_str().unwrap().to_string());
+            chk(&format!("Format({layout:?})"), got, want.as_str().unwrap().to_string());
         }
     }
     assert!(bad.is_empty(), "{} differences from Go:\n{}", bad.len(), bad.join("\n"));

@@ -132,7 +132,7 @@ fn malformed_csv_objects_end_in_a_message_not_a_panic() {
 #[test]
 fn an_oversized_csv_record_is_an_error_event() {
     let mut obj = b"a,b\n".to_vec();
-    obj.extend(std::iter::repeat(b'x').take(2 << 20));
+    obj.extend(std::iter::repeat_n(b'x', 2 << 20));
     obj.extend_from_slice(b",1\n");
     let o = assert_no_panic("2 MiB field", &obj, &request("select * from s3object", CSV_IN, CSV_OUT));
     assert!(o.stream_error.is_some() || o.request_error.is_some(), "{:?}", o.messages);

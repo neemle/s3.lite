@@ -46,7 +46,7 @@ impl std::error::Error for s3Error {}
 pub fn errJSONParsingError(err: Error) -> s3Error {
     s3Error {
         code: "JSONParsingError".to_string(),
-        message: format!("Encountered an error parsing the JSON file: {}. Check the file and try again.", err),
+        message: format!("Encountered an error parsing the JSON file: {err}. Check the file and try again."),
         statusCode: 400,
         cause: Some(err),
     }

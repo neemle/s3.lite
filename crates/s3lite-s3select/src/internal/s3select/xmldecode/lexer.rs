@@ -60,20 +60,14 @@ impl<'a> Decoder<'a> {
 
     /// readName reads a name and appends its bytes to buf; false when there is none.
     pub(super) fn readName(&mut self) -> bool {
-        let first = match self.mustgetc() {
-            Some(b) => b,
-            None => return false,
-        };
+        let Some(first) = self.mustgetc() else { return false };
         if first < 0x80 && !isNameByte(first) {
             self.ungetc(first);
             return false;
         }
         self.buf.push(first);
         loop {
-            let b = match self.mustgetc() {
-                Some(b) => b,
-                None => return false,
-            };
+            let Some(b) = self.mustgetc() else { return false };
             if b < 0x80 && !isNameByte(b) {
                 self.ungetc(b);
                 return true;
@@ -185,7 +179,7 @@ impl<'a> Decoder<'a> {
             }
             rest = &rest[size..];
             if !isInCharacterRange(r) {
-                self.err = Some(self.syntaxError(&format!("illegal character code U+{:04X}", r)));
+                self.err = Some(self.syntaxError(&format!("illegal character code U+{r:04X}")));
                 return None;
             }
         }
@@ -196,10 +190,7 @@ impl<'a> Decoder<'a> {
     fn entity(&mut self) -> bool {
         let before = self.buf.len();
         self.buf.push(b'&');
-        let b = match self.mustgetc() {
-            Some(b) => b,
-            None => return false,
-        };
+        let Some(b) = self.mustgetc() else { return false };
         let text = if b == b'#' {
             self.char_ref()
         } else {
@@ -222,7 +213,7 @@ impl<'a> Decoder<'a> {
         if !ent.ends_with(';') {
             ent.push_str(" (no semicolon)");
         }
-        self.err = Some(self.syntaxError(&format!("invalid character entity {}", ent)));
+        self.err = Some(self.syntaxError(&format!("invalid character entity {ent}")));
         false
     }
 

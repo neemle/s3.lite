@@ -331,7 +331,7 @@ impl<'a> Ctx<'a> {
         } else if let Some(v) = self.attempt(|c| {
             let a = c.lit("IS")?;
             let b = c.lit("NOT")?;
-            Some(format!("{}{}", a, b)) // participle concatenates multiple captured tokens
+            Some(format!("{a}{b}")) // participle concatenates multiple captured tokens
         }) {
             v
         } else {

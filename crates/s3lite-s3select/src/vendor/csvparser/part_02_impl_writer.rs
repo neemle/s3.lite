@@ -99,9 +99,6 @@ impl<'a> Writer<'a> {
         if field.contains(self.Comma) || field.contains(self.Quote) || field.contains('\n') || field.contains('\r') {
             return true;
         }
-        match field.chars().next() {
-            Some(r1) => r1.is_whitespace(),
-            None => false,
-        }
+        field.chars().next().is_some_and(|r1| r1.is_whitespace())
     }
 }

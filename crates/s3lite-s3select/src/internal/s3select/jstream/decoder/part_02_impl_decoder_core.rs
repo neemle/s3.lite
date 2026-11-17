@@ -69,7 +69,7 @@ impl decoderCore {
             }
             b'-' => {
                 c = self.next();
-                if c < b'0' || c > b'9' {
+                if !(b'0'..=b'9').contains(&c) {
                     return (serde_json::Value::Null, Unknown, Some(self.mkError(ErrSyntax, Some("in negative numeric literal"))));
                 }
                 let (n, err) = self.number();
@@ -190,7 +190,7 @@ impl decoderCore {
 
                     // check for proceeding surrogate pair
                     c = self.next();
-                    if !(0xd800 <= r && r < 0xe000) || c != b'\\' {
+                    if !(0xd800..0xe000).contains(&r) || c != b'\\' {
                         self.scratch.addRune(r);
                         st = St::Scan;
                         continue;
@@ -223,11 +223,11 @@ impl decoderCore {
         let mut h: [i32; 4] = [0; 4];
         for i in 0..4 {
             let c = self.next();
-            if c >= b'0' && c <= b'9' {
+            if (b'0'..=b'9').contains(&c) {
                 h[i] = (c - b'0') as i32;
-            } else if c >= b'A' && c <= b'F' {
+            } else if (b'A'..=b'F').contains(&c) {
                 h[i] = (c - b'A' + 10) as i32;
-            } else if c >= b'a' && c <= b'f' {
+            } else if (b'a'..=b'f').contains(&c) {
                 h[i] = (c - b'a' + 10) as i32;
             } else {
                 return -1;
@@ -248,8 +248,8 @@ impl decoderCore {
         if c == b'0' {
             self.scratch.add(c);
             c = self.next();
-        } else if b'1' <= c && c <= b'9' {
-            while c >= b'0' && c <= b'9' {
+        } else if (b'1'..=b'9').contains(&c) {
+            while (b'0'..=b'9').contains(&c) {
                 n = 10.0 * n + (c - b'0') as f64;
                 self.scratch.add(c);
                 c = self.next();
@@ -263,7 +263,7 @@ impl decoderCore {
 
             // first char following must be digit
             c = self.next();
-            if c < b'0' || c > b'9' {
+            if !(b'0'..=b'9').contains(&c) {
                 return (0.0, Some(self.mkError(ErrSyntax, Some("after decimal point in numeric literal"))));
             }
             self.scratch.add(c);
@@ -273,7 +273,7 @@ impl decoderCore {
                     return (0.0, Some(self.mkError(ErrUnexpectedEOF, None)));
                 }
                 c = self.next();
-                if c < b'0' || c > b'9' {
+                if !(b'0'..=b'9').contains(&c) {
                     break;
                 }
                 self.scratch.add(c);
@@ -290,14 +290,14 @@ impl decoderCore {
             if c == b'+' || c == b'-' {
                 self.scratch.add(c);
                 c = self.next();
-                if c < b'0' || c > b'9' {
+                if !(b'0'..=b'9').contains(&c) {
                     return (0.0, Some(self.mkError(ErrSyntax, Some("in exponent of numeric literal"))));
                 }
                 self.scratch.add(c);
             }
             // Go: `for ; c >= '0' && c <= '9'; c = d.next() { add }` -- after a sign the first digit is added a second
             // time (1e+5 reads as 1e+55); without a sign the loop starts at the first digit of the exponent
-            while c >= b'0' && c <= b'9' {
+            while (b'0'..=b'9').contains(&c) {
                 self.scratch.add(c);
                 c = self.next();
             }
