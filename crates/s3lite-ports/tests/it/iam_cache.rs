@@ -54,7 +54,7 @@ fn the_membership_map_is_built_from_the_groups() {
 fn a_member_granted_before_the_group_boundary_is_not_a_member() {
     let mut c = newIamCache();
     let boundary = Timestamp::now();
-    let later = boundary + std::time::Duration::from_secs(60);
+    let later = boundary + std::time::Duration::from_mins(1);
     let mut g = group(&["old", "new"]);
     g.RevokedBefore = boundary;
     g.MemberGrants.insert("new".to_string(), later);
@@ -106,7 +106,7 @@ fn a_temporary_user_gets_its_claims_from_the_injected_extractor_and_lands_in_the
     };
     let mut u = user("tmp-key");
     u.Credentials.SessionToken = "tok".to_string();
-    u.Credentials.Expiration = Timestamp::now() + std::time::Duration::from_secs(3600);
+    u.Credentials.Expiration = Timestamp::now() + std::time::Duration::from_hours(1);
     c.updateUserWithClaims("tmp-key", u, &extract).unwrap();
     assert_eq!(*seen.lock().unwrap(), vec!["tmp-key"]);
     assert!(c.iamSTSAccountsMap.contains_key("tmp-key"));

@@ -30,7 +30,7 @@ impl ObjectOptions {
         if !purge.Empty() || o.DeleteReplication.VersionPurgeStatusInternal != "" {
             return false;
         }
-        let status = o.DeleteMarkerReplicationStatus().clone();
+        let status = o.DeleteMarkerReplicationStatus();
         (status.Empty() && o.DeleteReplication.ReplicationStatusInternal == "")
             || (status == *replication::Replica && o.ReplicationRequest.clone())
     }

@@ -105,7 +105,7 @@ fn version_purge_is_physical_removal_of_one_real_version() {
     let mut pending = base.clone();
     pending.DeleteReplication.VersionPurgeStatusInternal = format!("{ARN}=PENDING;");
     assert!(!pending.isVersionPurge());
-    let mut dm_pending = base.clone();
+    let mut dm_pending = base;
     dm_pending.DeleteReplication.ReplicationStatusInternal = format!("{ARN}=PENDING;");
     assert!(!dm_pending.isVersionPurge());
 }

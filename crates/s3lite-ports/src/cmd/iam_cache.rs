@@ -70,10 +70,7 @@ impl iamCache {
     // updateGroupMembershipsMap - updates the memberships map for a
     // group. IMPORTANT: Assumes c.Lock() is held by caller.
     pub fn updateGroupMembershipsMap(&mut self, group: &str, gi: Option<&GroupInfo>) {
-        let gi = match gi {
-            None => return,
-            Some(gi) => gi,
-        };
+        let Some(gi) = gi else { return };
         for member in &gi.Members {
             if !self.groupMemberAllowed(member, &gi.MemberGrants.get(member).cloned().unwrap_or_default(), &gi.RevokedBefore) {
                 continue;
@@ -122,8 +119,8 @@ impl iamCache {
         for group in groups {
             if store.getUsersSysType() == SrvUsersSysType {
                 let g = match self.iamGroupsMap.get(group) {
-                    None => continue,
                     Some(g) => g,
+                    None => continue,
                 };
 
                 // Group is disabled, so we return no policy - this
@@ -141,7 +138,7 @@ impl iamCache {
             policies.extend(policy.toSlice());
         }
 
-        let found = policies.len() > 0;
+        let found = !policies.is_empty();
         if found {
             return Ok(policies);
         }
@@ -453,9 +450,8 @@ impl iamCache {
                     gi.UpdatedAt = at.clone();
                 }
             }
-            let u = match c.iamUsersMap.get(member) {
-                None => return (gi, Err(anyhow::Error::new(IamError::NoSuchUser))),
-                Some(u) => u,
+            let Some(u) = c.iamUsersMap.get(member) else {
+                return (gi, Err(anyhow::Error::new(IamError::NoSuchUser)));
             };
             if u.Credentials.IsTemp() || u.Credentials.IsServiceAccount() {
                 return (gi, Err(anyhow::Error::new(IamError::IAMActionNotAllowed)));

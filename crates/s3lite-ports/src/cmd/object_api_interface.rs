@@ -286,9 +286,8 @@ impl ObjectOptions {
     pub fn PutReplicationState(&self) -> ReplicationState {
         let o = self;
         let mut r = ReplicationState::default();
-        let rstatus = match o.UserDefined.get(&format!("{}{}", ReservedMetadataPrefixLower, ReplicationStatus)) {
-            Some(v) => v,
-            None => return r,
+        let Some(rstatus) = o.UserDefined.get(&format!("{ReservedMetadataPrefixLower}{ReplicationStatus}")) else {
+            return r;
         };
         r.ReplicationStatusInternal = rstatus.clone();
         r.Targets = replicationStatusesMap(rstatus);

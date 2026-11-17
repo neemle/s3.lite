@@ -44,7 +44,7 @@ pub async fn checkWarmBackend(w: &dyn WarmBackend) -> Result<()> {
         Ok(v) => v,
         Err(err) => return Err(probeError(err, tierPut)),
     };
-    match w.Get(probeObject, remoteVersionID("".to_string()), WarmBackendGetOpts::default()).await {
+    match w.Get(probeObject, remoteVersionID(String::new()), WarmBackendGetOpts::default()).await {
         Ok(mut r) => {
             // xhttp.DrainBody(r): discard remaining bytes, then drop (close).
             let _ = tokio::io::copy(&mut r, &mut tokio::io::sink()).await;

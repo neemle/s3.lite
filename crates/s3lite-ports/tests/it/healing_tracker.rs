@@ -27,7 +27,7 @@ fn buckets(names: &[&str]) -> Vec<BucketInfo> {
 #[test]
 fn a_tracker_starts_from_the_identity_of_its_drive() {
     let d = drive();
-    let h = initHealingTracker(d.clone(), "heal-7", &sys());
+    let h = initHealingTracker(d, "heal-7", &sys());
     assert_eq!(h.ID, "drive-1");
     assert_eq!(h.HealID, "heal-7");
     assert_eq!(h.Path, "/mnt/drive1");
