@@ -190,10 +190,9 @@ impl erasureServerPools {
                 o.pool = 0;
                 o.set = 0;
             }
-            let expected = match &lerr {
-                None => true,
-                Some(e) => s3lite_ctx::is_canceled(e) || s3lite_ctx::is_deadline_exceeded(e) || s3lite_errkit::is_stream_end(e),
-            };
+            let expected = lerr.as_ref().is_none_or(|e| {
+                s3lite_ctx::is_canceled(e) || s3lite_ctx::is_deadline_exceeded(e) || s3lite_errkit::is_stream_end(e)
+            });
             if expected {
                 // Expected good errors we don't need to return error.
                 return (entries, lerr);

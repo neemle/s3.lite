@@ -36,7 +36,7 @@ pub struct CorsUpdate<'a> {
 
 pub async fn applyBucketCORSMetadata(deps: SrDeps, objectAPI: &Arc<dyn ObjectLayer>, upd: CorsUpdate<'_>) -> Result<Timestamp> {
     let CorsUpdate { bucket, configData, sourceUpdatedAt, local } = upd;
-    if bucket == "" || (configData.is_some() && configData.as_ref().unwrap().len() == 0) {
+    if bucket == "" || configData.as_ref().is_some_and(|v| v.len() == 0) {
         return Err(sentinel!(RequestError::InvalidArgument));
     }
     validateCORSReplicationPayload(configData.as_deref())?;
@@ -130,7 +130,7 @@ impl SiteReplicationSys {
         // skip overwrite if local update is newer than peer update.
         if !timeIsZero(&updatedAt)
             && let Ok((cfg, _)) = self.deps().buckets.bucket_metadata_sys.GetLifecycleConfig(bucket).await
-                && cfg.ExpiryUpdatedAt.is_some() && cfg.ExpiryUpdatedAt.unwrap() > updatedAt {
+                && cfg.ExpiryUpdatedAt.is_some_and(|t| t > updatedAt) {
                     return Ok(());
                 }
 

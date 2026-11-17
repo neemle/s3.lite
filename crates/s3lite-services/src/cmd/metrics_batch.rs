@@ -121,10 +121,7 @@ impl realtimeMetrics {
                 jobs.CollectedAt = otherJobs.CollectedAt;
             }
             for (id, job) in otherJobs.Jobs.iter() {
-                let replace = match jobs.Jobs.get(id) {
-                    None => true,
-                    Some(current) => job.JobMetric.LastUpdate >= current.JobMetric.LastUpdate,
-                };
+                let replace = jobs.Jobs.get(id).is_none_or(|cur| job.JobMetric.LastUpdate >= cur.JobMetric.LastUpdate);
                 if replace {
                     jobs.Jobs.insert(id.clone(), job.clone());
                 }

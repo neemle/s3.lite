@@ -186,10 +186,7 @@ impl MetricValues {
     /// or if all labels for the metric are not provided.
     pub fn Set(&mut self, name: impl Into<MetricName>, value: f64, labels: &[&str]) {
         let name: MetricName = name.into();
-        let mut desc = match self.descriptors.get(&name) {
-            Some(d) => d.clone(),
-            None => panic!("{}", format!("metric has no description: {}", name)),
-        };
+        let mut desc = self.descriptors.get(&name).cloned().unwrap_or_else(|| panic!("metric has no description: {name}"));
 
         if labels.len() % 2 != 0 {
             panic!("labels must be a list of ordered key-value pairs");

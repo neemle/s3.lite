@@ -93,7 +93,7 @@ impl SiteReplicationSys {
                 }
 
             // Replicate ILM expiry rules if needed
-            if addOpts.ReplicateILMExpiry && (meta.lifecycleConfig.is_some() && meta.lifecycleConfig.as_ref().unwrap().HasExpiry()) {
+            if addOpts.ReplicateILMExpiry && meta.lifecycleConfig.as_ref().is_some_and(|v| v.HasExpiry()) {
                 let mut expLclCfg = lifecycle::Lifecycle::default();
                 expLclCfg.XMLName = meta.lifecycleConfig.as_ref().unwrap().XMLName.clone();
                 for rule in meta.lifecycleConfig.as_ref().unwrap().Rules.iter() {

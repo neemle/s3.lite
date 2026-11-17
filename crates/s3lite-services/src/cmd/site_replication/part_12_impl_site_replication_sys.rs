@@ -559,7 +559,7 @@ impl SiteReplicationSys {
                         isBucketMarkedDeleted = !timeIsZero(&bi.DeletedAt) && (timeIsZero(&bi.CreatedAt) || bi.DeletedAt > bi.CreatedAt);
                         hasBucket = !timeIsZero(&bi.CreatedAt);
                     }
-                    let quotaCfgSet = hasBucket && quotaCfgs[i].is_some() && *quotaCfgs[i].as_ref().unwrap() != madmin::BucketQuota::default();
+                    let quotaCfgSet = hasBucket && quotaCfgs[i].as_ref().is_some_and(|q| *q != madmin::BucketQuota::default());
                     let ss = madmin::SRBucketStatsSummary {
                         DeploymentID: s.DeploymentID.clone(),
                         HasBucket: hasBucket,

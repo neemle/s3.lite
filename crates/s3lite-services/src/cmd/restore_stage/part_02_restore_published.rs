@@ -275,7 +275,7 @@ impl restorePublication {
                     published += 1;
                 } else if pubn.convKeys.contains(&key) {
                     converged += 1;
-                } else if pubn.before[s].is_some() && *pubn.before[s].as_ref().unwrap() == key {
+                } else if pubn.before[s].as_ref().is_some_and(|b| *b == key) {
                 } else if pubn.before[s].is_none() && pubn.anyBefore.contains(&key) {
                 } else {
                     return Err(anyhow::Error::new(RestoreError::RestoreSuperseded));

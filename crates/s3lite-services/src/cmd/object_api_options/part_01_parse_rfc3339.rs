@@ -58,7 +58,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
         opts.ServerSideEncryption = Some(sse);
         return (opts, err);
     }
-    if crypto::S3.IsRequested(header) || (metadata.is_some() && crypto::S3.IsEncrypted(metadata.as_ref().unwrap())) {
+    if crypto::S3.IsRequested(header) || metadata.as_ref().is_some_and(|m| crypto::S3.IsEncrypted(m)) {
         opts.ServerSideEncryption = Some(encrypt::NewSSE());
     }
 

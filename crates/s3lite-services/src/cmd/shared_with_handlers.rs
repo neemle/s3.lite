@@ -354,7 +354,7 @@ pub fn setRemoteInstanceTransport(tr: Arc<dyn http::RoundTripper>) {
 // add a reference. metadataOnly already excludes legacy sources, which the
 // object layer always rewrites.
 pub fn copyRewritesObjectData(metadataOnly: bool, srcOpts: &ObjectOptions, dstOpts: &ObjectOptions) -> bool {
-    if !metadataOnly || dstOpts.copyPlan.is_some() && dstOpts.copyPlan.as_ref().unwrap().rewrite {
+    if !metadataOnly || dstOpts.copyPlan.as_ref().is_some_and(|v| v.rewrite) {
         return true;
     }
     if dstOpts.VersionID != "" && srcOpts.VersionID == dstOpts.VersionID {

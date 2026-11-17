@@ -163,10 +163,8 @@ pub(super) fn timeIsZero(t: &Timestamp) -> bool {
     t.is_zero()
 }
 pub(super) fn urlHost(u: &url::Url) -> String {
-    match u.port() {
-        Some(p) => format!("{}:{}", u.host_str().unwrap_or(""), p),
-        None => u.host_str().unwrap_or("").to_string(),
-    }
+    let host = u.host_str().unwrap_or("");
+    u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"))
 }
 
 impl SiteReplicationSys {

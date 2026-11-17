@@ -85,7 +85,7 @@ pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &madmin::SRBuck
     if let Some(payload) = &payload {
         data = base64::engine::general_purpose::STANDARD.decode(payload)?;
     }
-    let lockEnabled = meta.ObjectLockConfig.is_some() && meta.ObjectLockConfig.as_ref().unwrap().len() != 0;
+    let lockEnabled = meta.ObjectLockConfig.as_ref().is_some_and(|v| v.len() != 0);
     newBucketConfigState(bucket, file, data, at, meta.CreatedAt.clone(), lockEnabled)
 }
 
@@ -192,7 +192,7 @@ impl SiteReplicationSys {
             // Versioning can be normalized differently until Object Lock itself has
             // converged. Compare what this target would actually persist.
             let incoming = match newBucketConfigState(bucket, file, latest.data.clone(), latest.at.clone(), target.CreatedAt.clone(),
-                target.ObjectLockConfig.is_some() && target.ObjectLockConfig.as_ref().unwrap().len() != 0) {
+                target.ObjectLockConfig.as_ref().is_some_and(|v| v.len() != 0)) {
                 Ok(i) if i.candidate() => i,
                 _ => continue,
             };

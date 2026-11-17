@@ -278,7 +278,7 @@ fn triggerBlockOn<F: std::future::Future>(f: F) -> F::Output {
 // It returns true if the listing is non-versioned and the given object is expired.
 pub fn triggerExpiryAndRepl(app: &'static AppState, ctx: &Ctx, o: &listPathOptions, obj: &mut metaCacheEntry) -> bool {
     let mut skip = false;
-    let versioned = o.Versioning.is_some() && o.Versioning.as_ref().unwrap().Versioned(&obj.name);
+    let versioned = o.Versioning.as_ref().is_some_and(|v| v.Versioned(&obj.name));
 
     // skip latest object from listing only for regular
     // listObjects calls, versioned based listing cannot

@@ -150,8 +150,7 @@ pub fn isVeeamSOSAPIObject(object: &str) -> bool {
 
 // isVeeamClient - returns true if the request is from Veeam client.
 pub fn isVeeamClient(ctx: &Ctx) -> bool {
-    let ri = logger::GetReqInfo(ctx);
-    ri.is_some() && ri.unwrap().UserAgent.contains(veeamAgentSubstr)
+    logger::GetReqInfo(ctx).is_some_and(|ri| ri.UserAgent.contains(veeamAgentSubstr))
 }
 
 /// What the SOS API answers read: the quota system of the bucket state and the object layer the capacity comes from.

@@ -154,7 +154,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
             }
         };
 
-        let versioned = vcfg.is_some() && vcfg.as_ref().unwrap().Versioned(&item.objectPath());
+        let versioned = vcfg.as_ref().is_some_and(|v| v.Versioned(&item.objectPath()));
         let mut objInfos: Vec<ObjectInfo> = Vec::with_capacity(fivs.Versions.len());
         for (i, fi) in fivs.Versions.iter().enumerate() {
             objInfos.push(fi.ToObjectInfo(&item.bucket, &item.objectPath(), versioned));

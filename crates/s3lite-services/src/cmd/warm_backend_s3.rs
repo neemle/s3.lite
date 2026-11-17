@@ -145,10 +145,8 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> R
         Region: conf.Region.clone(),
         ..Default::default()
     };
-    let host = match u.port() {
-        Some(p) => format!("{}:{}", u.host_str().unwrap_or(""), p),
-        None => u.host_str().unwrap_or("").to_string(),
-    };
+    let host = u.host_str().unwrap_or("");
+    let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
     let client = s3_client::New(&host, opts)?;
     client.SetAppInfo(&format!("s3-tier-{}", tier), &ReleaseTag.to_string());
 

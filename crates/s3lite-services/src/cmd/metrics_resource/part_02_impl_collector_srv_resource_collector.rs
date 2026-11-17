@@ -20,10 +20,7 @@ impl prom::SampleSource for srvResourceCollector {
     async fn samples(&self) -> Vec<prom::Sample> {
         // Call peer api to fetch metrics
         let notifSys = self.app.notify.notification_sys.read().clone().unwrap();
-        let peerRx = match notifSys.GetResourceMetrics(&GlobalContext).await {
-            Some(rx) => rx,
-            None => mpsc::channel::<MetricV2>(1).1,
-        };
+        let peerRx = notifSys.GetResourceMetrics(&GlobalContext).await.unwrap_or_else(|| mpsc::channel::<MetricV2>(1).1);
         let (local, peers) = tokio::join!(
             drainSamples(Some(ReportMetrics(self.app, &GlobalContext.clone(), self.metricsGroups.clone()))),
             drainSamples(Some(peerRx)),

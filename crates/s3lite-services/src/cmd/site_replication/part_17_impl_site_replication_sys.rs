@@ -63,7 +63,9 @@ impl SiteReplicationSys {
         }
 
         for (dID, bStatus) in bs.iter() {
-            if latestExpLCConfig.is_some() && bStatus.meta.ExpiryLCConfig.is_some() && latestExpLCConfig.as_ref().unwrap().to_lowercase() == bStatus.meta.ExpiryLCConfig.as_ref().unwrap().to_lowercase() {
+            if let (Some(latest), Some(cur)) = (&latestExpLCConfig, &bStatus.meta.ExpiryLCConfig)
+                && latest.to_lowercase() == cur.to_lowercase()
+            {
                 continue;
             }
 

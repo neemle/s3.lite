@@ -121,10 +121,8 @@ pub fn newWarmBackendSrv(repl: &ReplState, conf: madmin::TierSrv, tier: &str) ->
         MaxRetries: s3c::NoRetries,
         ..Default::default()
     };
-    let host = match u.port() {
-        Some(p) => format!("{}:{}", u.host_str().unwrap_or(""), p),
-        None => u.host_str().unwrap_or("").to_string(),
-    };
+    let host = u.host_str().unwrap_or("");
+    let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
     let client = s3c::New(&host, opts)?;
     client.SetAppInfo(&format!("minio-tier-{}", tier), &ReleaseTag.to_string());
 
