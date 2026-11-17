@@ -159,7 +159,7 @@ mod tests {
         for _ in 0..3 {
             l.admit("a").unwrap();
         }
-        clock.advance(Duration::from_secs(60));
+        clock.advance(Duration::from_mins(1));
         for _ in 0..3 {
             assert!(l.admit("a").is_ok());
         }

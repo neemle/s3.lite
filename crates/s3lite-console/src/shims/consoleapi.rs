@@ -32,7 +32,7 @@ fn checkPositiveIntEnv(name: &str) -> Result<()> {
         }
         match v.trim().parse::<i64>() {
             Ok(n) if n > 0 => {}
-            _ => return Err(anyhow!("invalid value for {}: {:?}", name, v)),
+            _ => return Err(anyhow!("invalid value for {name}: {v:?}")),
         }
     }
     Ok(())
@@ -97,18 +97,18 @@ pub fn NewServer(api: super::console_operations::ConsoleAPI) -> Server {
         Host: String::new(),
         Port: 0,
         ListenLimit: 0,
-        KeepAlive: Duration::from_secs(3 * 60),
+        KeepAlive: Duration::from_mins(3),
         ReadTimeout: Duration::from_secs(30),
-        WriteTimeout: Duration::from_secs(60),
+        WriteTimeout: Duration::from_mins(1),
         TLSHost: String::new(),
         TLSPort: 0,
         TLSCertificate: String::new(),
         TLSCertificateKey: String::new(),
         TLSCACertificate: String::new(),
         TLSListenLimit: 0,
-        TLSKeepAlive: Duration::from_secs(3 * 60),
+        TLSKeepAlive: Duration::from_mins(3),
         TLSReadTimeout: Duration::from_secs(30),
-        TLSWriteTimeout: Duration::from_secs(60),
+        TLSWriteTimeout: Duration::from_mins(1),
         api: Some(api),
         configured: false,
         backend: None, iam: None, server_api: None,
@@ -181,7 +181,7 @@ impl Server {
         let app = self.app.clone().ok_or_else(|| anyhow!("console server is not configured"))?;
         let tls = if self.EnabledListeners.iter().any(|l| l == "https") { Some(self.tls_config()?) } else { None };
         let addr = self.listen_addr();
-        let listener = console_server::bind(&addr).map_err(|e| anyhow!("unable to listen on console address {}: {}", addr, e))?;
+        let listener = console_server::bind(&addr).map_err(|e| anyhow!("unable to listen on console address {addr}: {e}"))?;
         console_server::start_tls(listener, app, self.stop.clone(), tls)?;
         Ok(())
     }

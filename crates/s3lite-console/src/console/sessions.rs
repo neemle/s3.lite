@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// SESSION_TTL is how long a console login stays valid.
-pub const SESSION_TTL: Duration = Duration::from_secs(12 * 3600);
+pub const SESSION_TTL: Duration = Duration::from_hours(12);
 
 struct Session {
     who: Identity,
@@ -47,7 +47,7 @@ impl SessionStore {
     pub fn identity(&self, token: &str) -> Option<Identity> {
         let map = self.sessions.lock();
         let s = map.get(token)?;
-        if s.expires > Instant::now() { Some(s.who.clone()) } else { None }
+        (s.expires > Instant::now()).then(|| s.who.clone())
     }
 
     pub fn remove(&self, token: &str) {
