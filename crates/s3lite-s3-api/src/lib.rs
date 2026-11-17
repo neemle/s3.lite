@@ -23,6 +23,8 @@ mod list;
 mod multipart;
 mod multipart_list;
 mod part;
+mod post;
+mod post_fields;
 mod put;
 mod put_enc;
 mod put_lock;

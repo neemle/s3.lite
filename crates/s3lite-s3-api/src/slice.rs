@@ -39,7 +39,7 @@ pub(crate) fn claims(m: &Method, uri: &Uri, h: &HeaderMap) -> bool {
     match kind {
         Kind::Reserved => false,
         Kind::Root => m == Method::GET && keys.is_empty(),
-        Kind::Bucket => bucket_op(m, uri, &keys),
+        Kind::Bucket => bucket_op(m, uri, h, &keys),
         Kind::Object => object_op(m, &keys),
     }
 }
@@ -105,8 +105,9 @@ fn exactly(keys: &HashSet<String>, wanted: &[&str]) -> bool {
     keys.len() == wanted.len() && only(keys, wanted)
 }
 
-fn bucket_op(m: &Method, uri: &Uri, keys: &HashSet<String>) -> bool {
+fn bucket_op(m: &Method, uri: &Uri, h: &HeaderMap, keys: &HashSet<String>) -> bool {
     match *m {
+        Method::POST => keys.is_empty() && is_form_upload(h),
         Method::PUT | Method::HEAD | Method::DELETE => keys.is_empty(),
         Method::GET => {
             let v2 = uri.query().unwrap_or("").split('&').any(|p| p == "list-type=2");
@@ -135,4 +136,11 @@ fn object_op(m: &Method, keys: &HashSet<String>) -> bool {
         Method::POST => exactly(keys, &["uploads"]) || exactly(keys, &["uploadId"]),
         _ => false,
     }
+}
+
+/// A browser form upload (POST object): `multipart/form-data` to the bucket.
+fn is_form_upload(h: &HeaderMap) -> bool {
+    h.get(http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.trim_start().to_ascii_lowercase().starts_with("multipart/form-data"))
 }

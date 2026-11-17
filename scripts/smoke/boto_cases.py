@@ -72,6 +72,68 @@ def presigned_post():
     check("presigned-post-body", s3.get_object(Bucket=B, Key="post/a.txt")["Body"].read() == b"hello post")
 
 
+def post_form(key, fields, files=None, conditions=None, **kw):
+    """Signs a POST policy (every field gets an eq condition unless `conditions` is given) and posts the form."""
+    conds = conditions if conditions is not None else [{k: v} for k, v in fields.items()]
+    p = s3.generate_presigned_post(B, key, Fields=fields, Conditions=conds, ExpiresIn=60)
+    return requests.post(p["url"], data=p["fields"], files=files or {"file": ("f.txt", b"form body")}, **kw)
+
+
+@case
+def presigned_post_fields():
+    tag = "<Tagging><TagSet><Tag><Key>k</Key><Value>v</Value></Tag></TagSet></Tagging>"
+    fields = {"Content-Type": "text/plain", "x-amz-meta-foo": "bar", "success_action_status": "201", "tagging": tag}
+    r = post_form("post/fields", fields, conditions=[{k: v} for k, v in fields.items()] + [["content-length-range", 0, 100000]])
+    check("post-fields-201", r.status_code == 201 and "<Key>post/fields</Key>" in r.text, f"{r.status_code} {r.text}")
+    check("post-fields-headers", r.headers.get("ETag", "").startswith('"') and "Location" in r.headers, dict(r.headers))
+    h = s3.head_object(Bucket=B, Key="post/fields")
+    check("post-fields-meta", h["ContentType"] == "text/plain" and h["Metadata"].get("foo") == "bar", h)
+    check("post-fields-body", s3.get_object(Bucket=B, Key="post/fields")["Body"].read() == b"form body")
+    tags = s3.get_object_tagging(Bucket=B, Key="post/fields")["TagSet"]
+    check("post-fields-tagging", tags == [{"Key": "k", "Value": "v"}], tags)
+
+
+@case
+def presigned_post_sse():
+    key = os.urandom(32)
+    kmd5 = base64.b64encode(hashlib.md5(key).digest()).decode()
+    fields = {"x-amz-server-side-encryption-customer-algorithm": "AES256",
+              "x-amz-server-side-encryption-customer-key": base64.b64encode(key).decode(),
+              "x-amz-server-side-encryption-customer-key-MD5": kmd5}
+    r = post_form("post/ssec", fields)
+    check("post-ssec-needs-tls", r.status_code == 400 and "secure connection" in r.text, f"{r.status_code} {r.text}")
+    r = post_form("post/fanout", {"x-minio-fanout-list": "{}"})
+    check("post-fanout-refused", r.status_code == 501, f"{r.status_code} {r.text}")
+    r = post_form("post/sses3", {"x-amz-server-side-encryption": "AES256"})
+    check("post-sses3-status", r.status_code == 204, f"{r.status_code} {r.text}")
+    s3.copy_object(Bucket=B, Key="post/sses3-plain", CopySource={"Bucket": B, "Key": "post/sses3"})
+    check("post-sses3-body", s3.get_object(Bucket=B, Key="post/sses3-plain")["Body"].read() == b"form body")
+
+
+@case
+def presigned_post_redirect_checksum_errors():
+    redir = "http://example.invalid/done"
+    data = b"checked body"
+    sha = base64.b64encode(hashlib.sha256(data).digest()).decode()
+    fields = {"success_action_redirect": redir, "x-amz-checksum-sha256": sha}
+    r = post_form("post/redir", fields, files={"file": ("f", data)}, allow_redirects=False)
+    loc = r.headers.get("Location", "")
+    check("post-redirect-303", r.status_code == 303 and loc.startswith(redir) and "key=post%2Fredir" in loc, f"{r.status_code} {loc}")
+    r = post_form("post/sum", {"x-amz-checksum-sha256": sha}, files={"file": ("f", data)})
+    check("post-checksum-echo", r.status_code == 204 and r.headers.get("x-amz-checksum-sha256") == sha, f"{r.status_code} {dict(r.headers)}")
+    r = post_form("post/badsum", {"x-amz-checksum-sha256": sha}, files={"file": ("f", b"other body")})
+    check("post-checksum-mismatch-400", r.status_code == 400, f"{r.status_code} {r.text}")
+    r = post_form("post/big", {}, files={"file": ("f", b"more than five bytes")}, conditions=[["content-length-range", 0, 5]])
+    check("post-too-large-400", r.status_code == 400 and "EntityTooLarge" in r.text, f"{r.status_code} {r.text}")
+    r = post_form("post/other", {}, conditions=[["eq", "$key", "post/different"]])
+    check("post-key-condition-fails", r.status_code in (400, 403), f"{r.status_code} {r.text}")
+    wrong = boto3.client("s3", endpoint_url=EP, aws_access_key_id=AK, aws_secret_access_key=SK + "x", region_name="us-east-1",
+                         config=Config(signature_version="s3v4", s3={"addressing_style": "path"}))
+    p = wrong.generate_presigned_post(B, "post/sig", ExpiresIn=60)
+    r = requests.post(p["url"], data=p["fields"], files={"file": ("f", b"x")})
+    check("post-wrong-secret-403", r.status_code == 403, f"{r.status_code} {r.text}")
+
+
 @case
 def checksums():
     data = os.urandom(1_000_000)

@@ -50,6 +50,9 @@ impl S3Access for IamAccess {
     async fn check(&self, cx: &mut S3AccessContext<'_>) -> S3Result<()> {
         let op = cx.s3_op().name().to_string();
         let op = op.as_str();
+        if op == "PostObject" {
+            return Ok(()); // the form is signed by its fields: `post::post_object` identifies and authorizes the caller
+        }
         let (bucket, key) = split(cx.s3_path());
         let remote = cx.extensions_mut().get::<RemoteAddr>().map(|r| r.0.clone()).unwrap_or_default();
         let id = cx.extensions_mut().get::<RequestId>().map(|r| r.0.clone());
@@ -75,7 +78,7 @@ fn split(path: &S3Path) -> (String, String) {
 }
 
 /// The credentials of the access key (session token and claims are checked here), recorded in the request info.
-async fn identify(ctx: &Ctx, shim: &nh::Request, access_key: Option<&str>) -> S3Result<Caller> {
+pub(crate) async fn identify(ctx: &Ctx, shim: &nh::Request, access_key: Option<&str>) -> S3Result<Caller> {
     let state = app();
     let info = logger::GetReqInfo(ctx).ok_or_else(|| from_code(ErrServerNotInitialized))?;
     info.set_region(state.cfg.site.read().Region());

@@ -3,7 +3,7 @@
 use crate::access::{IamAccess, IamAuth};
 use crate::ctx::RequestId;
 use crate::s3::Adapter;
-use crate::slice;
+use crate::{post_fields, slice};
 use futures::future::BoxFuture;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use http_body_util::BodyExt;
@@ -37,7 +37,7 @@ impl FrontService for S3Front {
         let id = mustGetRequestID(UTCNow());
         req.extensions_mut().insert(RequestId(id.clone()));
         Box::pin(async move {
-            let res = <S3Service as hyper::service::Service<Incoming>>::call(&service, req).await;
+            let res = dispatch(service, req).await;
             match res {
                 Ok(resp) => {
                     let (mut head, body) = resp.into_parts();
@@ -48,6 +48,17 @@ impl FrontService for S3Front {
                 Err(e) => failure(&e.to_string()),
             }
         })
+    }
+}
+
+type Reply = Result<s3s::HttpResponse, s3s::HttpError>;
+
+/// A browser form upload goes through `post_fields` first (the text fields of the form are parked in the request for the
+/// operation), every other request straight into s3s.
+async fn dispatch(mut service: S3Service, req: Incoming) -> Reply {
+    match post_fields::boundary_of(&req) {
+        Some(boundary) => tower::Service::call(&mut service, post_fields::capture(req, &boundary).await).await,
+        None => <S3Service as hyper::service::Service<Incoming>>::call(&service, req).await,
     }
 }
 

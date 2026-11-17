@@ -38,8 +38,25 @@ use std::sync::{Arc, Mutex};
 /// Below this size an object is stored as it is, whatever the compression settings say.
 const MIN_COMPRESSIBLE_SIZE: i64 = 4096;
 
-pub(crate) async fn put_object(mut req: S3Request<PutObjectInput>) -> S3Result<S3Response<PutObjectOutput>> {
-    let mut job = Job::prepare(&req).await?;
+pub(crate) async fn put_object(req: S3Request<PutObjectInput>) -> S3Result<S3Response<PutObjectOutput>> {
+    put_object_as(req, Origin::PUT).await
+}
+
+/// The API a write answers as: the name the request log and the audit record carry, and the event it announces.
+#[derive(Clone, Copy)]
+pub(crate) struct Origin {
+    pub api: &'static str,
+    pub event: event::Name,
+}
+
+impl Origin {
+    pub(crate) const PUT: Origin = Origin { api: "PutObject", event: event::ObjectCreatedPut };
+    /// A browser form upload: the same write, announced as ObjectCreated:Post.
+    pub(crate) const POST: Origin = Origin { api: "PostPolicyBucket", event: event::ObjectCreatedPost };
+}
+
+pub(crate) async fn put_object_as(mut req: S3Request<PutObjectInput>, origin: Origin) -> S3Result<S3Response<PutObjectOutput>> {
+    let mut job = Job::prepare(&req, origin).await?;
     let body = body_reader(req.input.body.take(), req.trailing_headers.clone(), job.trailers.clone());
     let mut pipe = job.pipeline(body)?;
     let verdict = job.preconditions();
@@ -62,6 +79,7 @@ pub(crate) struct Pipeline {
 }
 
 struct Job {
+    origin: Origin,
     w: Write,
     metadata: HashMap<String, String>,
     opts: ObjectOptions,
@@ -72,9 +90,9 @@ struct Job {
 }
 
 impl Job {
-    async fn prepare(req: &S3Request<PutObjectInput>) -> S3Result<Job> {
+    async fn prepare(req: &S3Request<PutObjectInput>, origin: Origin) -> S3Result<Job> {
         let (bucket, key) = (&req.input.bucket, &req.input.key);
-        let mut w = Write::open("PutObject", req, bucket, key)?;
+        let mut w = Write::open(origin.api, req, bucket, key)?;
         if req.input.write_offset_bytes.is_some() {
             return Err(from_code(ErrNotImplemented)); // append writes are an S3 Express feature
         }
@@ -90,7 +108,7 @@ impl Job {
         }
         let trailers = trailer_slot(&mut w.shim);
         let opts = put_opts(&w, &mut metadata).await?;
-        Ok(Job { w, metadata, opts, raw_ssec, size, md5, trailers })
+        Ok(Job { origin, w, metadata, opts, raw_ssec, size, md5, trailers })
     }
 
     /// The body through the optional compressor and the hash reader that verifies size, MD5, SHA-256 and checksums.
@@ -170,7 +188,7 @@ impl Job {
         let mopts = getMustReplicateOptions(&self.metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &self.opts);
         replicate(&self.w, &shown, mopts).await;
         put_headers(&mut sink, &shown, &self.w).await;
-        announce(&self.w, event::ObjectCreatedPut, "PutObject", &shown, &mut sink).await;
+        announce(&self.w, self.origin.event, self.origin.api, &shown, &mut sink).await;
         hash::TransferChecksumHeader(sink.writer(), &self.w.shim);
         self.after_write(&oi, sweeper);
         let mut resp = S3Response::new(PutObjectOutput { e_tag: etag(&shown.ETag), ..Default::default() });

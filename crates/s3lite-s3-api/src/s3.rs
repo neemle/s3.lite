@@ -1,6 +1,6 @@
 //! The `S3` trait of s3s over the object layer: one line per operation of the slice, the rest answers NotImplemented
 //! (the default of the trait).
-use crate::{bucket, get, list, multipart, multipart_list, part, put};
+use crate::{bucket, get, list, multipart, multipart_list, part, post, put};
 use s3s::dto::*;
 use s3s::{S3Request, S3Response, S3Result, S3};
 
@@ -49,6 +49,9 @@ impl S3 for Adapter {
         req: S3Request<CompleteMultipartUploadInput>,
     ) -> S3Result<S3Response<CompleteMultipartUploadOutput>> {
         multipart::complete(req).await
+    }
+    async fn post_object(&self, req: S3Request<PostObjectInput>) -> S3Result<S3Response<PostObjectOutput>> {
+        post::post_object(req).await
     }
     async fn abort_multipart_upload(
         &self,

@@ -6288,6 +6288,7 @@ dependencies = [
  "http",
  "http-body-util",
  "hyper",
+ "multer",
  "s3lite-ctx",
  "s3lite-errkit",
  "s3lite-http",
@@ -6301,6 +6302,7 @@ dependencies = [
  "s3s",
  "tokio",
  "tokio-util",
+ "tower",
 ]
 
 [[package]]
