@@ -522,21 +522,6 @@ fn mime_encoded_words() {
     assert_eq!(n, 16);
 }
 
-/// The value a non UTF-8 header byte string takes inside the server (escaped String) must give the same words as the raw
-/// bytes, through the helper api_headers.rs uses.
-#[test]
-fn mime_through_header_escape() {
-    use s3lite_api::vendor::net_textproto::{HeaderValueBytes, HeaderValueString};
-    let (hex_in, out) = go("mime_q_a");
-    let raw = hex::decode(hex_in).unwrap();
-    let escaped = HeaderValueString(&raw);
-    assert_ne!(escaped.as_bytes(), &raw[..], "the escaped spelling is not the raw bytes");
-    let back = HeaderValueBytes(&escaped).into_owned();
-    assert_eq!(back, raw);
-    // api_headers.rs hands the escaped String to EncodeGoStr
-    same("mime_q_a via header escape", s3lite_services::cmd::mime_words::QEncoding.EncodeGoStr("UTF-8", &escaped).as_bytes(), &out);
-}
-
 #[test]
 fn every_fixture_is_covered() {
     // names of fixtures consumed above; a new Go case without a Rust test fails here

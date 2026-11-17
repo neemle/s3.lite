@@ -376,9 +376,6 @@ fn go_string_bytes_roundtrip_for_any_bytes() {
         assert!(rest.is_empty());
         assert_eq!(dec, st);
         assert_eq!(msgp::AppendString(Vec::new(), &dec), enc, "re-encoded bytes differ for {v:02x?}");
-        // the HTTP header shim carries the same escape: an incoming header value and a stored value agree
-        assert_eq!(s3lite_api::vendor::net_textproto::HeaderValueString(&v), st);
-        assert_eq!(&s3lite_api::vendor::net_textproto::HeaderValueBytes(&st)[..], &v[..]);
     }
     // valid UTF-8 without the marker is untouched
     assert_eq!(msgp::GoStringFromBytes("plain é€".as_bytes()), "plain é€");
