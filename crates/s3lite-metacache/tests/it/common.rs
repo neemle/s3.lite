@@ -102,7 +102,7 @@ impl MetacachePeer for FakePeer {
         if self.fail.load(Ordering::SeqCst) {
             return Err(anyhow::anyhow!("peer down"));
         }
-        self.gets.lock().unwrap().push(o.ID.clone());
+        self.gets.lock().unwrap().push(o.ID);
         Ok(self.answer.lock().unwrap().clone().unwrap_or_default())
     }
 }

@@ -44,25 +44,19 @@ impl listPathOptions {
                 }
                 "p" => {
                     // pool
-                    let v = match kv[1].parse::<i64>() {
-                        Ok(v) => v,
-                        Err(_) => {
-                            self.ID = mustGetUUID();
-                            self.Create = true;
-                            continue;
-                        }
+                    let Ok(v) = kv[1].parse::<i64>() else {
+                        self.ID = mustGetUUID();
+                        self.Create = true;
+                        continue;
                     };
                     self.pool = v as i32;
                 }
                 "s" => {
                     // set
-                    let v = match kv[1].parse::<i64>() {
-                        Ok(v) => v,
-                        Err(_) => {
-                            self.ID = mustGetUUID();
-                            self.Create = true;
-                            continue;
-                        }
+                    let Ok(v) = kv[1].parse::<i64>() else {
+                        self.ID = mustGetUUID();
+                        self.Create = true;
+                        continue;
                     };
                     self.set = v as i32;
                 }
@@ -80,7 +74,7 @@ impl listPathOptions {
             // Mark as returning listing...
             return format!("{}[minio_cache:{},return:]", marker, markerTagVersion);
         }
-        if self.ID.contains(|c| c == '[' || c == ':' || c == ',') {
+        if self.ID.contains(['[', ':', ',']) {
             internalLogIf(&Ctx::background(), Some(&anyhow!("encodeMarker: uuid {} contained invalid characters", self.ID)), &[]);
         }
         format!("{}[minio_cache:{},id:{},p:{},s:{}]", marker, markerTagVersion, self.ID, self.pool, self.set)

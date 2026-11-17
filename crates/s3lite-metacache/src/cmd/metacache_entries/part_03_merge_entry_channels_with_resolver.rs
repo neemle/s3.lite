@@ -231,7 +231,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
         }
 
         // Merge any unmerged
-        if toMerge.len() > 0 {
+        if !toMerge.is_empty() {
             let mut versions: Vec<Vec<xlMetaV2ShallowVersion>> = Vec::with_capacity(toMerge.len() + 1);
             let mut xl: Option<xlMetaV2> = top[bestIdx].as_mut().unwrap().xlmeta().ok().map(|x| x.clone());
             if let Some(xl) = &xl {
@@ -244,7 +244,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                 }
                 let xl2: Option<xlMetaV2> = top[idx].as_mut().unwrap().xlmeta().ok().map(|x| x.clone());
                 let xl2 = match xl2 {
-                    Some(x) => x,
+                    Some(xl2) => xl2,
                     None => {
                         mergeEntryChannels_selectFrom(ctx, in_, &mut top, &mut nDone, terminalErr, idx).await?;
                         continue;
@@ -262,7 +262,7 @@ pub async fn mergeEntryChannelsWithResolver<'r>(
                 versions.push(xl2.versions.clone());
             }
 
-            if xl.is_some() && versions.len() > 0 {
+            if xl.is_some() && !versions.is_empty() {
                 let mut xl = xl.unwrap();
                 // Merge all versions. 'strict' doesn't matter since we only need one.
                 xl.versions = mergeXLV2Versions(readQuorum as usize, true, 0, &versions);

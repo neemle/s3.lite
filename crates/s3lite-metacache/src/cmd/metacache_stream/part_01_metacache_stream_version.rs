@@ -61,7 +61,7 @@ pub(super) fn mcs_ioErr(e: &std::io::Error) -> Error {
 pub(super) fn mcs_vre(e: rmp::decode::ValueReadError) -> Error {
     match e {
         rmp::decode::ValueReadError::InvalidMarkerRead(ioe) | rmp::decode::ValueReadError::InvalidDataRead(ioe) => mcs_ioErr(&ioe),
-        rmp::decode::ValueReadError::TypeMismatch(m) => anyhow!("msgp: type mismatch: {:?}", m),
+        rmp::decode::ValueReadError::TypeMismatch(m) => anyhow!("msgp: type mismatch: {m:?}"),
     }
 }
 
@@ -197,10 +197,7 @@ pub fn newMetacacheWriter(out: WalkDirWriter, blockSize: usize) -> metacacheWrit
 impl metacacheWriter {
     // creator (closure in Go) creates the s2 + msgp writers and writes the stream version.
     pub(super) async fn run_creator(&mut self) -> Result<()> {
-        let out = match self.creator.take() {
-            Some(out) => out,
-            None => return Ok(()),
-        };
+        let Some(out) = self.creator.take() else { return Ok(()) };
         let sink = MemSink::default();
         let inner = metacacheWriterInner {
             enc: Some(newS2StreamWriter(sink.clone(), self.blockSize)),
@@ -217,10 +214,7 @@ impl metacacheWriter {
 
     // closer (closure in Go) flushes the stream and closes the s2 writer.
     pub(super) async fn run_closer(&mut self) -> Result<()> {
-        let mw = match self.mw.clone() {
-            Some(mw) => mw,
-            None => return Ok(()),
-        };
+        let Some(mw) = self.mw.clone() else { return Ok(()) };
         let mut g = mw.lock().await;
         let mut err: Option<Error> = None;
         let se = self.streamErr.lock().unwrap().take();
@@ -261,14 +255,14 @@ impl metacacheWriter {
     // It is favorable to send as many objects as possible in a single write,
     // but no more than math.MaxUint32
     pub async fn write(&mut self, objs: Vec<metaCacheEntry>) -> Result<()> {
-        if objs.len() == 0 {
+        if objs.is_empty() {
             return Ok(());
         }
         if self.creator.is_some() {
             let err = self.run_creator().await;
             self.creator = None;
             if let Err(err) = err {
-                return Err(anyhow!("metacacheWriter: unable to create writer: {}", err));
+                return Err(anyhow!("metacacheWriter: unable to create writer: {err}"));
             }
             if self.mw.is_none() {
                 return Err(anyhow!("metacacheWriter: writer not initialized"));
@@ -280,7 +274,7 @@ impl metacacheWriter {
             if o.listingSet.is_some() {
                 return Err(anyhow!("metacacheWriter: unresolved listing entry"));
             }
-            if o.name.len() == 0 {
+            if o.name.is_empty() {
                 return Err(anyhow!("metacacheWriter: no name provided"));
             }
             // Indicate EOS
@@ -303,7 +297,7 @@ impl metacacheWriter {
             let err = self.run_creator().await;
             self.creator = None;
             if let Err(err) = err {
-                return Err(anyhow!("metacacheWriter: unable to create writer: {}", err));
+                return Err(anyhow!("metacacheWriter: unable to create writer: {err}"));
             }
             if self.mw.is_none() {
                 return Err(anyhow!("metacacheWriter: writer not initialized"));
@@ -319,7 +313,7 @@ impl metacacheWriter {
                 if o.listingSet.is_some() && streamErr.lock().unwrap().is_none() {
                     *streamErr.lock().unwrap() = Some(anyhow!("metacacheWriter: unresolved listing entry"));
                 }
-                if o.name.len() == 0 || streamErr.lock().unwrap().is_some() {
+                if o.name.is_empty() || streamErr.lock().unwrap().is_some() {
                     continue;
                 }
                 let mut g = mw.lock().await;

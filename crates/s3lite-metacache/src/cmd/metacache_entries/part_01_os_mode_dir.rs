@@ -38,17 +38,17 @@ pub struct metaCacheEntry {
 impl metaCacheEntry {
     // isDir returns if the entry is representing a prefix directory.
     pub fn isDir(&self) -> bool {
-        self.listingSet.is_none() && self.metadata.len() == 0 && self.name.ends_with(slashSeparator)
+        self.listingSet.is_none() && self.metadata.is_empty() && self.name.ends_with(slashSeparator)
     }
 
     // isObject returns if the entry is representing an object.
     pub fn isObject(&self) -> bool {
-        self.listingSet.is_some() || self.metadata.len() > 0
+        self.listingSet.is_some() || !self.metadata.is_empty()
     }
 
     // isObjectDir returns if the entry is representing an object/
     pub fn isObjectDir(&self) -> bool {
-        (self.listingSet.is_some() || self.metadata.len() > 0) && self.name.ends_with(slashSeparator)
+        (self.listingSet.is_some() || !self.metadata.is_empty()) && self.name.ends_with(slashSeparator)
     }
 
     // hasPrefix returns whether an entry has a specific prefix
@@ -85,10 +85,7 @@ impl metaCacheEntry {
         }
         let eVers = (*e).xlmeta();
         let oVers = (*other).xlmeta();
-        let (eVers, oVers) = match (eVers, oVers) {
-            (Ok(a), Ok(b)) => (a, b),
-            _ => return (std::ptr::null_mut(), false),
-        };
+        let (Ok(eVers), Ok(oVers)) = (eVers, oVers) else { return (std::ptr::null_mut(), false) };
 
         // check both fileInfo's have same number of versions, if not skip
         // the `other` entry.
@@ -153,7 +150,7 @@ impl metaCacheEntry {
 
     // isInDir returns whether the entry is in the dir when considering the separator.
     pub fn isInDir(&self, dir: &str, separator: &str) -> bool {
-        if dir.len() == 0 {
+        if dir.is_empty() {
             // Root
             let idx = self.name.find(separator).map(|v| v as isize).unwrap_or(-1);
             return idx == -1 || idx == self.name.len() as isize - separator.len() as isize;
@@ -188,10 +185,7 @@ impl metaCacheEntry {
             _ => {}
         }
         // Fall back...
-        let xlMeta = match self.xlmeta() {
-            Ok(x) => x,
-            Err(_) => return true,
-        };
+        let Ok(xlMeta) = self.xlmeta() else { return true };
         xlMeta.isLatestDeleteMarker()
     }
 
@@ -200,7 +194,7 @@ impl metaCacheEntry {
     // If v2 and UNABLE to load metadata true will be returned.
     pub fn isAllFreeVersions(&mut self) -> bool {
         if let Some(cached) = &self.cached {
-            if cached.versions.len() == 0 {
+            if cached.versions.is_empty() {
                 return true;
             }
             for v in cached.versions.iter() {
@@ -225,7 +219,7 @@ impl metaCacheEntry {
         // Fall back...
         match self.xlmeta() {
             Err(_) => return true,
-            Ok(xlMeta) if xlMeta.versions.len() == 0 => return true,
+            Ok(xlMeta) if xlMeta.versions.is_empty() => return true,
             _ => {}
         }
         // Check versions..
@@ -251,7 +245,7 @@ impl metaCacheEntry {
             });
         }
         if let Some(cached) = &self.cached {
-            if cached.versions.len() == 0 {
+            if cached.versions.is_empty() {
                 // This special case is needed to handle xlMeta.versions == 0
                 return Ok(FileInfo {
                     Volume: bucket.to_string(),
@@ -274,7 +268,7 @@ impl metaCacheEntry {
             return Err(anyhow::Error::new(StorageError::FileNotFound));
         }
         if self.cached.is_none() {
-            if self.metadata.len() == 0 {
+            if self.metadata.is_empty() {
                 // only happens if the entry is not found.
                 return Err(anyhow::Error::new(StorageError::FileNotFound));
             }

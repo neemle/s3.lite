@@ -56,7 +56,7 @@ impl metacacheManager {
         // Add a transient bucket.
         // Start saver when object layer is ready.
         let m = self.clone();
-        spawn_supervised("metacache manager", GlobalContext.to_token().clone(), move || {
+        spawn_supervised("metacache manager", GlobalContext.to_token(), move || {
             let m = m.clone();
             async move {
                 while !m.host.object_layer_ready() {
@@ -153,11 +153,8 @@ impl metacacheManager {
     pub async fn deleteBucketCache(self: &Arc<Self>, bucket: &str) {
         self.init.call_once(|| self.initManager());
         let mut g = self.mu.write().await;
-        let b = match g.buckets.remove(bucket) {
-            Some(b) => b,
-            None => {
-                return;
-            }
+        let Some(b) = g.buckets.remove(bucket) else {
+            return;
         };
         drop(g);
 

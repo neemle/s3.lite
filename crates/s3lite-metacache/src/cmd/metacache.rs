@@ -15,10 +15,10 @@ pub const scanStateSuccess: scanStatus = 2;
 pub const scanStateError: scanStatus = 3;
 
 // Time in which the initiator of a scan must have reported back.
-pub const metacacheMaxRunningAge: Duration = Duration::from_secs(60);
+pub const metacacheMaxRunningAge: Duration = Duration::from_mins(1);
 
 // Max time between client calls before dropping an async cache listing.
-pub const metacacheMaxClientWait: Duration = Duration::from_secs(3 * 60);
+pub const metacacheMaxClientWait: Duration = Duration::from_mins(3);
 
 // metacacheBlockSize is the number of file/directory entries to have in each block.
 pub const metacacheBlockSize: usize = 5000;
@@ -82,7 +82,7 @@ impl metacache {
             return false;
         } else if cache.status == scanStateError || cache.status == scanStateNone {
             // Remove failed listings after 5 minutes.
-            return cache.lastUpdate.elapsed() > Duration::from_secs(5 * 60);
+            return cache.lastUpdate.elapsed() > Duration::from_mins(5);
         }
         true
     }
@@ -139,7 +139,7 @@ pub fn baseDirFromPrefix(prefix: &str) -> String {
     if !prefix.contains(slashSeparator) {
         b = String::new();
     }
-    if b.len() > 0 && !b.ends_with(slashSeparator) {
+    if !b.is_empty() && !b.ends_with(slashSeparator) {
         b += slashSeparator;
     }
     b

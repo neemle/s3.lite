@@ -72,7 +72,7 @@ async fn a_written_stream_reads_back_entry_for_entry() {
     let bytes = write_stream(entries).await;
     let (got, end) = read_to_end(&mut reader(bytes));
     assert_eq!(got, want);
-    assert!(is_eof(&end) && !format!("{:#}", end).contains("unexpected"), "a complete stream ends with a plain EOF: {:#}", end);
+    assert!(is_eof(&end) && !format!("{end:#}").contains("unexpected"), "a complete stream ends with a plain EOF: {end:#}");
 }
 
 #[tokio::test]
@@ -97,7 +97,7 @@ async fn a_hand_built_stream_is_the_documented_wire_format() {
     // and the reader accepts the hand-built form
     let (got, end) = read_to_end(&mut reader(s2_of(&want)));
     assert_eq!(got.len(), 2);
-    assert!(!format!("{:#}", end).contains("unexpected"));
+    assert!(!format!("{end:#}").contains("unexpected"));
 }
 
 #[tokio::test]
@@ -114,10 +114,10 @@ async fn the_writer_refuses_nameless_and_unresolved_entries() {
     let sink = bytesBufferWriter::default();
     let mut w = newMetacacheWriter(Box::new(sink.clone()), 0);
     let e = w.write(vec![metaCacheEntry::default()]).await.unwrap_err();
-    assert!(format!("{:#}", e).contains("no name provided"), "{:#}", e);
+    assert!(format!("{e:#}").contains("no name provided"), "{e:#}");
     let pending = metaCacheEntry { name: "p".to_string(), listingSet: Some(Arc::new(1u8)), ..Default::default() };
     let e = w.write(vec![pending]).await.unwrap_err();
-    assert!(format!("{:#}", e).contains("unresolved listing entry"), "{:#}", e);
+    assert!(format!("{e:#}").contains("unresolved listing entry"), "{e:#}");
     w.write(vec![]).await.expect("an empty batch is a no-op");
     w.Close().await.unwrap();
 }
@@ -148,14 +148,14 @@ async fn the_channel_writer_streams_entries_and_reports_an_unresolved_one_on_clo
     tx.send(metaCacheEntry { name: "p".to_string(), listingSet: Some(Arc::new(1u8)), ..Default::default() }).await.unwrap();
     drop(tx);
     let e = w.Close().await.unwrap_err();
-    assert!(format!("{:#}", e).contains("unresolved listing entry"), "{:#}", e);
+    assert!(format!("{e:#}").contains("unresolved listing entry"), "{e:#}");
 }
 
 #[test]
 fn a_stream_cut_before_the_end_marker_is_an_unexpected_eof() {
     let (got, end) = read_to_end(&mut reader(s2_of(&raw_stream(&[("a", b"1"), ("b", b"2")], false))));
     assert_eq!(got.len(), 2, "the complete entries are still delivered");
-    assert!(format!("{:#}", end).contains("unexpected EOF"), "{:#}", end);
+    assert!(format!("{end:#}").contains("unexpected EOF"), "{end:#}");
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn a_stream_cut_inside_an_entry_is_an_unexpected_eof() {
     raw.extend([TRUE, 0xa5, b'a', b'b']); // a 5 byte name with 2 bytes present
     let (got, end) = read_to_end(&mut reader(s2_of(&raw)));
     assert_eq!(got.len(), 1);
-    assert!(format!("{:#}", end).contains("unexpected EOF"), "{:#}", end);
+    assert!(format!("{end:#}").contains("unexpected EOF"), "{end:#}");
 
     let mut raw = raw_stream(&[("a", b"1")], false);
     raw.extend([TRUE]);
@@ -172,7 +172,7 @@ fn a_stream_cut_inside_an_entry_is_an_unexpected_eof() {
     raw.extend([0xc4, 0x09, 1, 2]); // 9 bytes of metadata announced, 2 present
     let (got, end) = read_to_end(&mut reader(s2_of(&raw)));
     assert_eq!(got.len(), 1);
-    assert!(format!("{:#}", end).contains("unexpected EOF"), "{:#}", end);
+    assert!(format!("{end:#}").contains("unexpected EOF"), "{end:#}");
 }
 
 #[test]
@@ -180,14 +180,14 @@ fn an_unknown_stream_version_is_refused_and_stays_refused() {
     for v in [0u8, 3, 9] {
         let mut r = reader(s2_of(&[v, FALSE]));
         let e = r.next().err().expect("an error");
-        assert!(format!("{:#}", e).contains(&format!("Unknown version: {}", v)), "{:#}", e);
+        assert!(format!("{e:#}").contains(&format!("Unknown version: {v}")), "{e:#}");
         let again = r.peek().err().expect("an error");
-        assert!(format!("{:#}", again).contains("Unknown version"), "the error is sticky");
+        assert!(format!("{again:#}").contains("Unknown version"), "the error is sticky");
     }
     // version 1 streams are still read
     let (got, end) = read_to_end(&mut reader(s2_of(&[1, TRUE, 0xa1, b'a', 0xc4, 0x00, FALSE])));
     assert_eq!(got.len(), 1);
-    assert!(!format!("{:#}", end).contains("unexpected"));
+    assert!(!format!("{end:#}").contains("unexpected"));
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn every_prefix_and_every_byte_mutation_of_a_stream_ends_in_an_error_or_entries_
             let (got, end) = read_to_end(&mut rd);
             (got.len(), end.to_string())
         });
-        let (count, end) = r.unwrap_or_else(|p| panic!("prefix {} panicked: {}", n, p));
+        let (count, end) = r.unwrap_or_else(|p| panic!("prefix {n} panicked: {p}"));
         assert!(count <= 3);
         assert!(!end.is_empty());
     }
@@ -429,8 +429,8 @@ async fn the_block_writer_cuts_blocks_by_channel_capacity_and_names_their_range(
     // each block is a complete stream of its own entries
     for (i, want) in [["a", "b", "c"].as_slice(), ["d", "e", "f"].as_slice(), ["g"].as_slice()].into_iter().enumerate() {
         let (block, end) = read_to_end(&mut reader(got[i].4.clone()));
-        assert_eq!(block.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), want, "block {}", i);
-        assert!(!format!("{:#}", end).contains("unexpected"));
+        assert_eq!(block.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), want, "block {i}");
+        assert!(!format!("{end:#}").contains("unexpected"));
     }
     let b1 = metacacheBlock { First: got[1].1.clone(), Last: got[1].2.clone(), ..Default::default() };
     assert!(b1.pastPrefix("d"), "the block that holds d is reported as past the prefix d (the First quirk)");
@@ -480,7 +480,7 @@ async fn the_block_writer_reports_the_error_of_the_store_callback() {
     tx.send(live("a")).await.unwrap();
     drop(tx);
     let e = bw.Close().await.unwrap_err();
-    assert!(format!("{:#}", e).contains("disk full"), "{:#}", e);
+    assert!(format!("{e:#}").contains("disk full"), "{e:#}");
 }
 
 #[test]
@@ -490,12 +490,12 @@ fn the_go_written_golden_stream_reads_and_the_rust_rewrite_reads_back_identicall
     assert_eq!(&go[..10], b"\xff\x06\x00\x00S2sTwO", "Go writes the S2 stream identifier");
     let (entries, end) = read_to_end(&mut reader(go));
     assert!(entries.len() > 10, "only {} entries decoded", entries.len());
-    assert!(!format!("{:#}", end).contains("unexpected"), "the Go stream is complete: {:#}", end);
+    assert!(!format!("{end:#}").contains("unexpected"), "the Go stream is complete: {end:#}");
     assert!(entries.windows(2).all(|w| w[0].0 <= w[1].0), "the stream is sorted");
 
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     let out = rt.block_on(write_stream(entries.iter().map(|(n, m)| metaCacheEntry { name: n.clone(), metadata: m.clone(), ..Default::default() }).collect()));
     let (again, end) = read_to_end(&mut reader(out));
     assert_eq!(again, entries, "the Rust rewrite reads back entry for entry");
-    assert!(!format!("{:#}", end).contains("unexpected"));
+    assert!(!format!("{end:#}").contains("unexpected"));
 }

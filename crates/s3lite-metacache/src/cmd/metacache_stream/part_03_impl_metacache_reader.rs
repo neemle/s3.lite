@@ -18,7 +18,7 @@ impl metacacheReader {
         match v {
             1 | 2 => {}
             _ => {
-                return Err(anyhow!("metacacheReader: Unknown version: {}", v));
+                return Err(anyhow!("metacacheReader: Unknown version: {v}"));
             }
         }
         Ok(())
@@ -143,7 +143,7 @@ impl metacacheReader {
             && mcs_isEOF(e) {
                 err = Some(mcs_unexpectedEOF());
             }
-        if m.metadata.len() == 0 && m.metadata.capacity() >= metaDataReadDefault {
+        if m.metadata.is_empty() && m.metadata.capacity() >= metaDataReadDefault {
             metaDataPoolPut(std::mem::take(&mut m.metadata));
         }
         let err = self.record(err);
@@ -299,7 +299,7 @@ impl metacacheReader {
                 let e = self.setErr(err);
                 return (metaCacheEntriesSorted { o: res, ..Default::default() }, Some(e));
             }
-            if meta.metadata.len() == 0 {
+            if meta.metadata.is_empty() {
                 metaDataPoolPut(std::mem::take(&mut meta.metadata));
             }
             if !inclDirs && (meta.isDir() || (!inclVersions && meta.isObjectDir() && meta.isLatestDeletemarker())) {
@@ -368,7 +368,7 @@ impl metacacheReader {
                 }
                 return Err(self.setErr(err));
             }
-            if meta.metadata.len() == 0 {
+            if meta.metadata.is_empty() {
                 metaDataPoolPut(std::mem::take(&mut meta.metadata));
             }
             tokio::select! {

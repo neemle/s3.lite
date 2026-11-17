@@ -301,12 +301,9 @@ impl listPathOptions {
         let mut i: i32 = 0;
         loop {
             let partKey = format!("{}-metacache-part-{}", ReservedMetadataPrefixLower, i);
-            let v = match fi.Metadata.get(&partKey) {
-                Some(v) => v,
-                None => {
-                    o.debugln(&[&"no match in metadata, waiting"]);
-                    return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
-                }
+            let Some(v) = fi.Metadata.get(&partKey) else {
+                o.debugln(&[&"no match in metadata, waiting"]);
+                return (-1, Some(anyhow::Error::new(s3lite_errkit::unexpected_eof())));
             };
             // Go: err := json.Unmarshal(...); if !ok { ... } -- the error is effectively ignored.
             if let Ok(t) = serde_json::from_str::<metacacheBlock>(v) {
@@ -340,10 +337,7 @@ impl listPathOptions {
 
 pub fn getMetacacheBlockInfo(fi: &FileInfo, block: i32) -> Result<metacacheBlock> {
     let partKey = format!("{}-metacache-part-{}", ReservedMetadataPrefixLower, block);
-    let v = match fi.Metadata.get(&partKey) {
-        Some(v) => v,
-        None => return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())),
-    };
+    let Some(v) = fi.Metadata.get(&partKey) else { return Err(anyhow::Error::new(s3lite_errkit::unexpected_eof())) };
     Ok(serde_json::from_str::<metacacheBlock>(v)?)
 }
 

@@ -67,7 +67,7 @@ pub async fn newBucketMetacache(bucket: &str, cleanup: bool, host: Arc<dyn Metac
 impl bucketMetacache {
     pub fn debugf(&self, format: String) {
         if self.host.debug_log() {
-            console::Debugf(&format!("{}\n", format));
+            console::Debugf(&format!("{format}\n"));
         }
     }
 
@@ -99,7 +99,7 @@ impl bucketMetacache {
         if !o.Create {
             return metacache {
                 id: o.ID.clone(),
-                bucket: o.Bucket.clone(),
+                bucket: o.Bucket,
                 status: scanStateNone,
                 ..Default::default()
             };
@@ -107,7 +107,7 @@ impl bucketMetacache {
 
         // Create new and add.
         let best = o.newMetacache();
-        st.caches.insert(o.ID.clone(), best.clone());
+        st.caches.insert(o.ID, best.clone());
         st.cachesRoot.entry(best.root.clone()).or_default().push(best.id.clone());
         st.updated = true;
         self.debugf(format!("returning new cache {}, bucket: {:?}", best.id, best.bucket));
@@ -125,7 +125,7 @@ impl bucketMetacache {
 
         for (id, cache) in caches.iter() {
             if !cache.worthKeeping() {
-                self.debugf(format!("cache {} not worth keeping", id));
+                self.debugf(format!("cache {id} not worth keeping"));
                 remove.insert(id.clone());
                 continue;
             }
@@ -152,7 +152,7 @@ impl bucketMetacache {
             }
             if remainCaches.len() as i64 > metacacheMaxEntries as i64 {
                 // Sort oldest last...
-                remainCaches.sort_by(|a, b| a.lastHandout.cmp(&b.lastHandout));
+                remainCaches.sort_by_key(|a| a.lastHandout);
                 // Keep first metacacheMaxEntries...
                 for cache in remainCaches[metacacheMaxEntries as usize..].iter() {
                     // time.Since(cache.lastHandout) > metacacheMaxClientWait
@@ -177,7 +177,7 @@ impl bucketMetacache {
             None => return Err(StorageError::FileNotFound.into()),
         };
         existing.update(update.clone());
-        g.caches.insert(update.id.clone(), existing.clone());
+        g.caches.insert(update.id, existing.clone());
         g.updated = true;
         Ok(existing)
     }

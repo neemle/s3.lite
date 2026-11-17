@@ -58,7 +58,7 @@ fn a_marker_without_a_cache_tag_is_left_alone() {
     for m in ["", "plain/name", "name[other:tag]", "name[minio_cache:v1,id:x]", "[x]"] {
         let mut p = with_marker(m);
         p.parseMarker();
-        assert_eq!(p.Marker, m, "marker {:?}", m);
+        assert_eq!(p.Marker, m, "marker {m:?}");
         assert_eq!(p.ID, "");
         assert!(!p.Create);
     }
@@ -67,11 +67,11 @@ fn a_marker_without_a_cache_tag_is_left_alone() {
 #[test]
 fn a_bad_pool_or_set_number_discards_the_id_and_creates_a_new_cache() {
     for tag in ["p:x", "s:y"] {
-        let mut p = with_marker(&format!("n[minio_cache:v2,id:keep,{}]", tag));
+        let mut p = with_marker(&format!("n[minio_cache:v2,id:keep,{tag}]"));
         p.parseMarker();
         assert_eq!(p.Marker, "n");
         assert!(p.Create, "{}", tag);
-        assert_ne!(p.ID, "keep", "{}", tag);
+        assert_ne!(p.ID, "keep", "{tag}");
         assert_eq!(p.ID.len(), 36);
     }
 }
@@ -104,7 +104,7 @@ fn an_unterminated_or_reversed_tag_is_a_plain_name_and_never_panics() {
             p.parseMarker();
             p
         });
-        let p = r.unwrap_or_else(|e| panic!("marker {:?} panicked: {}", m, e));
+        let p = r.unwrap_or_else(|e| panic!("marker {m:?} panicked: {e}"));
         assert_eq!(p.Marker, m, "the marker stays a literal name");
         assert_eq!(p.ID, "");
         assert!(!p.Create);

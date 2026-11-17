@@ -15,7 +15,7 @@ fn skip(o: &listPathOptions, mut e: metaCacheEntry) -> bool {
 fn base_dir_is_the_directory_part_of_a_prefix_with_a_trailing_slash() {
     let table = [("", ""), ("obj", ""), ("/", ""), ("a/", "a/"), ("a/b/obj", "a/b/"), ("a/b/", "a/b/"), ("a/b", "a/")];
     for (prefix, want) in table {
-        assert_eq!(baseDirFromPrefix(prefix), want, "prefix {:?}", prefix);
+        assert_eq!(baseDirFromPrefix(prefix), want, "prefix {prefix:?}");
     }
 }
 
@@ -34,7 +34,7 @@ fn the_filter_prefix_is_the_part_of_the_prefix_below_the_base_dir() {
         o.Prefix = prefix.to_string();
         o.BaseDir = base.to_string();
         o.SetFilter();
-        assert_eq!(o.FilterPrefix, want, "prefix {:?} base {:?}", prefix, base);
+        assert_eq!(o.FilterPrefix, want, "prefix {prefix:?} base {base:?}");
     }
 }
 
@@ -250,7 +250,7 @@ fn the_first_part_is_the_block_whose_range_reaches_the_marker() {
     assert_eq!((n, err.is_none()), (1, true), "block 1 spans g..m");
     o.Marker = "g".to_string();
     assert_eq!(o.findFirstPart(&fi).0, 1);
-    o.Marker = "".to_string();
+    o.Marker = String::new();
     o.Prefix = "n".to_string();
     assert_eq!(o.findFirstPart(&fi).0, 2, "without a marker the prefix is searched");
 }

@@ -15,7 +15,7 @@ impl metaCacheEntries {
     // TODO(port): Go returns a pointer into m (or a new entry); here a clone of the selected entry is returned.
     pub fn resolve(&mut self, r: &mut metadataResolutionParams) -> (Option<metaCacheEntry>, bool) {
         let m = &mut self.0;
-        if m.len() == 0 {
+        if m.is_empty() {
             return (None, false);
         }
 
@@ -43,10 +43,7 @@ impl metaCacheEntries {
 
                 // Get new entry metadata,
                 // shallow decode.
-                let xl = match (*entry).xlmeta() {
-                    Ok(xl) => xl,
-                    Err(_) => continue,
-                };
+                let Ok(xl) = (*entry).xlmeta() else { continue };
                 objsValid += 1;
 
                 // Add all valid to candidates.
@@ -104,7 +101,7 @@ impl metaCacheEntries {
                 ..Default::default()
             };
             newSelected.cached.as_mut().unwrap().versions = mergeXLV2Versions(r.objQuorum as usize, r.strict, r.requestedVersions as usize, &r.candidates);
-            if newSelected.cached.as_ref().unwrap().versions.len() == 0 {
+            if newSelected.cached.as_ref().unwrap().versions.is_empty() {
                 return (None, false);
             }
 
@@ -211,7 +208,7 @@ impl metaCacheEntriesSorted {
                 }
 
                 let fiv = match entry.fileInfoVersions(bucket) {
-                    Ok(f) => f,
+                    Ok(fiv) => fiv,
                     Err(_) => continue,
                 };
 
@@ -228,7 +225,7 @@ impl metaCacheEntriesSorted {
                     if !version.VersionPurgeStatus().Empty() {
                         continue;
                     }
-                    let versioned = vcfg.is_some() && vcfg.as_ref().unwrap().Versioned(&entry.name);
+                    let versioned = vcfg.as_ref().is_some_and(|v| v.Versioned(&entry.name));
                     versions.push(version.ToObjectInfo(bucket, &entry.name, versioned));
                 }
 
@@ -241,7 +238,7 @@ impl metaCacheEntriesSorted {
                 }
                 let trimmed = entry.name.strip_prefix(prefix).unwrap_or(&entry.name);
                 let idx = match trimmed.find(delimiter) {
-                    Some(i) => i,
+                    Some(idx) => idx,
                     None => continue,
                 };
                 let idx = prefix.len() + idx + delimiter.len();
@@ -295,7 +292,7 @@ impl metaCacheEntriesSorted {
                 let fi = entry.fileInfo(bucket);
                 if let Ok(fi) = fi
                     && fi.VersionPurgeStatus().Empty() {
-                        let versioned = vcfg.is_some() && vcfg.as_ref().unwrap().Versioned(&entry.name);
+                        let versioned = vcfg.as_ref().is_some_and(|v| v.Versioned(&entry.name));
                         objects.push(fi.ToObjectInfo(bucket, &entry.name, versioned));
                     }
                 continue;
@@ -306,7 +303,7 @@ impl metaCacheEntriesSorted {
                 }
                 let trimmed = entry.name.strip_prefix(prefix).unwrap_or(&entry.name);
                 let idx = match trimmed.find(delimiter) {
-                    Some(i) => i,
+                    Some(idx) => idx,
                     None => continue,
                 };
                 let idx = prefix.len() + idx + delimiter.len();

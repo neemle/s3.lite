@@ -168,7 +168,7 @@ fn retention_follows_age_state_and_the_pinned_error_rule() {
     assert!(!keep(&failed), "a fresh failure is not worth keeping");
     failed.lastUpdate = ago(6 * 60);
     assert!(keep(&failed), "an old failure is kept");
-    let mut none = failed.clone();
+    let mut none = failed;
     none.status = scanStateNone;
     assert!(keep(&none));
 }

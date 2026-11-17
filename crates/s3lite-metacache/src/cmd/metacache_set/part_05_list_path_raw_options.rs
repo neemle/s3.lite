@@ -142,8 +142,8 @@ pub(super) async fn listPathRaw_inner(ctx: &Ctx, mut opts: listPathRawOptions) -
             loop {
                 let fd = fallback(&fds, &werr);
                 let fd = match fd {
-                    None => break,
                     Some(fd) => fd,
+                    None => break,
                 };
                 // This fallback is only set when
                 // askDisks is less than total

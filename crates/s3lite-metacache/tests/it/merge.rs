@@ -113,7 +113,7 @@ async fn a_pending_listing_entry_without_a_resolver_is_an_invalid_argument() {
     for lists in [vec![vec![pending.clone()]], vec![vec![pending.clone()], vec![live("q")]]] {
         let (_, r) = run(lists, 1).await;
         let e = r.expect_err("a pending entry needs a resolver");
-        assert!(format!("{:#}", e).to_lowercase().contains("invalid"), "{:#}", e);
+        assert!(format!("{e:#}").to_lowercase().contains("invalid"), "{e:#}");
     }
 }
 
@@ -174,13 +174,13 @@ async fn a_terminal_error_of_an_input_is_returned_when_that_input_ends() {
         let (otx, _orx) = channel(16);
         let terminal = |idx: usize| -> anyhow::Result<()> {
             if idx == n - 1 {
-                Err(anyhow::anyhow!("drive {} failed", idx))
+                Err(anyhow::anyhow!("drive {idx} failed"))
             } else {
                 Ok(())
             }
         };
         let r = mergeEntryChannelsWithResolver(env(), &ctx(), &mut rxs, otx, 1, Some(&terminal), None).await;
-        assert!(format!("{:#}", r.unwrap_err()).contains(&format!("drive {} failed", n - 1)), "inputs: {}", n);
+        assert!(format!("{:#}", r.unwrap_err()).contains(&format!("drive {} failed", n - 1)), "inputs: {n}");
     }
 }
 

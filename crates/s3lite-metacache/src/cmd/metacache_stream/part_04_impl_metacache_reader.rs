@@ -146,10 +146,7 @@ impl metacacheReader {
 
     // Close and release resources.
     pub fn Close(&mut self) -> Result<()> {
-        let closer = match self.closer.take() {
-            Some(c) => c,
-            None => return Ok(()),
-        };
+        let Some(closer) = self.closer.take() else { return Ok(()) };
         closer();
         self.creator = false;
         Ok(())
@@ -199,7 +196,7 @@ pub fn newMetacacheBlockWriter(r#in: Receiver<metaCacheEntry>, nextBlock: metaca
             }};
         }
         while let Some(o) = r#in.recv().await {
-            if o.name.len() == 0 || streamErr.lock().unwrap().is_some() {
+            if o.name.is_empty() || streamErr.lock().unwrap().is_some() {
                 continue;
             }
             if current.First == "" {

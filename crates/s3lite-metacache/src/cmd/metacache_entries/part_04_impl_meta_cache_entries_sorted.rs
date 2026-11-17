@@ -18,7 +18,7 @@ impl metaCacheEntriesSorted {
         let bOwned: Vec<metaCacheEntry> = other.entries().0.clone();
         let mut a: &[metaCacheEntry] = &aOwned;
         let mut b: &[metaCacheEntry] = &bOwned;
-        while a.len() > 0 && b.len() > 0 {
+        while !a.is_empty() && !b.is_empty() {
             if a[0].name == b[0].name && a[0].metadata == b[0].metadata {
                 // Same, discard one.
                 merged.push(a[0].clone());

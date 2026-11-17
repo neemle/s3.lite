@@ -14,7 +14,7 @@ impl metacacheMsgpReader {
     pub fn ReadByte(&mut self) -> Result<u8> {
         rmp::decode::read_int::<u8, _>(&mut self.R).map_err(|e| match e {
             rmp::decode::NumValueReadError::InvalidMarkerRead(ioe) | rmp::decode::NumValueReadError::InvalidDataRead(ioe) => mcs_ioErr(&ioe),
-            other => anyhow!("{:?}", other),
+            other => anyhow!("{other:?}"),
         })
     }
 

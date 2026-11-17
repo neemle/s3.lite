@@ -72,7 +72,7 @@ fn every_prefix_of_an_encoded_cache_state_is_an_error_and_no_corruption_panics()
     let b = sample().MarshalMsg(Vec::new()).unwrap();
     for n in 0..b.len() {
         let r = catch_panic(|| metacache::default().UnmarshalMsg(&b[..n]).is_err());
-        assert_eq!(r, Ok(true), "prefix of {} bytes", n);
+        assert_eq!(r, Ok(true), "prefix of {n} bytes");
     }
     for i in 0..b.len() {
         for x in [0x00u8, 0xff, 0xc1, 0xdd] {
@@ -81,7 +81,7 @@ fn every_prefix_of_an_encoded_cache_state_is_an_error_and_no_corruption_panics()
             let r = catch_panic(|| {
                 let _ = metacache::default().UnmarshalMsg(&m);
             });
-            assert!(r.is_ok(), "byte {} set to {:#x} panicked", i, x);
+            assert!(r.is_ok(), "byte {i} set to {x:#x} panicked");
         }
     }
     // not a map at all
@@ -169,7 +169,7 @@ fn every_prefix_of_encoded_list_options_is_an_error_and_no_corruption_panics() {
     let b = options().MarshalMsg(Vec::new()).unwrap();
     for n in 0..b.len() {
         let r = catch_panic(|| listPathOptions::default().UnmarshalMsg(&b[..n]).is_err());
-        assert_eq!(r, Ok(true), "prefix of {} bytes", n);
+        assert_eq!(r, Ok(true), "prefix of {n} bytes");
     }
     for i in (0..b.len()).step_by(3) {
         for x in [0x00u8, 0xff, 0xc1] {
