@@ -38,8 +38,8 @@ impl Error {
         self.cause.clone()
     }
 
-    /// A fresh `anyhow::Error` carrying this crypto error (the `SentinelErr::clone_err` twin).
-    pub fn clone_err(&self) -> anyhow::Error {
+    /// A fresh `anyhow::Error` carrying a copy of this crypto error.
+    pub fn to_anyhow(&self) -> anyhow::Error {
         anyhow::Error::new(self.clone())
     }
 
