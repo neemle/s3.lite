@@ -7,6 +7,10 @@ fn uids(v: &[&str]) -> Vec<String> {
     v.iter().map(std::string::ToString::to_string).collect()
 }
 
+fn release_target(tolerance: isize, isReadLock: bool) -> ReleaseTarget {
+    ReleaseTarget { owner: "o".to_string(), isReadLock, names: uids(&["r"]), tolerance }
+}
+
 fn args(uid: &str) -> LockArgs {
     LockArgs { UID: uid.to_string(), Resources: uids(&["r"]), Owner: "o".to_string(), ..Default::default() }
 }
@@ -56,11 +60,11 @@ async fn release_all_clears_what_was_released_and_reports_sufficiency() {
     let s = slots(&ls);
     let mut locks = uids(&["u", "u", "u"]);
     ls[2].fail("Unlock");
-    assert!(releaseAll(&token(), &ds, 1, "o", &mut locks, false, &s, &uids(&["r"])).await, "one leftover is tolerated");
+    assert!(releaseAll(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "one leftover is tolerated");
     assert_eq!(locks, uids(&["", "", "u"]), "only the failed locker keeps its marker");
     ls[1].fail("Unlock");
     let mut locks = uids(&["", "u", "u"]);
-    assert!(!releaseAll(&token(), &ds, 1, "o", &mut locks, false, &s, &uids(&["r"])).await, "two leftovers are not");
+    assert!(!releaseAll(&token(), &ds, &mut locks, &s, &release_target(1, false)).await, "two leftovers are not");
     assert_eq!(ls.iter().map(|l| l.holders("r")).sum::<usize>(), 1, "nothing more was released");
 }
 
@@ -70,17 +74,17 @@ async fn send_release_reports_each_failure_mode() {
     let ds = dsync_slots(vec![], DefaultTimeouts);
     let some: Slot = Some(l.clone());
     let names = uids(&["r"]);
-    assert!(!sendRelease(&token(), &ds, &None, "o", "u", false, &names).await, "missing locker");
-    assert!(!sendRelease(&token(), &ds, &some, "o", "", false, &names).await, "nothing was granted");
+    assert!(!sendRelease(&token(), &ds, &None, "u", &release_target(0, false)).await, "missing locker");
+    assert!(!sendRelease(&token(), &ds, &some, "", &release_target(0, false)).await, "nothing was granted");
     assert_eq!(l.calls("Unlock"), 0);
     l.fail("Unlock");
     l.fail("RUnlock");
-    assert!(!sendRelease(&token(), &ds, &some, "o", "u", false, &names).await, "Unlock error");
-    assert!(!sendRelease(&token(), &ds, &some, "o", "u", true, &names).await, "RUnlock error");
+    assert!(!sendRelease(&token(), &ds, &some, "u", &release_target(0, false)).await, "Unlock error");
+    assert!(!sendRelease(&token(), &ds, &some, "u", &release_target(0, true)).await, "RUnlock error");
     l.heal("Unlock");
     l.heal("RUnlock");
-    assert!(sendRelease(&token(), &ds, &some, "o", "u", false, &names).await, "an unknown uid is still a success");
-    assert!(sendRelease(&token(), &ds, &some, "o", "u", true, &names).await);
+    assert!(sendRelease(&token(), &ds, &some, "u", &release_target(0, false)).await, "an unknown uid is still a success");
+    assert!(sendRelease(&token(), &ds, &some, "u", &release_target(0, true)).await);
     let a = l.last_args("RUnlock").unwrap();
     assert_eq!((a.UID.as_str(), a.Owner.as_str(), a.Resources.clone()), ("u", "o", names));
 }
@@ -91,7 +95,9 @@ async fn lock_resets_the_marker_array_and_fills_it_by_index() {
     ls[1].fail("Lock");
     let ds = dsync_of(&ls);
     let mut locks = uids(&["stale", "stale", "stale"]);
-    let ok = lock(&token(), &ds, &mut locks, "u", "s", false, 1, 2, &uids(&["r"])).await;
+    let names = uids(&["r"]);
+    let attempt = LockAttempt { req: LockRequest { id: "u", source: "s", isReadLock: false }, tolerance: 1, quorum: 2, names: &names };
+    let ok = lock(&token(), &ds, &mut locks, &attempt).await;
     assert!(ok);
     assert_eq!(locks, uids(&["u", "", "u"]), "index 1 failed, the others carry the uid");
 }

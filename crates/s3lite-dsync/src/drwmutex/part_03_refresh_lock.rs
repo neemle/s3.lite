@@ -4,9 +4,74 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use parking_lot::Mutex as PMutex;
 use rand::RngExt;
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 use tokio_util::sync::CancellationToken;
 use super::*;
+
+// One refresh request to a locker: the answer (an unreachable locker is offline) goes to `tx`.
+async fn refreshOne(
+    c: Option<Arc<dyn NetLocker>>,
+    ctx: CancellationToken,
+    args: LockArgs,
+    timeout: Duration,
+    tx: tokio::sync::mpsc::UnboundedSender<refreshResult>,
+) {
+    let Some(c) = c else {
+        let _ = tx.send(refreshResult { offline: true, refreshed: false });
+        return;
+    };
+
+    let (ctx, _cancel) = WithTimeout(&ctx, timeout);
+
+    match c.Refresh(ctx, args.clone()).await {
+        Err(err) => {
+            let _ = tx.send(refreshResult { offline: true, refreshed: false });
+            log(format!("dsync: Unable to call Refresh failed with {} for {:?} at {}\n", err, args, c.String()));
+        }
+        Ok(refreshed) => {
+            let _ = tx.send(refreshResult { offline: false, refreshed });
+            if !refreshed {
+                log(format!("dsync: Refresh returned false for {:?} at {}\n", args, c.String()));
+            }
+        }
+    }
+}
+
+// Waits until we have either
+//
+// a) received all refresh responses
+// b) received too many refreshed for quorum to be still possible
+// c) timed out
+//
+// and returns how many lockers did not know the lock.
+async fn tallyRefreshes(
+    ctx: &CancellationToken,
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<refreshResult>,
+    clients: usize,
+    quorum: isize,
+) -> Result<isize> {
+    let (mut lockNotFound, mut lockRefreshed): (isize, isize) = (0, 0);
+    for _ in 0..clients {
+        let r = tokio::select! {
+            r = rx.recv() => r,
+            // Refreshing is canceled
+            _ = ctx.cancelled() => return Err(anyhow!("context canceled")),
+        };
+        if let Some(refreshResult) = r
+            && !refreshResult.offline
+        {
+            if refreshResult.refreshed {
+                lockRefreshed += 1;
+            } else {
+                lockNotFound += 1;
+            }
+            if lockRefreshed >= quorum || lockNotFound > clients as isize - quorum {
+                break;
+            }
+        }
+    }
+    Ok(lockNotFound)
+}
 
 // Refresh the given lock in all nodes, return true to indicate if a lock
 // does not exist in enough quorum nodes.
@@ -22,69 +87,13 @@ pub async fn refreshLock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, sou
     };
     let refreshCallTimeout = ds.Timeouts.RefreshCall;
 
-    for (index, c) in restClnts.iter().enumerate() {
+    for c in restClnts.iter() {
         // Send refresh request to all nodes
-        let tx = tx.clone();
-        let c = c.clone();
-        let args = args.clone();
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            let Some(c) = c else {
-                let _ = tx.send(refreshResult { offline: true, refreshed: false });
-                return;
-            };
-
-            let (ctx, _cancel) = WithTimeout(&ctx, refreshCallTimeout);
-
-            match c.Refresh(ctx, args.clone()).await {
-                Err(err) => {
-                    let _ = tx.send(refreshResult { offline: true, refreshed: false });
-                    log(format!("dsync: Unable to call Refresh failed with {} for {:?} at {}\n", err, args, c.String()));
-                }
-                Ok(refreshed) => {
-                    let _ = tx.send(refreshResult { offline: false, refreshed });
-                    if !refreshed {
-                        log(format!("dsync: Refresh returned false for {:?} at {}\n", args, c.String()));
-                    }
-                }
-            }
-        });
+        tokio::spawn(refreshOne(c.clone(), ctx.clone(), args.clone(), refreshCallTimeout, tx.clone()));
     }
     drop(tx);
 
-    // Wait until we have either
-    //
-    // a) received all refresh responses
-    // b) received too many refreshed for quorum to be still possible
-    // c) timed out
-    //
-    let (mut lockNotFound, mut lockRefreshed): (isize, isize) = (0, 0);
-    let mut done = false;
-
-    for _ in 0..restClnts.len() {
-        tokio::select! {
-            r = rx.recv() => {
-                if let Some(refreshResult) = r
-                    && !refreshResult.offline {
-                        if refreshResult.refreshed {
-                            lockRefreshed += 1;
-                        } else {
-                            lockNotFound += 1;
-                        }
-                        if lockRefreshed >= quorum || lockNotFound > restClnts.len() as isize - quorum {
-                            done = true;
-                        }
-                    }
-            }
-            _ = ctx.cancelled() => {
-                // Refreshing is canceled
-                return Err(anyhow!("context canceled"));
-            }
-        }
-        if done {
-            break;
-        }
-    }
+    let lockNotFound = tallyRefreshes(ctx, &mut rx, restClnts.len(), quorum).await?;
 
     // We may have some unused results in rx; dropping rx lets the tasks finish (their sends are ignored).
     drop(rx);
@@ -93,37 +102,117 @@ pub async fn refreshLock(ctx: &CancellationToken, ds: &Arc<Dsync>, id: &str, sou
     Ok(noQuorum)
 }
 
-// lock tries to acquire the distributed lock, returning true or false.
-pub async fn lock(
-    ctx: &CancellationToken,
-    ds: &Arc<Dsync>,
-    locks: &mut Vec<String>,
-    id: &str,
-    source: &str,
-    isReadLock: bool,
-    tolerance: isize,
-    quorum: isize,
-    names: &[String],
-) -> bool {
-    for l in locks.iter_mut() {
-        *l = String::new();
-    }
+/// Who asks for a lock: the request id, where from, and whether it is a read lock.
+#[derive(Debug, Clone, Copy)]
+pub struct LockRequest<'a> {
+    pub id: &'a str,
+    pub source: &'a str,
+    pub isReadLock: bool,
+}
 
-    let (restClnts, owner) = (ds.GetLockers)();
+/// One attempt to acquire a lock on `names` from the lockers: `quorum` grants are needed, up to `tolerance` refusals
+/// are survived.
+#[derive(Debug, Clone, Copy)]
+pub struct LockAttempt<'a> {
+    pub req: LockRequest<'a>,
+    pub tolerance: isize,
+    pub quorum: isize,
+    pub names: &'a [String],
+}
 
-    // Create channel of results (Go: buffered channel of size equal to total number of nodes).
-    let (tx, mut rx) = unbounded_channel::<Granted>();
+/// How granted locks are released: for whom, read or write lock, which resources, and how many lockers may keep their
+/// entry (`tolerance`) for the release to still count as successful.
+#[derive(Debug, Clone)]
+pub struct ReleaseTarget {
+    pub owner: String,
+    pub isReadLock: bool,
+    pub names: Vec<String>,
+    pub tolerance: isize,
+}
 
-    let args = LockArgs {
-        Owner: owner.clone(),
-        UID: id.to_string(),
-        Resources: names.to_vec(),
-        Source: source.to_string(),
-        Quorum: Some(quorum as i64),
+// One lock request to a locker: true when it granted the lock (a missing or failing locker did not).
+async fn requestLock(c: Option<Arc<dyn NetLocker>>, ctx: CancellationToken, args: &LockArgs, isReadLock: bool) -> bool {
+    let Some(c) = c else {
+        log("dsync: nil locker\n".to_string());
+        return false;
     };
+    let (kind, result) = if isReadLock {
+        ("RLock", c.RLock(ctx, args.clone()).await)
+    } else {
+        ("Lock", c.Lock(ctx, args.clone()).await)
+    };
+    match result {
+        Ok(locked) => locked,
+        Err(err) => {
+            log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", err, args, c.String()));
+            false
+        }
+    }
+}
 
-    // Combined timeout for the lock attempt.
-    let (ctx, _cancel) = WithTimeout(ctx, ds.Timeouts.Acquire);
+// Waits until we have either
+//
+// a) received all lock responses
+// b) received too many 'non-'locks for quorum to be still possible
+// c) timed out
+//
+// marks the lockers that granted the lock in `locks` and returns how many did not.
+async fn collectGrants(
+    ctx: &CancellationToken,
+    rx: &mut tokio::sync::mpsc::UnboundedReceiver<Granted>,
+    locks: &mut [String],
+    clients: usize,
+    tolerance: isize,
+) -> isize {
+    let mut locksFailed: isize = 0;
+    // Loop until we acquired all locks
+    for _ in 0..clients {
+        let failed = tokio::select! {
+            grant = rx.recv() => match grant {
+                // Mark that this node has acquired the lock
+                Some(grant) if grant.isLocked() => {
+                    locks[grant.index] = grant.lockUID.clone();
+                    false
+                }
+                Some(_) => true,
+                None => false,
+            },
+            // Capture timedout locks as failed or took too long
+            _ = ctx.cancelled() => true,
+        };
+        if failed {
+            locksFailed += 1;
+            if locksFailed > tolerance {
+                // We know that we are not going to get the lock anymore,
+                // so exit out and release any locks that did get acquired
+                break;
+            }
+        }
+    }
+    locksFailed
+}
+
+// The grants that arrive after the decision are released again (rx is closed once all lock tasks are done).
+async fn releaseAbandoned(
+    ctx: CancellationToken,
+    ds: Arc<Dsync>,
+    mut rx: tokio::sync::mpsc::UnboundedReceiver<Granted>,
+    restClnts: Vec<Option<Arc<dyn NetLocker>>>,
+    rel: ReleaseTarget,
+) {
+    while let Some(grantToBeReleased) = rx.recv().await {
+        if grantToBeReleased.isLocked() {
+            // release abandoned lock
+            log("Releasing abandoned lock\n".to_string());
+            sendRelease(&ctx, &ds, &restClnts[grantToBeReleased.index], &grantToBeReleased.lockUID, &rel).await;
+        }
+    }
+}
+
+// The lock request to all nodes: the answers (by locker index) arrive on the returned channel, which is closed once
+// all lock tasks are done.
+fn broadcastLock(restClnts: &[Option<Arc<dyn NetLocker>>], args: &LockArgs, isReadLock: bool) -> UnboundedReceiver<Granted> {
+    let (tx, rx) = unbounded_channel::<Granted>();
 
     // Special context for NetLockers - do not use timeouts.
     // Also, pass the trace context info if found for debugging
@@ -132,122 +221,52 @@ pub async fn lock(
 
     for (index, c) in restClnts.iter().enumerate() {
         // broadcast lock request to all nodes
-        let tx = tx.clone();
-        let c = c.clone();
-        let args = args.clone();
-        let netLockCtx = netLockCtx.clone();
+        let (tx, c, args, netLockCtx) = (tx.clone(), c.clone(), args.clone(), netLockCtx.clone());
         tokio::spawn(async move {
-            let mut g = Granted { index, lockUID: String::new() };
-            let Some(c) = c else {
-                log("dsync: nil locker\n".to_string());
-                let _ = tx.send(g);
-                return;
-            };
-
-            let mut locked = false;
-            if isReadLock {
-                match c.RLock(netLockCtx, args.clone()).await {
-                    Ok(l) => locked = l,
-                    Err(err) => {
-                        log(format!("dsync: Unable to call RLock failed with {} for {:?} at {}\n", err, args, c.String()));
-                    }
-                }
-            } else {
-                match c.Lock(netLockCtx, args.clone()).await {
-                    Ok(l) => locked = l,
-                    Err(err) => {
-                        log(format!("dsync: Unable to call Lock failed with {} for {:?} at {}\n", err, args, c.String()));
-                    }
-                }
-            }
-            if locked {
-                g.lockUID = args.UID.clone();
-            }
-            let _ = tx.send(g);
+            let locked = requestLock(c, netLockCtx, &args, isReadLock).await;
+            let lockUID = if locked { args.UID.clone() } else { String::new() };
+            let _ = tx.send(Granted { index, lockUID });
         });
     }
-    drop(tx);
+    rx
+}
 
-    // Wait until we have either
-    //
-    // a) received all lock responses
-    // b) received too many 'non-'locks for quorum to be still possible
-    // c) timed out
-    //
-    let (mut i, mut locksFailed): (usize, isize) = (0, 0);
-    let mut done = false;
-
-    while i < restClnts.len() {
-        // Loop until we acquired all locks
-        tokio::select! {
-            grant = rx.recv() => {
-                if let Some(grant) = grant {
-                    if grant.isLocked() {
-                        // Mark that this node has acquired the lock
-                        locks[grant.index] = grant.lockUID.clone();
-                    } else {
-                        locksFailed += 1;
-                        if locksFailed > tolerance {
-                            // We know that we are not going to get the lock anymore,
-                            // so exit out and release any locks that did get acquired
-                            done = true;
-                        }
-                    }
-                }
-            }
-            _ = ctx.cancelled() => {
-                // Capture timedout locks as failed or took too long
-                locksFailed += 1;
-                if locksFailed > tolerance {
-                    // We know that we are not going to get the lock anymore,
-                    // so exit out and release any locks that did get acquired
-                    done = true;
-                }
-            }
-        }
-
-        if done {
-            break;
-        }
-        i += 1;
+// lock tries to acquire the distributed lock, returning true or false.
+pub async fn lock(ctx: &CancellationToken, ds: &Arc<Dsync>, locks: &mut Vec<String>, attempt: &LockAttempt<'_>) -> bool {
+    for l in locks.iter_mut() {
+        *l = String::new();
     }
 
-    let quorumLocked = checkQuorumLocked(locks, quorum) && locksFailed <= tolerance;
+    let (restClnts, owner) = (ds.GetLockers)();
+
+    let args = LockArgs {
+        Owner: owner.clone(),
+        UID: attempt.req.id.to_string(),
+        Resources: attempt.names.to_vec(),
+        Source: attempt.req.source.to_string(),
+        Quorum: Some(attempt.quorum as i64),
+    };
+
+    // Combined timeout for the lock attempt.
+    let (ctx, _cancel) = WithTimeout(ctx, ds.Timeouts.Acquire);
+
+    // Create channel of results (Go: buffered channel of size equal to total number of nodes).
+    let mut rx = broadcastLock(&restClnts, &args, attempt.req.isReadLock);
+
+    let locksFailed = collectGrants(&ctx, &mut rx, locks, restClnts.len(), attempt.tolerance).await;
+
+    let rel = ReleaseTarget { owner, isReadLock: attempt.req.isReadLock, names: attempt.names.to_vec(), tolerance: attempt.tolerance };
+    let quorumLocked = checkQuorumLocked(locks, attempt.quorum) && locksFailed <= attempt.tolerance;
     if !quorumLocked {
         log(format!("dsync: Unable to acquire lock in quorum {args:?}\n"));
         // Release all acquired locks without quorum.
-        if !releaseAll(&ctx, ds, tolerance, &owner, locks, isReadLock, &restClnts, names).await {
+        if !releaseAll(&ctx, ds, locks, &restClnts, &rel).await {
             log(format!("Unable to release acquired locks, these locks will expire automatically {args:?}\n"));
         }
     }
 
     // We may have some unused results in rx, release them async.
-    {
-        let ds = ds.clone();
-        let ctx = ctx.clone();
-        let owner = owner.clone();
-        let names = names.to_vec();
-        let restClnts = restClnts.clone();
-        tokio::spawn(async move {
-            // rx is closed once all lock tasks are done (wg.Wait(); close(ch))
-            while let Some(grantToBeReleased) = rx.recv().await {
-                if grantToBeReleased.isLocked() {
-                    // release abandoned lock
-                    log("Releasing abandoned lock\n".to_string());
-                    sendRelease(
-                        &ctx,
-                        &ds,
-                        &restClnts[grantToBeReleased.index],
-                        &owner,
-                        &grantToBeReleased.lockUID,
-                        isReadLock,
-                        &names,
-                    )
-                    .await;
-                }
-            }
-        });
-    }
+    tokio::spawn(releaseAbandoned(ctx.clone(), ds.clone(), rx, restClnts.clone(), rel));
 
     quorumLocked
 }
@@ -295,12 +314,9 @@ pub fn checkQuorumLocked(locks: &[String], quorum: isize) -> bool {
 pub async fn releaseAll(
     ctx: &CancellationToken,
     ds: &Dsync,
-    tolerance: isize,
-    owner: &str,
     locks: &mut Vec<String>,
-    isReadLock: bool,
     restClnts: &[Option<Arc<dyn NetLocker>>],
-    names: &[String],
+    rel: &ReleaseTarget,
 ) -> bool {
     {
         let snapshot: Vec<String> = locks.clone();
@@ -309,7 +325,7 @@ pub async fn releaseAll(
             let uid = snapshot[lockID].clone();
             let c = &restClnts[lockID];
             futs.push(async move {
-                let ok = sendRelease(ctx, ds, c, owner, &uid, isReadLock, names).await;
+                let ok = sendRelease(ctx, ds, c, &uid, rel).await;
                 (lockID, ok)
             });
         }
@@ -325,19 +341,11 @@ pub async fn releaseAll(
     // to indicate we haven't sufficiently unlocked lockers to avoid deadlocks.
     //
     // Caller may use this as an indication to call again.
-    !checkFailedUnlocks(locks, tolerance)
+    !checkFailedUnlocks(locks, rel.tolerance)
 }
 
 // sendRelease sends a release message to a node that previously granted a lock
-pub async fn sendRelease(
-    ctx: &CancellationToken,
-    ds: &Dsync,
-    c: &Option<Arc<dyn NetLocker>>,
-    owner: &str,
-    uid: &str,
-    isReadLock: bool,
-    names: &[String],
-) -> bool {
+pub async fn sendRelease(ctx: &CancellationToken, ds: &Dsync, c: &Option<Arc<dyn NetLocker>>, uid: &str, rel: &ReleaseTarget) -> bool {
     let Some(c) = c else {
         log(format!("Unable to call RUnlock failed with {}\n", "netLocker is offline"));
         return false;
@@ -348,9 +356,9 @@ pub async fn sendRelease(
     }
 
     let args = LockArgs {
-        Owner: owner.to_string(),
+        Owner: rel.owner.clone(),
         UID: uid.to_string(),
-        Resources: names.to_vec(),
+        Resources: rel.names.clone(),
         ..Default::default()
     };
 
@@ -358,13 +366,13 @@ pub async fn sendRelease(
 
     // TODO(port): mcontext.ContextTraceKey / TraceCtxt propagation via ctx.Value
 
-    if isReadLock {
-        if let Err(err) = c.RUnlock(netLockCtx, args.clone()).await {
-            log(format!("dsync: Unable to call RUnlock failed with {} for {:?} at {}\n", err, args, c.String()));
-            return false;
-        }
-    } else if let Err(err) = c.Unlock(netLockCtx, args.clone()).await {
-        log(format!("dsync: Unable to call Unlock failed with {} for {:?} at {}\n", err, args, c.String()));
+    let (kind, result) = if rel.isReadLock {
+        ("RUnlock", c.RUnlock(netLockCtx, args.clone()).await)
+    } else {
+        ("Unlock", c.Unlock(netLockCtx, args.clone()).await)
+    };
+    if let Err(err) = result {
+        log(format!("dsync: Unable to call {kind} failed with {} for {:?} at {}\n", err, args, c.String()));
         return false;
     }
 

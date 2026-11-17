@@ -8,25 +8,114 @@ use tokio::sync::mpsc::unbounded_channel;
 use tokio_util::sync::CancellationToken;
 use super::*;
 
+// Tolerance is not set, defaults to half of the locker clients. Quorum is effectively = total clients subtracted with
+// tolerance limit; returns (tolerance, quorum).
+fn lockQuorum(clients: usize, isReadLock: bool) -> (isize, isize) {
+    let tolerance: isize = (clients / 2) as isize;
+    let mut quorum: isize = clients as isize - tolerance;
+    // In situations for write locks, as a special case
+    // to avoid split brains we make sure to acquire
+    // quorum + 1 when tolerance is exactly half of the
+    // total locker clients.
+    if !isReadLock && quorum == tolerance {
+        quorum += 1;
+    }
+    (tolerance, quorum)
+}
+
+impl LockAttempt<'_> {
+    // The trace line of an attempt.
+    fn describe(&self, opts: &Options, clients: usize) -> String {
+        format!(
+            "lockBlocking {}/{} for {:?}: lockType readLock({}), additional opts: {:?}, quorum: {}, tolerance: {}, lockClients: {}\n",
+            self.req.id, self.req.source, self.names, self.req.isReadLock, opts, self.quorum, self.tolerance, clients
+        )
+    }
+}
+
+// Everything the background unlock task needs: the lockers, who owns the locks and how to wait between the attempts.
+struct BackgroundRelease {
+    clnt: Arc<Dsync>,
+    restClnts: Vec<Option<Arc<dyn NetLocker>>>,
+    rel: ReleaseTarget,
+    rng: Arc<lockedRandSource>,
+    retryMin: Duration,
+    started: tokio::time::Instant,
+}
+
+impl BackgroundRelease {
+    // Releases `locks` until enough lockers let go or the unlock call timeout passed.
+    async fn run(&self, ctx: &CancellationToken, mut locks: Vec<String>) {
+        while !releaseAll(ctx, &self.clnt, &mut locks, &self.restClnts, &self.rel).await {
+            let f: f64 = {
+                let mut r = &*self.rng;
+                r.random::<f64>()
+            };
+            tokio::time::sleep(Duration::from_nanos((f * self.retryMin.as_nanos() as f64) as u64)).await;
+            // If we have been waiting for more than the force unlock timeout, return
+            // Remotes will have canceled due to the missing refreshes anyway.
+            if self.started.elapsed() > self.clnt.Timeouts.UnlockCall {
+                return;
+            }
+        }
+    }
+}
+
+// The refresh of a held lock: every `interval` the lockers are asked whether they still know the lock.
+struct LockRefresher {
+    clnt: Arc<Dsync>,
+    interval: Duration,
+    id: String,
+    source: String,
+    quorum: isize,
+    lockLossCallback: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl LockRefresher {
+    // Refreshes until `ctx` is cancelled or the lock is lost.
+    async fn run(self, ctx: CancellationToken) {
+        let _cancel = CancelFunc(ctx.clone()); // defer cancel()
+
+        let refreshTimer = tokio::time::sleep(self.interval);
+        tokio::pin!(refreshTimer);
+
+        loop {
+            let ticked = tokio::select! {
+                _ = ctx.cancelled() => false,
+                _ = &mut refreshTimer => true,
+            };
+            if !ticked || self.lockLost(&ctx).await {
+                return;
+            }
+            refreshTimer.as_mut().reset(tokio::time::Instant::now() + self.interval);
+        }
+    }
+
+    // One refresh round: true when the lock has no quorum anymore, it is then cleaned locally and in the remote nodes
+    // and the caller is told through the lock loss callback.
+    async fn lockLost(&self, ctx: &CancellationToken) -> bool {
+        let Ok(true) = refreshLock(ctx, &self.clnt, &self.id, &self.source, self.quorum).await else {
+            return false;
+        };
+        // Clean the lock locally and in remote nodes
+        forceUnlock(ctx, &self.clnt, &self.id).await;
+        // Execute the caller lock loss callback
+        if let Some(cb) = &self.lockLossCallback {
+            cb();
+        }
+        true
+    }
+}
+
 impl DRWMutex {
     // Lock holds a write lock on dm.
     //
     // If the lock is already in use, the calling go routine
     // blocks until the mutex is available.
     pub async fn Lock(&self, id: &str, source: &str) {
-        let isReadLock = false;
-        self.lockBlocking(
-            CancellationToken::new(),
-            None,
-            id,
-            source,
-            isReadLock,
-            Options {
-                Timeout: drwMutexInfinite,
-                ..Default::default()
-            },
-        )
-        .await;
+        let req = LockRequest { id, source, isReadLock: false };
+        self.lockBlocking(CancellationToken::new(), None, req, Options { Timeout: drwMutexInfinite, ..Default::default() })
+            .await;
     }
 
     // GetLock tries to get a write lock on dm before the timeout elapses.
@@ -42,8 +131,7 @@ impl DRWMutex {
         source: &str,
         opts: Options,
     ) -> bool {
-        let isReadLock = false;
-        self.lockBlocking(ctx, cancel, id, source, isReadLock, opts).await
+        self.lockBlocking(ctx, cancel, LockRequest { id, source, isReadLock: false }, opts).await
     }
 
     // RLock holds a read lock on dm.
@@ -51,19 +139,9 @@ impl DRWMutex {
     // If one or more read locks are already in use, it will grant another lock.
     // Otherwise the calling go routine blocks until the mutex is available.
     pub async fn RLock(&self, id: &str, source: &str) {
-        let isReadLock = true;
-        self.lockBlocking(
-            CancellationToken::new(),
-            None,
-            id,
-            source,
-            isReadLock,
-            Options {
-                Timeout: drwMutexInfinite,
-                ..Default::default()
-            },
-        )
-        .await;
+        let req = LockRequest { id, source, isReadLock: true };
+        self.lockBlocking(CancellationToken::new(), None, req, Options { Timeout: drwMutexInfinite, ..Default::default() })
+            .await;
     }
 
     // GetRLock tries to get a read lock on dm before the timeout elapses.
@@ -80,8 +158,35 @@ impl DRWMutex {
         source: &str,
         opts: Options,
     ) -> bool {
-        let isReadLock = true;
-        self.lockBlocking(ctx, cancel, id, source, isReadLock, opts).await
+        self.lockBlocking(ctx, cancel, LockRequest { id, source, isReadLock: true }, opts).await
+    }
+
+    // The wait before the next attempt: the configured retry interval, else the randomized back-off.
+    fn retryInterval(&self, opts: &Options, attempt: &mut u32) -> Duration {
+        // TODO(port): `case opts.RetryInterval < 0: return false` (Duration is unsigned here)
+        if opts.RetryInterval > Duration::ZERO {
+            return opts.RetryInterval;
+        }
+        *attempt += 1;
+        let mut r = &*self.rng;
+        let f = &*lockRetryBackOff;
+        f(&mut r, *attempt)
+    }
+
+    // The lockers that granted the lock are recorded, and the lock is refreshed continuously from now on.
+    fn lockGranted(&self, a: &LockAttempt<'_>, locks: &[String], lockLossCallback: Option<Arc<dyn Fn() + Send + Sync>>) {
+        {
+            let mut g = self.m.lock();
+
+            // If success, copy array to object
+            let held = if a.req.isReadLock { &mut g.readLocks } else { &mut g.writeLocks };
+            let n = held.len().min(locks.len());
+            held[..n].clone_from_slice(&locks[..n]);
+        }
+        log(format!("lockBlocking {}/{} for {:?}: granted\n", a.req.id, a.req.source, a.names));
+
+        // Refresh lock continuously and cancel if there is no quorum in the lock anymore
+        self.startContinuousLockRefresh(lockLossCallback, a.req.id, a.req.source, a.quorum);
     }
 
     // lockBlocking will try to acquire either a read or a write lock
@@ -93,9 +198,7 @@ impl DRWMutex {
         &self,
         ctx: CancellationToken,
         lockLossCallback: Option<Arc<dyn Fn() + Send + Sync>>,
-        id: &str,
-        source: &str,
-        isReadLock: bool,
+        req: LockRequest<'_>,
         opts: Options,
     ) -> bool {
         let (restClnts, _) = (self.clnt.GetLockers)();
@@ -106,73 +209,24 @@ impl DRWMutex {
         // Add total timeout
         let (ctx, _cancel) = WithTimeout(&ctx, opts.Timeout);
 
-        // Tolerance is not set, defaults to half of the locker clients.
-        let mut tolerance: isize = (restClnts.len() / 2) as isize;
+        let (tolerance, quorum) = lockQuorum(restClnts.len(), req.isReadLock);
+        let mut attempt = LockAttempt { req, tolerance, quorum, names: &self.Names };
+        log(attempt.describe(&opts, restClnts.len()));
 
-        // Quorum is effectively = total clients subtracted with tolerance limit
-        let mut quorum: isize = restClnts.len() as isize - tolerance;
-        if !isReadLock {
-            // In situations for write locks, as a special case
-            // to avoid split brains we make sure to acquire
-            // quorum + 1 when tolerance is exactly half of the
-            // total locker clients.
-            if quorum == tolerance {
-                quorum += 1;
-            }
-        }
-
-        log(format!(
-            "lockBlocking {}/{} for {:?}: lockType readLock({}), additional opts: {:?}, quorum: {}, tolerance: {}, lockClients: {}\n",
-            id,
-            source,
-            self.Names,
-            isReadLock,
-            opts,
-            quorum,
-            tolerance,
-            restClnts.len()
-        ));
-
-        tolerance = restClnts.len() as isize - quorum;
-        let mut attempt: u32 = 0;
+        attempt.tolerance = restClnts.len() as isize - quorum;
+        let mut retries: u32 = 0;
 
         loop {
             if ctx.is_cancelled() {
                 return false;
             }
             // Try to acquire the lock.
-            let locked = lock(&ctx, &self.clnt, &mut locks, id, source, isReadLock, tolerance, quorum, &self.Names).await;
-            if locked {
-                {
-                    let mut g = self.m.lock();
-
-                    // If success, copy array to object
-                    if isReadLock {
-                        let n = g.readLocks.len().min(locks.len());
-                        g.readLocks[..n].clone_from_slice(&locks[..n]);
-                    } else {
-                        let n = g.writeLocks.len().min(locks.len());
-                        g.writeLocks[..n].clone_from_slice(&locks[..n]);
-                    }
-                }
-                log(format!("lockBlocking {}/{} for {:?}: granted\n", id, source, self.Names));
-
-                // Refresh lock continuously and cancel if there is no quorum in the lock anymore
-                self.startContinuousLockRefresh(lockLossCallback, id, source, quorum);
-
-                return locked;
+            if lock(&ctx, &self.clnt, &mut locks, &attempt).await {
+                self.lockGranted(&attempt, &locks, lockLossCallback);
+                return true;
             }
 
-            let retryInterval: Duration;
-            // TODO(port): `case opts.RetryInterval < 0: return false` (Duration is unsigned here)
-            if opts.RetryInterval > Duration::ZERO {
-                retryInterval = opts.RetryInterval;
-            } else {
-                attempt += 1;
-                let mut r = &*self.rng;
-                let f = &*lockRetryBackOff;
-                retryInterval = f(&mut r, attempt);
-            }
+            let retryInterval = self.retryInterval(&opts, &mut retries);
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return false;
@@ -197,39 +251,66 @@ impl DRWMutex {
             g.cancelRefresh = Some(cancel);
         }
 
-        let clnt = self.clnt.clone();
-        let refreshInterval = self.refreshInterval;
-        let id = id.to_string();
-        let source = source.to_string();
+        let refresher = LockRefresher {
+            clnt: self.clnt.clone(),
+            interval: self.refreshInterval,
+            id: id.to_string(),
+            source: source.to_string(),
+            quorum,
+            lockLossCallback,
+        };
+        tokio::spawn(refresher.run(ctx));
+    }
 
+    // Stops the continuous refresh of the held lock.
+    fn stopRefresh(&self) {
+        let g = self.m.lock();
+        if let Some(c) = &g.cancelRefresh {
+            c.cancel();
+        }
+    }
+
+    // A copy of the write (or read) locks held, one slot per locker; it is a run-time error to hold none.
+    fn heldLocks(&self, isReadLock: bool, clients: usize) -> Vec<String> {
+        let mut locks: Vec<String> = vec![String::new(); clients];
+        let g = self.m.lock();
+        let held = if isReadLock { &g.readLocks } else { &g.writeLocks };
+
+        // Check if minimally a single bool is set in the locks array
+        if !held.iter().any(|l| isLocked(l)) {
+            let (unlock, lock) = if isReadLock { ("RUnlock()", "RLock()") } else { ("Unlock()", "Lock()") };
+            panic!("Trying to {unlock} while no {lock} is active");
+        }
+
+        // Copy the locks to the stack array
+        let n = locks.len().min(held.len());
+        locks[..n].clone_from_slice(&held[..n]);
+        locks
+    }
+
+    // The unlocking that no longer blocks on the network or on missing quorum: the held locks are released in a task.
+    fn releaseInBackground(&self, isReadLock: bool, ctx: CancellationToken, boundByUnlockTimeout: bool) {
+        let (restClnts, owner) = (self.clnt.GetLockers)();
+        let locks = self.heldLocks(isReadLock, restClnts.len());
+
+        // Tolerance is not set, defaults to half of the locker clients.
+        let tolerance: isize = (restClnts.len() / 2) as isize;
+        let release = BackgroundRelease {
+            clnt: self.clnt.clone(),
+            rel: ReleaseTarget { owner, isReadLock, names: self.Names.clone(), tolerance },
+            restClnts,
+            rng: self.rng.clone(),
+            retryMin: self.lockRetryMinInterval,
+            started: tokio::time::Instant::now(), // tokio clock: follows a paused test clock
+        };
+        // Do async unlocking.
+        // This means unlock will no longer block on the network or missing quorum.
         tokio::spawn(async move {
-            let _cancel = CancelFunc(ctx.clone()); // defer cancel()
-
-            let refreshTimer = tokio::time::sleep(refreshInterval);
-            tokio::pin!(refreshTimer);
-
-            loop {
-                tokio::select! {
-                    _ = ctx.cancelled() => {
-                        return;
-                    }
-                    _ = &mut refreshTimer => {
-                        let r = refreshLock(&ctx, &clnt, &id, &source, quorum).await;
-                        if let Ok(noQuorum) = r
-                            && noQuorum {
-                                // Clean the lock locally and in remote nodes
-                                forceUnlock(&ctx, &clnt, &id).await;
-                                // Execute the caller lock loss callback
-                                if let Some(cb) = &lockLossCallback {
-                                    cb();
-                                }
-                                return;
-                            }
-
-                        refreshTimer.as_mut().reset(tokio::time::Instant::now() + refreshInterval);
-                    }
-                }
+            if !boundByUnlockTimeout {
+                return release.run(&ctx, locks).await;
             }
+            let (ctx, _done) = WithTimeout(&ctx, drwMutexUnlockCallTimeout);
+            release.run(&ctx, locks).await;
         });
     }
 
@@ -237,110 +318,16 @@ impl DRWMutex {
     //
     // It is a run-time error if dm is not locked on entry to Unlock.
     pub fn Unlock(&self, ctx: CancellationToken) {
-        {
-            let g = self.m.lock();
-            if let Some(c) = &g.cancelRefresh {
-                c.cancel();
-            }
-        }
-
-        let (restClnts, owner) = (self.clnt.GetLockers)();
-        // create temp array on stack
-        let mut locks: Vec<String> = vec![String::new(); restClnts.len()];
-
-        {
-            let g = self.m.lock();
-
-            // Check if minimally a single bool is set in the writeLocks array
-            let lockFound = g.writeLocks.iter().any(|l| isLocked(l));
-            if !lockFound {
-                panic!("Trying to Unlock() while no Lock() is active");
-            }
-
-            // Copy write locks to stack array
-            let n = locks.len().min(g.writeLocks.len());
-            locks[..n].clone_from_slice(&g.writeLocks[..n]);
-        }
-
-        // Tolerance is not set, defaults to half of the locker clients.
-        let tolerance: isize = (restClnts.len() / 2) as isize;
-
-        let isReadLock = false;
-        let started = tokio::time::Instant::now(); // tokio clock: follows a paused test clock
-        let clnt = self.clnt.clone();
-        let names = self.Names.clone();
-        let rng = self.rng.clone();
-        let retryMin = self.lockRetryMinInterval;
-        // Do async unlocking.
-        // This means unlock will no longer block on the network or missing quorum.
-        tokio::spawn(async move {
-            let (ctx, _done) = WithTimeout(&ctx, drwMutexUnlockCallTimeout);
-            while !releaseAll(&ctx, &clnt, tolerance, &owner, &mut locks, isReadLock, &restClnts, &names).await {
-                let f: f64 = {
-                    let mut r = &*rng;
-                    r.random::<f64>()
-                };
-                tokio::time::sleep(Duration::from_nanos((f * retryMin.as_nanos() as f64) as u64)).await;
-                if started.elapsed() > clnt.Timeouts.UnlockCall {
-                    return;
-                }
-            }
-        });
+        self.stopRefresh();
+        self.releaseInBackground(false, ctx, true);
     }
 
     // RUnlock releases a read lock held on dm.
     //
     // It is a run-time error if dm is not locked on entry to RUnlock.
     pub fn RUnlock(&self, ctx: CancellationToken) {
-        {
-            let g = self.m.lock();
-            if let Some(c) = &g.cancelRefresh {
-                c.cancel();
-            }
-        }
-
-        let (restClnts, owner) = (self.clnt.GetLockers)();
-        // create temp array on stack
-        let mut locks: Vec<String> = vec![String::new(); restClnts.len()];
-
-        {
-            let g = self.m.lock();
-
-            // Check if minimally a single bool is set in the writeLocks array
-            let lockFound = g.readLocks.iter().any(|l| isLocked(l));
-            if !lockFound {
-                panic!("Trying to RUnlock() while no RLock() is active");
-            }
-
-            // Copy write locks to stack array
-            let n = locks.len().min(g.readLocks.len());
-            locks[..n].clone_from_slice(&g.readLocks[..n]);
-        }
-
-        // Tolerance is not set, defaults to half of the locker clients.
-        let tolerance: isize = (restClnts.len() / 2) as isize;
-        let isReadLock = true;
-        let started = tokio::time::Instant::now(); // tokio clock: follows a paused test clock
-        let clnt = self.clnt.clone();
-        let names = self.Names.clone();
-        let rng = self.rng.clone();
-        let retryMin = self.lockRetryMinInterval;
-        // Do async unlocking.
-        // This means unlock will no longer block on the network or missing quorum.
-        tokio::spawn(async move {
-            while !releaseAll(&ctx, &clnt, tolerance, &owner, &mut locks, isReadLock, &restClnts, &names).await {
-                let f: f64 = {
-                    let mut r = &*rng;
-                    r.random::<f64>()
-                };
-                tokio::time::sleep(Duration::from_nanos((f * retryMin.as_nanos() as f64) as u64)).await;
-                // If we have been waiting for more than the force unlock timeout, return
-                // Remotes will have canceled due to the missing refreshes anyway.
-                if started.elapsed() > clnt.Timeouts.UnlockCall {
-                    return;
-                }
-            }
-        });
+        self.stopRefresh();
+        self.releaseInBackground(true, ctx, false);
     }
 }
 
