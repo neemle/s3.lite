@@ -233,6 +233,25 @@ mod tests {
         assert!(!put_with(Some(("x-amz-snowball-extract", "true"))));
     }
 
+    fn claimed(method: Method, target: &str) -> bool {
+        claims(&method, &target.parse().unwrap(), &HeaderMap::new())
+    }
+
+    /// What the replication client sends to a target: every one of these shapes must be answered by s3s, the old router
+    /// has no S3 write routes any more.
+    #[test]
+    fn the_requests_of_the_replication_client_are_claimed() {
+        let id = "versionId=00000000-0000-0000-0000-000000000001";
+        assert!(claimed(Method::PUT, &format!("/b/k?{id}"))); // PutObject and the metadata CopyObject
+        assert!(claimed(Method::POST, &format!("/b/k?uploads&{id}"))); // CreateMultipartUpload
+        assert!(claimed(Method::PUT, "/b/k?partNumber=1&uploadId=u")); // UploadPart
+        assert!(claimed(Method::POST, "/b/k?uploadId=u")); // CompleteMultipartUpload
+        assert!(claimed(Method::DELETE, &format!("/b/k?{id}"))); // DeleteObject of a version
+        assert!(claimed(Method::PUT, &format!("/b/k?tagging&{id}")));
+        assert!(claimed(Method::PUT, &format!("/b/k?retention&{id}")));
+        assert!(claimed(Method::PUT, &format!("/b/k?legal-hold&{id}")));
+    }
+
     #[test]
     fn an_extract_header_that_is_not_true_is_an_ordinary_put() {
         assert!(put_with(Some((SNOWBALL_EXTRACT, "false"))));
