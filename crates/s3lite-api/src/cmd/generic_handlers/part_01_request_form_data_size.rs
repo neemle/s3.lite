@@ -258,12 +258,6 @@ pub fn isAdminReq(r: &http::Request) -> bool {
     r.URL.Path.starts_with(adminPathPrefix.as_str())
 }
 
-// Check to allow access to the reserved "bucket" `/minio` for KMS
-// API requests.
-pub fn isKMSReq(r: &http::Request) -> bool {
-    r.URL.Path.starts_with(kmsPathPrefix.as_str())
-}
-
 
 
 pub fn hasBadHost(rt: &RuntimeState, host: &str) -> Result<()> {

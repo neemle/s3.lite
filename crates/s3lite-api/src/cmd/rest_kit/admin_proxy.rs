@@ -20,6 +20,27 @@ impl AdminCall {
         let (subToken, _, _) = proxyRequestByToken(&pc, &mut w, &mut shim, token, return_err).await;
         (subToken, w.wroteHeader.then(|| buffered_reply(w)))
     }
+
+    /// Sends the request to the node with the index in the proxy endpoints (another node only). The reply of that node
+    /// when the proxying worked.
+    pub async fn proxy_by_node(&self, node: i32, return_err: bool) -> Option<Response> {
+        let mut shim = self.shim();
+        let mut w = crate::vendor::net_http::BufferedResponseWriter::default();
+        let pc = ProxyCtx { rt: &self.app.rt, ctx: &self.ctx };
+        let (proxied, success) = proxyRequestByNodeIndex(&pc, &mut w, &mut shim, node, return_err).await;
+        (proxied && success).then(|| buffered_reply(w))
+    }
+
+    /// Sends the request to another node with the host name. The reply of that node when the proxying worked.
+    pub async fn proxy_to_host(&self, host: &str) -> Option<Response> {
+        let endpoints = self.app.rt.proxy_endpoints.read().clone();
+        for (node, ep) in endpoints.iter().enumerate() {
+            if ep.Host == host && !ep.IsLocal && let Some(reply) = self.proxy_by_node(i32::try_from(node).ok()?, false).await {
+                return Some(reply);
+            }
+        }
+        None
+    }
 }
 
 /// The reply a shim writer collected.

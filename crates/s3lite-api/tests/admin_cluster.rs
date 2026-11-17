@@ -1,0 +1,135 @@
+//! The pool, rebalance, tier and batch job calls of the admin REST API (`/api/v1/pools`, `/rebalance`, `/tiers`,
+//! `/tier-stats`, `/batch/jobs`) as native handlers: their routes, the errors they answer without an object layer, and the
+//! helpers that parse their input.
+use axum::body::Body;
+use s3lite_api::cmd::*;
+use tower::ServiceExt;
+
+const A: &str = "/api/v1";
+
+async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
+    let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+    adminRoutes(app, true).oneshot(req).await.unwrap()
+}
+
+async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
+    send(app, method, uri).await.status().as_u16()
+}
+
+/// A state of its own; the pool and rebalance routes exist on erasure setups only.
+fn fresh(erasure: bool) -> &'static AppState {
+    let st: &'static AppState = Box::leak(Box::new(AppState::new()));
+    st.rt.is_erasure.store(erasure, std::sync::atomic::Ordering::SeqCst);
+    st
+}
+
+/// The pool and rebalance routes with a request that matches them, and the method that is not served on the path.
+const POOLS: &[(&str, &str, &str)] = &[
+    ("GET", "/pools", "DELETE"),
+    ("GET", "/pools/pool1", "DELETE"),
+    ("GET", "/pools/0?by-id=true", "DELETE"),
+    ("POST", "/pools/pool1/decommission", "GET"),
+    ("DELETE", "/pools/pool1/decommission", "GET"),
+    ("POST", "/rebalance", "PUT"),
+    ("GET", "/rebalance", "PUT"),
+    ("DELETE", "/rebalance", "PUT"),
+];
+
+/// The tier and batch job routes, the same way.
+const OTHERS: &[(&str, &str, &str)] = &[
+    ("GET", "/tiers", "DELETE"),
+    ("PUT", "/tiers", "DELETE"),
+    ("POST", "/tiers/WARM", "GET"),
+    ("DELETE", "/tiers/WARM?force=true", "GET"),
+    ("GET", "/tiers/WARM/verify", "POST"),
+    ("GET", "/tier-stats", "POST"),
+    ("POST", "/batch/jobs", "DELETE"),
+    ("GET", "/batch/jobs?jobType=replicate", "DELETE"),
+    ("GET", "/batch/jobs/replicate-1", "PUT"),
+    ("GET", "/batch/jobs/replicate-1/status", "POST"),
+    ("DELETE", "/batch/jobs/replicate-1", "PUT"),
+];
+
+fn all() -> Vec<(&'static str, String, &'static str)> {
+    POOLS.iter().chain(OTHERS).map(|(m, p, other)| (*m, format!("{A}{p}"), *other)).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_route_of_the_family_is_served_for_its_method_only() {
+    let st = fresh(true);
+    for (m, uri, other) in all() {
+        let served = status(st, m, &uri).await;
+        assert!(served != 404 && served != 405, "{m} {uri}: {served}");
+        assert_eq!(status(st, other, &uri).await, 405, "{other} {uri}: known path, other method");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pools_and_rebalance_exist_only_on_erasure_setups() {
+    let st = fresh(false);
+    for (m, path, _) in POOLS {
+        assert_eq!(status(st, m, &format!("{A}{path}")).await, 404, "{m} {path}");
+    }
+    for (m, path, _) in OTHERS {
+        assert!(status(st, m, &format!("{A}{path}")).await != 404, "{m} {path}: served on every setup");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_routes_are_gone() {
+    let st = fresh(true);
+    for (m, path) in [
+        ("GET", "/minio/admin/v3/pools/list"),
+        ("POST", "/minio/admin/v3/pools/decommission?pool=p"),
+        ("POST", "/minio/admin/v3/rebalance/start"),
+        ("GET", "/minio/admin/v3/tier"),
+        ("GET", "/minio/admin/v3/tier-stats"),
+        ("GET", "/minio/admin/v3/list-jobs"),
+        ("POST", "/minio/admin/v3/start-job"),
+    ] {
+        assert_eq!(status(st, m, path).await, 404, "{m} {path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
+    let st = fresh(true);
+    for (m, uri, _) in all() {
+        let resp = send(st, m, &uri).await;
+        assert_eq!(resp.status().as_u16(), 503, "{m} {uri}");
+        assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
+        assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.starts_with("{\"error\":") && body.contains("Server not initialized"), "{uri}: {body}");
+    }
+}
+
+#[test]
+fn a_job_id_names_the_section_of_its_job() {
+    let req = batchRequestOfID("replicate-0123").unwrap();
+    assert!(req.ID == "replicate-0123" && req.Replicate.is_some() && req.KeyRotate.is_none() && req.Expire.is_none());
+    assert!(batchRequestOfID("keyrotate-1").unwrap().KeyRotate.is_some());
+    assert!(batchRequestOfID("expire-1").unwrap().Expire.is_some());
+    assert!(batchRequestOfID("bogus-1").is_err(), "unknown type prefix");
+    let plain = batchRequestOfID("nodash").unwrap();
+    assert!(plain.Replicate.is_none() && plain.KeyRotate.is_none() && plain.Expire.is_none());
+}
+
+#[test]
+fn replicate_jobs_get_the_snowball_defaults_unless_set() {
+    let mut rep = BatchJobReplicateV1::default();
+    rep.Source.Snowball.Batch = Some(7);
+    fillSnowballDefaults(&mut rep);
+    let s = &rep.Source.Snowball;
+    assert_eq!((s.Disable, s.Batch, s.InMemory, s.Compress, s.SkipErrs), (Some(false), Some(7), Some(true), Some(false), Some(true)));
+    assert_eq!(s.SmallerThan.as_deref(), Some("5MiB"));
+}
+
+#[test]
+fn a_job_definition_needs_exactly_one_section() {
+    for bad in ["{}", "replicate: {}\nexpire: {}\n", ":: [", "- 1\n- 2\n"] {
+        let err = parseBatchJob(bad.as_bytes()).err().unwrap_or_else(|| panic!("{bad:?} must not parse"));
+        assert!(err.HTTPStatusCode >= 400, "{bad:?}: {}", err.HTTPStatusCode);
+    }
+}

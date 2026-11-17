@@ -21,44 +21,6 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
     ];
 
 	for adminVersion in adminVersions.iter() {
-		if app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) || app.rt.is_erasure.load(std::sync::atomic::Ordering::SeqCst) {
-			// Pool operations
-			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/pools/list")).handler(adminMiddleware(h!(adminAPI, ListPools), &[traceAllFlag]));
-			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/pools/status")).handler(adminMiddleware(h!(adminAPI, StatusPool), &[traceAllFlag])).queries(&["pool", "{pool:.*}"]);
-
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/pools/decommission")).handler(adminMiddleware(h!(adminAPI, StartDecommission), &[traceAllFlag])).queries(&["pool", "{pool:.*}"]);
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/pools/cancel")).handler(adminMiddleware(h!(adminAPI, CancelDecommission), &[traceAllFlag])).queries(&["pool", "{pool:.*}"]);
-
-			// Rebalance operations
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/rebalance/start")).handler(adminMiddleware(h!(adminAPI, RebalanceStart), &[traceAllFlag]));
-			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/rebalance/status")).handler(adminMiddleware(h!(adminAPI, RebalanceStatus), &[traceAllFlag]));
-			adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/rebalance/stop")).handler(adminMiddleware(h!(adminAPI, RebalanceStop), &[traceAllFlag]));
-		}
-
-		// Config KV operations.
-		if enableConfigOps {
-			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/get-config-kv")).handler(adminMiddleware(h!(adminAPI, GetConfigKVHandler), &[])).queries(&["key", "{key:.*}"]);
-			adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/set-config-kv")).handler(adminMiddleware(h!(adminAPI, SetConfigKVHandler), &[]));
-			adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/del-config-kv")).handler(adminMiddleware(h!(adminAPI, DelConfigKVHandler), &[]));
-		}
-
-		// Enable config help in all modes.
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/help-config-kv")).handler(adminMiddleware(h!(adminAPI, HelpConfigKVHandler), &[traceAllFlag])).queries(&["subSys", "{subSys:.*}", "key", "{key:.*}"]);
-
-		// Config KV history operations.
-		if enableConfigOps {
-			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-config-history-kv")).handler(adminMiddleware(h!(adminAPI, ListConfigHistoryKVHandler), &[traceAllFlag])).queries(&["count", "{count:[0-9]+}"]);
-			adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/clear-config-history-kv")).handler(adminMiddleware(h!(adminAPI, ClearConfigHistoryKVHandler), &[])).queries(&["restoreId", "{restoreId:.*}"]);
-			adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/restore-config-history-kv")).handler(adminMiddleware(h!(adminAPI, RestoreConfigHistoryKVHandler), &[])).queries(&["restoreId", "{restoreId:.*}"]);
-		}
-
-		// Config import/export bulk operations
-		if enableConfigOps {
-			// Get config
-			adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/config")).handler(adminMiddleware(h!(adminAPI, GetConfigHandler), &[]));
-			// Set config
-			adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/config")).handler(adminMiddleware(h!(adminAPI, SetConfigHandler), &[]));
-		}
 
 		// -- IAM APIs --
 
@@ -177,21 +139,6 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/replication/mrf")).handler(
 			adminMiddleware(h!(adminAPI, ReplicationMRFHandler), &[])).queries(&["bucket", "{bucket:.*}"]).no_compress();
 
-		// Batch job operations
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/start-job")).handler(
-			adminMiddleware(h!(adminAPI, StartBatchJob), &[]));
-
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/list-jobs")).handler(
-			adminMiddleware(h!(adminAPI, ListBatchJobs), &[]));
-
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/status-job")).handler(
-			adminMiddleware(h!(adminAPI, BatchJobStatus), &[]));
-
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/describe-job")).handler(
-			adminMiddleware(h!(adminAPI, DescribeBatchJob), &[]));
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/cancel-job")).handler(
-			adminMiddleware(h!(adminAPI, CancelBatchJob), &[]));
-
 		// Bucket migration operations
 		// ExportBucketMetaHandler
 		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/export-bucket-metadata")).handler(
@@ -200,14 +147,6 @@ pub fn adminRoutes(app: &'static AppState, enableConfigOps: bool) -> axum::Route
 		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/import-bucket-metadata")).handler(
 			adminMiddleware(h!(adminAPI, ImportBucketMetadataHandler), &[]));
 
-		// Remote Tier management operations
-		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/tier")).handler(adminMiddleware(h!(adminAPI, AddTierHandler), &[]));
-		adminRouter.route(&[Method::POST], &format!("{}{}", adminVersion, "/tier/{tier}")).handler(adminMiddleware(h!(adminAPI, EditTierHandler), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/tier")).handler(adminMiddleware(h!(adminAPI, ListTierHandler), &[]));
-		adminRouter.route(&[Method::DELETE], &format!("{}{}", adminVersion, "/tier/{tier}")).handler(adminMiddleware(h!(adminAPI, RemoveTierHandler), &[]));
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/tier/{tier}")).handler(adminMiddleware(h!(adminAPI, VerifyTierHandler), &[]));
-		// Tier stats
-		adminRouter.route(&[Method::GET], &format!("{}{}", adminVersion, "/tier-stats")).handler(adminMiddleware(h!(adminAPI, TierStatsHandler), &[]));
 
 		// Cluster Replication APIs
 		adminRouter.route(&[Method::PUT], &format!("{}{}", adminVersion, "/site-replication/add")).handler(adminMiddleware(h!(adminAPI, SiteReplicationAdd), &[]));

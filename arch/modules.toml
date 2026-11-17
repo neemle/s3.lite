@@ -479,7 +479,7 @@ modules = [
   "cmd::admin_handlers_config_kv", "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap",
   "cmd::admin_handlers_idp_openid", "cmd::admin_handlers_pools", "cmd::admin_handlers_site_replication",
   "cmd::admin_handlers_users", "cmd::admin_router", "cmd::admin_server_info", "cmd::batch_handlers",
-  "cmd::batch_handlers_gen", "cmd::consolelogger", "cmd::kms_handlers", "cmd::kms_router", "cmd::perf_tests",
+  "cmd::batch_handlers_gen", "cmd::consolelogger", "cmd::kms_handlers", "cmd::perf_tests",
   "cmd::rebalance_admin", "cmd::speedtest", "cmd::tier_handlers",
   "cmd::batch_admin_handlers",
   "cmd::iam_replication_admin_handlers",
@@ -893,7 +893,7 @@ presentation = [
   "cmd::admin_handlers_idp_config", "cmd::admin_handlers_idp_ldap", "cmd::admin_handlers_idp_openid",
   "cmd::admin_handlers_pools", "cmd::admin_handlers_site_replication", "cmd::admin_handlers_users",
   "cmd::admin_bucket_handlers", "cmd::admin_server_info", "cmd::batch_handlers", "cmd::tier_handlers",
-  "cmd::kms_handlers", "cmd::kms_router", "cmd::rebalance_admin", "cmd::perf_tests", "cmd::speedtest",
+  "cmd::kms_handlers", "cmd::rebalance_admin", "cmd::perf_tests", "cmd::speedtest",
   "cmd::consolelogger",
 ]
 validation = [
@@ -1457,7 +1457,7 @@ s3lite-api = [
   "cmd::bucket_replication_handlers", "cmd::bucket_versioning_handler", "cmd::copy_part_range",
   "cmd::crossdomain_xml_handler", "cmd::dummy_handlers",
   "cmd::generic_handlers", "cmd::generic_handlers_contrib", "cmd::grid", "cmd::healthcheck_handler",
-  "cmd::healthcheck_router", "cmd::iam_replication_admin_handlers", "cmd::kms_handlers", "cmd::kms_router",
+  "cmd::healthcheck_router", "cmd::iam_replication_admin_handlers", "cmd::kms_handlers",
   "cmd::listen_notification_handlers", "cmd::lock_rest_server", "cmd::metacache_walk_rest", "cmd::metrics_router",
   "cmd::metrics_v3_handler", "cmd::object_handlers", "cmd::object_handlers_common", "cmd::object_lambda_handlers",
   "cmd::object_multipart_handlers", "cmd::peer_rest_server", "cmd::peer_s3_server",

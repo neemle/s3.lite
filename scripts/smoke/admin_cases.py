@@ -28,7 +28,7 @@ def admin(method, path, body=b"", creds=(AK, SK)):
 
 for name, path in [("info", "/api/v1/info"), ("storageinfo", "/api/v1/storage"),
                    ("datausageinfo", "/api/v1/usage"), ("list-users", "/minio/admin/v3/list-users"),
-                   ("list-canned-policies", "/minio/admin/v3/list-canned-policies"),                    ("config-help", "/minio/admin/v3/help-config-kv?subSys=api&key=")]:
+                   ("list-canned-policies", "/minio/admin/v3/list-canned-policies"),                    ("config-help", "/api/v1/config/help?subSys=api&key=")]:
     r = admin("GET", path)
     res(f"admin-{name}", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
 r = admin("GET", "/api/v1/info")
@@ -48,9 +48,9 @@ for name, method, path, code in [("no-such-user", "GET", "/minio/admin/v3/user-i
     res(f"typed-error-{name}", r.status_code == 404 and code in r.text, f"{r.status_code} {r.text[:160]}")
 # the surfaces that are routers of their own: KMS (admin signed), STS AssumeRole (SigV4, form body on the S3 root path), and
 # the fallback of a path nothing serves
-r = admin("GET", "/minio/kms/v1/status")
+r = admin("GET", "/api/v1/kms/status")
 res("kms-status", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
-r = admin("POST", "/minio/kms/v1/status")
+r = admin("POST", "/api/v1/kms/status")
 res("kms-wrong-method-405", r.status_code == 405, r.status_code)
 r = admin("GET", "/minio/admin/v3/no-such-api")
 res("admin-unknown-path-404", r.status_code == 404, r.status_code)

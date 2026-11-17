@@ -1,4 +1,4 @@
-//! The KMS API (`/minio/kms/v1/...`): status, metrics, APIs, version and the key calls, as native handlers (see
+//! The KMS API (`/api/v1/kms/...`): status, metrics, APIs, version and the key calls, as native handlers (see
 //! `rest_kit::admin`). Every call checks the KMS action with the SigV4 authentication of the administration API; the key
 //! calls also check the action against the key name.
 use super::rest_kit::{AdminCall, AdminErr, AdminResult};
@@ -9,6 +9,13 @@ use crate::madmin;
 use crate::pkg::policy;
 use crate::prelude::*;
 use subtle::ConstantTimeEq;
+
+/// The handlers of the KMS API.
+#[derive(Clone, Copy)]
+pub struct kmsAPIHandlers {
+    /// The process state the handlers read (an explicit dependency instead of the `app()` accessor).
+    pub app: &'static AppState,
+}
 
 impl kmsAPIHandlers {
     /// The KMS of the server, or the reply that says there is none.
@@ -26,35 +33,35 @@ impl kmsAPIHandlers {
         Ok((cred, owner))
     }
 
-    // KMSStatusHandler - GET /minio/kms/v1/status
+    // KMSStatusHandler - GET /api/v1/kms/status
     pub async fn KMSStatusHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSStatusAction).await?;
         let stat = self.kms(&c)?.Status().await.map_err(|err| c.fail_text(ErrInternalError, &err.to_string()))?;
         c.ok_json(&stat)
     }
 
-    // KMSMetricsHandler - GET /minio/kms/v1/metrics
+    // KMSMetricsHandler - GET /api/v1/kms/metrics
     pub async fn KMSMetricsHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSMetricsAction).await?;
         let metrics = self.kms(&c)?.Metrics().await.map_err(|err| c.fail_err(&err))?;
         c.ok_json(&metrics)
     }
 
-    // KMSAPIsHandler - GET /minio/kms/v1/apis
+    // KMSAPIsHandler - GET /api/v1/kms/apis
     pub async fn KMSAPIsHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSAPIAction).await?;
         let apis = self.kms(&c)?.APIs().await.map_err(|err| c.fail_err(&err))?;
         c.ok_json(&apis)
     }
 
-    // KMSVersionHandler - GET /minio/kms/v1/version
+    // KMSVersionHandler - GET /api/v1/kms/version
     pub async fn KMSVersionHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSVersionAction).await?;
         let version = self.kms(&c)?.Version().await.map_err(|err| c.fail_err(&err))?;
         c.ok_json(&versionResponse { Version: version })
     }
 
-    // KMSCreateKeyHandler - POST /minio/kms/v1/key/create?key-id=<master-key-id>
+    // KMSCreateKeyHandler - POST /api/v1/kms/keys/{key-id}
     pub async fn KMSCreateKeyHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSCreateKeyAction).await?;
         let gkms = self.kms(&c)?;
@@ -68,7 +75,7 @@ impl kmsAPIHandlers {
         c.ok()
     }
 
-    // KMSListKeysHandler - GET /minio/kms/v1/key/list?pattern=<pattern>
+    // KMSListKeysHandler - GET /api/v1/kms/keys?pattern=<pattern>
     pub async fn KMSListKeysHandler(&self, c: AdminCall) -> AdminResult {
         // This only checks if the action (kms:ListKeys) is allowed, it does not check each key name against the policy
         // resources. That is done below, once the KMS has listed the key names.
@@ -87,7 +94,7 @@ impl kmsAPIHandlers {
         c.ok_json(&allowed)
     }
 
-    // KMSKeyStatusHandler - GET /minio/kms/v1/key/status?key-id=<master-key-id>
+    // KMSKeyStatusHandler - GET /api/v1/kms/keys/{key-id}/status
     pub async fn KMSKeyStatusHandler(&self, c: AdminCall) -> AdminResult {
         c.auth(policy::KMSKeyStatusAction).await?;
         let gkms = self.kms(&c)?;

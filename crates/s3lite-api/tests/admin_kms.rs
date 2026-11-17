@@ -1,0 +1,92 @@
+//! The KMS calls of the admin REST API (`/api/v1/kms/...`) as native handlers: their routes, the errors they answer without
+//! an object layer, and that the old surface and the admin copies are gone.
+use axum::body::Body;
+use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
+use s3lite_api::cmd::*;
+use tower::ServiceExt;
+
+const A: &str = "/api/v1/kms";
+
+async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
+    let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+    adminRoutes(app, true).oneshot(req).await.unwrap()
+}
+
+async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
+    send(app, method, uri).await.status().as_u16()
+}
+
+fn fresh() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
+/// Every route of the family with a request that matches it, and the method that is not served on its path.
+const ROUTES: &[(&str, &str, &str)] = &[
+    ("GET", "/status", "POST"),
+    ("GET", "/metrics", "POST"),
+    ("GET", "/apis", "POST"),
+    ("GET", "/version", "POST"),
+    ("GET", "/keys", "DELETE"),
+    ("GET", "/keys?pattern=my-*", "DELETE"),
+    ("POST", "/keys/my-key", "DELETE"),
+    ("GET", "/keys/my-key/status", "POST"),
+];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_route_of_the_family_is_served_for_its_method_only() {
+    let st = fresh();
+    for (m, path, other) in ROUTES {
+        let uri = format!("{A}{path}");
+        let served = status(st, m, &uri).await;
+        assert!(served != 404 && served != 405, "{m} {uri}: {served}");
+        assert_eq!(status(st, other, &uri).await, 405, "{other} {uri}: known path, other method");
+    }
+    assert_eq!(status(st, "GET", &format!("{A}/none")).await, 404, "unknown path");
+    assert_eq!(status(st, "POST", &format!("{A}/keys")).await, 405, "creating a key needs its name in the path");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
+    let st = fresh();
+    for (m, path, _) in ROUTES {
+        let uri = format!("{A}{path}");
+        let resp = send(st, m, &uri).await;
+        assert_eq!(resp.status().as_u16(), 503, "{m} {uri}");
+        assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
+        assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.starts_with("{\"error\":") && body.contains("Server not initialized"), "{uri}: {body}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_kms_routes_are_gone() {
+    let st = fresh();
+    for (m, path) in [
+        ("GET", "/minio/kms/v1/status"),
+        ("GET", "/minio/kms/v1/version"),
+        ("POST", "/minio/kms/v1/key/create?key-id=k"),
+        ("POST", "/minio/admin/v3/kms/status"),
+        ("POST", "/minio/admin/v3/kms/key/create?key-id=k"),
+        ("GET", "/minio/admin/v3/kms/key/status"),
+    ] {
+        assert_eq!(status(st, m, path).await, 404, "{m} {path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_admin_surface_is_a_management_surface() {
+    assert_eq!(managementSurfaces(app()).len(), 1, "the KMS calls live under /api/v1/");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_handler_called_directly_answers_the_same_error() {
+    let h = kmsAPIHandlers { app: fresh() };
+    let req = http::Request::builder().method("GET").uri(format!("{A}/version")).body(Body::empty()).unwrap();
+    let c = AdminCall { app: h.app, api: "Test", r: RestReq::new(req), ctx: s3lite_ctx::Ctx::background(), vars: Default::default() };
+    let AdminErr(resp) = h.KMSVersionHandler(c).await.err().expect("an error reply");
+    assert_eq!(resp.status().as_u16(), 503);
+    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("Server not initialized"));
+}

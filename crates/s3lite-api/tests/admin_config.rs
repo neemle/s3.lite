@@ -1,0 +1,116 @@
+//! The configuration calls of the admin REST API (`/api/v1/config...`) as native handlers: their routes, the errors they
+//! answer without an object layer, and the helpers that parse their input.
+use axum::body::Body;
+use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
+use s3lite_api::cmd::*;
+use tower::ServiceExt;
+
+const A: &str = "/api/v1";
+
+async fn send(app: &'static AppState, method: &str, uri: &str) -> axum::response::Response {
+    let req = http::Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+    adminRoutes(app, true).oneshot(req).await.unwrap()
+}
+
+async fn status(app: &'static AppState, method: &str, uri: &str) -> u16 {
+    send(app, method, uri).await.status().as_u16()
+}
+
+fn fresh() -> &'static AppState {
+    Box::leak(Box::new(AppState::new()))
+}
+
+/// Every route of the family with a request that matches it, and the method that is not served on its path.
+const ROUTES: &[(&str, &str, &str)] = &[
+    ("GET", "/config", "DELETE"),
+    ("PUT", "/config", "DELETE"),
+    ("GET", "/config/kv?key=api", "POST"),
+    ("PUT", "/config/kv", "GET"),
+    ("DELETE", "/config/kv", "GET"),
+    ("GET", "/config/help?subSys=api&key=", "POST"),
+    ("GET", "/config/history?count=5", "POST"),
+    ("GET", "/config/history", "POST"),
+    ("PUT", "/config/history/abc", "GET"),
+    ("DELETE", "/config/history/abc", "GET"),
+];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_route_of_the_family_is_served_for_its_method_only() {
+    let st = fresh();
+    for (m, path, other) in ROUTES {
+        let uri = format!("{A}{path}");
+        let served = status(st, m, &uri).await;
+        assert!(served != 404 && served != 405, "{m} {uri}: {served}");
+        assert_eq!(status(st, other, &uri).await, 405, "{other} {uri}: known path, other method");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn routes_with_query_patterns_need_their_query() {
+    let st = fresh();
+    for path in ["/config/help", "/config/help?subSys=api"] {
+        assert_eq!(status(st, "GET", &format!("{A}{path}")).await, 404, "GET {path} without its query");
+    }
+    // the path of the kv calls is served for PUT and DELETE as well: GET without its key is the wrong method there
+    assert_eq!(status(st, "GET", &format!("{A}/config/kv")).await, 405, "GET /config/kv without its key");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_old_routes_are_gone() {
+    let st = fresh();
+    for (m, path) in [("GET", "/minio/admin/v3/get-config-kv?key=api"), ("PUT", "/minio/admin/v3/set-config-kv"), ("GET", "/minio/admin/v3/config")] {
+        assert_eq!(status(st, m, path).await, 404, "{m} {path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn without_object_layer_the_reply_is_the_json_not_initialized_error() {
+    let st = fresh();
+    for (m, path, _) in ROUTES {
+        let uri = format!("{A}{path}");
+        let resp = send(st, m, &uri).await;
+        assert_eq!(resp.status().as_u16(), 503, "{m} {uri}");
+        assert_eq!(resp.headers().get("content-type").map(|v| v.to_str().unwrap()), Some("application/json"), "{uri}");
+        assert!(resp.headers().contains_key("x-amz-request-id"), "{uri}: standard headers");
+        let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+        let body = String::from_utf8_lossy(&body);
+        assert!(body.starts_with("{\"error\":") && body.contains("Server not initialized"), "{uri}: {body}");
+    }
+}
+
+/// A call as the route table would hand it to a handler.
+fn call(method: &str, uri: &str, length: Option<usize>) -> AdminCall {
+    let mut b = http::Request::builder().method(method).uri(uri);
+    if let Some(n) = length {
+        b = b.header("content-length", n);
+    }
+    AdminCall { app: fresh(), api: "Test", r: RestReq::new(b.body(Body::empty()).unwrap()), ctx: s3lite_ctx::Ctx::background(), vars: Default::default() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_config_body_above_the_limit_is_refused_as_json() {
+    let mut c = call("PUT", &format!("{A}/config/kv"), Some(300_000));
+    let AdminErr(resp) = configBody(&mut c).await.err().expect("an error reply");
+    assert_eq!(resp.status().as_u16(), 400);
+    let body = axum::body::to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).starts_with("{\"error\":"));
+    let mut c = call("PUT", &format!("{A}/config/kv"), Some(0));
+    assert!(configBody(&mut c).await.is_ok(), "an empty body passes");
+}
+
+#[test]
+fn a_config_key_names_its_subsystem_and_target() {
+    assert_eq!(splitSubSysKey("api"), ("api".to_string(), String::new()), "all targets");
+    assert_eq!(splitSubSysKey("notify_webhook:1"), ("notify_webhook".to_string(), "1".to_string()));
+    let (sub, target) = splitSubSysKey("identity_openid:");
+    assert_eq!((sub.as_str(), target.as_str()), ("identity_openid", s3lite_api::madmin::Default), "the default target");
+    assert_eq!(splitSubSysKey(""), (String::new(), String::new()));
+}
+
+#[test]
+fn the_history_count_defaults_to_ten() {
+    assert_eq!(parseHistoryCount(""), Ok(10));
+    assert_eq!(parseHistoryCount("3"), Ok(3));
+    assert_eq!(parseHistoryCount("-1"), Ok(-1));
+    assert!(parseHistoryCount("many").is_err());
+}

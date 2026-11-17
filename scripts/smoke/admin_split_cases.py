@@ -28,7 +28,7 @@ def signed(ep, method, path):
 
 r = signed(EPA, "GET", "/api/v1/info")
 res("admin-info-on-admin-listener", r.status_code == 200 and "mode" in r.text, f"{r.status_code} {r.text[:120]}")
-r = signed(EPA, "GET", "/minio/kms/v1/status")
+r = signed(EPA, "GET", "/api/v1/kms/status")
 res("kms-status-on-admin-listener", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
 r = signed(EP, "GET", "/api/v1/info")
 res("admin-info-not-on-s3-listener", r.status_code != 200, r.status_code)

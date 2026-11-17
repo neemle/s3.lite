@@ -9,6 +9,7 @@ pub mod admin;
 pub mod admin_auth;
 pub mod admin_proxy;
 pub mod admin_stream;
+pub mod admin_reply;
 pub mod admin_iam;
 pub mod admin_zipbuf;
 pub mod guard;

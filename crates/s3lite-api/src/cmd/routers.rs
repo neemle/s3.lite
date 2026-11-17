@@ -139,14 +139,11 @@ pub fn healthMetricsSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
     ]
 }
 
-/// The management surfaces: the admin API and the KMS API. They are independent of the S3 protocol and can be served on a
-/// listener of their own (`--admin-address`); by default they share the S3 listener, told apart by their path prefix.
-/// The authentication is the SigV4 check the handlers do (existing mc and madmin clients keep working).
+/// The management surface: the admin API (`/api/v1/`, with the KMS API). It is independent of the S3 protocol and can be
+/// served on a listener of its own (`--admin-address`); by default it shares the S3 listener, told apart by its path
+/// prefix. The authentication is the SigV4 check the handlers do.
 pub fn managementSurfaces(app: &'static AppState) -> Vec<xhttp::Surface> {
-    vec![
-        xhttp::Surface::new("admin", &["/minio/admin/", "/api/v1/"], guardedLayers(adminRoutes(app, true))),
-        xhttp::Surface::new("kms", &["/minio/kms/"], guardedLayers(kmsRoutes(app))),
-    ]
+    vec![xhttp::Surface::new("admin", &["/minio/admin/", "/api/v1/"], guardedLayers(adminRoutes(app, true)))]
 }
 
 /// STS (the AWS STS compatible API): `POST /` on the S3 endpoint, claimed by the routes' own matching rules.

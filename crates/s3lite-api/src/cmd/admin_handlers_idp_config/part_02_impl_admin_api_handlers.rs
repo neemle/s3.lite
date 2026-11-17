@@ -288,7 +288,12 @@ impl adminAPIHandlers {
 
         let dynamic = config::SubSystemsDynamic.Contains(&subSys);
         if dynamic {
-            applyDynamic(self.app, &ctx, &*objectAPI, &cfg, &subSys, r, w).await;
+            if let Err(err) = applyDynamic(self.app, &ctx, &*objectAPI, &cfg, &subSys).await {
+                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
+                return;
+            }
+            // Tell the client that dynamic config was applied.
+            w.Header().Set(madmin::ConfigAppliedHeader, madmin::ConfigAppliedTrue);
         }
     }
 }

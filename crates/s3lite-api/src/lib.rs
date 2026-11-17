@@ -9,8 +9,8 @@
 //!   `copy_part_range`, `api_resources`, `crossdomain_xml_handler`, `dummy_handlers`, `api_router` (S3 route table and
 //!   bucket CORS);
 //! * admin API: `admin_handlers*` (users, config-kv, IDP, pools, site replication), `admin_bucket_handlers`,
-//!   `batch_admin_handlers`, `iam_replication_admin_handlers`, `tier_handlers`,
-//!   `kms_handlers`/`kms_router`, `rebalance_admin`, `admin_router`; STS: `sts_handlers`, `sts_datatypes`, `sts_errors`;
+//!   `batch_admin_handlers`, `iam_replication_admin_handlers`, `erasure_multipart_admin_handlers`, `tier_handlers`,
+//!   `kms_handlers`, `rebalance_admin`, `admin_router`; STS: `sts_handlers`, `sts_datatypes`, `sts_errors`;
 //! * middleware and composition of the routers: `generic_handlers(_contrib)` (request-id, tracing, auth, limits,
 //!   throttling, CORS, forwarding), `routers` (`registerDistErasureRouters`, `globalMiddlewares`);
 //! * internode servers: `storage_rest_server(_guard)`, `peer_rest_server`, `lock_rest_server`, `peer_s3_server`,

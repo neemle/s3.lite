@@ -99,8 +99,6 @@ pub mod healthcheck_router;
 pub use healthcheck_router::*;
 pub mod kms_handlers;
 pub use kms_handlers::*;
-pub mod kms_router;
-pub use kms_router::*;
 pub mod listen_notification_handlers;
 pub use listen_notification_handlers::*;
 pub mod lock_rest_server;

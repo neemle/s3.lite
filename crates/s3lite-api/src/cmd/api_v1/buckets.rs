@@ -1,8 +1,56 @@
-//! The `/api/v1` routes of the buckets family.
-use super::super::rest_kit::routes::RouteTable;
+//! The `/api/v1` routes of the buckets family: bucket settings and replication, tiers, batch jobs, pools and rebalance.
+use super::super::rest_kit::{self, routes::RouteTable};
 use super::super::*;
+use ::http::Method;
+use std::sync::atomic::Ordering;
+
+/// A native route handler for a method of the admin handler set (the object layer is required).
+macro_rules! n {
+    ($app:expr, $api:expr, $name:ident) => {{
+        let api = $api;
+        rest_kit::native_checked($app, concat!("adminAPIHandlers.", stringify!($name)), move |c| Box::pin(async move { api.$name(c).await }))
+    }};
+}
 
 /// Registers the routes of the family.
 pub fn register(table: &mut RouteTable, app: &'static AppState) {
-    let _ = (table, app);
+    register_tiers(table, app);
+    register_batch(table, app);
+    register_pools(table, app);
+}
+
+// ---- tiers, batch jobs, pools and rebalance ----
+
+fn register_tiers(table: &mut RouteTable, app: &'static AppState) {
+    let adminAPI = adminAPIHandlers { app };
+    table.route(&[Method::GET], "/tiers").native(n!(app, adminAPI, ListTierHandler));
+    table.route(&[Method::PUT], "/tiers").native(n!(app, adminAPI, AddTierHandler));
+    table.route(&[Method::POST], "/tiers/{tier}").native(n!(app, adminAPI, EditTierHandler));
+    table.route(&[Method::DELETE], "/tiers/{tier}").native(n!(app, adminAPI, RemoveTierHandler));
+    table.route(&[Method::GET], "/tiers/{tier}/verify").native(n!(app, adminAPI, VerifyTierHandler));
+    table.route(&[Method::GET], "/tier-stats").native(n!(app, adminAPI, TierStatsHandler));
+}
+
+fn register_batch(table: &mut RouteTable, app: &'static AppState) {
+    let adminAPI = adminAPIHandlers { app };
+    table.route(&[Method::POST], "/batch/jobs").native(n!(app, adminAPI, StartBatchJob));
+    table.route(&[Method::GET], "/batch/jobs").native(n!(app, adminAPI, ListBatchJobs));
+    table.route(&[Method::GET], "/batch/jobs/{jobId}").native(n!(app, adminAPI, DescribeBatchJob));
+    table.route(&[Method::GET], "/batch/jobs/{jobId}/status").native(n!(app, adminAPI, BatchJobStatus));
+    table.route(&[Method::DELETE], "/batch/jobs/{jobId}").native(n!(app, adminAPI, CancelBatchJob));
+}
+
+/// The pool and rebalance calls exist on erasure setups only.
+fn register_pools(table: &mut RouteTable, app: &'static AppState) {
+    if !(app.rt.is_dist_erasure.load(Ordering::SeqCst) || app.rt.is_erasure.load(Ordering::SeqCst)) {
+        return;
+    }
+    let adminAPI = adminAPIHandlers { app };
+    table.route(&[Method::GET], "/pools").native(n!(app, adminAPI, ListPools));
+    table.route(&[Method::GET], "/pools/{pool}").native(n!(app, adminAPI, StatusPool));
+    table.route(&[Method::POST], "/pools/{pool}/decommission").native(n!(app, adminAPI, StartDecommission));
+    table.route(&[Method::DELETE], "/pools/{pool}/decommission").native(n!(app, adminAPI, CancelDecommission));
+    table.route(&[Method::POST], "/rebalance").native(n!(app, adminAPI, RebalanceStart));
+    table.route(&[Method::GET], "/rebalance").native(n!(app, adminAPI, RebalanceStatus));
+    table.route(&[Method::DELETE], "/rebalance").native(n!(app, adminAPI, RebalanceStop));
 }

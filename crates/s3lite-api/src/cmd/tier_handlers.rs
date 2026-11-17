@@ -1,6 +1,7 @@
 //! PORT OF go-src/cmd/tier-handlers.go (264 lines)
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
+use super::rest_kit::{AdminCall, AdminResult, set_header};
 use crate::prelude::*;
 use std::sync::LazyLock;
 
@@ -13,14 +14,10 @@ use std::sync::LazyLock;
 // jsoniter "github.com/json-iterator/go"
 // "madmin-go/v3"
 // "internal/config/storageclass"
-// "mux"
 // "pkg/policy"
 use crate::internal::config::storageclass;
-use crate::internal::http as xhttp;
 use crate::madmin;
 use crate::pkg::policy;
-use crate::vendor::mux;
-use crate::vendor::net_http::Request;
 
 // error returned when reserved internal names are used.
 pub static errTierReservedName: LazyLock<AdminError> = LazyLock::new(|| AdminError {
@@ -30,218 +27,77 @@ pub static errTierReservedName: LazyLock<AdminError> = LazyLock::new(|| AdminErr
 });
 
 impl adminAPIHandlers {
-    pub async fn AddTierHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objAPI, cred) = validateAdminReq(&ctx, w, r, policy::SetTierAction).await;
-        if objAPI.is_none() {
-            return;
-        }
-        let objAPI = objAPI.unwrap();
-
-        let password = cred.SecretKey.clone();
-        let reqBytes = match madmin::DecryptData(&password, std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64)) {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&err)), &r.URL);
-                return;
-            }
-        };
-
-        let cfg: madmin::TierConfig = match serde_json::from_slice(&reqBytes) {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
-        let mut ignoreInUse = false;
-        let forceStr = r.Form.Get("force");
-        if forceStr != "" {
-            ignoreInUse = forceStr.parse::<bool>().unwrap_or(false); // strconv.ParseBool
-        }
-
+    // AddTierHandler - PUT /api/v1/tiers
+    pub async fn AddTierHandler(&self, mut c: AdminCall) -> AdminResult {
+        let (objAPI, _) = c.auth(policy::SetTierAction).await?;
+        let reqBytes = c.body(maxEConfigJSONSize).await?;
+        let cfg: madmin::TierConfig = serde_json::from_slice(&reqBytes).map_err(|err| c.fail_err(&Error::from(err)))?;
+        let ignoreInUse = c.form("force").parse::<bool>().unwrap_or(false); // strconv.ParseBool
         // Disallow remote tiers with internal storage class names
         if cfg.Name == storageclass::STANDARD || cfg.Name == storageclass::RRS {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::new(errTierReservedName.clone())), &r.URL);
-            return;
+            return Err(c.fail_err(&Error::new(errTierReservedName.clone())));
         }
-
         let tiers = &self.app.tiers.tier_config_mgr;
         // Refresh from the disk in case we had missed notifications about edits from peers.
-        if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        if let Err(err) = tiers.Add(&ctx, cfg, ignoreInUse).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        if let Err(err) = tiers.Save(&ctx, &*objAPI).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-        self.app.notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
-
-        writeSuccessNoContent(w);
+        tiers.Reload(&c.ctx, &*objAPI).await.map_err(|err| c.fail_err(&err))?;
+        tiers.Add(&c.ctx, cfg, ignoreInUse).await.map_err(|err| c.fail_err(&err))?;
+        self.saveTiers(&c, &*objAPI).await?;
+        c.ok()
     }
 
-    pub async fn ListTierHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objAPI, _) = validateAdminReq(&ctx, w, r, policy::ListTierAction).await;
-        if objAPI.is_none() {
-            return;
-        }
-        let objAPI = objAPI.unwrap();
-
+    // ListTierHandler - GET /api/v1/tiers
+    pub async fn ListTierHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::ListTierAction).await?;
         let tierMgr = &self.app.tiers.tier_config_mgr;
-        let tiers = tierMgr.ListTiers();
-        // Go: a nil slice (no tiers configured) marshals as `null`
-        let data = match if tiers.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&tiers) } {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
-        w.Header().Set(tierCfgRefreshAtHdr, &tierMgr.refreshedAt().to_string());
-        writeSuccessResponseJSON(w, &data);
+        let mut resp = c.ok_json(&tierMgr.ListTiers())?;
+        set_header(&mut resp, tierCfgRefreshAtHdr, &tierMgr.refreshedAt().to_string());
+        Ok(resp)
     }
 
-    pub async fn EditTierHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objAPI, cred) = validateAdminReq(&ctx, w, r, policy::SetTierAction).await;
-        if objAPI.is_none() {
-            return;
-        }
-        let objAPI = objAPI.unwrap();
-        let vars = mux::Vars(r);
-        let scName = vars.get("tier").cloned().unwrap_or_default();
-
-        let password = cred.SecretKey.clone();
-        let reqBytes = match madmin::DecryptData(&password, std::io::Read::take(&mut r.Body, r.ContentLength.max(0) as u64)) {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&err)), &r.URL);
-                return;
-            }
-        };
-
-        let creds: madmin::TierCreds = match serde_json::from_slice(&reqBytes) {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-
+    // EditTierHandler - POST /api/v1/tiers/{tier}
+    pub async fn EditTierHandler(&self, mut c: AdminCall) -> AdminResult {
+        let (objAPI, _) = c.auth(policy::SetTierAction).await?;
+        let scName = c.var("tier");
+        let reqBytes = c.body(maxEConfigJSONSize).await?;
+        let creds: madmin::TierCreds = serde_json::from_slice(&reqBytes).map_err(|err| c.fail_err(&Error::from(err)))?;
         let tiers = &self.app.tiers.tier_config_mgr;
         // Refresh from the disk in case we had missed notifications about edits from peers.
-        if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        if let Err(err) = tiers.Edit(&ctx, &scName, creds).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        if let Err(err) = tiers.Save(&ctx, &*objAPI).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-        self.app.notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
-
-        writeSuccessNoContent(w);
+        tiers.Reload(&c.ctx, &*objAPI).await.map_err(|err| c.fail_err(&err))?;
+        tiers.Edit(&c.ctx, &scName, creds).await.map_err(|err| c.fail_err(&err))?;
+        self.saveTiers(&c, &*objAPI).await?;
+        c.ok()
     }
 
-    pub async fn RemoveTierHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objAPI, _) = validateAdminReq(&ctx, w, r, policy::SetTierAction).await;
-        if objAPI.is_none() {
-            return;
-        }
-        let objAPI = objAPI.unwrap();
-
-        let vars = mux::Vars(r);
-        let tier = vars.get("tier").cloned().unwrap_or_default();
-        let force = r.Form.Get("force") == "true";
-
+    // RemoveTierHandler - DELETE /api/v1/tiers/{tier}?force=true
+    pub async fn RemoveTierHandler(&self, c: AdminCall) -> AdminResult {
+        let (objAPI, _) = c.auth(policy::SetTierAction).await?;
         let tiers = &self.app.tiers.tier_config_mgr;
-        if let Err(err) = tiers.Reload(&ctx, &*objAPI).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        if let Err(err) = tiers.Remove(&ctx, &tier, force).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        if let Err(err) = tiers.Save(&ctx, &*objAPI).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-        self.app.notify.notification_sys.LoadTransitionTierConfig(&ctx).await;
-
-        writeSuccessNoContent(w);
+        tiers.Reload(&c.ctx, &*objAPI).await.map_err(|err| c.fail_err(&err))?;
+        tiers.Remove(&c.ctx, &c.var("tier"), c.form("force") == "true").await.map_err(|err| c.fail_err(&err))?;
+        self.saveTiers(&c, &*objAPI).await?;
+        c.ok()
     }
 
-    pub async fn VerifyTierHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
-
-        let (objAPI, _) = validateAdminReq(&ctx, w, r, policy::ListTierAction).await;
-        if objAPI.is_none() {
-            return;
-        }
-
-        let vars = mux::Vars(r);
-        let tier = vars.get("tier").cloned().unwrap_or_default();
-        if let Err(err) = self.app.tiers.tier_config_mgr.Verify(&ctx, &tier).await {
-            writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
-        }
-
-        writeSuccessNoContent(w);
+    // VerifyTierHandler - GET /api/v1/tiers/{tier}/verify
+    pub async fn VerifyTierHandler(&self, c: AdminCall) -> AdminResult {
+        c.auth(policy::ListTierAction).await?;
+        self.app.tiers.tier_config_mgr.Verify(&c.ctx, &c.var("tier")).await.map_err(|err| c.fail_err(&err))?;
+        c.ok()
     }
 
-    pub async fn TierStatsHandler(&self, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) {
-        let ctx = r.Context();
+    // TierStatsHandler - GET /api/v1/tier-stats
+    pub async fn TierStatsHandler(&self, c: AdminCall) -> AdminResult {
+        let (objAPI, _) = c.auth(policy::ListTierAction).await?;
+        let dui = loadDataUsageFromBackend(&c.ctx.to_token(), objAPI.clone()).await.map_err(|err| c.fail_err(&err))?;
+        let tierStats = dui.tierStats(&self.app.tiers);
+        let dailyStats = self.app.notify.notification_sys.GetLastDayTierStats(&c.ctx).await;
+        c.ok_json(&dailyStats.addToTierInfo(tierStats))
+    }
 
-        let (objAPI, _) = validateAdminReq(&ctx, w, r, policy::ListTierAction).await;
-        if objAPI.is_none() {
-            return;
-        }
-        let objAPI = objAPI.unwrap();
-
-        let dui = match loadDataUsageFromBackend(&ctx.to_token(), objAPI.clone()).await {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
-            }
-        };
-
-        let mut tierStats = dui.tierStats(&self.app.tiers);
-        let dailyStats = self.app.notify.notification_sys.GetLastDayTierStats(&ctx).await;
-        tierStats = dailyStats.addToTierInfo(tierStats);
-
-        // Go: a nil slice (no tier stats) marshals as `null`
-        let data = match if tierStats.is_empty() { Ok(b"null".to_vec()) } else { serde_json::to_vec(&tierStats) } {
-            Ok(v) => v,
-            Err(err) => {
-                writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, Error::from(err)), &r.URL);
-                return;
-            }
-        };
-        writeSuccessResponseJSON(w, &data);
+    /// Saves the tier configuration and tells the peers to load it.
+    async fn saveTiers(&self, c: &AdminCall, objAPI: &dyn ObjectLayer) -> std::result::Result<(), rest_kit::AdminErr> {
+        self.app.tiers.tier_config_mgr.Save(&c.ctx, objAPI).await.map_err(|err| c.fail_err(&err))?;
+        self.app.notify.notification_sys.LoadTransitionTierConfig(&c.ctx).await;
+        Ok(())
     }
 }

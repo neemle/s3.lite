@@ -83,7 +83,7 @@ pub fn setRequestValidityMiddleware(app: &'static AppState, h: http::Handler) ->
         // For all other requests reject access to reserved buckets
         let (bucketName, _) = request2BucketObjectName(&r);
         if isSysReservedBucket(&bucketName) || isSysMetaBucket(&app.rt.sys_dirs(), &bucketName) {
-            if !guessIsRPCReq(Some(&r)) && !guessIsBrowserReqWith(&app.cfg, &mut r) && !guessIsHealthCheckReq(Some(&mut r)) && !guessIsMetricsReq(Some(&mut r)) && !isAdminReq(&r) && !isKMSReq(&r) {
+            if !guessIsRPCReq(Some(&r)) && !guessIsBrowserReqWith(&app.cfg, &mut r) && !guessIsHealthCheckReq(Some(&mut r)) && !guessIsMetricsReq(Some(&mut r)) && !isAdminReq(&r) {
                 if ok {
                     setTraceFuncName(tc.as_ref().unwrap(), "handler.ValidRequest", true);
                 }
@@ -145,7 +145,7 @@ pub fn setBucketForwardingMiddleware(app: &'static AppState, h: http::Handler) -
         }
         if app.cfg.dns_config.is_none() || !app.cfg.bucket_federation.load(Ordering::SeqCst)
             || guessIsHealthCheckReq(Some(&mut r)) || guessIsMetricsReq(Some(&mut r))
-            || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r) || isKMSReq(&r)
+            || guessIsRPCReq(Some(&r)) || guessIsLoginSTSReq(Some(&r)) || isAdminReq(&r)
         {
             h.ServeHTTP(w, r).await;
             return;

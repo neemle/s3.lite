@@ -108,55 +108,34 @@ impl batchJobInfo {
 
 // Authenticate the HTTP request normally, but keep dependency errors through
 // the authorization step so submission returns 503, not a permanent 403.
-pub async fn validateBatchJobAdminReq(app: &'static AppState, ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, r: &mut Request) -> (Option<Arc<dyn ObjectLayer>>, auth::Credentials) {
-    let api = newObjectLayerFn();
-    if api.is_none() || app.notify.notification_sys.is_none() || !batchIAMReady(&app.iam) {
-        writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(ErrServerNotInitialized), &r.URL);
-        return (None, auth::Credentials::default());
-    }
+pub async fn validateBatchJobAdminReq(app: &'static AppState, ctx: &Ctx, r: &mut Request) -> std::result::Result<(Arc<dyn ObjectLayer>, auth::Credentials), APIError> {
+    let Some(api) = newObjectLayerFn().filter(|_| app.notify.notification_sys.is_some() && batchIAMReady(&app.iam)) else {
+        return Err(errorCodes.ToAPIErr(ErrServerNotInitialized));
+    };
     let (cred, owner, code) = validateAdminSignatureWith(&AuthCtx::of(app), ctx, r, "").await;
     if code != ErrNone {
-        writeErrorResponseJSON(ctx, w, errorCodes.ToAPIErr(code), &r.URL);
-        return (None, cred);
+        return Err(errorCodes.ToAPIErr(code));
     }
-    let mut err: Option<Error> = None;
-    match newBatchJobSubmitterWith(&AuthCtx::of(app), &cred) {
-        Err(e) => {
-            err = Some(e);
-        }
-        Ok(submitter) => {
-            match Some(submitter).principal(AuthCtx::of(app), ctx).await {
-                Err(e) => {
-                    err = Some(e);
-                }
-                Ok(principal) => {
-                    if let Err(e) = principal.authorizeArgs(
-                        policy::Args {
-                            AccountName: cred.AccessKey.clone(),
-                            Groups: cred.Groups.clone(),
-                            Action: policy::Action::from(policy::StartBatchJobAction),
-                            ConditionValues: getConditionValues(&app.iam, r, "", &cred),
-                            IsOwner: owner,
-                            Claims: principal.claims.clone(),
-                            ..Default::default()
-                        },
-                        None,
-                    ).await {
-                        err = Some(e);
-                    }
-                }
-            }
-        }
+    if let Err(err) = authorizeBatchStart(app, ctx, r, &cred, owner).await {
+        return Err(if isBatchJobUnavailable(&err) { batchServiceUnavailable(&err) } else { errorCodes.ToAPIErrWithErr(ErrAccessDenied, Some(&err)) });
     }
-    if let Some(err) = err {
-        let mut apiErr = errorCodes.ToAPIErrWithErr(ErrAccessDenied, Some(&err));
-        if isBatchJobUnavailable(&err) {
-            apiErr = batchServiceUnavailable(&err);
-        }
-        writeErrorResponseJSON(ctx, w, apiErr, &r.URL);
-        return (None, cred);
-    }
-    (api, cred)
+    Ok((api, cred))
+}
+
+/// Whether the credentials may start batch jobs at all.
+async fn authorizeBatchStart(app: &'static AppState, ctx: &Ctx, r: &Request, cred: &auth::Credentials, owner: bool) -> Result<()> {
+    let submitter = newBatchJobSubmitterWith(&AuthCtx::of(app), cred)?;
+    let principal = Some(submitter).principal(AuthCtx::of(app), ctx).await?;
+    let args = policy::Args {
+        AccountName: cred.AccessKey.clone(),
+        Groups: cred.Groups.clone(),
+        Action: policy::Action::from(policy::StartBatchJobAction),
+        ConditionValues: getConditionValues(&app.iam, r, "", cred),
+        IsOwner: owner,
+        Claims: principal.claims.clone(),
+        ..Default::default()
+    };
+    principal.authorizeArgs(args, None).await
 }
 
 // One owner record spans queued, running and paused attempts. The request
