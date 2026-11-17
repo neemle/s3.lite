@@ -151,11 +151,11 @@ impl erasureObjects {
                 opts.NoLock = true;
             }
         let res: Result<NewMultipartUploadResult> = async {
-            if opts.CheckPrecondFn.is_some() {
+            if let Some(check) = &opts.CheckPrecondFn {
                 let obj = self.getObjectInfo(bucket, object, &opts).await;
                 match obj {
                     Ok(obj) => {
-                        if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()).await {
+                        if check(obj.clone()).await {
                             return Err(PreConditionFailed {}.into());
                         }
                     }

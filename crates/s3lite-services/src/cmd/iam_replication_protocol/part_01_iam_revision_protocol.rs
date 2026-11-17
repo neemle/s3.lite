@@ -209,8 +209,9 @@ impl SiteReplicationSys {
             };
             out.STSExpiresAt = r.ExpiresAt.clone();
         }
-        if item.Type == madmin::SRIAMItemSvcAcc && item.SvcAccChange.is_some() {
-            let svc = item.SvcAccChange.as_ref().unwrap();
+        if item.Type == madmin::SRIAMItemSvcAcc
+            && let Some(svc) = item.SvcAccChange.as_ref()
+        {
             let mut key = String::new();
             if let Some(create) = &svc.Create {
                 key = create.AccessKey.clone();
@@ -258,8 +259,10 @@ impl SiteReplicationSys {
                 out.RevokedBefore = u.RevokedBefore.clone();
             }
         }
-        if item.Type == madmin::SRIAMItemGroupInfo && item.GroupInfo.is_some() && !item.GroupInfo.as_ref().unwrap().UpdateReq.IsRemove {
-            let ginfo = item.GroupInfo.as_ref().unwrap();
+        if item.Type == madmin::SRIAMItemGroupInfo
+            && let Some(ginfo) = item.GroupInfo.as_ref()
+            && !ginfo.UpdateReq.IsRemove
+        {
             out.GroupSnapshot = true;
             let mut gi = GroupInfo::default();
             if let Err(err) = store.IAMStorageAPI.loadIAMConfig(ctx, &mut gi, &getGroupInfoPath(&ginfo.UpdateReq.Group)).await {
@@ -281,8 +284,11 @@ impl SiteReplicationSys {
                 out.GroupGrants.insert(member.clone(), gi.MemberGrants.get(member).cloned().unwrap_or_default());
             }
         }
-        if item.Type == madmin::SRIAMItemGroupInfo && item.GroupInfo.is_some() && item.GroupInfo.as_ref().unwrap().UpdateReq.IsRemove && item.GroupInfo.as_ref().unwrap().UpdateReq.Members.is_empty() {
-            let ginfo = item.GroupInfo.as_ref().unwrap();
+        if item.Type == madmin::SRIAMItemGroupInfo
+            && let Some(ginfo) = item.GroupInfo.as_ref()
+            && ginfo.UpdateReq.IsRemove
+            && ginfo.UpdateReq.Members.is_empty()
+        {
             let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getGroupInfoPath(&ginfo.UpdateReq.Group)).await {
                 Ok(r) => r,
                 Err(err) => return (out, Err(err)),
@@ -294,8 +300,9 @@ impl SiteReplicationSys {
                 out.UpdatedAt = r.RevokedBefore.clone();
             }
         }
-        if item.Type == madmin::SRIAMItemIAMUser && item.IAMUser.is_some() {
-            let iamUser = item.IAMUser.as_ref().unwrap();
+        if item.Type == madmin::SRIAMItemIAMUser
+            && let Some(iamUser) = item.IAMUser.as_ref()
+        {
             let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getUserIdentityPath(&iamUser.AccessKey, regUser)).await {
                 Ok(r) => r,
                 Err(err) => return (out, Err(err)),

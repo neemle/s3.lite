@@ -335,8 +335,9 @@ impl BatchJobExpire {
         if cause.is_none() {
             cause = listingErr;
         }
-        if cause.is_some() && !refused {
-            let cause = cause.unwrap();
+        if let Some(cause) = cause
+            && !refused
+        {
             if isBatchJobUnavailable(&cause) {
                 return ri.get().savePaused(app, BatchRun { ctx: &ctx, api: &*api, job: &job }, cause).await;
             }

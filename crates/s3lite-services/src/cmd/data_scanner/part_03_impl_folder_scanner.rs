@@ -139,10 +139,12 @@ impl folderScanner {
                         Err(e) => (sizeSummary::default(), Some(e)),
                     };
                     let isIgnore = err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::IgnoreFileContrib));
-                    if err.is_some() && !isIgnore {
+                    if let Some(e) = err.as_ref()
+                        && !isIgnore
+                    {
                         s3lite_rt::block_on(wait); // wait to proceed to next entry. (readDirFn's callback is synchronous)
-                        if !s3lite_errkit::has(err.as_ref().unwrap(), &StorageError::SkipFile) && f.dataUsageScannerDebug {
-                            console::Debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scannerLogPrefix, bucket, item.objectPath(), err.as_ref().unwrap()));
+                        if !s3lite_errkit::has(e, &StorageError::SkipFile) && f.dataUsageScannerDebug {
+                            console::Debugf(&format!("{} getSize \"{}/{}\" returned err: {}\n", scannerLogPrefix, bucket, item.objectPath(), e));
                         }
                         return Ok(());
                     }

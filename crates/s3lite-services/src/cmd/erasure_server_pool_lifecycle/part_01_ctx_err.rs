@@ -240,8 +240,10 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
         let mut bts: Result<Vec<u8>> = Err(anyhow::Error::new(StorageError::FileCorrupt));
         versionRevision_section(&mut h, "type", 1);
         versionRevision_writeField(&mut h, &[v.Type.0 as u8]);
-        if v.Type == ObjectType && v.ObjectV2.is_some() {
-            let mut c = v.ObjectV2.as_ref().unwrap().clone();
+        if v.Type == ObjectType
+            && let Some(obj) = &v.ObjectV2
+        {
+            let mut c = obj.clone();
             c.ErasureIndex = 0;
             if !c.PartETags.iter().any(|tag| !tag.is_empty()) {
                 c.PartETags = Default::default();
@@ -254,13 +256,17 @@ pub fn versionRevision(ver: &xlMetaV2ShallowVersion, metaV: u8) -> revisionKey {
             c.MetaUser = Default::default();
             c.MetaSys = Default::default();
             bts = c.MarshalMsg(Vec::new());
-        } else if v.Type == DeleteType && v.DeleteMarker.is_some() {
-            let mut c = v.DeleteMarker.as_ref().unwrap().clone();
+        } else if v.Type == DeleteType
+            && let Some(marker) = &v.DeleteMarker
+        {
+            let mut c = marker.clone();
             versionRevision_writeBytes(&mut h, "sys", &c.MetaSys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
             c.MetaSys = Default::default();
             bts = c.MarshalMsg(Vec::new());
-        } else if v.Type == LegacyType && v.ObjectV1.is_some() {
-            let mut c = v.ObjectV1.as_ref().unwrap().clone();
+        } else if v.Type == LegacyType
+            && let Some(legacy) = &v.ObjectV1
+        {
+            let mut c = legacy.clone();
             c.Erasure.Index = 0;
             c.Erasure.Checksums = Vec::new();
             c.Srv.Release = "".to_string();

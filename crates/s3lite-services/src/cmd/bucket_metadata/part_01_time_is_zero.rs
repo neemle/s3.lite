@@ -186,13 +186,13 @@ impl BucketMetadata {
     // Versioning returns true if versioning is enabled
     pub fn Versioning(&self) -> bool {
         let b = self;
-        b.LockEnabled || (b.versioningConfig.is_some() && b.versioningConfig.as_ref().unwrap().Enabled()) || (b.objectLockConfig.is_some() && b.objectLockConfig.as_ref().unwrap().Enabled())
+        b.LockEnabled || b.versioningConfig.as_ref().is_some_and(|v| v.Enabled()) || b.objectLockConfig.as_ref().is_some_and(|o| o.Enabled())
     }
 
     // ObjectLocking returns true if object locking is enabled
     pub fn ObjectLocking(&self) -> bool {
         let b = self;
-        b.LockEnabled || (b.objectLockConfig.is_some() && b.objectLockConfig.as_ref().unwrap().Enabled())
+        b.LockEnabled || b.objectLockConfig.as_ref().is_some_and(|o| o.Enabled())
     }
 
     // SetCreatedAt preserves the CreatedAt time for bucket across sites in site replication. It defaults to
@@ -277,7 +277,9 @@ pub async fn loadBucketMetadataParse(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>
                         b.applyLegacyConfigs(&configs);
                     }
                 }
-            } else { b.convertLegacyConfigs(ctx, objectAPI, &configs).await?; }
+            } else {
+                b.convertLegacyConfigs(ctx, objectAPI, &configs).await?;
+            }
         }
     }
 

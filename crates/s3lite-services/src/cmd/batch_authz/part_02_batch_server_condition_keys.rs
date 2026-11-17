@@ -257,7 +257,7 @@ impl batchJobPrincipal {
             if self.service {
                 args.AccountName = self.parentUser.clone();
             }
-            if mapped.is_none() || !mapped.as_ref().unwrap().IsAllowed(&args) {
+            if mapped.as_ref().is_none_or(|m| !m.IsAllowed(&args)) {
                 return Err(denied.into());
             }
         }

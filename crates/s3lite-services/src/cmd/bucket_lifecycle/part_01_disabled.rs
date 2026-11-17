@@ -223,7 +223,7 @@ impl expiryState {
     // PendingTasks returns the number of pending ILM expiry tasks.
     pub fn PendingTasks(&self) -> usize {
         let w = self.workers.read().clone();
-        if w.is_none() || w.as_ref().unwrap().is_empty() {
+        if w.as_ref().is_none_or(|w| w.is_empty()) {
             return 0;
         }
         let mut tasks: usize = 0;

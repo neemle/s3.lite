@@ -48,9 +48,9 @@ impl erasureServerPools {
         let _g = self.poolMetaMutex.read().await;
 
         let mut poolInfo = self.poolMeta.read().Pools[idx as usize].Clone();
-        if poolInfo.Decommission.is_some() {
-            poolInfo.Decommission.as_mut().unwrap().TotalSize = pi.Total;
-            poolInfo.Decommission.as_mut().unwrap().CurrentSize = pi.Free;
+        if let Some(dec) = poolInfo.Decommission.as_mut() {
+            dec.TotalSize = pi.Total;
+            dec.CurrentSize = pi.Free;
         } else {
             poolInfo.Decommission = Some(PoolDecommissionInfo {
                 TotalSize: pi.Total,

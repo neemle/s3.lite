@@ -22,10 +22,7 @@ use super::*;
 impl expiryState {
     pub fn getWorkerCh(&self, h: u64) -> Option<mpsc::Sender<expiryOpMsg>> {
         let w = self.workers.read().clone();
-        if w.is_none() || w.as_ref().unwrap().is_empty() {
-            return None;
-        }
-        let workers = w.unwrap();
+        let workers = w.filter(|w| !w.is_empty())?;
         Some(workers[(h % (workers.len() as u64)) as usize].clone())
     }
 
@@ -137,8 +134,7 @@ impl expiryState {
                         let errIsNil = err.is_none();
                         let errStr = err.as_ref().map(std::string::ToString::to_string);
                         let ignored = ignoreNotFoundErr(err);
-                        if ignored.is_some() {
-                            let e = ignored.unwrap();
+                        if let Some(e) = ignored {
                             transitionLogIf(&es.ctx, &e, &[]);
                             traceFn(ILMFreeVersionDelete, None, Some(&e));
                             continue;

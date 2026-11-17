@@ -25,8 +25,11 @@ impl erasureObjects {
         if !ok || shaDir.is_empty() || uploadUUID.is_empty() || uploadUUID.contains(SlashSeparator) {
             return Err(MultipartListingError::MultipartListingIdentity.into());
         }
-        if !s.preflight && !bucket.is_empty() && source.is_some() {
-            let fi = source.unwrap().ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
+        if !s.preflight
+            && !bucket.is_empty()
+            && let Some(source) = source
+        {
+            let fi = source.ReadVersion(&s.ctx, VersionLoc { origvolume: bucket.to_string(), path: StoragePath::new(self.sys().multipart().to_string(), candidate.to_string()), versionID: "".to_string() }, ReadOptions::default()).await;
             if let Ok(fi) = fi {
                 let (storedBucket, _, valid) = self.multipartIdentity(&fi, shaDir);
                 if valid && storedBucket != bucket {

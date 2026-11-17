@@ -31,10 +31,9 @@ pub fn NewBucketQuotaSysOver(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
 pub fn getBucketQuotaSize(quota: Option<&madmin::BucketQuota>) -> u64 {
-    if quota.is_none() || quota.unwrap().Type != madmin::HardQuota {
+    let Some(quota) = quota.filter(|q| q.Type == madmin::HardQuota) else {
         return 0;
-    }
-    let quota = quota.unwrap();
+    };
     if quota.Size > 0 {
         return quota.Size;
     }

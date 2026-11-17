@@ -43,12 +43,11 @@ impl erasureObjects {
             // after checkUploadIDExists, so only the precondition read happens here;
             // both run under this same write lock, held until the version is renamed
             // into place.
-            if (opts.CheckPrecondFn.is_some() || opts.ReplicaLockReconcile)
-                && opts.CheckPrecondFn.is_some() {
+            if let Some(check) = &opts.CheckPrecondFn {
                     let obj = self.getObjectInfo(bucket, object, &opts).await;
                     match obj {
                         Ok(obj) => {
-                            if (opts.CheckPrecondFn.as_ref().unwrap())(obj.clone()).await {
+                            if check(obj.clone()).await {
                                 return Err(PreConditionFailed {}.into());
                             }
                         }

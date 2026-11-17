@@ -209,12 +209,12 @@ impl BatchJobRequest {
     // persisting the job request
     pub async fn Validate(&mut self, ctx: &Ctx, o: &dyn ObjectLayer) -> Result<()> {
         let job = self.clone();
-        if self.Replicate.is_some() {
-            return self.Replicate.as_mut().unwrap().Validate(ctx, &job, o).await;
-        } else if self.KeyRotate.is_some() {
-            return self.KeyRotate.as_ref().unwrap().Validate(ctx, &job, o).await;
-        } else if self.Expire.is_some() {
-            return self.Expire.as_ref().unwrap().Validate(ctx, &job, o).await;
+        if let Some(r) = self.Replicate.as_mut() {
+            return r.Validate(ctx, &job, o).await;
+        } else if let Some(k) = self.KeyRotate.as_ref() {
+            return k.Validate(ctx, &job, o).await;
+        } else if let Some(e) = self.Expire.as_ref() {
+            return e.Validate(ctx, &job, o).await;
         }
         Err(RequestError::InvalidArgument.into())
     }

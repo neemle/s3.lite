@@ -276,16 +276,16 @@ impl BatchJobPool {
                         continue;
                     }
                     let mut err: Option<Error> = None;
-                    if job.Replicate.is_some() {
-                        if job.Replicate.as_ref().unwrap().RemoteToLocal() {
-                            err = job.Replicate.as_ref().unwrap().StartFromSource(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
+                    if let Some(r) = job.Replicate.as_ref() {
+                        if r.RemoteToLocal() {
+                            err = r.StartFromSource(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
                         } else {
-                            err = job.Replicate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
+                            err = r.Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
                         }
-                    } else if job.KeyRotate.is_some() {
-                        err = job.KeyRotate.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
-                    } else if job.Expire.is_some() {
-                        err = job.Expire.as_ref().unwrap().Start(&job.ctx, j.objLayer.clone(), &job, j.app).await.err();
+                    } else if let Some(k) = job.KeyRotate.as_ref() {
+                        err = k.Start(&job.ctx, j.objLayer.clone(), (*job).clone(), j.app).await.err();
+                    } else if let Some(e) = job.Expire.as_ref() {
+                        err = e.Start(&job.ctx, j.objLayer.clone(), &job, j.app).await.err();
                     }
                     if let Some(e) = &err {
                         batchLogIf(&j.ctx, Some(e), &[]);

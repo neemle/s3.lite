@@ -66,8 +66,10 @@ pub fn getReplicationState(rinfos: &replicatedInfos, prevState: &ReplicationStat
 /// getHealReplicateObjectInfo returns info needed by heal replication in ReplicateObjectInfo
 pub async fn getHealReplicateObjectInfo(app: &'static AppState, mut oi: ObjectInfo, rcfg: &replicationConfig) -> ReplicateObjectInfo {
     let mut userDefined = cloneMSS(&oi.UserDefined);
-    if rcfg.Config.is_some() && !rcfg.Config.as_ref().unwrap().RoleArn.is_empty() {
-        let roleArn = rcfg.Config.as_ref().unwrap().RoleArn.clone();
+    if let Some(cfg) = rcfg.Config.as_ref()
+        && !cfg.RoleArn.is_empty()
+    {
+        let roleArn = cfg.RoleArn.clone();
         // For backward compatibility of objects pending/failed replication.
         // Save replication related statuses in the new internal representation for
         // compatible behavior.

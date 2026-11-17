@@ -166,7 +166,7 @@ impl BatchJobReplicateV1 {
                 })
             };
 
-            let mut slowCh = if r.Source.Snowball.Disable.is_some() && !*r.Source.Snowball.Disable.as_ref().unwrap() && r.Source.Type.isSrv() && r.Target.Type.isSrv() {
+            let mut slowCh = if r.Source.Snowball.Disable == Some(false) && r.Source.Type.isSrv() && r.Target.Type.isSrv() {
                 let r = r.clone();
                 let ctx = ctx.clone();
                 let apiArc = apiArc.clone();

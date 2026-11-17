@@ -69,7 +69,7 @@ impl erasureObjects {
         let mut perm: Vec<usize> = (0..disks.len()).collect();
         perm.shuffle(&mut rand::rng());
         for i in perm {
-            if disks[i].is_some() && disks[i].as_ref().unwrap().IsLocal() {
+            if disks[i].as_ref().is_some_and(|d| d.IsLocal()) {
                 newDisks.push(disks[i].clone().unwrap());
             }
         }
