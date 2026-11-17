@@ -51,9 +51,8 @@ impl ssekms {
     // ParseHTTP parses the SSE-KMS headers and returns the SSE-KMS key ID
     // and the KMS context on success.
     pub fn ParseHTTP(&self, h: Option<&crate::vendor::net_http::Header>) -> Result<(String, Option<kms::Context>)> {
-        let h = match h {
-            None => return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into()),
-            Some(h) => h,
+        let Some(h) = h else {
+            return Err(anyhow::Error::new(SseError::InvalidEncryptionMethod).into());
         };
 
         let algorithm = headerGet(h, xhttp::AmzServerSideEncryption);
@@ -72,9 +71,8 @@ impl ssekms {
             if context.len() == 0 {
                 return Err(invalidContext().into());
             }
-            let b = match base64::engine::general_purpose::STANDARD.decode(context[0].as_bytes()) {
-                Ok(b) => b,
-                Err(_) => return Err(invalidContext().into()),
+            let Ok(b) = base64::engine::general_purpose::STANDARD.decode(context[0].as_bytes()) else {
+                return Err(invalidContext().into());
             };
             // Persisting invalid UTF-8 replaces bytes and can collapse distinct
             // keys, changing the associated data needed to decrypt the object.
@@ -106,9 +104,8 @@ impl ssekms {
     // key.
     pub async fn UnsealObjectKey(&self, k: Option<&kms::KMS>, metadata: &HashMap<String, String>, bucket: &str, object: &str) -> Result<ObjectKey> {
         let mut key = ObjectKey::default();
-        let k = match k {
-            None => return Err(Errorf("KMS not configured".to_string()).into()),
-            Some(k) => k,
+        let Some(k) = k else {
+            return Err(Errorf("KMS not configured".to_string()).into());
         };
 
         let (keyID, kmsKey, sealedKey, ctx) = self.ParseMetadata(metadata)?;
@@ -154,14 +151,11 @@ impl ssekms {
             logger::CriticalIf(&GlobalContext, anyhow!("The KMS data key must not be empty if a key ID is present"), &[]);
         }
 
-        let mut metadata = match metadata {
-            None => HashMap::with_capacity(5),
-            Some(m) => m,
-        };
+        let mut metadata = metadata.unwrap_or_else(|| HashMap::with_capacity(5));
 
         metadata.insert(MetaAlgorithm.to_string(), sealedKey.Algorithm.clone());
-        metadata.insert(MetaIV.to_string(), base64::engine::general_purpose::STANDARD.encode(&sealedKey.IV));
-        metadata.insert(MetaSealedKeyKMS.to_string(), base64::engine::general_purpose::STANDARD.encode(&sealedKey.Key));
+        metadata.insert(MetaIV.to_string(), base64::engine::general_purpose::STANDARD.encode(sealedKey.IV));
+        metadata.insert(MetaSealedKeyKMS.to_string(), base64::engine::general_purpose::STANDARD.encode(sealedKey.Key));
         if ctx.len() > 0 {
             let b = ctx.MarshalText().unwrap_or_default();
             metadata.insert(MetaContext.to_string(), base64::engine::general_purpose::STANDARD.encode(&b));
@@ -185,17 +179,14 @@ impl ssekms {
         let mut sealedKey = SealedKey::default();
         let mut ctx: Option<kms::Context> = None;
         // Extract all required values from object metadata
-        let b64IV = match metadata.get(MetaIV) {
-            Some(v) => v,
-            None => return Err(anyhow::Error::new(SseError::MissingInternalIV).into()),
+        let Some(b64IV) = metadata.get(MetaIV) else {
+            return Err(anyhow::Error::new(SseError::MissingInternalIV).into());
         };
-        let algorithm = match metadata.get(MetaAlgorithm) {
-            Some(v) => v,
-            None => return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into()),
+        let Some(algorithm) = metadata.get(MetaAlgorithm) else {
+            return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into());
         };
-        let b64SealedKey = match metadata.get(MetaSealedKeyKMS) {
-            Some(v) => v,
-            None => return Err(Errorf("The object metadata is missing the internal sealed key for SSE-S3".to_string()).into()),
+        let Some(b64SealedKey) = metadata.get(MetaSealedKeyKMS) else {
+            return Err(Errorf("The object metadata is missing the internal sealed key for SSE-S3".to_string()).into());
         };
 
         // There are two possibilities:
@@ -234,9 +225,8 @@ impl ssekms {
             };
         }
         if let Some(b64Ctx) = metadata.get(MetaContext) {
-            let b = match base64::engine::general_purpose::STANDARD.decode(b64Ctx) {
-                Ok(b) => b,
-                Err(_) => return Err(Errorf("The internal KMS context is not base64-encoded".to_string()).into()),
+            let Ok(b) = base64::engine::general_purpose::STANDARD.decode(b64Ctx) else {
+                return Err(Errorf("The internal KMS context is not base64-encoded".to_string()).into());
             };
             match serde_json::from_slice::<Option<kms::Context>>(&b) {
                 Ok(c) => ctx = c,

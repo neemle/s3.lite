@@ -98,7 +98,7 @@ fn sse_c_round_trip_from_request_headers() {
     let md = SSEC.CreateMetadata(None, &key.Seal(&client, GenerateIV(None), &SSEC.String(), "b", "o"));
     assert!(SSEC.UnsealObjectKey(&h, &md, "b", "o").unwrap() == key);
     assert!(SSEC.UnsealObjectKey(&h, &md, "b", "x").is_err());
-    let mut no_seal = md.clone();
+    let mut no_seal = md;
     no_seal.remove(MetaSealedKeySSEC);
     assert!(SSEC.UnsealObjectKey(&h, &no_seal, "b", "o").is_err());
 }

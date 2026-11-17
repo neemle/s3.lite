@@ -60,10 +60,7 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match &self.cause {
-            Some(c) => Some(c.as_ref() as &(dyn std::error::Error + 'static)),
-            None => None,
-        }
+        self.cause.as_ref().map(|c| c.as_ref() as &(dyn std::error::Error + 'static))
     }
 }
 

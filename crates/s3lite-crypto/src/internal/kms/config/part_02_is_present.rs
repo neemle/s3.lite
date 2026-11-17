@@ -138,7 +138,7 @@ pub fn IsPresent() -> Result<bool> {
 
 pub fn expandEndpoints(s: &str) -> Result<Vec<String>> {
     let mut endpoints: Vec<String> = Vec::new();
-    for endpoint in s.split(",") {
+    for endpoint in s.split(',') {
         let endpoint = endpoint.trim();
         if endpoint == "" {
             continue;

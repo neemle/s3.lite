@@ -35,7 +35,7 @@ impl conn for kmsConn {
             stat.insert(r.Host.clone(), madmin::ItemOnline);
         }
         for e in kmsgo::UnwrapHostErrors(err.as_ref()) {
-            stat.insert(e.Host.clone(), madmin::ItemOffline);
+            stat.insert(e.Host, madmin::ItemOffline);
         }
         Ok(stat)
     }

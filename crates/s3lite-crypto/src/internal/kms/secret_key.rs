@@ -43,7 +43,7 @@ fn sioutil_Random(n: usize) -> Result<Vec<u8>> {
 // ParseSecretKey parses s as <key-id>:<base64> and returns a
 // KMS that uses s as builtin single key as KMS implementation.
 pub fn ParseSecretKey(s: &str) -> Result<Box<KMS>> {
-    let v: Vec<&str> = s.splitn(2, ":").collect();
+    let v: Vec<&str> = s.splitn(2, ':').collect();
     if v.len() != 2 {
         return Err(anyhow!("kms: invalid secret key format"));
     }
@@ -185,17 +185,17 @@ impl conn for secretKey {
 
         let associatedData = req.AssociatedData.MarshalText().unwrap_or_default();
 
-        let plaintext: Vec<u8>;
-        if keyType == kmsgo::AES256 {
+        
+        let plaintext: Vec<u8> = if keyType == kmsgo::AES256 {
             let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&s.key)?;
             mac.update(iv);
             let sealingKey = mac.finalize().into_bytes().to_vec();
 
             let aead = Aes256Gcm::new_from_slice(&sealingKey).map_err(anyhow::Error::new)?;
-            plaintext = match aead.decrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: ciphertext, aad: &associatedData }) {
+            match aead.decrypt(&Nonce::try_from(nonce).map_err(anyhow::Error::new)?, Payload { msg: ciphertext, aad: &associatedData }) {
                 Ok(p) => p,
                 Err(_) => return Err(ErrDecrypt.into()),
-            };
+            }
         } else if keyType == kmsgo::ChaCha20 {
             use chacha20poly1305::{ChaCha20Poly1305, KeyInit as _};
             // chacha20.HChaCha20(s.key, iv)
@@ -203,16 +203,16 @@ impl conn for secretKey {
             let hIv = chacha20poly1305::aead::array::Array::try_from(iv).map_err(anyhow::Error::new)?;
             let sealingKey = chacha20::hchacha::<chacha20::R20>(&hKey, &hIv);
             let aead = ChaCha20Poly1305::new_from_slice(sealingKey.as_slice()).map_err(anyhow::Error::new)?;
-            plaintext = match aead.decrypt(
+            match aead.decrypt(
                 &chacha20poly1305::Nonce::try_from(nonce).map_err(anyhow::Error::new)?,
                 Payload { msg: ciphertext, aad: &associatedData },
             ) {
                 Ok(p) => p,
                 Err(_) => return Err(ErrDecrypt.into()),
-            };
+            }
         } else {
             return Err(ErrDecrypt.into());
-        }
+        };
         Ok(plaintext)
     }
 

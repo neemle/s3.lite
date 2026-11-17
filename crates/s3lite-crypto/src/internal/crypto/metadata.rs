@@ -150,11 +150,11 @@ pub fn CreateMultipartMetadata(metadata: Option<HashMap<String, String>>) -> Has
     match metadata {
         None => {
             let mut m = HashMap::new();
-            m.insert(MetaMultipart.to_string(), "".to_string());
+            m.insert(MetaMultipart.to_string(), String::new());
             m
         }
         Some(mut metadata) => {
-            metadata.insert(MetaMultipart.to_string(), "".to_string());
+            metadata.insert(MetaMultipart.to_string(), String::new());
             metadata
         }
     }

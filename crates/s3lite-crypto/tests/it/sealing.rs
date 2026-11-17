@@ -74,7 +74,7 @@ fn flipping_any_sealed_byte_is_detected() {
         bad.Key[i] ^= 0x01;
         assert!(ObjectKey::default().Unseal(&EXT_KEY, &bad, "SSE-C", "b", "o").is_err(), "key byte {i}");
     }
-    let mut bad = sealed.clone();
+    let mut bad = sealed;
     bad.IV[0] ^= 0x80;
     assert!(ObjectKey::default().Unseal(&EXT_KEY, &bad, "SSE-C", "b", "o").is_err());
 }
@@ -128,7 +128,7 @@ fn etags_round_trip_and_empty_etags_stay_empty() {
 fn a_sealed_etag_needs_the_right_object_key_and_is_tamper_evident() {
     let sealed = fixed_key().SealETag(&[0xcdu8; 16]);
     assert!(GenerateKey(&EXT_KEY, None).UnsealETag(&sealed).is_err());
-    let mut bad = sealed.clone();
+    let mut bad = sealed;
     let last = bad.len() - 1;
     bad[last] ^= 1;
     assert!(fixed_key().UnsealETag(&bad).is_err());

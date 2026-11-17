@@ -93,13 +93,10 @@ impl ssec {
             logger::CriticalIf(&GlobalContext, anyhow::Error::from(Errorf(format!("The seal algorithm '{}' is invalid for SSE-C", sealedKey.Algorithm))), &[]);
         }
 
-        let mut metadata = match metadata {
-            None => HashMap::with_capacity(3),
-            Some(m) => m,
-        };
+        let mut metadata = metadata.unwrap_or_else(|| HashMap::with_capacity(3));
         metadata.insert(MetaAlgorithm.to_string(), SealAlgorithm.to_string());
-        metadata.insert(MetaIV.to_string(), base64::engine::general_purpose::STANDARD.encode(&sealedKey.IV));
-        metadata.insert(MetaSealedKeySSEC.to_string(), base64::engine::general_purpose::STANDARD.encode(&sealedKey.Key));
+        metadata.insert(MetaIV.to_string(), base64::engine::general_purpose::STANDARD.encode(sealedKey.IV));
+        metadata.insert(MetaSealedKeySSEC.to_string(), base64::engine::general_purpose::STANDARD.encode(sealedKey.Key));
         metadata
     }
 
@@ -109,17 +106,14 @@ impl ssec {
     pub fn ParseMetadata(&self, metadata: &HashMap<String, String>) -> Result<SealedKey> {
         let mut sealedKey = SealedKey::default();
         // Extract all required values from object metadata
-        let b64IV = match metadata.get(MetaIV) {
-            Some(v) => v,
-            None => return Err(anyhow::Error::new(SseError::MissingInternalIV).into()),
+        let Some(b64IV) = metadata.get(MetaIV) else {
+            return Err(anyhow::Error::new(SseError::MissingInternalIV).into());
         };
-        let algorithm = match metadata.get(MetaAlgorithm) {
-            Some(v) => v,
-            None => return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into()),
+        let Some(algorithm) = metadata.get(MetaAlgorithm) else {
+            return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into());
         };
-        let b64SealedKey = match metadata.get(MetaSealedKeySSEC) {
-            Some(v) => v,
-            None => return Err(Errorf("The object metadata is missing the internal sealed key for SSE-C".to_string()).into()),
+        let Some(b64SealedKey) = metadata.get(MetaSealedKeySSEC) else {
+            return Err(Errorf("The object metadata is missing the internal sealed key for SSE-C".to_string()).into());
         };
 
         // Check whether all extracted values are well-formed

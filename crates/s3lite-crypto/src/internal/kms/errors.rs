@@ -87,10 +87,9 @@ pub struct Error {
 
 impl Error {
     pub fn Error(&self) -> String {
-        match &self.Cause {
-            None => self.Err.to_string(),
-            Some(cause) => format!("{}: {}", self.Err, cause),
-        }
+        self.Cause
+            .as_ref()
+            .map_or_else(|| self.Err.to_string(), |cause| format!("{}: {}", self.Err, cause))
     }
 }
 

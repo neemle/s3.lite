@@ -153,9 +153,12 @@ impl KesTlsConfig for crate::internal::kms::tls::Config {
         KesHttp {
             roots: self.RootCAs.map(|p| p.0).unwrap_or_default(),
             insecure: false,
-            getCert: Some(Arc::new(move || match &getCert {
-                Some(f) => f(&crate::internal::kms::tls::CertificateRequestInfo).ok().map(|c| (c.Certificate, c.PrivateKey)),
-                None => None,
+            getCert: Some(Arc::new(move || {
+                getCert.as_ref().and_then(|f| {
+                    f(&crate::internal::kms::tls::CertificateRequestInfo)
+                        .ok()
+                        .map(|c| (c.Certificate, c.PrivateKey))
+                })
             })),
             cache: Mutex::new(None),
         }

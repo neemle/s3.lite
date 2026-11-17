@@ -302,21 +302,15 @@ impl KMS {
         // requests with a latency at least as large as the given request
         // latency and update its and all subsequent counters.
         let bucket = k.latencyBuckets.iter().position(|b| latency < *b);
-        let bucket: usize = match bucket {
-            Some(b) => b,
-            None => k.latencyBuckets.len() - 1,
-        };
+        let bucket: usize = bucket.unwrap_or_else(|| k.latencyBuckets.len() - 1);
         for i in bucket..k.latency.len() {
             k.latency[i].fetch_add(1, Ordering::SeqCst);
         }
 
         // Next, update the request counters
-        let err = match err {
-            None => {
-                k.reqOK.fetch_add(1, Ordering::SeqCst);
-                return;
-            }
-            Some(e) => e,
+        let Some(err) = err else {
+            k.reqOK.fetch_add(1, Ordering::SeqCst);
+            return;
         };
 
         if let Some(s3Err) = s3lite_errkit::find::<_, Error>(&err)

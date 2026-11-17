@@ -62,9 +62,8 @@ impl sses3 {
         if ctx.is_cancelled() {
             return Err(anyhow!("context canceled"));
         }
-        let k = match k {
-            None => return Err(Errorf("KMS not configured".to_string()).into()),
-            Some(k) => k,
+        let Some(k) = k else {
+            return Err(Errorf("KMS not configured".to_string()).into());
         };
         let (keyID, kmsKey, sealedKey) = self.ParseMetadata(metadata)?;
         let mut assoc = kms::Context::default();
@@ -122,14 +121,11 @@ impl sses3 {
             logger::CriticalIf(&GlobalContext, anyhow!("The KMS data key must not be empty if a key ID is present"), &[]);
         }
 
-        let mut metadata = match metadata {
-            None => HashMap::with_capacity(5),
-            Some(m) => m,
-        };
+        let mut metadata = metadata.unwrap_or_else(|| HashMap::with_capacity(5));
 
         metadata.insert(MetaAlgorithm.to_string(), sealedKey.Algorithm.clone());
-        metadata.insert(MetaIV.to_string(), base64::engine::general_purpose::STANDARD.encode(&sealedKey.IV));
-        metadata.insert(MetaSealedKeyS3.to_string(), base64::engine::general_purpose::STANDARD.encode(&sealedKey.Key));
+        metadata.insert(MetaIV.to_string(), base64::engine::general_purpose::STANDARD.encode(sealedKey.IV));
+        metadata.insert(MetaSealedKeyS3.to_string(), base64::engine::general_purpose::STANDARD.encode(sealedKey.Key));
         if kmsKey.len() > 0 && keyID != "" {
             // We use a KMS -> Store key ID and sealed KMS data key.
             metadata.insert(MetaKeyID.to_string(), keyID.to_string());
@@ -148,17 +144,14 @@ impl sses3 {
         let mut kmsKey: Vec<u8> = Vec::new();
         let mut sealedKey = SealedKey::default();
         // Extract all required values from object metadata
-        let b64IV = match metadata.get(MetaIV) {
-            Some(v) => v,
-            None => return Err(anyhow::Error::new(SseError::MissingInternalIV).into()),
+        let Some(b64IV) = metadata.get(MetaIV) else {
+            return Err(anyhow::Error::new(SseError::MissingInternalIV).into());
         };
-        let algorithm = match metadata.get(MetaAlgorithm) {
-            Some(v) => v,
-            None => return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into()),
+        let Some(algorithm) = metadata.get(MetaAlgorithm) else {
+            return Err(anyhow::Error::new(SseError::MissingInternalSealAlgorithm).into());
         };
-        let b64SealedKey = match metadata.get(MetaSealedKeyS3) {
-            Some(v) => v,
-            None => return Err(Errorf("The object metadata is missing the internal sealed key for SSE-S3".to_string()).into()),
+        let Some(b64SealedKey) = metadata.get(MetaSealedKeyS3) else {
+            return Err(Errorf("The object metadata is missing the internal sealed key for SSE-S3".to_string()).into());
         };
 
         // There are two possibilities:

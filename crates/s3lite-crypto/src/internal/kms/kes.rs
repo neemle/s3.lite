@@ -110,12 +110,12 @@ impl conn for kesConn {
                     ..Default::default()
                 };
 
-                let item: madmin::ItemState;
-                match client.Status().await { Ok(_) => {
-                    item = madmin::ItemOnline;
+                
+                let item: madmin::ItemState = match client.Status().await { Ok(_) => {
+                    madmin::ItemOnline
                 } _ => {
-                    item = madmin::ItemOffline;
-                }}
+                    madmin::ItemOffline
+                }};
                 (i, Result_ { Endpoint: endpoint, ItemState: item })
             });
         }

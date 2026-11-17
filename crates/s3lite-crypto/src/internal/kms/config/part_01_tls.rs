@@ -302,7 +302,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
         // Keep the default key in the KES cache to prevent availability issues
         // when s3.lite restarts
         {
-            let ctx = ctx.clone();
+            let ctx = ctx;
             let client = client.clone();
             tokio::spawn(async move {
                 let mut timer = tokio::time::interval(Duration::from_secs(10));
@@ -335,8 +335,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
             latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
         }))
     } else {
-        let s: String;
-        if lookup(EnvKMSSecretKeyFile) {
+        let s: String = if lookup(EnvKMSSecretKeyFile) {
             let mut b = std::fs::read(env::Get(EnvKMSSecretKeyFile, ""));
             if let Err(err) = &b
                 && err.kind() != std::io::ErrorKind::NotFound {
@@ -348,10 +347,10 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
                     b = std::fs::read(std::path::Path::new("/run/secrets").join(env::Get(EnvKMSSecretKeyFile, "")));
                 }
             let b = b?;
-            s = String::from_utf8_lossy(&b).to_string();
+            String::from_utf8_lossy(&b).to_string()
         } else {
-            s = env::Get(EnvKMSSecretKey, "");
-        }
+            env::Get(EnvKMSSecretKey, "")
+        };
         ParseSecretKey(&s)
     }
 }

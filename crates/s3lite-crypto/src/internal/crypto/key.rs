@@ -15,9 +15,9 @@ type HmacSha256 = Hmac<Sha256>;
 
 // Go's path.Join + path.Clean (not provided by the Rust std lib).
 pub fn path_Join(elem: &[&str]) -> String {
-    let joined: Vec<&str> = elem.iter().cloned().filter(|e| !e.is_empty()).collect();
+    let joined: Vec<&str> = elem.iter().copied().filter(|e| !e.is_empty()).collect();
     if joined.is_empty() {
-        return "".to_string();
+        return String::new();
     }
     path_Clean(&joined.join("/"))
 }
@@ -74,7 +74,7 @@ pub fn GenerateKey(extKey: &[u8], random: Option<&mut dyn std::io::Read>) -> Obj
             rand::rngs::SysRng.try_fill_bytes(&mut nonce).expect("operating system randomness");
         }
         Some(r) => {
-            if let Err(_) = r.read_exact(&mut nonce) {
+            if r.read_exact(&mut nonce).is_err() {
                 logger::CriticalIf(&GlobalContext, anyhow::Error::new(SseError::OutOfEntropy), &[]);
             }
         }
@@ -98,7 +98,7 @@ pub fn GenerateIV(random: Option<&mut dyn std::io::Read>) -> [u8; 32] {
             rand::rngs::SysRng.try_fill_bytes(&mut iv).expect("operating system randomness");
         }
         Some(r) => {
-            if let Err(_) = r.read_exact(&mut iv) {
+            if r.read_exact(&mut iv).is_err() {
                 logger::CriticalIf(&GlobalContext, anyhow::Error::new(SseError::OutOfEntropy), &[]);
             }
         }
@@ -158,29 +158,29 @@ impl ObjectKey {
     // may be cryptographically bound to the object's path the same bucket/object as during sealing
     // must be provided. On success the ObjectKey contains the decrypted sealed key.
     pub fn Unseal(&mut self, extKey: &[u8], sealedKey: &SealedKey, domain: &str, bucket: &str, object: &str) -> Result<()> {
-        let unsealConfig: sio::Config;
-        match sealedKey.Algorithm.as_str() {
+        
+        let unsealConfig: sio::Config = match sealedKey.Algorithm.as_str() {
             SealAlgorithm => {
                 let mut mac = HmacSha256::new_from_slice(extKey).unwrap();
                 mac.update(&sealedKey.IV);
                 mac.update(domain.as_bytes());
                 mac.update(SealAlgorithm.as_bytes());
                 mac.update(path_Join(&[bucket, object]).as_bytes()); // use path.Join for canonical 'bucket/object'
-                unsealConfig = sio::Config { MinVersion: sio::Version20, Key: mac.finalize().into_bytes().to_vec(), ..Default::default() };
+                sio::Config { MinVersion: sio::Version20, Key: mac.finalize().into_bytes().to_vec(), ..Default::default() }
             }
             InsecureSealAlgorithm => {
                 use sha2::Digest;
                 let mut sha = Sha256::new();
                 sha.update(extKey);
-                sha.update(&sealedKey.IV);
-                unsealConfig = sio::Config { MinVersion: sio::Version10, Key: sha.finalize().to_vec(), ..Default::default() };
+                sha.update(sealedKey.IV);
+                sio::Config { MinVersion: sio::Version10, Key: sha.finalize().to_vec(), ..Default::default() }
             }
             _ => {
                 return Err(Errorf(format!("The sealing algorithm '{}' is not supported", sealedKey.Algorithm)).into());
             }
-        }
+        };
 
-        let out = sio::DecryptBuffer(Vec::new(), &sealedKey.Key, unsealConfig);
+        let out = sio::DecryptBuffer(Vec::new(), sealedKey.Key, unsealConfig);
         let out = match out {
             Ok(o) if o.len() == 32 => o,
             _ => return Err(anyhow::Error::new(SseError::SecretKeyMismatch).into()),
@@ -214,7 +214,7 @@ impl ObjectKey {
         let mut mac = HmacSha256::new_from_slice(&self.0).unwrap();
         mac.update(b"SSE-etag");
         let mut src = std::io::Cursor::new(etag.to_vec());
-        if let Err(_) = sio::Encrypt(&mut buffer, &mut src, sio::Config { Key: mac.finalize().into_bytes().to_vec(), ..Default::default() }) {
+        if sio::Encrypt(&mut buffer, &mut src, sio::Config { Key: mac.finalize().into_bytes().to_vec(), ..Default::default() }).is_err() {
             logger::CriticalIf(&GlobalContext, anyhow!("Unable to encrypt ETag using object key"), &[]);
         }
         buffer
