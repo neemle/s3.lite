@@ -210,7 +210,6 @@ impl ReplicateObjectInfoObject for ReplicateObjectInfo {
                     repl.bucket_target_sys.markOffline(&tgt.EndpointURL());
                 }
             }
-            return;
         }.await;
 
         // deferred funcs (LIFO): rinfo finalizer, cancel(), gr.Close()

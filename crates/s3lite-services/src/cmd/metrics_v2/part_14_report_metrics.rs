@@ -125,7 +125,7 @@ pub fn metricsHTTPHandler(tele: &'static TeleState, slot: SampleSlot, funcName: 
 
 // metricsSourceHandler serves the samples of the source merged with the families of the (process) registry.
 fn metricsSourceHandler(tele: &'static TeleState, slot: SampleSlot, extra: Option<Arc<prom::Registry>>, funcName: &'static str) -> http::Handler {
-    return http::HandlerFunc::from_async(move |w, r| {
+    http::HandlerFunc::from_async(move |w, r| {
         let extra = extra.clone();
         Box::pin(async move {
             if let Some(tc) = getTraceCtxt(&r.Context()) {
@@ -143,15 +143,15 @@ fn metricsSourceHandler(tele: &'static TeleState, slot: SampleSlot, extra: Optio
             // a failed write is a client that disconnected, nothing to log
             let _ = writeMetricFamilies(w, &prom::merge(lists));
         })
-    });
+    })
 }
 
 pub fn metricsBucketHandler(tele: &'static TeleState) -> http::Handler {
-    return metricsHTTPHandler(tele, |t| t.bucket_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsBucket");
+    metricsHTTPHandler(tele, |t| t.bucket_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsBucket")
 }
 
 pub fn metricsServerHandler(tele: &'static TeleState) -> http::Handler {
-    return metricsHTTPHandler(tele, |t| t.cluster_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsCluster");
+    metricsHTTPHandler(tele, |t| t.cluster_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsCluster")
 }
 
 pub fn metricsNodeHandler(tele: &'static TeleState) -> http::Handler {
@@ -162,7 +162,7 @@ pub fn metricsNodeHandler(tele: &'static TeleState) -> http::Handler {
             logger::CriticalIf(&GlobalContext, Err::<(), _>(anyhow::Error::new(err)), &[]);
         }
     }
-    return metricsSourceHandler(tele, |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), Some(Arc::new(registry)), "handler.MetricsNode");
+    metricsSourceHandler(tele, |t| t.node_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), Some(Arc::new(registry)), "handler.MetricsNode")
 }
 
 pub fn toSnake(camel: &str) -> String {

@@ -197,7 +197,7 @@ pub fn getHTTPMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<Met
             }
         }
 
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -249,7 +249,7 @@ pub fn getNetworkMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
             Value: connStats.s3InputBytes as f64,
             ..Default::default()
         });
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -369,7 +369,7 @@ pub fn getClusterUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
             ..Default::default()
         });
 
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }

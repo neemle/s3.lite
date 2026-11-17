@@ -9,7 +9,7 @@ use super::*;
 
 impl HTTPStats {
     pub fn loadRequestsInQueue(&self) -> i32 {
-        return self.s3RequestsInQueue.load(Ordering::SeqCst);
+        self.s3RequestsInQueue.load(Ordering::SeqCst)
     }
 
     pub fn addRequestsInQueue(&self, i: i32) {
@@ -49,7 +49,7 @@ impl HTTPStats {
         serverStats.TotalS3Canceled = ServerHTTPAPIStats {
             APIStats: apiStatsToI64(st.totalS3Canceled.Load(toLowerKeys)),
         };
-        return serverStats;
+        serverStats
     }
 
     // Update statistics from http request and response data
@@ -79,7 +79,7 @@ impl HTTPStats {
 
 // Prepare new HTTPStats structure
 pub fn newHTTPStats() -> Arc<HTTPStats> {
-    return Arc::new(HTTPStats::default());
+    Arc::new(HTTPStats::default())
 }
 
 // apiStatsToI64 widens the per-API counters (isize) to the admin API's i64 map.

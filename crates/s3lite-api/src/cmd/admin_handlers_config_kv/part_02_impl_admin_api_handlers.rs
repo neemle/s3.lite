@@ -110,7 +110,6 @@ impl adminAPIHandlers {
             }
         } else { match delServerConfigHistory(&ctx, &*objectAPI, &restoreID).await { Err(err) => {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
         } _ => {}}}
     }
 

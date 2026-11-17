@@ -78,7 +78,7 @@ pub struct OutputLocation {
 impl OutputLocation {
     // IsEmpty returns true if output location not specified.
     pub fn IsEmpty(&self) -> bool {
-        return self.S3.BucketName == "";
+        self.S3.BucketName == ""
     }
 }
 
@@ -128,7 +128,7 @@ impl<'de> Deserialize<'de> for SelectParameters {
 impl SelectParameters {
     // IsEmpty returns true if no select parameters set
     pub fn IsEmpty(this: &Option<SelectParameters>) -> bool {
-        return this.is_none();
+        this.is_none()
     }
 }
 
@@ -179,18 +179,18 @@ pub struct restoreObjStatus {
 
 // ongoingRestoreObj constructs restoreObjStatus for an ongoing restore-object.
 pub fn ongoingRestoreObj() -> restoreObjStatus {
-    return restoreObjStatus {
+    restoreObjStatus {
         ongoing: true,
         ..Default::default()
-    };
+    }
 }
 
 // completedRestoreObj constructs restoreObjStatus for a completed restore-object with given expiry.
 pub fn completedRestoreObj(expiry: Timestamp) -> restoreObjStatus {
-    return restoreObjStatus {
+    restoreObjStatus {
         ongoing: false,
         expiry: expiry,
-    };
+    }
 }
 
 impl restoreObjStatus {
@@ -199,7 +199,7 @@ impl restoreObjStatus {
         if self.Ongoing() {
             return "ongoing-request=\"true\"".to_string();
         }
-        return format!("ongoing-request=\"false\", expiry-date=\"{}\"", self.expiry.to_http_date());
+        format!("ongoing-request=\"false\", expiry-date=\"{}\"", self.expiry.to_http_date())
     }
 
     // Expiry returns expiry of restored object and true if restore-object has completed.
@@ -208,12 +208,12 @@ impl restoreObjStatus {
         if self.Ongoing() {
             return (Timestamp::default(), false);
         }
-        return (self.expiry, true);
+        (self.expiry, true)
     }
 
     // Ongoing returns true if restore-object is ongoing.
     pub fn Ongoing(&self) -> bool {
-        return self.ongoing;
+        self.ongoing
     }
 
     // OnDisk returns true if restored object contents exist in s3.lite. Otherwise returns false.
@@ -227,7 +227,7 @@ impl restoreObjStatus {
             // completed
             return true;
         }
-        return false; // in progress or completed but expired
+        false// in progress or completed but expired
     }
 }
 
@@ -269,7 +269,7 @@ pub fn parseRestoreObjStatus(restoreHdr: &str) -> Result<restoreObjStatus> {
         }
         _ => {}
     }
-    return Err(anyhow!("x-amz-restore header malformed"));
+    Err(anyhow!("x-amz-restore header malformed"))
 }
 
 // isRestoredObjectOnDisk returns true if the restored object is on disk. Note
@@ -282,7 +282,7 @@ pub fn isRestoredObjectOnDisk(meta: &HashMap<String, String>) -> bool {
             return restoreStatus.OnDisk();
         }
     }
-    return onDisk;
+    onDisk
 }
 
 //go:generate stringer -type lcEventSrc -trimprefix lcEventSrc_ $GOFILE
@@ -361,15 +361,15 @@ impl lcAuditEvent {
         if event.NoncurrentDays > 0 {
             tags.insert(ilmNoncurrentDays.to_string(), (event.NoncurrentDays as i64).to_string());
         }
-        return tags;
+        tags
     }
 }
 
 pub fn newLifecycleAuditEvent(src: lcEventSrc, event: lifecycle::Event) -> lcAuditEvent {
-    return lcAuditEvent {
+    lcAuditEvent {
         Event: event,
         source: src,
-    };
+    }
 }
 
 fn __() {

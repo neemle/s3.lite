@@ -3,7 +3,7 @@
 #![allow(non_snake_case)]
 use object_store::memory::InMemory;
 use object_store::path::Path;
-use object_store::{ObjectStore, ObjectStoreExt};
+use object_store::ObjectStoreExt;
 use s3lite_services::cmd::*;
 use s3lite_types::cmd::{BucketNotFound, ObjectNotFound};
 use std::collections::HashMap;

@@ -53,7 +53,7 @@ pub fn newILMIncompleteStats(reasons: &[&str]) -> Box<ilmIncompleteStats> {
     for r in reasons.iter() {
         s.counts.insert(r.to_string(), Arc::new(AtomicI64::new(0)));
     }
-    return s;
+    s
 }
 
 impl ilmIncompleteStats {
@@ -69,7 +69,7 @@ impl ilmIncompleteStats {
         for (r, c) in self.counts.iter() {
             out.insert(r.clone(), c.load(std::sync::atomic::Ordering::SeqCst));
         }
-        return out;
+        out
     }
 }
 
@@ -98,7 +98,7 @@ pub fn ilmExpiryNotDone(err: Option<&Error>) -> (String, bool) {
     if isErrReadQuorum(err) || isErrWriteQuorum(err) {
         return (ilmIncompleteHistoryUnavailable.to_string(), true);
     }
-    return (ilmIncompleteError.to_string(), true);
+    (ilmIncompleteError.to_string(), true)
 }
 
 // ilmExpiryRefused reports whether reason is a refusal, which changes
@@ -110,7 +110,7 @@ pub fn ilmExpiryRefused(reason: &str) -> bool {
         }
         _ => {}
     }
-    return false;
+    false
 }
 
 // reportILMExpiryNotDone reports an ILM expiry of oi that ended with err. It
@@ -142,7 +142,7 @@ pub fn reportILMExpiryNotDone(ctx: &Ctx, oi: &ObjectInfo, lcEvent: lifecycle::Ev
         ..Default::default()
     });
     ilmLogOnceIf(ctx, anyhow!("ILM expiry of {}/{} ({}) not done: {}", oi.Bucket, oi.Name, oi.VersionID, err), logID, &[]);
-    return true;
+    true
 }
 
 // ilmExpiryEventName is the notification of an expiry that completed. An
@@ -155,5 +155,5 @@ pub fn ilmExpiryEventName(requestedVersionID: &str, result: &ObjectInfo) -> even
     if requestedVersionID == "" && result.DeleteMarker {
         return event::ObjectRemovedDeleteMarkerCreated;
     }
-    return event::ObjectRemovedDelete;
+    event::ObjectRemovedDelete
 }

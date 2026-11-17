@@ -349,16 +349,16 @@ impl JSONPath {
 
             let (result, _) = jsonpathEval(&pathExpr, &rowVal)?;
 
-            return jsonToValue(&result);
+            jsonToValue(&result)
         } else {
             if pathExpr[pathExpr.len() - 1].Key.is_none() {
                 return Err(errInvalidKeypath());
             }
             // NOTE: Go returns the (possibly nil) *Value as is.
-            return r
+            r
                 .unwrap()
                 .Get(&pathExpr[pathExpr.len() - 1].Key.as_ref().unwrap().keyString())
-                .map(|o| o.expect("nil *Value"));
+                .map(|o| o.expect("nil *Value"))
         }
     }
 }

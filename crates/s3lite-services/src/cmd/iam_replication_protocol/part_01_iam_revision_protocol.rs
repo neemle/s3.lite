@@ -106,7 +106,7 @@ pub struct iamRevisionBatchError {
 
 impl iamRevisionBatchError {
     pub fn Error(&self) -> String {
-        return "IAM revision batch: ".to_string() + &self.failures.join("; ");
+        "IAM revision batch: ".to_string() + &self.failures.join("; ")
     }
 }
 
@@ -141,7 +141,7 @@ pub fn iamRevisionDigest(items: &HashMap<String, iamRevision>) -> String {
         let line = format!("{:?} {} {} {}\n", path, r.timestamp().to_rfc3339_nano(), r.Deleted, r.RevokedBefore.to_rfc3339_nano());
         h.update(line.as_bytes());
     }
-    return hex::encode(h.finalize());
+    hex::encode(h.finalize())
 }
 
 impl IAMStoreSys {
@@ -151,7 +151,7 @@ impl IAMStoreSys {
         if node == "" {
             node = "local".to_string();
         }
-        return iamRevisionStatus { Version: iamRevisionProtocol, Node: node, Instance: iamRevisionInstance.clone(), Digest: store.revisionIndex().digest() };
+        iamRevisionStatus { Version: iamRevisionProtocol, Node: node, Instance: iamRevisionInstance.clone(), Digest: store.revisionIndex().digest() }
     }
 }
 
@@ -191,7 +191,7 @@ pub async fn executeIAMRevisionRequest(ctx: &Ctx, client: &madmin::AdminClient, 
     if response.Errors.len() != 0 {
         return (status, Err(iamRevisionBatchError { failures: response.Errors.clone() }.into()));
     }
-    return (status, Ok(()));
+    (status, Ok(()))
 }
 
 /// Context marker: the group item is a full snapshot.
@@ -315,7 +315,7 @@ impl SiteReplicationSys {
                 out.RevokedBefore = r.RevokedBefore.clone();
             }
         }
-        return (out, Ok(()));
+        (out, Ok(()))
     }
 }
 
@@ -346,7 +346,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
             return Err(iamReplicationError(err).unwrap_or_else(|| anyhow!(""))); // TODO(port): Go returns nil when iamReplicationError yields nil
         }
         iamSys.notifyForUser(&ctx, &item.Name, true).await;
-        return Ok(());
+        Ok(())
     } else if ty == iamUserBoundaryType {
         if item.UserRevocation.is_none() || item.UserRevocation.as_ref().unwrap().User == "" || item.UserRevocation.as_ref().unwrap().Before.is_zero() {
             return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
@@ -385,7 +385,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
     } else if ty == madmin::SRIAMItemGroupInfo {
         return auth.repl.site_replication_sys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
     } else {
-        return Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)));
+        Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)))
     }
 }
 pub use s3lite_ports::cmd::iam_cache::iamRecordBoundary;

@@ -85,7 +85,7 @@ impl objectAPIHandlers {
                 if readable && writable {
                     return "TRUE".to_string();
                 }
-                return "FALSE".to_string();
+                "FALSE".to_string()
             })(),
             ..Default::default()
         });

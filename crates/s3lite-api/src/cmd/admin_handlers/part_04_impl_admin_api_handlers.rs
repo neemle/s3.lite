@@ -333,7 +333,6 @@ impl adminAPIHandlers {
 
         if !self.app.notify.notification_sys.DownloadProfilingData(&ctx, Box::new(ZipResponseWriter(crate::vendor::net_http::ResponseWriterHandle::wrap(&mut *w)))).await {
             writeErrorResponseJSON(&ctx, w, errorCodes.ToAPIErr(ErrAdminProfilerNotEnabled), &r.URL);
-            return;
         }
     }
 }

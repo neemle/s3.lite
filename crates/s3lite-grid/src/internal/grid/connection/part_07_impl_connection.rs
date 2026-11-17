@@ -359,7 +359,6 @@ impl Connection {
                 match self.outgoing.Load(&muxID) {
                     None => {
                         resp(true);
-                        return;
                     }
                     Some(mid) => {
                         let st = mid.respMu.lock();

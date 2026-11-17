@@ -21,11 +21,11 @@ impl apiConfig {
             };
         }
 
-        return replicationPoolOpts {
+        replicationPoolOpts {
             Priority: t.replicationPriority.clone(),
             MaxWorkers: t.replicationMaxWorkers as i32,
             MaxLWorkers: t.replicationMaxLWorkers as i32,
-        };
+        }
     }
 
     pub fn getTransitionWorkers(&self) -> isize {
@@ -35,13 +35,13 @@ impl apiConfig {
             return (std::thread::available_parallelism().map_or(1, |n| n.get()) / 2) as isize;
         }
 
-        return t.transitionWorkers as isize;
+        t.transitionWorkers as isize
     }
 
     pub fn isSyncEventsEnabled(&self) -> bool {
         let t = self.mu.read();
 
-        return t.syncEvents;
+        t.syncEvents
     }
 
     pub fn getObjectMaxVersions(&self) -> i64 {
@@ -52,6 +52,6 @@ impl apiConfig {
             return i64::MAX;
         }
 
-        return t.objectMaxVersions;
+        t.objectMaxVersions
     }
 }

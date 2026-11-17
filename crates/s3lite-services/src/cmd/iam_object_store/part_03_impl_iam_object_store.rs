@@ -28,7 +28,7 @@ impl IAMObjectStore {
         if !iamOS.index.mappingAllowed(&getMappedPolicyPath(name, userType, isGroup), &p) {
             return (MappedPolicy::default(), Err(anyhow::Error::new(IamError::NoSuchPolicy)));
         }
-        return (p, Ok(()));
+        (p, Ok(()))
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
@@ -44,7 +44,7 @@ impl IAMObjectStore {
                     return (index, userMP, Some(err.context(format!("unable to load the user policy map `{}`", userName))));
                 }
             }
-            return (index, userMP, None);
+            (index, userMP, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
         for (index, userMP, err) in results {
@@ -55,7 +55,7 @@ impl IAMObjectStore {
         }
 
         let err = errors::Join(errs);
-        return (mappedPolicies, match err { Some(e) => Err(e), None => Ok(()) });
+        (mappedPolicies, match err { Some(e) => Err(e), None => Ok(()) })
     }
 
     pub async fn loadMappedPolicy(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
@@ -63,7 +63,7 @@ impl IAMObjectStore {
         let (p, err) = iamOS.loadMappedPolicyInternal(ctx, name, userType, isGroup).await;
         err?;
         m.insert(name.to_string(), p);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
@@ -96,7 +96,7 @@ impl IAMObjectStore {
                 }
             }
         }
-        return Ok(());
+        Ok(())
     }
 }
 
@@ -119,7 +119,7 @@ pub fn findSecondIndex(s: &str, substr: &str) -> isize {
         None => return -1,
         Some(s2) => s2,
     };
-    return (first + second + 1) as isize;
+    (first + second + 1) as isize
 }
 
 // splitPath splits a path into a top-level directory and a child item. The
@@ -136,7 +136,7 @@ pub fn splitPath(s: &str, secondIndex: bool) -> (String, String) {
     }
     // Include the trailing slash in the parent directory.
     let i = i as usize;
-    return (s[..i + 1].to_string(), s[i + 1..].to_string());
+    (s[..i + 1].to_string(), s[i + 1..].to_string())
 }
 
 pub const maxIAMLoadOpTime: Duration = Duration::from_secs(5);

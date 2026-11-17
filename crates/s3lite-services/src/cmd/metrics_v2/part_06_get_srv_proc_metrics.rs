@@ -163,7 +163,7 @@ pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
                     ..Default::default()
                 });
         }
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -180,7 +180,7 @@ pub fn getGoMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
             Value: tokio::runtime::Handle::try_current().map_or(1, |h| h.metrics().num_alive_tasks() + 1) as f64,
             ..Default::default()
         });
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -235,8 +235,8 @@ pub fn getBucketTTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
         ..Default::default()
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
-        return getHistogramMetrics(&bucketHTTPRequestsDuration,
-            getBucketTTFBDistributionMD(), true, true);
+        getHistogramMetrics(&bucketHTTPRequestsDuration,
+            getBucketTTFBDistributionMD(), true, true)
     });
     Arc::new(mg)
 }
@@ -247,8 +247,8 @@ pub fn getS3TTFBMetric(app: &'static AppState) -> Arc<MetricsGroupV2> {
         ..Default::default()
     };
     mg.RegisterRead(app, move |ctx: Ctx| async move {
-        return getHistogramMetrics(&httpRequestsDuration,
-            getS3TTFBDistributionMD(), true, true);
+        getHistogramMetrics(&httpRequestsDuration,
+            getS3TTFBDistributionMD(), true, true)
     });
     Arc::new(mg)
 }

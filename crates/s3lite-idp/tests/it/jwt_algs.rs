@@ -102,7 +102,7 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     for alg in ["ES256", "ES3256"] {
         let m = jwt::GetSigningMethod(alg).unwrap();
         let tok = jwt::NewWithClaims(&*m, &claims).SignedString(Box::new(jwt::EcdsaPrivateKey::P256(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
-        let mut p = jwt::Parser::default();
+        let p = jwt::Parser::default();
         let mut c = jwt::MapClaims::new();
         p.ParseWithClaims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
         // a P-256 signature does not verify as ES384 (signature length)
@@ -117,7 +117,7 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     for alg in ["ES384", "ES3384"] {
         let m = jwt::GetSigningMethod(alg).unwrap();
         let tok = jwt::NewWithClaims(&*m, &claims).SignedString(Box::new(jwt::EcdsaPrivateKey::P384(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
-        let mut p = jwt::Parser::default();
+        let p = jwt::Parser::default();
         let mut c = jwt::MapClaims::new();
         p.ParseWithClaims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
     }
@@ -129,7 +129,7 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     for alg in ["ES512", "ES3512"] {
         let m = jwt::GetSigningMethod(alg).unwrap();
         let tok = jwt::NewWithClaims(&*m, &claims).SignedString(Box::new(jwt::EcdsaPrivateKey::P521(sk.clone())) as Box<dyn std::any::Any + Send + Sync>).unwrap();
-        let mut p = jwt::Parser::default();
+        let p = jwt::Parser::default();
         let mut c = jwt::MapClaims::new();
         p.ParseWithClaims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
     }
@@ -139,7 +139,7 @@ fn sign_and_verify_roundtrip_ecdsa_eddsa_sha3() {
     let m = jwt::GetSigningMethod("EdDSA").unwrap();
     let tok = jwt::NewWithClaims(&*m, &claims).SignedString(Box::new(sk.clone()) as Box<dyn std::any::Any + Send + Sync>).unwrap();
     let pubk = jwt::PublicKey::Ed25519(sk.verifying_key().to_bytes().to_vec());
-    let mut p = jwt::Parser::default();
+    let p = jwt::Parser::default();
     let mut c = jwt::MapClaims::new();
     p.ParseWithClaims(&tok, &mut c, |_t: &jwt::Token| Ok(pubk.clone())).unwrap();
 }

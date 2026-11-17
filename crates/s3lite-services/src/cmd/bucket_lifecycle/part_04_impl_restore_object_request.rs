@@ -91,12 +91,12 @@ pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Reques
             }));
         }
     }
-    return Ok(ObjectOptions {
+    Ok(ObjectOptions {
         Versioned: versioned,
         VersionSuspended: versionSuspended,
         VersionID: vid,
         ..Default::default()
-    });
+    })
 }
 
 // set ObjectOptions for PUT call to restore temporary copy of transitioned data.
@@ -140,7 +140,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
     let restoreExpiry = lifecycle::ExpectedExpiryTime(Timestamp::now(), rreq.Days as isize);
     meta.insert(xhttp::AmzRestore.to_string(), completedRestoreObj(restoreExpiry).String());
     meta.remove(restoreAttemptKey);
-    return ObjectOptions {
+    ObjectOptions {
         Versioned: opts.Versioned,
         VersionSuspended: opts.VersionSuspended,
         UserDefined: meta,
@@ -148,7 +148,7 @@ pub fn putRestoreOpts(rreq: &RestoreObjectRequest, objInfo: &ObjectInfo, opts: &
         MTime: objInfo.ModTime,
         Expires: objInfo.Expires,
         ..Default::default()
-    };
+    }
 }
 
 // restoredCopyExpires reports whether the restored copy of oi, as read now,
@@ -164,8 +164,8 @@ pub async fn restoredCopyExpires(ctx: &Ctx, lc: &lifecycle::Lifecycle, lr: lock:
         Err(_) => return false,
     };
     let (expiry, completed) = status.Expiry();
-    return completed && !expiry.is_zero() && UTCNow().is_after(expiry) &&
-        oi.TransitionedObject.Status == lifecycle::TransitionComplete && !oi.RestoreOngoing;
+    completed && !expiry.is_zero() && UTCNow().is_after(expiry) &&
+        oi.TransitionedObject.Status == lifecycle::TransitionComplete && !oi.RestoreOngoing
 }
 
 // Restore request header failures.

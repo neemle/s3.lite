@@ -29,7 +29,7 @@ fn register_single(m: &Manager) {
 
 // handlerTest: echo with the initial payload as prefix. handlerTest2: fail on the first request.
 fn register_streams(m: &Manager) {
-    let h: StreamHandlerFn = Arc::new(|ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+    let h: StreamHandlerFn = Arc::new(|_ctx: Ctx, payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
         Box::pin(async move {
             let mut request = request.expect("input stream");
             while let Some(r) = request.recv().await {
@@ -157,7 +157,7 @@ async fn caller_name_is_the_remote_host() {
     let seen: Arc<parking_lot::Mutex<Option<String>>> = Arc::new(parking_lot::Mutex::new(None));
     let h: StreamHandlerFn = {
         let seen = seen.clone();
-        Arc::new(move |ctx: Ctx, _payload: Vec<u8>, request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
+        Arc::new(move |ctx: Ctx, _payload: Vec<u8>, _request: Option<mpsc::Receiver<Vec<u8>>>, resp: mpsc::Sender<Vec<u8>>| -> BoxFuture<'static, Option<RemoteErr>> {
             let seen = seen.clone();
             Box::pin(async move {
                 *seen.lock() = GetCaller(&ctx).map(|c| c.Name.clone());

@@ -1284,7 +1284,7 @@ pub async fn proxyRequestByToken(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseW
     if nodeIndex >= 0 {
         (proxied, success) = proxyRequestByNodeIndex(pc, w, r, nodeIndex, returnErr).await;
     }
-    return (subToken, proxied, success);
+    (subToken, proxied, success)
 }
 
 pub fn parseRequestToken(token: &str) -> (String, i32) {
@@ -1300,7 +1300,7 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
         Err(_) => return (token.to_string(), -1),
     };
     let subToken = token[..i].to_string();
-    return (subToken, nodeIndex as i32);
+    (subToken, nodeIndex as i32)
 }
 
 

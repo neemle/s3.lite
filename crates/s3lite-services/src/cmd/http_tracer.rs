@@ -22,7 +22,7 @@ pub fn redactLDAPPwd(s: &str) -> String {
             return parts[1].to_string() + "LDAPPassword=*REDACTED*" + parts[3];
         }
     }
-    return s.to_string();
+    s.to_string()
 }
 
 // getOpName sanitizes the operation name for mc
@@ -41,7 +41,7 @@ pub fn getOpName(name: &str) -> String {
     op = op.replacen("LivenessCheckHandler", "health.Liveness", 1);
     op = op.replacen("ReadinessCheckHandler", "health.Readiness", 1);
     op = op.replacen("-fm", "", 1);
-    return op;
+    op
 }
 
 // getTraceCtxt - ctx.Value(mcontext.ContextTraceKey).(*mcontext.TraceCtxt)
@@ -53,7 +53,7 @@ pub fn getTraceCtxt(ctx: &Ctx) -> Option<Arc<mcontext::TraceCtxt>> {
 // otherwise, generate a trace event with request information but no response.
 pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::Handler {
     let tele: &'static TeleState = &app.tele;
-    return http::HandlerFunc::new(move |w: http::ResponseWriterHandle, mut r: http::Request| {
+    http::HandlerFunc::new(move |w: http::ResponseWriterHandle, mut r: http::Request| {
         let h = h.clone();
         async move {
             // Setup a http request response recorder - this is needed for
@@ -175,11 +175,11 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
 
             tele.trace.Publish(t);
         }
-    });
+    })
 }
 
 pub fn httpTrace(f: http::HandlerFunc, logBody: bool) -> http::HandlerFunc {
-    return http::HandlerFunc::from_async(move |w: &mut dyn http::ResponseWriter, r: &mut http::Request| {
+    http::HandlerFunc::from_async(move |w: &mut dyn http::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
         Box::pin(async move {
             let tc = getTraceCtxt(&r.Context());
@@ -201,13 +201,13 @@ pub fn httpTrace(f: http::HandlerFunc, logBody: bool) -> http::HandlerFunc {
 
             f.ServeHTTP(w, r).await;
         })
-    });
+    })
 }
 
 pub fn httpTraceAll(f: http::HandlerFunc) -> http::HandlerFunc {
-    return httpTrace(f, true);
+    httpTrace(f, true)
 }
 
 pub fn httpTraceHdrs(f: http::HandlerFunc) -> http::HandlerFunc {
-    return httpTrace(f, false);
+    httpTrace(f, false)
 }

@@ -250,7 +250,7 @@ pub fn readXLMetaNoData(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>>
             match minor {
                 0 => {
                     readMore(&mut buf, r, hasFull, size, size)?;
-                    return Ok(buf);
+                    Ok(buf)
                 }
                 1 | 2 | 3 => {
                     let (sz, tmp2) = match msgp::ReadBytesHeader(&buf[tmp_off..]) {
@@ -286,15 +286,15 @@ pub fn readXLMetaNoData(r: &mut dyn std::io::Read, size: i64) -> Result<Vec<u8>>
                     want += (tmp.len() - after.len()) as i64;
 
                     buf.truncate(want as usize);
-                    return Ok(buf);
+                    Ok(buf)
                 }
                 _ => {
-                    return Err(anyhow!("unknown minor metadata version"));
+                    Err(anyhow!("unknown minor metadata version"))
                 }
             }
         }
         _ => {
-            return Err(anyhow!("unknown major metadata version"));
+            Err(anyhow!("unknown major metadata version"))
         }
     }
 }

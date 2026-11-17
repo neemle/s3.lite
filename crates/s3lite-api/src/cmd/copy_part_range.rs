@@ -11,15 +11,12 @@ use s3lite_ctx::Ctx;
 pub fn writeCopyPartErr(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, err: &Error, url: &url::URL) {
     if s3lite_errkit::has(err, &RequestError::InvalidRange) {
         writeErrorResponse(ctx, w, errorCodes.ToAPIErr(ErrInvalidCopyPartRange), url);
-        return;
     } else if s3lite_errkit::has(err, &RequestError::InvalidRangeSource) {
         writeErrorResponse(ctx, w, errorCodes.ToAPIErr(ErrInvalidCopyPartRangeSource), url);
-        return;
     } else {
         let mut apiErr = errorCodes.ToAPIErr(ErrInvalidCopyPartRangeSource);
         apiErr.Description = err.to_string();
         writeErrorResponse(ctx, w, apiErr, url);
-        return;
     }
 }
 

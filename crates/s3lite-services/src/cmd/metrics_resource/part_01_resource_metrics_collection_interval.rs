@@ -145,7 +145,7 @@ pub fn getResourceKey(name: &MetricName, labels: &HashMap<String, String>) -> St
         sfx += v;
     }
 
-    return name.to_string() + "_" + &sfx;
+    name.to_string() + "_" + &sfx
 }
 
 pub fn updateResourceMetrics(tele: &TeleState, (subSys, name): (MetricSubsystem, MetricName), val: f64, labels: &HashMap<String, String>, isCumulative: bool) {

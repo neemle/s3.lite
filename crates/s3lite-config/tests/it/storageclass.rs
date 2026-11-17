@@ -1,7 +1,6 @@
 //! `storageclass`: parity parsing and validation, the lookup, inline blocks, the log hook.
 use crate::common::{clean, env_with, kvs};
 use s3lite_config::internal::config::{self, storageclass as sc, KVS};
-use s3lite_testkit::catch_panic;
 
 fn with(pairs: &[(&str, &str)]) -> KVS {
     let mut k = sc::DefaultKVS.clone();

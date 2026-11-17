@@ -46,7 +46,7 @@ impl PolicySys {
     pub async fn IsAllowed(&self, args: policy::BucketPolicyArgs) -> bool {
         match self.Get(&args.BucketName).await {
             Ok(p) => {
-                return p.IsAllowed(&args);
+                p.IsAllowed(&args)
             }
             Err(err) => {
                 // Log unhandled errors.

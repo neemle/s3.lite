@@ -7,7 +7,7 @@ use crate::tls;
 use s3lite_ldap::pkg::go_ldap as g;
 use s3lite_ldap::pkg::ldap::{self, dns_srv, Config, TlsConfig, Validation};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 const GROUP_FILTER: &str = "(&(objectClass=groupOfNames)(member=%d))";
@@ -83,7 +83,7 @@ fn connect_plain_and_address_forms() {
 
 #[test]
 fn connect_without_a_port_uses_636() {
-    let mut c = Config { Enabled: true, ServerAddr: "127.0.0.1".into(), ServerInsecure: true, ..Default::default() };
+    let c = Config { Enabled: true, ServerAddr: "127.0.0.1".into(), ServerInsecure: true, ..Default::default() };
     match Server::dir_on(636, testdir::standard()) {
         Some(srv) => {
             let mut conn = c.Connect().expect("the default port is 636");

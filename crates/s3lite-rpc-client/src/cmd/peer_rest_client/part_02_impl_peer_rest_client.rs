@@ -29,7 +29,7 @@ impl peerRESTClient {
 
         let respBody = self.restClient.Call(&ctx.to_token(), method, &values, body, length).await;
         match respBody {
-            Ok(b) => return Ok(b),
+            Ok(b) => Ok(b),
             Err(err) => {
                 if xnet::IsNetworkOrHostDown(&err, true) {
                     return Err(anyhow::Error::new(PeerReachError::PeerNotReachable));

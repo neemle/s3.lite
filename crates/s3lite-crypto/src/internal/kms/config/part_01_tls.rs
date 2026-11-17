@@ -203,7 +203,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
             }),
         })?;
 
-        return Ok(Box::new(KMS {
+        Ok(Box::new(KMS {
             Type: MinKMS,
             DefaultKey: env::Get(EnvKMSDefaultKey, ""),
             conn: Box::new(kmsConn {
@@ -217,7 +217,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
             reqFail: AtomicU64::new(0),
             latencyBuckets: defaultLatencyBuckets.clone(),
             latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
-        }));
+        }))
     } else if lookup(EnvKESEndpoint) {
         let rawEndpoint = env::Get(EnvKESEndpoint, "");
         if rawEndpoint == "" {
@@ -323,7 +323,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
             });
         }
 
-        return Ok(Box::new(KMS {
+        Ok(Box::new(KMS {
             Type: MinKES,
             DefaultKey: env::Get(EnvKESDefaultKey, ""),
             conn: Box::new(kesConn {
@@ -335,7 +335,7 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
             reqFail: AtomicU64::new(0),
             latencyBuckets: defaultLatencyBuckets.clone(),
             latency: (0..defaultLatencyBuckets.len()).map(|_| AtomicU64::new(0)).collect(),
-        }));
+        }))
     } else {
         let s: String;
         if lookup(EnvKMSSecretKeyFile) {
@@ -356,6 +356,6 @@ pub async fn Connect(ctx: CancellationToken, opts: Option<&ConnectionOptions>) -
         } else {
             s = env::Get(EnvKMSSecretKey, "");
         }
-        return ParseSecretKey(&s);
+        ParseSecretKey(&s)
     }
 }

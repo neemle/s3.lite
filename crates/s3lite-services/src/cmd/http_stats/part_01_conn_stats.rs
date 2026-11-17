@@ -34,12 +34,12 @@ impl connStats {
 
     // Return internode total input bytes
     pub fn getInternodeInputBytes(&self) -> u64 {
-        return self.internodeInputBytes.load(Ordering::SeqCst);
+        self.internodeInputBytes.load(Ordering::SeqCst)
     }
 
     // Return total output bytes
     pub fn getInternodeOutputBytes(&self) -> u64 {
-        return self.internodeOutputBytes.load(Ordering::SeqCst);
+        self.internodeOutputBytes.load(Ordering::SeqCst)
     }
 
     // Increase S3 total input bytes
@@ -54,29 +54,29 @@ impl connStats {
 
     // Return S3 total input bytes
     pub fn getS3InputBytes(&self) -> u64 {
-        return self.s3InputBytes.load(Ordering::SeqCst);
+        self.s3InputBytes.load(Ordering::SeqCst)
     }
 
     // Return S3 total output bytes
     pub fn getS3OutputBytes(&self) -> u64 {
-        return self.s3OutputBytes.load(Ordering::SeqCst);
+        self.s3OutputBytes.load(Ordering::SeqCst)
     }
 
     // Return connection stats (total input/output bytes and total s3 input/output bytes)
     pub fn toServerConnStats(&self) -> serverConnStats {
-        return serverConnStats {
+        serverConnStats {
             internodeInputBytes: self.getInternodeInputBytes(), // Traffic internode received
             internodeOutputBytes: self.getInternodeOutputBytes(), // Traffic internode sent
             s3InputBytes: self.getS3InputBytes(), // Traffic S3 received
             s3OutputBytes: self.getS3OutputBytes(), // Traffic S3 sent
             ..Default::default()
-        };
+        }
     }
 }
 
 // Prepare new ConnStats structure
 pub fn newConnStats() -> Arc<connStats> {
-    return Arc::new(connStats::default());
+    Arc::new(connStats::default())
 }
 
 #[derive(Debug, Clone, Default)]
@@ -101,9 +101,9 @@ pub struct bucketHTTPStats {
 }
 
 pub fn newBucketHTTPStats() -> Arc<bucketHTTPStats> {
-    return Arc::new(bucketHTTPStats {
+    Arc::new(bucketHTTPStats {
         httpStats: PLRwLock::new(HashMap::new()),
-    });
+    })
 }
 
 impl bucketHTTPStats {
@@ -171,13 +171,13 @@ impl bucketHTTPStats {
             return val.clone();
         }
 
-        return bucketHTTPAPIStats {
+        bucketHTTPAPIStats {
             currentS3Requests: Arc::new(HTTPAPIStats::default()),
             totalS3Requests: Arc::new(HTTPAPIStats::default()),
             totalS3Canceled: Arc::new(HTTPAPIStats::default()),
             totalS34xxErrors: Arc::new(HTTPAPIStats::default()),
             totalS35xxErrors: Arc::new(HTTPAPIStats::default()),
-        };
+        }
     }
 }
 
@@ -187,9 +187,9 @@ pub struct bucketConnStats {
 }
 
 pub fn newBucketConnStats() -> Arc<bucketConnStats> {
-    return Arc::new(bucketConnStats {
+    Arc::new(bucketConnStats {
         stats: PLRwLock::new(HashMap::new()),
-    });
+    })
 }
 
 #[derive(Debug, Clone, Default)]
@@ -246,7 +246,7 @@ impl bucketConnStats {
                 Out: v.s3OutputBytes,
             });
         }
-        return Some(bucketStats);
+        Some(bucketStats)
     }
 
     // Return S3 total input/output bytes for each
@@ -267,7 +267,7 @@ impl bucketConnStats {
             }
         }
 
-        return Some(bucketStats);
+        Some(bucketStats)
     }
 
     // delete metrics once bucket is deleted.
@@ -315,7 +315,7 @@ impl HTTPAPIStats {
             return *val;
         }
 
-        return 0;
+        0
     }
 
     // Load returns the recorded stats.
@@ -332,7 +332,7 @@ impl HTTPAPIStats {
             }
             apiStats.insert(k, *v);
         }
-        return apiStats;
+        apiStats
     }
 }
 

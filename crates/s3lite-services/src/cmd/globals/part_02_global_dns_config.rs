@@ -47,8 +47,8 @@ pub static standardExcludeCompressContentTypes: LazyLock<Vec<String>> = LazyLock
 pub fn globalDeploymentID() -> String {
     let ptr = app().rt.deployment_id_ptr.load_full();
     match ptr {
-        None => return String::new(),
-        Some(p) => return (*p).clone(),
+        None => String::new(),
+        Some(p) => (*p).clone(),
     }
 }
 

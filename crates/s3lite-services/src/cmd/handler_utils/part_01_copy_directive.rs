@@ -43,14 +43,14 @@ pub fn parseLocationConstraint(cfg: &ConfigState, r: &mut http::Request) -> (Str
         return (location, ErrInvalidRegion);
     }
 
-    return (location, ErrNone);
+    (location, ErrNone)
 }
 
 // Validates input location is same as configured region
 // of s3.lite server.
 pub fn isValidLocation(cfg: &ConfigState, location: &str) -> bool {
     let region = cfg.site.read().Region();
-    return region == "" || region == location;
+    region == "" || region == location
 }
 
 // Supported headers that needs to be extracted.
@@ -101,19 +101,19 @@ pub static replicationToInternalHeaders: LazyLock<HashMap<String, String>> = Laz
 // isDirectiveValid - check if tagging-directive is valid.
 pub fn isDirectiveValid(v: &str) -> bool {
     // Check if set metadata-directive is valid.
-    return isDirectiveCopy(v) || isDirectiveReplace(v);
+    isDirectiveCopy(v) || isDirectiveReplace(v)
 }
 
 // Check if the directive COPY is requested.
 pub fn isDirectiveCopy(value: &str) -> bool {
     // By default if directive is not set we
     // treat it as 'COPY' this function returns true.
-    return value == copyDirective || value == "";
+    value == copyDirective || value == ""
 }
 
 // Check if the directive REPLACE is requested.
 pub fn isDirectiveReplace(value: &str) -> bool {
-    return value == replaceDirective;
+    value == replaceDirective
 }
 
 // userMetadataKeyPrefixes contains the prefixes of used-defined metadata keys.
@@ -137,7 +137,7 @@ pub fn extractMetadataFromReq(ctx: &Ctx, r: &mut http::Request) -> Result<HashMa
             metadata.insert(name.to_string(), value);
         }
     }
-    return Ok(metadata);
+    Ok(metadata)
 }
 
 // getRequestHeaderOrQueryValue returns the effective value of a request field.
@@ -150,7 +150,7 @@ pub fn getRequestHeaderOrQueryValue(r: &http::Request, name: &str) -> (String, b
     if let (Some(values), true) = getRequestValues(&http::Header::from(&r.Form), name, &name.to_lowercase()) {
         return (values.join(","), true);
     }
-    return (String::new(), false);
+    (String::new(), false)
 }
 
 pub fn getRequestValues(values: &http::Header, name: &str, preferred: &str) -> (Option<Vec<String>>, bool) {
@@ -179,7 +179,7 @@ pub fn getRequestValues(values: &http::Header, name: &str, preferred: &str) -> (
     if matched != "" {
         return (values.get(&matched).cloned(), true);
     }
-    return (None, false);
+    (None, false)
 }
 
 pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&textproto::MIMEHeader]) -> Result<HashMap<String, String>> {
@@ -222,7 +222,7 @@ pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&textproto::MIMEHeader]) -> Res
     }
 
     // Success.
-    return Ok(metadata);
+    Ok(metadata)
 }
 
 // extractMetadata extracts metadata from map values.
@@ -263,7 +263,7 @@ pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: 
             }
         }
     }
-    return Ok(());
+    Ok(())
 }
 
 // extractReplicationMetadataFromMime restores replication-only metadata after the
@@ -291,7 +291,7 @@ pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEH
             m.insert(internalHeader.clone(), value.join(","));
         }
     }
-    return Ok(());
+    Ok(())
 }
 
 // Returns access credentials in the request Authorization header.
@@ -301,7 +301,7 @@ pub async fn getReqAccessCred(r: &http::Request, region: &str) -> auth::Credenti
         let (c, _, _) = getReqAccessKeyV2(r).await;
         cred = c;
     }
-    return cred;
+    cred
 }
 
 // Extract request params to be sent with event notification.
@@ -330,17 +330,17 @@ pub async fn extractReqParams(r: &http::Request) -> HashMap<String, String> {
     if isTrustedReplication(&r.Context()) {
         m.insert(xhttp::SrvSourceReplicationRequest.to_string(), String::new());
     }
-    return m;
+    m
 }
 
 // Extract response elements to be sent with event notification.
 pub fn extractRespElements(w: &mut dyn xhttp::ResponseWriter) -> HashMap<String, String> {
-    return HashMap::from([
+    HashMap::from([
         ("requestId".to_string(), w.Header().Get(xhttp::AmzRequestID)),
         ("nodeId".to_string(), w.Header().Get(xhttp::AmzRequestHostID)),
         ("content-length".to_string(), w.Header().Get(xhttp::ContentLength)),
         // Add more fields here.
-    ]);
+    ])
 }
 
 // Trims away `aws-chunked` from the content-encoding header if present.
@@ -357,12 +357,12 @@ pub fn trimAwsChunkedContentEncoding(contentEnc: &str) -> String {
             newEncs.push(enc.to_string());
         }
     }
-    return newEncs.join(",");
+    newEncs.join(",")
 }
 
 pub fn collectInternodeStats(tele: &'static TeleState, f: http::HandlerFunc) -> http::HandlerFunc {
     // TODO(port): http.HandlerFunc closure shape assumed: Fn(&mut dyn xhttp::ResponseWriter, &mut http::Request) -> BoxFuture<()>
-    return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
+    http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
         Box::pin(async move {
             f.ServeHTTP(&mut *w as &mut dyn xhttp::ResponseWriter, &mut *r).await;
@@ -376,5 +376,5 @@ pub fn collectInternodeStats(tele: &'static TeleState, f: http::HandlerFunc) -> 
             tele.conn_stats.incInternodeInputBytes(tc.RequestRecorder.as_ref().unwrap().Size() as i64);
             tele.conn_stats.incInternodeOutputBytes(tc.ResponseRecorder.as_ref().unwrap().Size() as i64);
         })
-    });
+    })
 }

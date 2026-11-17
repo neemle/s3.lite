@@ -360,7 +360,6 @@ impl ReplicateObjectInfoAll for ReplicateObjectInfo {
                     }
                 }
             }
-            return;
         }.await;
 
         // deferred funcs (LIFO): cancel(), rinfo finalizer, gr.Close()

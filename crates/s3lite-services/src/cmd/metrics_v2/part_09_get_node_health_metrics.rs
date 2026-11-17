@@ -42,7 +42,7 @@ pub fn getNodeHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> A
             Value: nodesDown as f64,
             ..Default::default()
         });
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -76,7 +76,7 @@ pub fn getSrvHealingMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> A
         metrics.extend(getObjectsScanned(&bgSeq));
         metrics.extend(getHealedItems(&bgSeq));
         metrics.extend(getFailedItems(&bgSeq));
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -92,7 +92,7 @@ pub fn getFailedItems(seq: &healSequence) -> Vec<MetricV2> {
             ..Default::default()
         });
     }
-    return m;
+    m
 }
 
 pub fn getHealedItems(seq: &healSequence) -> Vec<MetricV2> {
@@ -106,7 +106,7 @@ pub fn getHealedItems(seq: &healSequence) -> Vec<MetricV2> {
             ..Default::default()
         });
     }
-    return m;
+    m
 }
 
 pub fn getObjectsScanned(seq: &healSequence) -> Vec<MetricV2> {
@@ -120,7 +120,7 @@ pub fn getObjectsScanned(seq: &healSequence) -> Vec<MetricV2> {
             ..Default::default()
         });
     }
-    return m;
+    m
 }
 
 pub fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<MetricsGroupV2> {
@@ -170,7 +170,7 @@ pub fn getDistLockMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc
             Value: st.Reads as f64,
             ..Default::default()
         });
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -362,7 +362,7 @@ pub fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
                 ..Default::default()
             });
         }
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }

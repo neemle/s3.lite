@@ -148,7 +148,7 @@ pub async fn expireTransitionedObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<
         ..Default::default()
     });
 
-    return Ok(());
+    Ok(())
 }
 
 // generate an object name for transitioned object
@@ -157,7 +157,7 @@ pub fn genTransitionObjName(bucket: &str) -> Result<String> {
     let us = u.to_string();
     let hash = xxh3_64(pathJoin(&[&globalDeploymentID(), bucket]).as_bytes());
     let obj = format!("{}/{}/{}/{}", format!("{:x}", hash), &us[0..2], &us[2..4], us);
-    return Ok(obj);
+    Ok(obj)
 }
 
 // transition object to target specified by the transition ARN. When an object is transitioned to another
@@ -185,7 +185,7 @@ pub async fn transitionObject(app: &AppState, ctx: &Ctx, objectAPI: Arc<dyn Obje
     if err.is_ok() {
         timeILM(1);
     }
-    return err;
+    err
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -205,7 +205,7 @@ pub(super) fn is_zero_i64(v: &i64) -> bool { *v == 0 }
 impl auditTierOp {
     pub fn String(&self) -> String {
         // flattening the auditTierOp{} for audit
-        return format!("tier:{},respNS:{},tx:{},err:{}", self.Tier, self.TimeToResponseNS, self.OutputBytes, self.Error);
+        format!("tier:{},respNS:{},tx:{},err:{}", self.Tier, self.TimeToResponseNS, self.OutputBytes, self.Error)
     }
 }
 
@@ -213,7 +213,7 @@ pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes
     let startTime = Timestamp::now();
     let ctx = ctx.clone();
     let tier = tier.to_string();
-    return Box::new(move |err: Option<&Error>| {
+    Box::new(move |err: Option<&Error>| {
         // Record only when audit targets configured.
         if logger::AuditTargets().len() == 0 {
             return;
@@ -236,7 +236,7 @@ pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes
         }
 
         logger::GetReqInfo(&ctx).unwrap().AppendTags("tierStats", &op.String());
-    });
+    })
 }
 
 // getTransitionedObjectReader returns a reader from the transitioned tier.

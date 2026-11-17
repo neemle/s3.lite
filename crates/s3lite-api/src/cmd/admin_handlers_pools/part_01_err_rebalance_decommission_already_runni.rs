@@ -94,7 +94,6 @@ impl adminAPIHandlers {
         if decomEp0.is_none() || !proxyDecommissionRequest(&self.app.rt, &ctx, decomEp0.as_ref().unwrap(), w, r).await {
             if let Err(err) = z.Decommission(&r.Context(), &poolIndices).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
             }
         }
     }
@@ -146,7 +145,6 @@ impl adminAPIHandlers {
         if !proxyDecommissionRequest(&self.app.rt, &ctx, &decomEp, w, r).await {
             if let Err(err) = pools.DecommissionCancel(&ctx, idx).await {
                 writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-                return;
             }
         }
     }

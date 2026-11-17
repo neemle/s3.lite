@@ -42,7 +42,7 @@ impl dataUsageCache {
         let ver = b[0];
         match ver {
             dataUsageCacheVerV1 => {
-                return Err(anyhow!("cache version deprecated (will autoupdate)"));
+                Err(anyhow!("cache version deprecated (will autoupdate)"))
             }
             dataUsageCacheVerV2 => {
                 // Zstd compressed.
@@ -67,7 +67,7 @@ impl dataUsageCache {
                         },
                     );
                 }
-                return Ok(());
+                Ok(())
             }
             dataUsageCacheVerV3 => {
                 // Zstd compressed.
@@ -90,7 +90,7 @@ impl dataUsageCache {
 
                     d.Cache.insert(k.clone(), due);
                 }
-                return Ok(());
+                Ok(())
             }
             dataUsageCacheVerV4 => {
                 // Zstd compressed.
@@ -113,7 +113,7 @@ impl dataUsageCache {
 
                     d.Cache.insert(k.clone(), due);
                 }
-                return Ok(());
+                Ok(())
             }
             dataUsageCacheVerV5 => {
                 // Zstd compressed.
@@ -136,7 +136,7 @@ impl dataUsageCache {
 
                     d.Cache.insert(k.clone(), due);
                 }
-                return Ok(());
+                Ok(())
             }
             dataUsageCacheVerV6 => {
                 // Zstd compressed.
@@ -159,7 +159,7 @@ impl dataUsageCache {
                     };
                     d.Cache.insert(k.clone(), due);
                 }
-                return Ok(());
+                Ok(())
             }
             dataUsageCacheVerV7 => {
                 // Zstd compressed.
@@ -187,7 +187,7 @@ impl dataUsageCache {
                     );
                 }
 
-                return Ok(());
+                Ok(())
             }
             dataUsageCacheVerCurrent | dataUsageCacheVerV9 => {
                 // Zstd compressed.
@@ -196,10 +196,10 @@ impl dataUsageCache {
                 let mut raw = Vec::new();
                 dec.read_to_end(&mut raw)?;
                 d.UnmarshalMsg(&raw)?;
-                return Ok(());
+                Ok(())
             }
             _ => {
-                return Err(anyhow!("dataUsageCache: unknown version: {}", ver));
+                Err(anyhow!("dataUsageCache: unknown version: {}", ver))
             }
         }
     }

@@ -382,7 +382,7 @@ impl iamCache {
                 members.push(member.clone());
             }
         }
-        return members;
+        members
     }
 
     pub fn effectiveUserGroups(&self, user: &str) -> Vec<String> {
@@ -407,7 +407,7 @@ impl iamCache {
                 groups.push(group);
             }
         }
-        return groups;
+        groups
     }
 
     pub fn addGroupMembers(&self, ctx: &Ctx, mut gi: GroupInfo, members: &[String]) -> (GroupInfo, Result<()>) {
@@ -480,7 +480,7 @@ impl iamCache {
         }
         gi.Members = current.ToSlice();
         gi.Members.sort();
-        return (gi, Ok(()));
+        (gi, Ok(()))
     }
 }
 
@@ -496,7 +496,7 @@ impl iamCache {
                 r.RevokedBefore = u.RevokedBefore.clone();
             }
         }
-        return r;
+        r
     }
 
     // mappingAllowed asks the revision index whether a policy mapping survives the persisted deletions and revocation
@@ -513,7 +513,7 @@ impl iamCache {
     pub fn groupMemberAllowed(&self, member: &str, grantedAt: &Timestamp, groupBoundary: &Timestamp) -> bool {
         let c = self;
         let r = c.userRevocation(member);
-        return !r.Deleted && (r.RevokedBefore.is_zero() || grantedAt.is_after(&r.RevokedBefore)) && (groupBoundary.is_zero() || grantedAt.is_after(groupBoundary));
+        !r.Deleted && (r.RevokedBefore.is_zero() || grantedAt.is_after(&r.RevokedBefore)) && (groupBoundary.is_zero() || grantedAt.is_after(groupBoundary))
     }
 }
 

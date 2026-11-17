@@ -1,11 +1,9 @@
 //! The `ObjectLayer` contract through the blanket forwarding impls (`Arc<T>`, `&T`) and the `GetObject` adapter.
 use crate::common::*;
-use s3lite_gostd::vendor::net_http as http;
 use s3lite_ports::cmd::object_api_interface::{
     BucketOptions, DeleteBucketOptions, GetObject, MakeBucketOptions, ObjectOptions,
 };
-use s3lite_ports::ports::object::{BucketPrefix, ListObjectsArgs, ObjectLayer, ObjectRef};
-use s3lite_types::cmd::ObjectInfo;
+use s3lite_ports::ports::object::{ListObjectsArgs, ObjectLayer, ObjectRef};
 use std::sync::Arc;
 
 /// Drives a fixed sequence of calls through whatever `ObjectLayer` it is given and returns what came back.

@@ -36,7 +36,7 @@ impl IAMObjectStore {
             res.entry(listKey).or_default().push(trimmedItem);
         }
 
-        return Ok(res);
+        Ok(res)
     }
 
     // NOTE(port): errgroup replaced with join_all (see loadUserConcurrent).
@@ -52,7 +52,7 @@ impl IAMObjectStore {
                     return (index, policyDoc, Some(err.context(format!("unable to load the policy doc `{}`", policyName))));
                 }
             }
-            return (index, policyDoc, None);
+            (index, policyDoc, None)
         })).await;
         let mut errs: Vec<Option<Error>> = Vec::new();
         for (index, policyDoc, err) in results {
@@ -63,7 +63,7 @@ impl IAMObjectStore {
         }
 
         let err = errors::Join(errs);
-        return (policyDocs, match err { Some(e) => Err(e), None => Ok(()) });
+        (policyDocs, match err { Some(e) => Err(e), None => Ok(()) })
     }
 
     // Assumes cache is locked by caller.
@@ -343,7 +343,7 @@ impl IAMObjectStore {
             continue;
         }
 
-        return Ok(());
+        Ok(())
     }
 }
 
@@ -388,5 +388,5 @@ pub fn listIAMConfigItems(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, pathPrefix: &
         }
     });
 
-    return rx;
+    rx
 }

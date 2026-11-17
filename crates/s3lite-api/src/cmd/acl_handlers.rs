@@ -118,7 +118,6 @@ impl objectAPIHandlers {
 
         if aclHeader != "" && aclHeader != "private" {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::new(NotImplemented::default())), &r.URL);
-            return;
         }
     }
 
@@ -176,7 +175,6 @@ impl objectAPIHandlers {
             }
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
-                return;
             }
         }
     }
@@ -244,7 +242,6 @@ impl objectAPIHandlers {
 
         if aclHeader != "" && aclHeader != "private" {
             writeErrorResponse(&ctx, w, toAPIError(&ctx, anyhow::Error::new(NotImplemented::default())), &r.URL);
-            return;
         }
     }
 
@@ -307,7 +304,6 @@ impl objectAPIHandlers {
             }
             Err(err) => {
                 writeErrorResponse(&ctx, w, toAPIError(&ctx, err), &r.URL);
-                return;
             }
         }
     }

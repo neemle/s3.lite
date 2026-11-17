@@ -315,7 +315,6 @@ impl TargetList {
                     // TODO(port): context.Background() dropped; SetReqInfo(ctx, reqInfo)
                     logger::LogOnceIf(&logger::SetReqInfo(&s3lite_kernel::domain::kernel::global_context::GlobalContext, reqInfo), logSubsys, &err, &id.String(), &[]);
                 }
-                return;
             }
         }
     }

@@ -257,7 +257,7 @@ pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
                 ..Default::default()
             });
         }
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -321,7 +321,7 @@ pub fn getClusterTierMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
             return metrics;
         }
 
-        return dui.tierMetrics();
+        dui.tierMetrics()
     });
     Arc::new(mg)
 }

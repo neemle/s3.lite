@@ -4,7 +4,6 @@
 use parking_lot::Mutex;
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::*;
-use s3lite_state::Svc;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;

@@ -53,6 +53,6 @@ pub fn mergeIAMGroupMutation(ctx: &Ctx, previous: &GroupInfo, next: &mut GroupIn
 // A non-nil map is supplied by the versioned peer envelope, including for
 // snapshots. Missing times are unknown, never the snapshot's newer timestamp.
 pub fn withIAMGroupGrants(ctx: &Ctx, grants: HashMap<String, Timestamp>) -> Ctx {
-    return ctx.with_value(iamGroupGrants(grants));
+    ctx.with_value(iamGroupGrants(grants))
 }
 pub use s3lite_ports::cmd::iam_cache::iamGroupGrants;

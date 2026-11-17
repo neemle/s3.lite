@@ -69,7 +69,7 @@ pub fn prepareResourceMetrics(tele: &TeleState, rm: &ResourceMetric, subSys: Met
         });
     }
 
-    return metrics;
+    metrics
 }
 
 pub fn getResourceMetricDescription(subSys: MetricSubsystem, name: MetricName, help: String) -> MetricDescription {
@@ -106,12 +106,12 @@ pub fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
             }
         }
 
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
 
 // metricsResourceHandler is the prometheus handler for resource metrics
 pub fn metricsResourceHandler(tele: &'static TeleState) -> http::Handler {
-    return metricsHTTPHandler(tele, |t| t.resource_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsResource");
+    metricsHTTPHandler(tele, |t| t.resource_collector.read().clone().map(|c| c as Arc<dyn prom::SampleSource>), "handler.MetricsResource")
 }

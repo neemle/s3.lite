@@ -1,7 +1,7 @@
 //! Object read through the Rust erasure primitives of the root crate (not usable from member crates).
 #![allow(dead_code)]
 use super::*;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use s3lite_types::cmd::{xlMetaV2, FileInfo};
 use s3lite_erasure::cmd::NewErasure;

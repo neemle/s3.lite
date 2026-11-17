@@ -203,7 +203,7 @@ pub fn getReplicationNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts)
             downtimeDuration.Value = dwntime.as_secs() as f64;
             ml.push(downtimeDuration);
         }
-        return ml;
+        ml
     });
     Arc::new(mg)
 }
@@ -350,7 +350,7 @@ pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts)
             });
         }
 
-        return ml;
+        ml
     });
     Arc::new(mg)
 }
@@ -372,7 +372,7 @@ pub fn getSrvVersionMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
             VariableLabels: HashMap::from([("version".to_string(), Version.to_string())]),
             ..Default::default()
         });
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }

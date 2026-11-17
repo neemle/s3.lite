@@ -508,7 +508,7 @@ fn site_replication_state_from_go() {
     }
     // what Rust writes must keep every key Go reads back
     let again = serde_json::to_vec(&sd).unwrap();
-    let a: Value = serde_json::from_slice(&raw).unwrap();
+    let _a: Value = serde_json::from_slice(&raw).unwrap();
     let b: Value = serde_json::from_slice(&again).unwrap();
     for k in ["version", "srState"] {
         assert!(b.get(k).is_some(), "{} lost", k);

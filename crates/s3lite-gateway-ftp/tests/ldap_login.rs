@@ -8,7 +8,7 @@ use russh::keys::ssh_key::{private::Ed25519Keypair, PrivateKey};
 use s3lite_auth::auth;
 use russh::keys::PublicKey;
 use s3lite_gateway_ftp::cmd::{authenticateSSHConnection, checkPasswd, FtpUser, NewFTPDriver};
-use s3lite_gateway_ftp::pkg::ssh_server::{LoginKey, SessionCreds};
+use s3lite_gateway_ftp::pkg::ssh_server::LoginKey;
 use unftp_core::storage::StorageBackend;
 use s3lite_gateway_ftp::env::{GatewayCtx, GatewayEnv};
 use s3lite_ldap::pkg::ldap::DNSearchResult;

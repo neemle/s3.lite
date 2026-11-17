@@ -113,7 +113,7 @@ pub async fn initGlobalGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointSer
         SingleRequestTimeout: None,
     })?;
     app.infra.grid.store(Some(g));
-    return Ok(());
+    Ok(())
 }
 
 pub async fn initGlobalLockGrid(app: &'static AppState, ctx: &Ctx, eps: &EndpointServerPools) -> Result<()> {
@@ -142,7 +142,7 @@ pub async fn initGlobalLockGrid(app: &'static AppState, ctx: &Ctx, eps: &Endpoin
         SingleRequestTimeout: None,
     })?;
     app.infra.lock_grid.store(Some(g));
-    return Ok(());
+    Ok(())
 }
 
 // Grid payload codecs of the types that still live in the root crate. The transport (s3lite-grid) owns the

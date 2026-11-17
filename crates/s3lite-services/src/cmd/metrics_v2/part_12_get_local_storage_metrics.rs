@@ -136,7 +136,7 @@ pub fn getLocalStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
             ..Default::default()
         });
 
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -288,7 +288,7 @@ pub fn getClusterHealthMetrics(app: &'static AppState, opts: MetricsGroupOpts) -
             });
         }
 
-        return metrics;
+        metrics
     });
 
     Arc::new(mg)
@@ -371,7 +371,7 @@ pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Ar
                 },
             );
         }
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }

@@ -335,7 +335,7 @@ pub fn registerAPIRouter(app: &'static AppState, router: &mux::Router) {
         // PostPolicy
         router.Methods(&[http::MethodPost]).
             MatcherFunc(|r: &http::Request, _: &mut mux::RouteMatch| -> bool {
-                return isRequestPostPolicySignatureV4(r);
+                isRequestPostPolicySignatureV4(r)
             }).
             HandlerFunc(api.s3APIMiddleware(mv!(api, PostPolicyBucketHandler), &[traceHdrsS3HFlag]));
         // DeleteMultipleObjects

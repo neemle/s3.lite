@@ -26,5 +26,5 @@ pub fn healingMetric_String(i: healingMetric) -> String {
     if i < 0 || idx >= (_healingMetric_index.len() as i64) - 1 {
         return "healingMetric(".to_string() + &i.to_string() + ")";
     }
-    return _healingMetric_name[(_healingMetric_index[idx as usize] as usize)..(_healingMetric_index[(idx + 1) as usize] as usize)].to_string();
+    _healingMetric_name[(_healingMetric_index[idx as usize] as usize)..(_healingMetric_index[(idx + 1) as usize] as usize)].to_string()
 }

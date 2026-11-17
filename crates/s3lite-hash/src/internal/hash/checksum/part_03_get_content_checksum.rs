@@ -129,7 +129,6 @@ pub fn getContentChecksum(h: &crate::vendor::net_http::Header) -> (ChecksumType,
                 }
                 *t |= ChecksumFullObject;
             }
-            return;
         }
     };
     for bt in BaseChecksumTypes.iter().copied() {

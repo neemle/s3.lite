@@ -6,7 +6,7 @@
 //!   * the same value built in Rust must encode to exactly the Go bytes (the encoder is what Go would write).
 //! Maps in the vectors have at most one entry because Go map iteration (and therefore msgp output) is unordered.
 use s3lite_time::Timestamp;
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{TimeZone, Utc};
 use indexmap::IndexMap;
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;

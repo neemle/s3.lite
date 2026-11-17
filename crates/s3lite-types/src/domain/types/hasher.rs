@@ -7,7 +7,7 @@ use crate::internal::hash::sha256;
 
 // getSHA256Hash returns SHA-256 hash in hex encoding of given data.
 pub fn getSHA256Hash(data: &[u8]) -> String {
-    return hex::encode(getSHA256Sum(data));
+    hex::encode(getSHA256Sum(data))
 }
 
 // getSHA256Hash returns SHA-256 sum of given data.
@@ -15,7 +15,7 @@ pub fn getSHA256Sum(data: &[u8]) -> Vec<u8> {
     use sha2::Digest;
     let mut hash = sha256::New();
     hash.update(data);
-    return hash.finalize().to_vec();
+    hash.finalize().to_vec()
 }
 
 // getMD5Sum returns MD5 sum of given data.
@@ -23,10 +23,10 @@ pub fn getMD5Sum(data: &[u8]) -> Vec<u8> {
     use md5::Digest;
     let mut hash = Md5::new();
     hash.update(data);
-    return hash.finalize().to_vec();
+    hash.finalize().to_vec()
 }
 
 // getMD5Hash returns MD5 hash in hex encoding of given data.
 pub fn getMD5Hash(data: &[u8]) -> String {
-    return hex::encode(getMD5Sum(data));
+    hex::encode(getMD5Sum(data))
 }

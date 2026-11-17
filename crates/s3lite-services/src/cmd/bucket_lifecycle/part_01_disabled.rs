@@ -94,7 +94,7 @@ pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &Object
 impl LifecycleSys {
     pub fn trace(&self, oi: ObjectInfo) -> Box<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync> {
         let startTime = Timestamp::now();
-        return Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
+        Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
             let duration = startTime.elapsed();
             if app().tele.trace.NumSubscribers(madmin::TraceILM) > 0 {
                 let mut e = String::new();
@@ -103,7 +103,7 @@ impl LifecycleSys {
                 }
                 app().tele.trace.Publish(ilmTrace(startTime, duration, &oi, event, metadata, &e));
             }
-        });
+        })
     }
 }
 
@@ -127,25 +127,25 @@ impl expiryStats {
     // MissedTasks returns the number of ILM expiry tasks that were missed since
     // there were no available workers.
     pub fn MissedTasks(&self) -> i64 {
-        return self.missedExpiryTasks.load(Ordering::SeqCst);
+        self.missedExpiryTasks.load(Ordering::SeqCst)
     }
 
     // MissedFreeVersTasks returns the number of free version collection tasks that
     // were missed since there were no available workers.
     pub fn MissedFreeVersTasks(&self) -> i64 {
-        return self.missedFreeVersTasks.load(Ordering::SeqCst);
+        self.missedFreeVersTasks.load(Ordering::SeqCst)
     }
 
     // MissedTierJournalTasks returns the number of tasks to remove tiered objects
     // that were missed since there were no available workers.
     pub fn MissedTierJournalTasks(&self) -> i64 {
-        return self.missedTierJournalTasks.load(Ordering::SeqCst);
+        self.missedTierJournalTasks.load(Ordering::SeqCst)
     }
 
     // NumWorkers returns the number of active workers executing one of ILM expiry
     // tasks or free version collection tasks.
     pub fn NumWorkers(&self) -> i32 {
-        return self.workers.load(Ordering::SeqCst);
+        self.workers.load(Ordering::SeqCst)
     }
 }
 
@@ -162,25 +162,25 @@ pub struct freeVersionTask {
 
 impl freeVersionTask {
     pub fn OpHash(&self) -> u64 {
-        return xxh3_64((self.ObjectInfo.TransitionedObject.Tier.clone() + &self.ObjectInfo.TransitionedObject.Name).as_bytes());
+        xxh3_64((self.ObjectInfo.TransitionedObject.Tier.clone() + &self.ObjectInfo.TransitionedObject.Name).as_bytes())
     }
 }
 
 impl noncurrentVersionsTask {
     pub fn OpHash(&self) -> u64 {
-        return xxh3_64((self.bucket.clone() + &self.versions[0].ObjectName).as_bytes());
+        xxh3_64((self.bucket.clone() + &self.versions[0].ObjectName).as_bytes())
     }
 }
 
 impl jentry {
     pub fn OpHash(&self) -> u64 {
-        return xxh3_64((self.Bucket.clone() + &self.Object + &self.TierName + &self.RemoteObject + &self.RemoteVersionID).as_bytes());
+        xxh3_64((self.Bucket.clone() + &self.Object + &self.TierName + &self.RemoteObject + &self.RemoteVersionID).as_bytes())
     }
 }
 
 impl expiryTask {
     pub fn OpHash(&self) -> u64 {
-        return xxh3_64((self.objInfo.Bucket.clone() + &self.objInfo.Name).as_bytes());
+        xxh3_64((self.objInfo.Bucket.clone() + &self.objInfo.Name).as_bytes())
     }
 }
 
@@ -231,7 +231,7 @@ impl expiryState {
         for wrkr in w.unwrap().iter() {
             tasks += wrkr.max_capacity() - wrkr.capacity(); // len(wrkr)
         }
-        return tasks;
+        tasks
     }
 
     // enqueueTierJournalEntry enqueues a tier journal entry referring to a remote
@@ -319,5 +319,5 @@ pub fn newExpiryState(ctx: Ctx, objAPI: Arc<dyn ObjectLayer>, n: i32, app: &'sta
     let workers: Vec<mpsc::Sender<expiryOpMsg>> = Vec::with_capacity(n as usize);
     *es.workers.write() = Some(Arc::new(workers));
     es.ResizeWorkers(n);
-    return es;
+    es
 }

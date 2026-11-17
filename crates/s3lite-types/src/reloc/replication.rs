@@ -218,7 +218,7 @@ impl ReplicationState {
             let cur = replication::StatusType(self.ReplicationStatusInternal.clone());
             if cur == *replication::Pending || cur == *replication::Completed || cur == *replication::Failed || cur == *replication::Replica {
                 // for backward compatibility
-                return replication::StatusType(self.ReplicationStatusInternal.clone());
+                replication::StatusType(self.ReplicationStatusInternal.clone())
             } else {
                 let replStatus = getCompositeReplicationStatus(&self.Targets);
                 // return REPLICA status if replica received timestamp is later than replication timestamp
@@ -229,12 +229,12 @@ impl ReplicationState {
                 if replStatus == *replication::Completed && self.ReplicaTimeStamp > self.ReplicationTimeStamp {
                     return self.ReplicaStatus.clone();
                 }
-                return replStatus.clone();
+                replStatus.clone()
             }
         } else if !self.ReplicaStatus.Empty() {
-            return self.ReplicaStatus.clone();
+            self.ReplicaStatus.clone()
         } else {
-            return st;
+            st
         }
     }
 

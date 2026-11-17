@@ -86,7 +86,7 @@ pub fn cgroupMemLimit() -> u64 {
         // No limit set, or unreasonably high. Ignore
         return 0;
     }
-    return limit;
+    limit
 }
 
 pub fn availableMemory() -> u64 {
@@ -202,19 +202,19 @@ impl apiConfig {
     pub fn odirectEnabled(&self) -> bool {
         let t = self.mu.read();
 
-        return t.enableODirect;
+        t.enableODirect
     }
 
     pub fn shouldGzipObjects(&self) -> bool {
         let t = self.mu.read();
 
-        return t.gzipObjects;
+        t.gzipObjects
     }
 
     pub fn permitRootAccess(&self) -> bool {
         let t = self.mu.read();
 
-        return t.rootAccess;
+        t.rootAccess
     }
 
     pub fn getListQuorum(&self) -> String {
@@ -224,7 +224,7 @@ impl apiConfig {
             return "strict".to_string();
         }
 
-        return t.listQuorum.clone();
+        t.listQuorum.clone()
     }
 
     pub fn getCorsAllowOrigins(&self) -> Vec<String> {
@@ -236,7 +236,7 @@ impl apiConfig {
 
         let mut corsAllowOrigins = vec![String::new(); t.corsAllowOrigins.len()];
         corsAllowOrigins.clone_from_slice(&t.corsAllowOrigins);
-        return corsAllowOrigins;
+        corsAllowOrigins
     }
 
     pub fn getStaleUploadsCleanupInterval(&self) -> Duration {
@@ -247,7 +247,7 @@ impl apiConfig {
         }
 
         // a negative interval is a timer that fires at once, like the zero std duration
-        return t.staleUploadsCleanupInterval.to_std();
+        t.staleUploadsCleanupInterval.to_std()
     }
 
     pub fn getStaleUploadsExpiry(&self) -> Duration {
@@ -258,7 +258,7 @@ impl apiConfig {
         }
 
         // every age is above a negative expiry, as it is above the zero std duration
-        return t.staleUploadsExpiry.to_std();
+        t.staleUploadsExpiry.to_std()
     }
 
     pub fn getDeleteCleanupInterval(&self) -> Duration {
@@ -268,7 +268,7 @@ impl apiConfig {
             return Duration::from_secs(5 * 60); // every 5 minutes
         }
 
-        return t.deleteCleanupInterval.to_std();
+        t.deleteCleanupInterval.to_std()
     }
 
     pub fn getClusterDeadline(&self) -> Duration {
@@ -279,13 +279,13 @@ impl apiConfig {
         }
 
         // a negative deadline is already over
-        return t.clusterDeadline.to_std_deadline();
+        t.clusterDeadline.to_std_deadline()
     }
 
     pub fn getRequestsPoolCapacity(&self) -> isize {
         let t = self.mu.read();
 
-        return t.requestsPool.as_ref().map(|p| p.cap()).unwrap_or(0) as isize;
+        t.requestsPool.as_ref().map(|p| p.cap()).unwrap_or(0) as isize
     }
 
     pub fn getRequestsPool(&self) -> Option<Arc<requestsPool>> {
@@ -295,7 +295,7 @@ impl apiConfig {
             return None;
         }
 
-        return t.requestsPool.clone();
+        t.requestsPool.clone()
     }
 }
 
@@ -303,7 +303,7 @@ impl apiConfig {
 pub fn maxClients(app: &'static AppState, f: http::HandlerFunc) -> http::HandlerFunc {
     let (tele, life): (&'static TeleState, &'static LifeState) = (&app.tele, &app.life);
     // TODO(port): http.HandlerFunc closure shape assumed: Fn(&mut dyn xhttp::ResponseWriter, &mut http::Request) -> BoxFuture<()>
-    return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
+    http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
         Box::pin(async move {
             tele.http_stats.incS3RequestsIncoming();
@@ -376,5 +376,5 @@ pub fn maxClients(app: &'static AppState, f: http::HandlerFunc) -> http::Handler
                 }
             }
         })
-    });
+    })
 }

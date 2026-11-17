@@ -1,5 +1,4 @@
 //! Sentinel errors of the lock REST server (go-src cmd/lock-rest-server-common.go): their texts travel to peers.
-use s3lite_gostd::vendor::errors;
 use s3lite_rpc_proto::cmd::*;
 
 #[test]

@@ -24,7 +24,7 @@ impl ObjectInfo {
         // epoch), an unset RestoreExpires made Lifecycle.eval emit
         // DeleteRestored(Version)Action for every version, whatever the rules said (DOS-83: the scanner emptied
         // buckets that had a lifecycle configuration).
-        return lifecycle::ObjectOpts {
+        lifecycle::ObjectOpts {
             Name: oi.Name.clone(),
             UserTags: oi.UserTags.clone(),
             VersionID: oi.VersionID.clone(),
@@ -41,7 +41,7 @@ impl ObjectInfo {
             VersionPurgeStatus: oi.VersionPurgeStatus.clone(),
             ReplicationStatus: oi.ReplicationStatus.clone(),
             ..Default::default()
-        };
+        }
     }
 }
 
@@ -52,7 +52,7 @@ impl ObjectInfo {
         if self.TransitionedObject.Status != lifecycle::TransitionComplete {
             return false;
         }
-        return !isRestoredObjectOnDisk(&self.UserDefined);
+        !isRestoredObjectOnDisk(&self.UserDefined)
     }
 }
 

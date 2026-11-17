@@ -141,7 +141,6 @@ pub async fn replicateDeleteToTarget(repl: &ReplState, ctx: &Ctx, dobj: &Deleted
                 rinfo.ReplicationStatus = replication::Completed.clone();
             }
         }
-        return;
     }.await;
 
     // deferred func

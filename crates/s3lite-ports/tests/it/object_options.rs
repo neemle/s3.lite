@@ -1,6 +1,5 @@
 //! The option structs of the object layer and the helper logic they carry.
 use s3lite_time::Timestamp;
-use crate::common::*;
 use s3lite_bucket_rules::internal::bucket::replication;
 use s3lite_ports::cmd::engine_vocab::{
     deleteAllMatch, deleteAllResult, deleteAllVersionID, objectLockState, MarkDelete, NoOp, Purge, SRBucketDeleteOp,

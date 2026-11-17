@@ -32,7 +32,7 @@ impl Erasure {
         let r = self.decode_inner(ctx, writer, &mut reader, offset, length, &mut derr).await;
         reader.Done();
         match r {
-            Err(e) => return e,
+            Err(e) => e,
             Ok(bytesWritten) => {
                 if bytesWritten != length {
                     return (bytesWritten, Some(StorageError::LessData.into()));

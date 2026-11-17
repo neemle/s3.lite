@@ -347,7 +347,6 @@ impl storageRESTServer {
         match resp {
             Err(err) => {
                 done.call(Some(err)).await;
-                return;
             }
             Ok(resp) => {
                 done.call(None).await;

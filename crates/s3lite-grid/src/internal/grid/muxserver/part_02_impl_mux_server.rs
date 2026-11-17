@@ -212,7 +212,6 @@ impl muxServer {
         match ob.as_ref() {
             None => {
                 // Closed
-                return;
             }
             Some(tx) => {
                 if tx.try_send(()).is_err() {

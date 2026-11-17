@@ -80,7 +80,7 @@ pub fn getClusterStorageMetrics(app: &'static AppState, opts: MetricsGroupOpts) 
             Value: totalDrives.Sum() as f64,
             ..Default::default()
         });
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -113,11 +113,11 @@ pub fn getKMSNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<
                 }];
             }
         }
-        return vec![MetricV2 {
+        vec![MetricV2 {
             Description: desc,
             Value: Online as f64,
             ..Default::default()
-        }];
+        }]
     });
     Arc::new(mg)
 }
@@ -190,7 +190,7 @@ pub fn getWebhookMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
             });
         }
 
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -242,7 +242,7 @@ pub fn getKMSMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<Metr
             Value: metric.ReqFail as f64,
             ..Default::default()
         });
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }

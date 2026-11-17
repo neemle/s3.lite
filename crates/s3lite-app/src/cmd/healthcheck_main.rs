@@ -77,7 +77,7 @@ impl healthcheckResult {
                 b.push_str(&format!(" {}={}", k, v));
             }
         }
-        return b;
+        b
     }
 }
 
@@ -110,7 +110,7 @@ pub fn healthcheckTarget(rawURL: &str, address: &str, certsDirArg: &str) -> Resu
     if isFile(&s3lite_api::domain::kernel::pathx::join(&[certsDirArg, publicCertFile])) && isFile(&s3lite_api::domain::kernel::pathx::join(&[certsDirArg, privateKeyFile])) {
         scheme = "https";
     }
-    return Ok(format!("{}://{}", scheme, net_JoinHostPort(&host, &port)));
+    Ok(format!("{}://{}", scheme, net_JoinHostPort(&host, &port)))
 }
 
 // net.SplitHostPort
@@ -128,7 +128,7 @@ fn net_SplitHostPort(hostport: &str) -> Result<(String, String)> {
     if host.contains(':') {
         bail!("too many colons in address");
     }
-    return Ok((host.to_string(), hostport[i + 1..].to_string()));
+    Ok((host.to_string(), hostport[i + 1..].to_string()))
 }
 
 // net.JoinHostPort
@@ -136,7 +136,7 @@ fn net_JoinHostPort(host: &str, port: &str) -> String {
     if host.contains(':') {
         return format!("[{}]:{}", host, port);
     }
-    return format!("{}:{}", host, port);
+    format!("{}:{}", host, port)
 }
 
 // probeHealth performs one bounded, strictly anonymous GET against the
@@ -192,7 +192,7 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
         res.HealingDrives = hdr(xhttp::SrvHealingDrives);
         let _ = resp.bytes().await;
     });
-    return res;
+    res
 }
 
 // healthcheckCertsDir mirrors the server's certs-dir resolution without its

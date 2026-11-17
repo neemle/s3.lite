@@ -16,7 +16,7 @@ impl IAMEtcdStore {
     pub fn revisionIndex(&self) -> Arc<iamRevisionIndex> { self.index.clone() }
 
     pub fn getUsersSysType(&self) -> UsersSysType {
-        return self.usersSysType.clone();
+        self.usersSysType.clone()
     }
 
     pub async fn saveIAMConfig(&self, ctx: &Ctx, item: &(dyn Any + Send + Sync), itemPath: &str, opts: Vec<options>) -> Result<()> {
@@ -30,18 +30,18 @@ impl IAMEtcdStore {
         }
         saveKeyEtcd(ctx, &self.client, itemPath, &data, &opts).await?;
         self.index.observe(itemPath, &plain);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn decodeIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), data: &[u8], path: &str) -> Result<()> {
         let data = decryptDataWith(&self.auth, ctx, data, path).await?;
         self.index.observe(path, &data);
-        return unmarshalIamAny(&data, item);
+        unmarshalIamAny(&data, item)
     }
 
     pub async fn loadIAMConfig(&self, ctx: &Ctx, item: &mut (dyn Any + Send + Sync), path: &str) -> Result<()> {
         let data = self.loadIAMConfigBytes(ctx, path).await?;
-        return unmarshalIamAny(&data, item);
+        unmarshalIamAny(&data, item)
     }
 
     pub async fn loadIAMConfigBytes(&self, ctx: &Ctx, path: &str) -> Result<Vec<u8>> {
@@ -50,13 +50,13 @@ impl IAMEtcdStore {
         if let Ok(data) = &data {
             self.index.observe(path, data);
         }
-        return data;
+        data
     }
 
     pub async fn deleteIAMConfig(&self, ctx: &Ctx, path: &str) -> Result<()> {
         deleteKeyEtcd(ctx, &self.client, path).await?;
         self.index.forget(path);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadPolicyDocWithRetry(&self, ctx: &Ctx, policy: &str, m: &mut HashMap<String, PolicyDoc>, _: i64) -> Result<()> {
@@ -81,7 +81,7 @@ impl IAMEtcdStore {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.insert(policy.to_string(), p);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn getPolicyDocKV(&self, ctx: &Ctx, kvs: &KeyValue, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
@@ -105,7 +105,7 @@ impl IAMEtcdStore {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.insert(policy, p);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadPolicyDocs(&self, ctx: &Ctx, m: &mut HashMap<String, PolicyDoc>) -> Result<()> {
@@ -127,7 +127,7 @@ impl IAMEtcdStore {
                 }
             }
         }
-        return match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) };
+        match ctx.err() { Some(e) => Err(e.into()), None => Ok(()) }
     }
 
     pub async fn getUserKV(&self, ctx: &Ctx, userkv: &KeyValue, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>, basePrefix: &str) -> Result<()> {
@@ -178,7 +178,7 @@ impl IAMEtcdStore {
         }
 
         m.insert(user.to_string(), u);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadSecretKey(&self, ctx: &Ctx, user: &str, userType: IAMUserType) -> Result<String> {
@@ -192,7 +192,7 @@ impl IAMEtcdStore {
         if u.Deleted {
             return Err(anyhow::Error::new(IamError::NoSuchUser));
         }
-        return Ok(u.Credentials.SecretKey.clone());
+        Ok(u.Credentials.SecretKey.clone())
     }
 
     pub async fn loadUser(&self, ctx: &Ctx, user: &str, userType: IAMUserType, m: &mut HashMap<String, UserIdentity>) -> Result<()> {
@@ -232,7 +232,7 @@ impl IAMEtcdStore {
                 }
             }
         }
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadGroup(&self, ctx: &Ctx, group: &str, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
@@ -247,7 +247,7 @@ impl IAMEtcdStore {
             return Err(anyhow::Error::new(IamError::NoSuchGroup));
         }
         m.insert(group.to_string(), gi);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadGroups(&self, ctx: &Ctx, m: &mut HashMap<String, GroupInfo>) -> Result<()> {
@@ -266,7 +266,7 @@ impl IAMEtcdStore {
                 }
             }
         }
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadMappedPolicyWithRetry(&self, ctx: &Ctx, name: &str, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap, retries: i64) -> Result<()> {
@@ -285,7 +285,7 @@ impl IAMEtcdStore {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.insert(name.to_string(), p);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn getMappedPolicy(&self, ctx: &Ctx, kv: &KeyValue, m: &MappedPolicyMap, basePrefix: &str) -> Result<()> {
@@ -302,7 +302,7 @@ impl IAMEtcdStore {
             return Err(anyhow::Error::new(IamError::NoSuchPolicy));
         }
         m.insert(name, p);
-        return Ok(());
+        Ok(())
     }
 
     pub async fn loadMappedPolicies(&self, ctx: &Ctx, userType: IAMUserType, isGroup: bool, m: &MappedPolicyMap) -> Result<()> {
@@ -332,6 +332,6 @@ impl IAMEtcdStore {
                 }
             }
         }
-        return Ok(());
+        Ok(())
     }
 }

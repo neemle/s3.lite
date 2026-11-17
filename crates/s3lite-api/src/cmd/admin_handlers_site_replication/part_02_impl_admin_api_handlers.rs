@@ -55,7 +55,6 @@ impl adminAPIHandlers {
         // json.NewEncoder(w).Encode(info)
         if let Err(err) = serde_json::to_vec(&info).map(|mut l| { l.push(b'\n'); l }).map_err(Error::from).and_then(|l| w.Write(&l).map(|_| ()).map_err(Error::from)) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
         }
     }
 
@@ -81,7 +80,6 @@ impl adminAPIHandlers {
         // json.NewEncoder(w).Encode(info)
         if let Err(err) = serde_json::to_vec(&info).map(|mut l| { l.push(b'\n'); l }).map_err(Error::from).and_then(|l| w.Write(&l).map(|_| ()).map_err(Error::from)) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
         }
     }
 
@@ -150,7 +148,6 @@ impl adminAPIHandlers {
         if let Err(err) = self.app.repl.site_replication_sys.PeerEditReq(pi).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
         }
     }
 
@@ -174,7 +171,6 @@ impl adminAPIHandlers {
         if let Err(err) = self.app.repl.site_replication_sys.PeerStateEditReq(state).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
         }
     }
 }
@@ -250,7 +246,6 @@ impl adminAPIHandlers {
         if let Err(err) = self.app.repl.site_replication_sys.InternalRemoveReq(&self.app.repl, &objectAPI, req).await {
             adminLogIf(&ctx, &err, &[]);
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
         }
     }
 

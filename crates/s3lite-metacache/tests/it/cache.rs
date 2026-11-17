@@ -3,7 +3,7 @@
 use super::common::*;
 use s3lite_metacache::cmd::metacache::metacache;
 use s3lite_metacache::cmd::*;
-use s3lite_metacache::{MetacachePeer, MetacachePeerRef};
+use s3lite_metacache::MetacachePeerRef;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;

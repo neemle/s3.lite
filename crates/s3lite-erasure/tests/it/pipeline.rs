@@ -2,7 +2,7 @@
 //! lost and corrupted shards) and `Heal` of a lost shard.
 use crate::common::*;
 use s3lite_erasure::cmd::{
-    closeBitrotReaders, closeBitrotWriters, newBitrotReader, newBitrotWriter, newStreamingBitrotWriterBuffer, Erasure, NewErasure, ReaderAtShared, ShardWriter,
+    closeBitrotWriters, newBitrotReader, newBitrotWriter, newStreamingBitrotWriterBuffer, Erasure, NewErasure, ReaderAtShared, ShardWriter,
 };
 use s3lite_types::reloc::erasure::HighwayHash256S;
 use std::sync::Arc;

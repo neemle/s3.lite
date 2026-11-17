@@ -37,7 +37,7 @@ pub fn validateListObjectsArgs(prefix: &str, marker: &str, delimiter: &str, enco
         return ErrNotImplemented;
     }
 
-    return ErrNone;
+    ErrNone
 }
 
 impl objectAPIHandlers {

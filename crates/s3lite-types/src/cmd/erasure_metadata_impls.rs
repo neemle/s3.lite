@@ -388,7 +388,7 @@ impl FileInfo {
         if self.TransitionStatus != lifecycle::TransitionComplete {
             return false;
         }
-        return !isRestoredObjectOnDisk(&self.Metadata);
+        !isRestoredObjectOnDisk(&self.Metadata)
     }
 }
 

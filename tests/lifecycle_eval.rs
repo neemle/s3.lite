@@ -6,7 +6,7 @@
 //! whatever the rules said. These tests run the scanner's input path (FileInfo -> ObjectInfo ->
 //! ToLifecycleOpts -> Evaluator) against fixed XML and objects.
 use s3lite_time::Timestamp;
-use chrono::{DateTime, Duration, Utc};
+use chrono::Duration;
 use s3lite_types::cmd::*;
 use s3lite_api::internal::bucket::lifecycle::*;
 

@@ -42,7 +42,7 @@ pub fn replicatedBucketConfig<'a>(meta: &'a mut BucketMetadata, file: &str) -> (
         }
         _ => {}
     }
-    return (None, None);
+    (None, None)
 }
 
 // Callers that only need to know whether a file is under the contract must not
@@ -53,11 +53,11 @@ pub fn isReplicatedBucketConfig(file: &str) -> bool {
             return true;
         }
     }
-    return false;
+    false
 }
 
 pub fn bucketConfigUpdateOnly(file: &str) -> bool {
-    return file == bucketVersioningConfig || file == objectLockConfig;
+    file == bucketVersioningConfig || file == objectLockConfig
 }
 
 // Reuse the persistence rule before comparison, so an accepted Versioning
@@ -73,7 +73,7 @@ pub fn effectiveBucketVersioning(data: &[u8], lockEnabled: bool) -> Vec<u8> {
             }
         }
     }
-    return data.to_vec();
+    data.to_vec()
 }
 
 // A parsed policy still contains map-backed sets with nondeterministic Marshal
@@ -158,7 +158,7 @@ pub fn canonicalBucketPolicy(cfg: &policy::BucketPolicy) -> Result<Option<Vec<u8
     }
     doc.insert("Statement".to_string(), serde_json::to_value(&statements)?);
     let data = gojson::to_vec(&doc)?;
-    return canonicalBucketPolicyJSON(&data);
+    canonicalBucketPolicyJSON(&data)
 }
 
 // Validate with the same parsers as Save. Policy's established empty-policy
@@ -202,7 +202,7 @@ pub fn bucketConfigPayload(bucket: &str, file: &str, data: Vec<u8>, lockEnabled:
         }
         _ => {}
     }
-    return Ok((data, key));
+    Ok((data, key))
 }
 
 #[derive(Debug, Clone, Default)]
@@ -225,12 +225,12 @@ pub fn newBucketConfigState(bucket: &str, file: &str, data: Vec<u8>, at: Timesta
     if bucketConfigUpdateOnly(file) && data.len() == 0 {
         modified = false;
     }
-    return Ok(bucketConfigState { data: data, key: key, at: at, real: modified, valid: valid });
+    Ok(bucketConfigState { data: data, key: key, at: at, real: modified, valid: valid })
 }
 
 impl bucketConfigState {
     pub fn candidate(&self) -> bool {
-        return self.valid && (self.real || self.data.len() != 0);
+        self.valid && (self.real || self.data.len() != 0)
     }
 }
 
@@ -260,7 +260,7 @@ pub fn compareBucketConfigStates(a: &bucketConfigState, b: &bucketConfigState) -
             return -1;
         }
     }
-    return a.key.cmp(&b.key) as i32;
+    a.key.cmp(&b.key) as i32
 }
 
 pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>, file: &str, now: Timestamp) -> Timestamp {
@@ -274,7 +274,7 @@ pub fn localBucketConfigUpdatedAt(meta: impl std::borrow::Borrow<BucketMetadata>
             now = (lower + std::time::Duration::from_nanos(1));
         }
     }
-    return now;
+    now
 }
 
 // Accepts `&dyn ObjectLayer` as well as `&Arc<dyn ObjectLayer>` (Go: one interface value).
@@ -298,7 +298,7 @@ pub async fn ensureBucketMetadataCreated(ctx: &Ctx, obj: &(impl AsObjLayer + ?Si
         return Err(anyhow!("bucket metadata creation time is unknown"));
     }
     meta.Created = info.Created;
-    return Ok(());
+    Ok(())
 }
 
 // applyBucketConfig runs under metadata.lock, on freshly loaded metadata. It
@@ -324,7 +324,7 @@ pub fn applyBucketConfig(meta: &mut BucketMetadata, file: &str, data: impl AsRef
     }
     *current = incoming.data.clone();
     *currentAt = incoming.at;
-    return Ok(true);
+    Ok(true)
 }
 
 pub fn rebaseBucketConfigDefaults(meta: &mut BucketMetadata, oldCreated: Timestamp) {

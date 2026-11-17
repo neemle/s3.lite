@@ -2,7 +2,6 @@
 //! hostile input.
 use s3lite_time::Timestamp;
 use crate::common::*;
-use s3lite_ports::cmd::background_newdisks_heal_ops_gen as _;
 use s3lite_ports::cmd::healing_tracker::{initHealingTracker, newHealingTracker};
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, ExpirationOptions, MakeBucketOptions, WalkOptions, WalkVersionsSortDesc};
 use s3lite_ports::cmd::object_api_interface_gen::{WalkVersionsSortOrder_MarshalMsg, WalkVersionsSortOrder_UnmarshalMsg};

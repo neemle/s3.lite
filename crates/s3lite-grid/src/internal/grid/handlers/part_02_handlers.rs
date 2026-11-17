@@ -220,10 +220,10 @@ impl<Req: RoundTripper, Resp: RoundTripper> SingleHandler<Req, Resp> {
                 match res {
                     Err(err) => {
                         let r = RemoteErr(err.to_string());
-                        return (None, Some(r));
+                        (None, Some(r))
                     }
                     Ok(payload) => {
-                        return (Some(payload), None);
+                        (Some(payload), None)
                     }
                 }
             }),

@@ -4,12 +4,12 @@
 //! back through xl.meta + bitrot + Reed-Solomon and decodes/re-encodes their msgp payloads.
 mod golden_common;
 
-use golden_common::{go_src, gunzip, read, testdata, untar, unzip, unzstd, walk, TempDir};
+use golden_common::{gunzip, read, testdata, untar, TempDir};
 use s3lite_api::cmd::*;
 use s3lite_types::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_ctx::Ctx;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn extract() -> (TempDir, Vec<PathBuf>) {
     let tmp = TempDir::new("s3.lite-sys");

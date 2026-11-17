@@ -2,11 +2,9 @@
 //! shares a client. None of them may poison the shared state or turn into a panic inside the crate.
 use crate::common::{cfg_for, core_dns};
 use crate::gateway::Gateway;
-use s3lite_etcd::cmd;
 use s3lite_etcd::internal::config::dns::{
     self, CoreDNSPath, DomainIPs, DomainNames, DomainPort, EtcdOption, OperatorOption,
 };
-use s3lite_ctx::Ctx;
 use s3lite_testkit::catch_panic;
 use std::collections::HashSet;
 

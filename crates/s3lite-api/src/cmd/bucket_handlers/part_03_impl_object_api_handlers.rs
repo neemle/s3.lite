@@ -131,7 +131,7 @@ impl objectAPIHandlers {
         };
         let vc = vc.unwrap();
         let lockedNullDelete = |obj: &ObjectToDelete| -> bool {
-            return obj.VersionID == "" && rcfg.LockEnabled && !vc.PrefixEnabled(&obj.ObjectName);
+            obj.VersionID == "" && rcfg.LockEnabled && !vc.PrefixEnabled(&obj.ObjectName)
         };
         let oss: Arc<parking_lot::Mutex<Vec<Option<objSweeper>>>> = Arc::new(parking_lot::Mutex::new((0..deleteObjectsReq.Objects.len()).map(|_| None).collect()));
         for index in 0..deleteObjectsReq.Objects.len() {
@@ -241,7 +241,7 @@ impl objectAPIHandlers {
                 output[idx] = obj.clone();
                 idx += 1;
             }
-            return output;
+            output
         };
 
         // Disable timeouts and cancellation

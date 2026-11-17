@@ -352,7 +352,6 @@ impl adminAPIHandlers {
         }
         if let Err(err) = json_NewEncoder_Encode(w, &newPolicies) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
-            return;
         }
     }
 
@@ -383,7 +382,6 @@ impl adminAPIHandlers {
         }
         if let Err(err) = json_NewEncoder_Encode(w, &newPolicies) {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, &err), r.URL());
-            return;
         }
     }
 }

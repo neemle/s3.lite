@@ -133,7 +133,7 @@ pub fn getILMNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
                 ..Default::default()
             });
         }
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -230,7 +230,7 @@ pub fn getScannerNodeMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
                 ..Default::default()
             });
         }
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }
@@ -363,7 +363,7 @@ pub fn getIAMNodeMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<
             },
         ];
 
-        return metrics;
+        metrics
     });
     Arc::new(mg)
 }

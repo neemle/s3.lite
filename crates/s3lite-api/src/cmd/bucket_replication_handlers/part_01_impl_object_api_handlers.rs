@@ -264,7 +264,6 @@ impl objectAPIHandlers {
 
         if let Err(err) = gojson::encode_to(&mut *w, &stats.ReplicationStats) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
-            return;
         }
     }
 
@@ -324,7 +323,6 @@ impl objectAPIHandlers {
 
         if let Err(err) = gojson::encode_to(&mut *w, &stats) {
             writeErrorResponseJSON(&ctx, w, toAPIError(&ctx, err), &r.URL);
-            return;
         }
     }
 }

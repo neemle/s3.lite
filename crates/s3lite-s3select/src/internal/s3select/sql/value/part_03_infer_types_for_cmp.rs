@@ -8,7 +8,7 @@ pub fn inferTypesForCmp(a: &mut Value, b: &mut Value) -> Result<()> {
     let okB = b.ToBytes().is_some();
     if !okA && !okB {
         // Both Values already have types
-        return Ok(());
+        Ok(())
     } else if okA && okB {
         // Both Values are untyped so try the types in order:
         // int, float, bool, string
@@ -58,7 +58,7 @@ pub fn inferTypesForCmp(a: &mut Value, b: &mut Value) -> Result<()> {
         let sB = b.bytesToString();
         a.setString(sA);
         b.setString(sB);
-        return Ok(());
+        Ok(())
     } else if okA && !okB {
         // Here a has `a` is untyped, but `b` has a fixed
         // type.
@@ -88,13 +88,13 @@ pub fn inferTypesForCmp(a: &mut Value, b: &mut Value) -> Result<()> {
 
             _ => return Err(errCmpMismatchedTypes()),
         }
-        return Ok(());
+        Ok(())
     } else if !okA && okB {
         // swap arguments to avoid repeating code
-        return inferTypesForCmp(b, a);
+        inferTypesForCmp(b, a)
     } else {
         // Does not happen
-        return Ok(());
+        Ok(())
     }
 }
 
@@ -132,20 +132,20 @@ impl Value {
         if let (Some(intV), Some(intA)) = (intV, intA) {
             let (res, err) = intArithOp(op, intV, intA);
             self.setInt(res);
-            return match err {
+            match err {
                 Some(e) => Err(e),
                 None => Ok(()),
-            };
+            }
         } else {
             // Convert arguments to float
             let flV = self.ToFloat().unwrap_or(0.0);
             let flA = a.ToFloat().unwrap_or(0.0);
             let (res, err) = floatArithOp(op, flV, flA);
             self.setFloat(res);
-            return match err {
+            match err {
                 Some(e) => Err(e),
                 None => Ok(()),
-            };
+            }
         }
     }
 }

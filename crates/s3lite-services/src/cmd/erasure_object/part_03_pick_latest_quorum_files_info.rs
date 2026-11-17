@@ -233,7 +233,7 @@ impl erasureObjects {
         let (_, modTime, etag) = listOnlineDisks(&disks, &meta, &errs, quorum);
         let fi = pickValidFileInfo(&GlobalContext, &meta, modTime, &etag, quorum);
         match fi {
-            Err(_) => return Err(listingReadQuorumError(bucket, object)),
+            Err(_) => Err(listingReadQuorumError(bucket, object)),
             Ok(fi) => {
                 if !fi.Deleted && fi.Erasure.Distribution.len() != disks.len() {
                     return Err(listingReadQuorumError(bucket, object));

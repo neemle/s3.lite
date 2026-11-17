@@ -34,7 +34,7 @@ impl IAMEtcdStore {
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
         });
-        return rx;
+        rx
     }
 
     // One watch of the keys below `keyPath` until it fails or ends; its error, if any.

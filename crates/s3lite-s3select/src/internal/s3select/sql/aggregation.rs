@@ -184,24 +184,24 @@ impl ConditionOperand {
         let rhs = self.ConditionRHS.as_ref().unwrap();
 
         if rhs.Compare.is_some() {
-            return rhs.Compare.as_ref().unwrap().Operand.as_ref().unwrap().aggregateRow(r, tableAlias);
+            rhs.Compare.as_ref().unwrap().Operand.as_ref().unwrap().aggregateRow(r, tableAlias)
         } else if rhs.Between.is_some() {
             rhs.Between.as_ref().unwrap().Start.as_ref().unwrap().aggregateRow(r, tableAlias)?;
-            return rhs.Between.as_ref().unwrap().End.as_ref().unwrap().aggregateRow(r, tableAlias);
+            rhs.Between.as_ref().unwrap().End.as_ref().unwrap().aggregateRow(r, tableAlias)
         } else if rhs.In.is_some() {
             if rhs.In.as_ref().unwrap().ListExpr.is_some() {
                 return rhs.In.as_ref().unwrap().ListExpr.as_ref().unwrap().aggregateRow(r, tableAlias);
             }
-            return Ok(());
+            Ok(())
         } else if rhs.Like.is_some() {
             rhs.Like.as_ref().unwrap().Pattern.as_ref().unwrap().aggregateRow(r, tableAlias)?;
             // NOTE: Go would nil-deref here when there is no ESCAPE clause; guard instead.
-            return match rhs.Like.as_ref().unwrap().EscapeChar.as_ref() {
+            match rhs.Like.as_ref().unwrap().EscapeChar.as_ref() {
                 Some(ec) => ec.aggregateRow(r, tableAlias),
                 None => Ok(()),
-            };
+            }
         } else {
-            return Err(errInvalidASTNode());
+            Err(errInvalidASTNode())
         }
     }
 }

@@ -65,7 +65,7 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
             return Err(anyhow!("Unexpected range specification case"));
         }
 
-        return Ok(rangeLength);
+        Ok(rangeLength)
     }
 
     // GetOffsetLength computes the start offset and length of the range
@@ -85,7 +85,7 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
         if h.IsSuffixLength {
             start = std::cmp::max(resourceSize + h.Start, 0);
         }
-        return Ok((start, length));
+        Ok((start, length))
     }
 
     // String returns stringified representation of range for a particular resource size.
@@ -97,7 +97,7 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
             Ok(v) => v,
             Err(_) => return String::new(),
         };
-        return format!("{}-{}", off, off + length - 1);
+        format!("{}-{}", off, off + length - 1)
     }
 
     // ToHeader returns the Range header value.
@@ -120,7 +120,7 @@ impl HTTPRangeSpecMethods for Option<HTTPRangeSpec> {
         } else {
             return Err(anyhow!("does not have valid range value"));
         }
-        return Ok(format!("bytes={}-{}", start, end));
+        Ok(format!("bytes={}-{}", start, end))
     }
 }
 
@@ -176,16 +176,16 @@ pub fn parseRequestRangeSpec(rangeString: &str) -> Result<HTTPRangeSpec> {
         if offsetBegin > offsetEnd {
             return Err(anyhow::Error::new(RequestError::InvalidRange));
         }
-        return Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: offsetEnd });
+        Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: offsetEnd })
     } else if offsetBegin > -1 {
-        return Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: -1 });
+        Ok(HTTPRangeSpec { IsSuffixLength: false, Start: offsetBegin, End: -1 })
     } else if offsetEnd > -1 {
         if offsetEnd == 0 {
             return Err(anyhow::Error::new(RequestError::InvalidRange));
         }
-        return Ok(HTTPRangeSpec { IsSuffixLength: true, Start: -offsetEnd, End: -1 });
+        Ok(HTTPRangeSpec { IsSuffixLength: true, Start: -offsetEnd, End: -1 })
     } else {
         // rangeString contains first and last byte positions missing. eg. "bytes=-"
-        return Err(anyhow!("'{}' does not have valid range value", rangeString));
+        Err(anyhow!("'{}' does not have valid range value", rangeString))
     }
 }

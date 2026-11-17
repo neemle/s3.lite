@@ -26,7 +26,7 @@ impl expiryState {
             return None;
         }
         let workers = w.unwrap();
-        return Some(workers[(h % (workers.len() as u64)) as usize].clone());
+        Some(workers[(h % (workers.len() as u64)) as usize].clone())
     }
 
     pub fn ResizeWorkers(self: &Arc<Self>, n: i32) {
@@ -124,7 +124,7 @@ impl expiryState {
                                     return None;
                                 }
                             }
-                            return err;
+                            err
                         };
                         let z = es.objAPI.as_any().downcast_ref::<erasureServerPools>();
                         if z.is_none() {
@@ -221,7 +221,7 @@ impl transitionState {
 pub fn newTransitionState(ctx: Ctx, app: &'static AppState) -> Arc<transitionState> {
     let (tx, rx) = mpsc::channel::<transitionTask>(100000);
     let (ktx, krx) = mpsc::unbounded_channel::<()>();
-    return Arc::new(transitionState {
+    Arc::new(transitionState {
         transitionCh: tx,
         transitionChRx: Arc::new(tokio::sync::Mutex::new(rx)),
         ctx: ctx,
@@ -235,7 +235,7 @@ pub fn newTransitionState(ctx: Ctx, app: &'static AppState) -> Arc<transitionSta
         lastDayMu: parking_lot::RwLock::new(()),
         lastDayStats: parking_lot::Mutex::new(HashMap::new()),
         app,
-    });
+    })
 }
 
 impl transitionState {
@@ -257,18 +257,18 @@ impl transitionState {
     // PendingTasks returns the number of ILM transition tasks waiting for a worker
     // goroutine.
     pub fn PendingTasks(&self) -> usize {
-        return self.transitionCh.max_capacity() - self.transitionCh.capacity();
+        self.transitionCh.max_capacity() - self.transitionCh.capacity()
     }
 
     // ActiveTasks returns the number of active (ongoing) ILM transition tasks.
     pub fn ActiveTasks(&self) -> i64 {
-        return self.activeTasks.load(Ordering::SeqCst);
+        self.activeTasks.load(Ordering::SeqCst)
     }
 
     // MissedImmediateTasks returns the number of tasks - deferred to scanner due
     // to tasks channel being backlogged.
     pub fn MissedImmediateTasks(&self) -> i64 {
-        return self.missedImmediateTasks.load(Ordering::SeqCst);
+        self.missedImmediateTasks.load(Ordering::SeqCst)
     }
 
     // worker waits for transition tasks
@@ -332,7 +332,7 @@ impl transitionState {
         for (tier, st) in stats.iter() {
             res.insert(tier.clone(), st.clone());
         }
-        return res;
+        res
     }
 
     // UpdateWorkers at the end of this function leaves n goroutines waiting for

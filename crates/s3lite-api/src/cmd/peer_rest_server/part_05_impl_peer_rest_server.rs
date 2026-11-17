@@ -290,7 +290,6 @@ impl peerRESTServer {
         }
         if let Some(err) = encErr {
             self.writeErrorResponse(w, &anyhow!("Encoding mrf failed: {}", err));
-            return;
         }
     }
 

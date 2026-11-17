@@ -194,7 +194,7 @@ impl Opa {
         match serde_json::from_slice::<opaResult>(&opaRespBytes) {
             Err(_) => {
                 let resultAllow: opaResultAllow = serde_json::from_slice(&opaRespBytes)?;
-                return Ok(resultAllow.Result.Allow);
+                Ok(resultAllow.Result.Allow)
             }
             Ok(result) => Ok(result.Result),
         }

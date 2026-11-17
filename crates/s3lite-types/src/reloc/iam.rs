@@ -366,7 +366,7 @@ impl iamRevisionIndex {
         let st = self.mu.read();
         let p = st.parents.get(user).cloned().unwrap_or_default();
         drop(st);
-        return iamRevision { Deleted: p.deleted, RevokedBefore: p.before, ..Default::default() };
+        iamRevision { Deleted: p.deleted, RevokedBefore: p.before, ..Default::default() }
     }
 }
 
@@ -384,7 +384,7 @@ pub fn iamMappingParentPath(path: &str) -> String {
         "groups" => return getGroupInfoPath(name),
         _ => {}
     }
-    return String::new();
+    String::new()
 }
 
 impl iamRevisionIndex {
@@ -394,7 +394,7 @@ impl iamRevisionIndex {
             return false;
         }
         let r = idx.get(&iamMappingParentPath(path));
-        return !r.Deleted && (r.RevokedBefore.is_zero() || mp.UpdatedAt.is_after(&r.RevokedBefore));
+        !r.Deleted && (r.RevokedBefore.is_zero() || mp.UpdatedAt.is_after(&r.RevokedBefore))
     }
 }
 
@@ -497,7 +497,7 @@ impl iamRevisionIndex {
     pub fn get(&self, path: &str) -> iamRevision {
         // if idx == nil { return iamRevision{} } -- receiver is never nil in Rust
         let st = self.mu.read();
-        return st.items.get(path).cloned().unwrap_or_default();
+        st.items.get(path).cloned().unwrap_or_default()
     }
 
     pub fn snapshot(&self) -> HashMap<String, iamRevision> {
@@ -511,19 +511,19 @@ impl iamRevisionIndex {
                 st.generation += 1;
             }
         }
-        return st.items.clone();
+        st.items.clone()
     }
 
     pub fn count(&self) -> usize {
         let st = self.mu.read();
-        return st.items.len();
+        st.items.len()
     }
 
     // A process-local generation plus the protocol's instance ID is sufficient
     // for acknowledgements. Avoid hashing the entire index on every IAM write.
     pub fn digest(&self) -> String {
         let st = self.mu.read();
-        return format!("{:x}:{:x}", st.generation, st.items.len());
+        format!("{:x}:{:x}", st.generation, st.items.len())
     }
 
     pub fn forget(&self, path: &str) {

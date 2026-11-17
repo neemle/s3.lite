@@ -46,7 +46,6 @@ impl adminAPIHandlers {
         let enc = serde_json::to_vec(&aggregateHealStateResult).map(|mut b| { b.push(b'\n'); b }).map_err(Error::from).and_then(|b| w.Write(&b).map(|_| ()).map_err(Error::from));
         if let Err(err) = enc {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
-            return;
         }
     }
 

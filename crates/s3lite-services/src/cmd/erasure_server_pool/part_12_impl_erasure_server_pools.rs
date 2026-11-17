@@ -178,7 +178,6 @@ impl erasureServerPools {
                     if let Err(err) = listPathRaw(&ctx, lopts).await {
                         // TODO(port): Go formats opts with %#v
                         cancelCause(Some(anyhow!("listPathRaw returned {}: opts(<listPathRawOptions>)", err)));
-                        return;
                     }
                 });
             }

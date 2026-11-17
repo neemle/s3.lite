@@ -26,7 +26,7 @@ pub fn etcdKvsToSet(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
         let user = extractPathPrefixAndSuffix(&key, prefix, &pathx::base(&key));
         users.Add(&user);
     }
-    return users;
+    users
 }
 
 // Extract path string by stripping off the `prefix` value and the suffix,
@@ -39,7 +39,7 @@ pub fn etcdKvsToSet(prefix: &str, kvs: &[KeyValue]) -> set::StringSet {
 pub fn extractPathPrefixAndSuffix(s: &str, prefix: &str, suffix: &str) -> String {
     let t = s.strip_prefix(prefix).unwrap_or(s);
     let t = t.strip_suffix(suffix).unwrap_or(t);
-    return pathClean(t);
+    pathClean(t)
 }
 
 // IAMEtcdStore implements IAMStorageAPI
@@ -68,5 +68,5 @@ pub fn newIAMEtcdStore(client: Arc<EtcdClient>, usersSysType: UsersSysType, auth
         usersSysType: usersSysType,
         auth,
     };
-    return store;
+    store
 }

@@ -78,7 +78,6 @@ impl erasureServerPools {
                                 }
                                 // Cancel remaining...
                                 cancel.cancel();
-                                return;
                             }
                         };
                         tokio::join!(collector, scanner);

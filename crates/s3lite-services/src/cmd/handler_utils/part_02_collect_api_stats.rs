@@ -18,7 +18,7 @@ use super::*;
 pub fn collectAPIStats(app: &'static AppState, api: &str, f: http::HandlerFunc) -> http::HandlerFunc {
     let tele: &'static TeleState = &app.tele;
     let api = api.to_string();
-    return http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
+    http::HandlerFunc::from_async(move |w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request| {
         let f = f.clone();
         let api = api.clone();
         Box::pin(async move {
@@ -60,7 +60,7 @@ pub fn collectAPIStats(app: &'static AppState, api: &str, f: http::HandlerFunc) 
                 }
             }
         })
-    });
+    })
 }
 
 // Returns "/bucketName/objectName" for path-style or virtual-host-style requests.
@@ -82,7 +82,7 @@ pub fn getResource(path: &str, host: &str, domains: &[String]) -> Result<String>
         let bucket = xhost.Name.strip_suffix(&(".".to_string() + domain)).unwrap_or(&xhost.Name);
         return Ok(SlashSeparator.to_string() + &pathJoin(&[bucket, path]));
     }
-    return Ok(path.to_string());
+    Ok(path.to_string())
 }
 
 pub static regexVersion: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"^/minio.*/(v\d+)/.*").unwrap());
@@ -93,11 +93,11 @@ pub fn extractAPIVersion(r: &http::Request) -> String {
             return matches[1].to_string();
         }
     }
-    return "unknown".to_string();
+    "unknown".to_string()
 }
 
 pub fn methodNotAllowedHandler(app: &'static AppState, api: &str) -> http::HandlerFunc {
-    return http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r)));
+    http::HandlerFunc::from_async(move |w, r| Box::pin(errorResponseHandler(app, w, r)))
 }
 
 // If none of the http routes match respond with appropriate errors
@@ -176,7 +176,7 @@ pub fn getHostName(rt: &RuntimeState, r: &http::Request) -> String {
     } else {
         hostName = r.Host.clone();
     }
-    return hostName;
+    hostName
 }
 
 // Proxy any request to an endpoint.
@@ -225,7 +225,7 @@ pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, 
                 }
             }
             let _ = resp.Body.Close();
-            return true;
+            true
         }
         Err(err) => {
             if !s3lite_ctx::is_canceled(&err) {
@@ -234,7 +234,7 @@ pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, 
             if returnErr {
                 writeErrorResponse(ctx, w, toAPIError(ctx, &err), &r.URL);
             }
-            return false;
+            false
         }
     }
 }

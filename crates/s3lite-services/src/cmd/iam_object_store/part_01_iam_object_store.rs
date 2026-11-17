@@ -44,7 +44,7 @@ pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: Use
         usersSysType: usersSysType,
         auth,
     };
-    return store;
+    store
 }
 
 // decryptData
@@ -80,7 +80,7 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
             Err(e) => err = e,
         }
     }
-    return Err(err);
+    Err(err)
 }
 
 pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
@@ -104,7 +104,7 @@ pub fn iamConfigNameUnstorable(objPath: &str, sys: &SysDirs) -> bool {
             return true;
         }
     }
-    return false;
+    false
 }
 
 // iamConfigNameTooLong identifies length errors for unstorable keys.
@@ -112,5 +112,5 @@ pub fn iamConfigNameTooLong(objPath: &str, err: &Error, sys: &SysDirs) -> bool {
     if !s3lite_errkit::has(err, &StorageError::FileNameTooLong) && s3lite_errkit::find::<_, ObjectNameInvalid>(&err).is_none() {
         return false;
     }
-    return iamConfigNameUnstorable(objPath, sys);
+    iamConfigNameUnstorable(objPath, sys)
 }

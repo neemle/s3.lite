@@ -77,7 +77,7 @@ impl sftpDriver {
 
         match r.kind {
             CmdKind::Setstat | CmdKind::Rename | CmdKind::Link | CmdKind::Symlink => {
-                return Err(SftpError::unsupported().into());
+                Err(SftpError::unsupported().into())
             }
 
             CmdKind::Rmdir => {
@@ -128,7 +128,7 @@ impl sftpDriver {
                         return Err(e);
                     }
                 }
-                return Ok(());
+                Ok(())
             }
 
             CmdKind::Remove => {
@@ -155,7 +155,7 @@ impl sftpDriver {
                 clnt.PutObject(&Ctx::background(), &bucket, &dirPath, Box::new(std::io::Cursor::new(Vec::<u8>::new())), 0,
                     s3c::PutObjectOptions { DisableContentSha256: true, ..Default::default() },
                 ).await?;
-                return Ok(());
+                Ok(())
             }
         }
     }

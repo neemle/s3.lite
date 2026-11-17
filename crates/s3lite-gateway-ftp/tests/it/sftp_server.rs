@@ -4,7 +4,7 @@
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use russh::client::{self, Handler};
-use russh::keys::ssh_key::{certificate, private::Ed25519Keypair, Certificate, HashAlg, LineEnding, PrivateKey};
+use russh::keys::ssh_key::{certificate, private::Ed25519Keypair, Certificate, HashAlg, PrivateKey};
 use s3lite_gateway_ftp::cmd::sftp_session::{self, FileCmd, CmdKind, FileInfo, ReaderAt, SftpBackend, SftpError, WriterAt};
 use s3lite_gateway_ftp::pkg::sftp::{self as xsftp, LogType, Logger, Options};
 use s3lite_gateway_ftp::pkg::ssh_server::{LoginKey, SessionCreds, SshAuth, SshConfig};

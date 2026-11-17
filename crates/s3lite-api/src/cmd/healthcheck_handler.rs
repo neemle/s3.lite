@@ -32,7 +32,7 @@ pub fn checkHealth(app: &AppState, w: &mut dyn xhttp::ResponseWriter) -> Option<
         return None;
     }
 
-    return Some(objLayer);
+    Some(objLayer)
 }
 
 // ClusterCheckHandler returns if the server is ready for requests.

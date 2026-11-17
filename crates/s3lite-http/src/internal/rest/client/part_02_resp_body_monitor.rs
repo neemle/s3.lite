@@ -261,7 +261,6 @@ impl Client {
 
         // Ends the http dump.
         if writeln!(w, "---------END-HTTP---------").is_err() {
-            return;
         }
 
         // Returns success.
