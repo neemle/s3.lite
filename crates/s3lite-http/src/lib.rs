@@ -31,9 +31,10 @@
 //!   (custom name lookup, IPs tried in order), `NewInternodeDialContext`.
 //! * Client side: `ConnSettings` builds the transports of the node (`getDefaultTransport`,
 //!   `NewInternodeHTTPTransport`, `NewCustomHTTPProxyTransport`, `NewHTTPTransportWithTimeout`,
-//!   `NewHTTPTransportWithClientCerts`, `NewRemoteTargetHTTPTransport`); `Transport` implements `RoundTripper`
-//!   (buffered) and the streaming variant `RoundTripStream`; `WithUserAgent`; adapters `restAdapter` (for
-//!   `rest::NewClient`) and `netHttpAdapter` / `IntoNetRoundTripper` (for `vendor::net_http`). `NewClientConfig`,
+//!   `NewHTTPTransportWithClientCerts`, `NewRemoteTargetHTTPTransport`); `RoundTripper` (with `HttpRequest`,
+//!   `HttpResponse`, `reqBody`, `DefaultTransport`) is defined in `s3lite-kernel` and re-exported here; `Transport`
+//!   implements it (buffered with gzip decoding, `RoundTripStream` for a streamed request, `RoundTripStreaming` for
+//!   both bodies streamed); `WithUserAgent`; the adapter `restAdapter` (for `rest::NewClient`). `NewClientConfig`,
 //!   `RootsClientConfig` and `serverTls` map `crypto/tls` configurations onto rustls; `goErrType` and
 //!   `goTlsConnectError` give TLS failures the text of Go's `crypto/tls`.
 //! * Observation: `RequestRecorder` (sizes, optional body) and `ResponseStats` (status, sizes, time to first byte,

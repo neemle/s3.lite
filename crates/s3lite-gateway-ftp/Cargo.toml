@@ -13,7 +13,6 @@ s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-rt = { path = "../s3lite-rt" }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-errkit = { path = "../s3lite-errkit" }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-s3client = { path = "../s3lite-s3client" }
@@ -25,6 +24,7 @@ s3lite-logger = { path = "../s3lite-logger" }
 s3lite-types = { path = "../s3lite-types" }
 
 anyhow = { workspace = true }
+http = { workspace = true }
 libunftp = { workspace = true }
 unftp-core = { workspace = true }
 russh = { workspace = true, features = ["des"] }

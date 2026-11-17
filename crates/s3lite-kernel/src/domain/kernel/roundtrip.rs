@@ -27,12 +27,36 @@ pub fn emptyBody() -> reqBody {
     http_body_util::Empty::<Bytes>::new().map_err(|never| match never {}).boxed_unsync()
 }
 
+/// A body streamed from an async reader (no length is known: the request goes out chunked unless it carries its own
+/// Content-Length).
+pub fn asyncReaderBody<R: tokio::io::AsyncRead + Send + 'static>(r: R) -> reqBody {
+    reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(r)).map_err(std::io::Error::other).boxed_unsync()
+}
+
+/// A streamed body as an async reader of its data frames.
+pub fn bodyReader(body: reqBody) -> std::pin::Pin<Box<dyn tokio::io::AsyncRead + Send>> {
+    use futures::TryStreamExt;
+    Box::pin(tokio_util::io::StreamReader::new(body.into_data_stream().map_err(std::io::Error::other)))
+}
+
 /// Collects a streamed response into memory.
 pub async fn collectResponse(resp: http::Response<reqBody>) -> Result<HttpResponse> {
     let (parts, body) = resp.into_parts();
     let data = body.collect().await.map_err(|e| anyhow::Error::new(e).context("net/http: read response body"))?;
     Ok(http::Response::from_parts(parts, data.to_bytes()))
 }
+
+/// Sends a buffered request until `ctx` ends (Go: a request built with `NewRequestWithContext`).
+pub async fn roundTripCtx(tr: &dyn RoundTripper, ctx: &s3lite_ctx::Ctx, req: HttpRequest) -> Result<HttpResponse> {
+    tokio::select! {
+        r = tr.RoundTrip(req) => r,
+        _ = ctx.cancelled() => Err(ctx.cause_err().unwrap_or_else(|| anyhow::anyhow!("context canceled"))),
+    }
+}
+
+/// http.DefaultTransport: the transport of a caller that was given none (proxy from the environment).
+pub static DefaultTransport: std::sync::LazyLock<Arc<dyn RoundTripper>> =
+    std::sync::LazyLock::new(|| Arc::new(reqwest::Client::new()));
 
 /// http.RoundTripper: executes one HTTP transaction.
 #[async_trait]
@@ -73,8 +97,15 @@ impl<T: RoundTripper + ?Sized> RoundTripper for Arc<T> {
 #[async_trait]
 impl RoundTripper for reqwest::Client {
     async fn RoundTripStreaming(&self, req: http::Request<reqBody>) -> Result<http::Response<reqBody>> {
-        let (parts, body) = req.into_parts();
-        let body = reqwest::Body::wrap_stream(body.into_data_stream());
+        let (mut parts, body) = req.into_parts();
+        let body = match http_body::Body::size_hint(&body).exact() {
+            Some(0) => reqwest::Body::from(Bytes::new()),
+            Some(n) => {
+                parts.headers.entry(http::header::CONTENT_LENGTH).or_insert_with(|| http::HeaderValue::from(n));
+                reqwest::Body::wrap_stream(body.into_data_stream())
+            }
+            None => reqwest::Body::wrap_stream(body.into_data_stream()),
+        };
         let req = reqwest::Request::try_from(http::Request::from_parts(parts, body))?;
         let resp: http::Response<reqwest::Body> = self.execute(req).await?.into();
         Ok(resp.map(|b| b.map_err(std::io::Error::other).boxed_unsync()))

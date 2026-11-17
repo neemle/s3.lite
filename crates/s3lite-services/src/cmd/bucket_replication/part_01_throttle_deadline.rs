@@ -8,7 +8,6 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::admin_types;
 use crate::s3_client as s3c;
@@ -162,19 +161,11 @@ pub async fn checkRemoteEndpoint(app: &'static AppState, ctx: &Ctx, epURL: &url:
         ..Default::default()
     };
 
-    let req = http::NewRequestWithContext(ctx, http::MethodGet, &reqURL.String(), None)?;
-
-    let client = http::Client {
-        Transport: repl.remote_target_transport.clone(),
-        Timeout: Duration::from_secs(10),
-        ..Default::default()
-    };
-
-    let resp = client.Do(req).await?;
-    // Drain the connection.
-    xhttp::DrainBody(Some(Box::new(resp.Body)));
-    let amzid = resp.Header.Get(xhttp::AmzRequestHostID);
-    if app.rt.node_names_hex.read().contains_key(&amzid) {
+    let req = http::Request::get(reqURL.String()).body(Bytes::new())?;
+    let client = repl.remote_target_transport.clone().unwrap_or_else(|| xhttp::DefaultTransport.clone());
+    let resp = xhttp::roundTripCtx(&*client, &ctx.with_timeout(Duration::from_secs(10)), req).await?;
+    let amzid = resp.headers().get(xhttp::AmzRequestHostID).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    if app.rt.node_names_hex.read().contains_key(amzid) {
         return Err(anyhow::Error::new(BucketRemoteIdenticalToSource {
             Endpoint: epURL.String(),
             ..Default::default()

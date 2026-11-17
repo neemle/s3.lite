@@ -9,8 +9,8 @@ use super::super::pkg::encrypt::ServerSide;
 use super::super::pkg::tags::Tags;
 use super::*;
 
-/// http.Header stand-in (the vendor `net/http` shim owns the real type).
-pub type Header = crate::vendor::net_http::Header;
+/// http.Header of the client API.
+pub use crate::header::Header;
 
 // ---------------------------------------------------------------------------------------------
 // Package level knobs.

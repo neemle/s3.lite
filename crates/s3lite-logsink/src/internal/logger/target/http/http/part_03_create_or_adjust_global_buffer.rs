@@ -13,7 +13,6 @@ use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as http;
 use tokio_util::task::TaskTracker;
 use super::*;
 
@@ -88,7 +87,6 @@ pub fn New(config: Config) -> Result<Arc<Target>> {
         storeCtxCancel: parking_lot::Mutex::new(None),
         initQueueOnce: once::Init::default(),
         config,
-        client: http::Client::default(),
         httpTimeout,
         selfRef: std::sync::OnceLock::new(),
     };
@@ -100,19 +98,9 @@ pub fn New(config: Config) -> Result<Arc<Target>> {
         h.payloadType = "application/json".to_string();
     }
 
-    // If proxy available, set the same
-    if h.config.Proxy != "" {
-        let proxyURL = url::Url::parse(&h.config.Proxy).ok();
-        let transport = h.config.Transport.clone();
-        // if tr, ok := transport.(*http.Transport); ok
-        if let Some(tr) = transport.as_ref().and_then(|t| t.as_transport()) {
-            let mut ctransport = tr.Clone();
-            ctransport.Proxy = http::ProxyURL(proxyURL);
-            h.config.Transport = Some(Arc::new(ctransport));
-        }
-    }
-
-    h.client = http::Client { Transport: h.config.Transport.clone(), ..Default::default() };
+    // Go copies a configured `*http.Transport` and sets `Config.Proxy` on the copy. The transport here is an opaque
+    // `RoundTripper` (the settings of the transport behind it are not reachable) and, as before, `Config.Proxy` is
+    // not applied to it; the default transport honours the proxy environment variables.
     let h = Arc::new(h);
     let _ = h.selfRef.set(Arc::downgrade(&h));
     Ok(h)

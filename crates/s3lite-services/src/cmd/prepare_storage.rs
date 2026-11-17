@@ -5,7 +5,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_erasure::env::EngineHost;
 use crate::domain::kernel::units;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
@@ -116,19 +115,14 @@ pub async fn isServerResolvable(infra: &InfraState, endpoint: &Endpoint, timeout
         ..Default::default()
     };
 
-    let httpClient = http::Client {
-        Transport: Some(xhttp::IntoNetRoundTripper::into_round_tripper(infra.internode_transport.read().clone())),
-        ..Default::default()
-    };
+    let transport = infra.internode_transport.read().clone().unwrap_or_else(|| xhttp::DefaultTransport.clone());
 
     let ctx = GlobalContext.with_timeout(timeout);
 
-    let mut req = http::NewRequestWithContext(&ctx, http::MethodGet, &serverURL.String(), None)?;
     // Indicate that the liveness check for a peer call
-    req.Header.Set(xhttp::SrvPeerCall, "true");
+    let req = http::Request::get(serverURL.String()).header(xhttp::SrvPeerCall, "true").body(Bytes::new())?;
 
-    let resp = httpClient.Do(req).await?;
-    xhttp::DrainBody(Some(Box::new(resp.Body)));
+    xhttp::roundTripCtx(&*transport, &ctx, req).await?;
 
     ctx.cancel();
     Ok(())

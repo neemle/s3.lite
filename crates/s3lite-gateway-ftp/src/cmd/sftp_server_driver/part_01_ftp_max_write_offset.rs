@@ -7,7 +7,7 @@ use std::time::Instant;
 use async_trait::async_trait;
 use parking_lot::Mutex as PLMutex;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
+use s3lite_http::internal::http::{reqBody, RoundTripper};
 use super::super::sftp_session::{self as sftp, FileInfo, ReaderAt, SftpBackend, WriterAt};
 use crate::pkg::ssh_server::SessionCreds;
 use tokio_util::task::TaskTracker;
@@ -111,16 +111,16 @@ pub fn NewSFTPDriver(gw: Arc<GatewayCtx>, creds: SessionCreds, remoteIP: &str) -
 }
 
 pub struct forwardForTransport {
-    pub tr: Arc<dyn http::RoundTripper>,
+    pub tr: Arc<dyn RoundTripper>,
     pub fwd: String,
 }
 
+// The wrapped transport sees every request with `X-Forwarded-For: <client address>` (the header is set, not added).
 #[async_trait]
-impl http::RoundTripper for forwardForTransport {
-    async fn RoundTrip(&self, mut r: http::Request) -> Result<http::Response> {
-        let f = self;
-        r.Header.Set("X-Forwarded-For", &f.fwd);
-        f.tr.RoundTrip(r).await
+impl RoundTripper for forwardForTransport {
+    async fn RoundTripStreaming(&self, mut r: http::Request<reqBody>) -> Result<http::Response<reqBody>> {
+        r.headers_mut().insert("x-forwarded-for", http::HeaderValue::from_str(&self.fwd)?);
+        self.tr.RoundTripStreaming(r).await
     }
 }
 
@@ -134,7 +134,7 @@ impl sftpDriver {
         let f = self;
         let mcreds = credentials::NewStaticV4(&f.creds.access_key, &f.creds.secret_key, &f.creds.session_token);
         // Set X-Forwarded-For on all requests.
-        let mut tr: Arc<dyn http::RoundTripper> = http::RoundTripper_from(f.gw.client_transport());
+        let mut tr = f.gw.client_transport();
         if f.remoteIP != "" {
             tr = Arc::new(forwardForTransport { tr: tr, fwd: f.remoteIP.clone() });
         }

@@ -177,6 +177,46 @@ pub fn getHostName(rt: &RuntimeState, r: &http::Request) -> String {
     hostName
 }
 
+// proxyHttpRequest is the request the transport sends for `r`: the same method, URL, headers and (streamed) body.
+fn proxyHttpRequest(r: &http::Request) -> Result<::http::Request<xhttp::reqBody>> {
+    let mut b = ::http::Request::builder().method(r.Method.as_str()).uri(r.URL.String());
+    for (k, vs) in r.Header.iter() {
+        for v in vs {
+            b = b.header(k.as_str(), v.as_str());
+        }
+    }
+    if !r.Host.is_empty() && r.Host != r.URL.Host {
+        b = b.header(::http::header::HOST, r.Host.as_str());
+    }
+    let hasBody = r.Body.is_some();
+    if hasBody && r.ContentLength > 0 && !r.Header.contains_key("Content-Length") {
+        // a known length avoids chunked transfer-encoding for the streamed body
+        b = b.header(::http::header::CONTENT_LENGTH, r.ContentLength);
+    }
+    let body = if hasBody { xhttp::asyncReaderBody(r.Body.clone()) } else { xhttp::emptyBody() };
+    Ok(b.body(body)?)
+}
+
+// copyProxyResponse writes the headers, status and (streamed) body of a proxied response to `w`.
+async fn copyProxyResponse(w: &mut dyn xhttp::ResponseWriter, resp: ::http::Response<xhttp::reqBody>) {
+    use tokio::io::AsyncReadExt;
+    let (parts, body) = resp.into_parts();
+    for (k, v) in parts.headers.iter() {
+        w.Header().Add(k.as_str(), String::from_utf8_lossy(v.as_bytes()));
+    }
+    w.WriteHeader(parts.status.as_u16() as i32);
+    let mut body = xhttp::bodyReader(body);
+    let mut buf = vec![0u8; 32 * 1024];
+    while let Ok(n) = body.read(&mut buf).await
+        && n > 0
+        && w.WriteAsync(&buf[..n]).await.is_ok()
+    {
+        if let Some(fl) = w.as_flusher() {
+            fl.Flush();
+        }
+    }
+}
+
 // Proxy any request to an endpoint.
 pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request, ep: ProxyEndpoint, returnErr: bool) -> bool {
     let ctx = pc.ctx;
@@ -196,33 +236,14 @@ pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, 
 
     // TODO(compile): handlers::Forwarder (reqwest/http-crate based) cannot take a net_http::Request, so the
     // reverse proxy (PassHost: true, ErrorHandler below) is done directly over ep.Transport.
-    let transport = http::IntoRoundTripper::into_round_tripper(ep.Transport.clone());
-    let outReq = r.clone();
-    match transport.RoundTrip(outReq).await {
+    let transport = ep.Transport.clone().unwrap_or_else(|| xhttp::DefaultTransport.clone());
+    let sent = match proxyHttpRequest(r) {
+        Ok(outReq) => transport.RoundTripStreaming(outReq).await,
+        Err(err) => Err(err),
+    };
+    match sent {
         Ok(resp) => {
-            for (k, vs) in resp.Header.iter() {
-                for v in vs {
-                    w.Header().Add(k, v);
-                }
-            }
-            w.WriteHeader(resp.StatusCode);
-            let mut body = resp.Body.clone();
-            let mut buf = vec![0u8; 32 * 1024];
-            loop {
-                match std::io::Read::read(&mut body, &mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        if w.WriteAsync(&buf[..n]).await.is_err() {
-                            break;
-                        }
-                        if let Some(fl) = w.as_flusher() {
-                            fl.Flush();
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-            let _ = resp.Body.Close();
+            copyProxyResponse(w, resp).await;
             true
         }
         Err(err) => {

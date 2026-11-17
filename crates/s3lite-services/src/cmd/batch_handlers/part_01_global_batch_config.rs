@@ -107,19 +107,16 @@ pub async fn notifyEndpoint(repl: &ReplState, ctx: &Ctx, ri: &batchJobInfo, endp
     let ctx = ctx.with_timeout(Duration::from_secs(10));
 
     let res: Result<()> = async {
-        let mut req = http::NewRequestWithContext(&ctx, http::MethodPost, endpoint, buf)?;
-
+        let mut req = ::http::Request::post(endpoint).header("Content-Type", "application/json");
         if !token.is_empty() {
-            req.Header.Set("Authorization", token);
+            req = req.header("Authorization", token);
         }
-        req.Header.Set("Content-Type", "application/json");
 
-        let clnt = http::Client { Transport: repl.instance_transport(), ..Default::default() };
-        let resp = clnt.Do(req).await?;
+        let clnt = repl.instance_transport().unwrap_or_else(|| xhttp::DefaultTransport.clone());
+        let resp = xhttp::roundTripCtx(&*clnt, &ctx, req.body(Bytes::from(buf))?).await?;
 
-        xhttp::DrainBody(Some(Box::new(resp.Body)));
-        if resp.StatusCode != http::StatusOK {
-            return Err(anyhow!("{}", resp.Status));
+        if resp.status() != ::http::StatusCode::OK {
+            return Err(anyhow!("{}", resp.status()));
         }
 
         Ok(())

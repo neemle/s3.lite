@@ -5,10 +5,9 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 use crate::internal::bucket::bandwidth;
-use crate::vendor::net_http as http;
+use crate::internal::http::RoundTripper;
 use crate::internal::bucket::replication;
 use crate::internal::once;
-use crate::vendor::net_http;
 use parking_lot::RwLock;
 use s3lite_rpc_proto::cmd::peer_s3_common::*;
 use std::io::Read;
@@ -16,11 +15,11 @@ use std::sync::Arc;
 
 /// The roundtripper for external (not peer) servers: set by the API config reload, read by the batch jobs and federation.
 impl ReplState {
-    pub fn instance_transport(&self) -> Option<Arc<dyn http::RoundTripper>> {
+    pub fn instance_transport(&self) -> Option<Arc<dyn RoundTripper>> {
         self.remote_instance_transport.read().unwrap().clone()
     }
 
-    pub fn set_instance_transport(&self, tr: Arc<dyn http::RoundTripper>) {
+    pub fn set_instance_transport(&self, tr: Arc<dyn RoundTripper>) {
         *self.remote_instance_transport.write().unwrap() = Some(tr);
     }
 }
@@ -45,10 +44,10 @@ s3lite_state::state_struct! {
         /// Was `static globalSiteResyncMetrics`.
         pub site_resync_metrics: Svc<siteResyncMetrics> = Svc::new();
         /// Was `static globalRemoteTargetTransport`.
-        pub remote_target_transport: Svc<dyn crate::vendor::net_http::RoundTripper> = Svc::new();
+        pub remote_target_transport: Svc<dyn RoundTripper> = Svc::new();
         /// getRemoteInstanceTransport contains a roundtripper for external (not peers) servers
         /// Was `static remoteInstanceTransport`.
-        pub remote_instance_transport: std::sync::LazyLock<std::sync::RwLock<Option<Arc<dyn http::RoundTripper>>>> = std::sync::LazyLock::new(|| std::sync::RwLock::new(None));
+        pub remote_instance_transport: std::sync::LazyLock<std::sync::RwLock<Option<Arc<dyn RoundTripper>>>> = std::sync::LazyLock::new(|| std::sync::RwLock::new(None));
         /// Read once at startup. Enable only after every participating node is fixed.
         /// Was `static globalSiteReplicationMetadataTombstones`.
         pub site_replication_metadata_tombstones: AtomicBool = AtomicBool::new(false);

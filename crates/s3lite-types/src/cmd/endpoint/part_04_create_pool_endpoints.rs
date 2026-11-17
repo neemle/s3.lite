@@ -10,7 +10,7 @@ use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::net;
-use crate::vendor::net_http as http;
+use crate::domain::kernel::roundtrip::RoundTripper;
 use super::*;
 
 // CreatePoolEndpoints creates a list of endpoints per pool, resolves their relevant hostnames and
@@ -269,7 +269,7 @@ pub fn GetProxyEndpointLocalIndex(proxyEps: &[ProxyEndpoint]) -> i64 {
 }
 
 // GetProxyEndpoints - get all endpoints that can be used to proxy list request.
-pub fn GetProxyEndpoints(endpointServerPools: &EndpointServerPools, transport: Option<Arc<dyn http::RoundTripper>>) -> Vec<ProxyEndpoint> {
+pub fn GetProxyEndpoints(endpointServerPools: &EndpointServerPools, transport: Option<Arc<dyn RoundTripper>>) -> Vec<ProxyEndpoint> {
     let mut proxyEps: Vec<ProxyEndpoint> = Vec::new();
 
     let mut proxyEpSet = set::NewStringSet();

@@ -308,18 +308,18 @@ impl BatchJobExpire {
 
         // context.WithTimeout(ctx, 10*time.Second)
         let fut = async {
-            let mut req = http::NewRequestWithContext(ctx.clone(), "POST", self.NotificationCfg.Endpoint.as_str(), body)?;
+            let mut req = ::http::Request::post(self.NotificationCfg.Endpoint.as_str());
             if !self.NotificationCfg.Token.is_empty() {
-                req.Header.Set("Authorization", self.NotificationCfg.Token.as_str());
+                req = req.header("Authorization", self.NotificationCfg.Token.as_str());
             }
 
             let Some(clnt) = repl.instance_transport() else {
                 return Err(anyhow!("remote instance transport is not initialized"));
             };
-            let resp = clnt.RoundTrip(req).await?;
+            let resp = clnt.RoundTrip(req.body(Bytes::from(body))?).await?;
 
-            if resp.StatusCode != http::StatusOK {
-                return Err(anyhow!("{}", resp.Status));
+            if resp.status() != ::http::StatusCode::OK {
+                return Err(anyhow!("{}", resp.status()));
             }
 
             Ok(())

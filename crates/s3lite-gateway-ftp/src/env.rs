@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use std::sync::OnceLock;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::net_http::RoundTripper;
+use s3lite_http::internal::http::RoundTripper;
 use s3lite_ldap::pkg::ldap::DNSearchResult;
 use s3lite_admin_types as admin_types;
 

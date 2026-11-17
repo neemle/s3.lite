@@ -9,7 +9,6 @@ publish = false
 
 [dependencies]
 s3lite-rt = { path = "../s3lite-rt" }
-s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-time = { path = "../s3lite-time" }
 s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
@@ -24,6 +23,7 @@ async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
+http = { workspace = true }
 crossbeam-channel = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 serde = { workspace = true, features = ["derive", "rc"] }

@@ -51,24 +51,28 @@ pub fn withFederatedWriteTime(ctx: Ctx) -> (Ctx, Arc<parking_lot::Mutex<Timestam
 
 pub struct federatedWriteTransport {
     // embedded http.RoundTripper
-    pub RoundTripper: Box<dyn net_http::RoundTripper>,
+    pub RoundTripper: Arc<dyn xhttp::RoundTripper>,
 }
 
-impl federatedWriteTransport {
-    pub async fn RoundTrip(&self, r: &net_http::Request) -> Result<net_http::Response> {
-        let resp = self.RoundTripper.RoundTrip(r.clone()).await;
-        if let Some(federatedWriteTime(modified)) = r.Context().value::<federatedWriteTime>()
-            && r.Method == net_http::MethodPut {
-                // Replace on every attempt, including a success from an older target
-                // without the header. Never retain a failed attempt's timestamp or fail
-                // a committed write just because its timestamp is unavailable.
-                *modified.lock() = Timestamp::default();
-                if let Ok(resp) = &resp
-                    && resp.StatusCode == net_http::StatusOK {
-                        *modified.lock() =
-                            s3lite_time::Timestamp::parse_rfc3339(hget!(resp.Header, federatedLastModified)).unwrap_or_default();
-                    }
+// The S3 client transport: a PUT that carries a `federatedWriteTime` request extension has the committed time of the
+// response stored in it.
+#[async_trait::async_trait]
+impl xhttp::RoundTripper for federatedWriteTransport {
+    async fn RoundTripStreaming(&self, r: http::Request<xhttp::reqBody>) -> Result<http::Response<xhttp::reqBody>> {
+        let slot = r.extensions().get::<federatedWriteTime>().cloned().filter(|_| r.method() == http::Method::PUT);
+        let resp = self.RoundTripper.RoundTripStreaming(r).await;
+        if let Some(federatedWriteTime(modified)) = slot {
+            // Replace on every attempt, including a success from an older target
+            // without the header. Never retain a failed attempt's timestamp or fail
+            // a committed write just because its timestamp is unavailable.
+            *modified.lock() = Timestamp::default();
+            if let Ok(resp) = &resp
+                && resp.status() == http::StatusCode::OK
+            {
+                let value = resp.headers().get(federatedLastModified).and_then(|v| v.to_str().ok());
+                *modified.lock() = value.and_then(|v| Timestamp::parse_rfc3339(v).ok()).unwrap_or_default();
             }
+        }
         resp
     }
 }

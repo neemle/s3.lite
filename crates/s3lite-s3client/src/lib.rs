@@ -34,8 +34,8 @@
 //!   `https` endpoints need a process level rustls `CryptoProvider` (the server installs aws-lc-rs at startup; rustls
 //!   cannot choose one itself when several backends are linked).
 //!
-//! The crate re-exports nothing from `s3lite-gostd`; the frozen shim types in signatures (`Time`, `Reader`,
-//! `Header`) are the `s3lite_gostd::vendor` ones.
+//! The crate re-exports nothing from `s3lite-gostd`; the frozen shim types in signatures (`Time`, `Reader`)
+//! are the `s3lite_gostd::vendor` ones.
 // The frozen public names keep their upstream spelling (`PutObject`, `StatObject`, `AK`, ...).
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
@@ -45,6 +45,7 @@ mod prelude;
 
 pub mod pkg;
 mod base;
+mod header;
 mod types;
 mod client;
 mod object;
@@ -57,7 +58,7 @@ pub use pkg::{credentials, encrypt, policy, replication, s3utils, set, tags};
 
 pub use types::*;
 pub use client::*;
-pub use transport::{IntoClientTransport, TransportHandle};
+pub use transport::{IntoClientTransport, RoundTripper, TransportHandle};
 pub use object::Object;
 
 #[cfg(test)]

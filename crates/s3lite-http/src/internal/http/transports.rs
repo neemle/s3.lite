@@ -13,7 +13,8 @@ use http_body_util::BodyExt as _;
 
 // http.RoundTripper and the request / response types it works on: one transport abstraction for every layer.
 pub use s3lite_kernel::domain::kernel::roundtrip::{
-    collectResponse, emptyBody, fullBody, reqBody, HttpRequest, HttpResponse, RoundTripper,
+    asyncReaderBody, bodyReader, collectResponse, emptyBody, fullBody, reqBody, roundTripCtx, DefaultTransport,
+    HttpRequest, HttpResponse, RoundTripper,
 };
 
 // x509.CertPool
@@ -289,78 +290,6 @@ pub fn WithUserAgent(rt: Arc<dyn RoundTripper>, getUA: impl Fn() -> String) -> A
         ua: getUA(),
         rt,
     })
-}
-
-// The vendored net/http RoundTripper (what cmd code passes around as Arc<dyn http::RoundTripper>) for the
-// internal transport, so that NewRemoteTargetHTTPTransport(..)() converts with http::RoundTripper_from. This is the
-// streaming variant: the request body is streamed from `req.Body` and the response body is streamed to the caller.
-#[async_trait]
-impl crate::vendor::net_http::RoundTripper for Transport {
-    async fn RoundTrip(&self, req: crate::vendor::net_http::Request) -> Result<crate::vendor::net_http::Response> {
-        use futures::TryStreamExt;
-        use http_body_util::BodyExt;
-        use crate::vendor::net_http as nh;
-        let mut headers = http::HeaderMap::new();
-        for (k, vs) in req.Header.iter() {
-            let name = match http::HeaderName::from_bytes(k.as_bytes()) {
-                Ok(n) => n,
-                Err(_) => continue,
-            };
-            for v in vs {
-                if let Ok(val) = http::HeaderValue::from_str(v) {
-                    headers.append(name.clone(), val);
-                }
-            }
-        }
-        if !req.Host.is_empty() && req.Host != req.URL.Host
-            && let Ok(v) = http::HeaderValue::from_str(&req.Host) {
-                headers.insert(http::header::HOST, v);
-            }
-        if req.Body.is_some() && req.ContentLength > 0 && !headers.contains_key(http::header::CONTENT_LENGTH) {
-            // a known length avoids chunked transfer-encoding for the streamed body
-            headers.insert(http::header::CONTENT_LENGTH, http::HeaderValue::from(req.ContentLength as u64));
-        }
-        // the body and the "request written" signal for ResponseHeaderTimeout
-        let (sent_tx, sent_rx) = tokio::sync::oneshot::channel::<()>();
-        let body: reqBody = if req.Body.is_some() {
-            let stream = tokio_util::io::ReaderStream::new(req.Body.clone()).map_ok(hyper::body::Frame::data);
-            sentSignal::new(http_body_util::StreamBody::new(stream).boxed_unsync(), sent_tx).boxed_unsync()
-        } else {
-            let _ = sent_tx.send(());
-            http_body_util::Empty::<Bytes>::new().map_err(|never| match never {}).boxed_unsync()
-        };
-        let method = http::Method::from_bytes(req.Method.as_bytes())?;
-        let mut hreq = hyper::Request::builder().method(method).uri(req.URL.String()).body(body)?;
-        *hreq.headers_mut() = headers;
-        let resp = self.send(hreq, Some(sent_rx)).await?;
-        let (parts, body) = resp.into_parts();
-        let code = parts.status.as_u16() as i32;
-        let mut hdr = nh::Header::new();
-        for (k, v) in parts.headers.iter() {
-            hdr.Add(k.as_str(), String::from_utf8_lossy(v.as_bytes()).to_string());
-        }
-        let cl = parts.headers.get(http::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
-        let (maj, min) = match parts.version {
-            http::Version::HTTP_09 => (0, 9),
-            http::Version::HTTP_10 => (1, 0),
-            http::Version::HTTP_2 => (2, 0),
-            http::Version::HTTP_3 => (3, 0),
-            _ => (1, 1),
-        };
-        let stream = body.into_data_stream().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e));
-        Ok(nh::Response {
-            Status: format!("{} {}", code, parts.status.canonical_reason().unwrap_or("")).trim_end().to_string(),
-            StatusCode: code,
-            Proto: format!("HTTP/{}.{}", maj, min),
-            ProtoMajor: maj,
-            ProtoMinor: min,
-            Header: hdr,
-            Body: nh::Body::from_async_reader(tokio_util::io::StreamReader::new(Box::pin(stream))),
-            ContentLength: cl,
-            Request: Some(Box::new(req)),
-            ..Default::default()
-        })
-    }
 }
 
 // ---- Rust-only: the hyper based engine behind http.Transport ----
@@ -667,7 +596,7 @@ impl Transport {
     }
 }
 
-// ---- adapters between the three RoundTripper traits (internal::http, rest::client, vendor::net_http) ----
+// ---- adapter between the RoundTripper traits (internal::http, rest::client) ----
 
 // restAdapter lets an internal::http RoundTripper (globalInternodeTransport) be used by rest::NewClient.
 pub struct restAdapter(pub Arc<dyn RoundTripper>);
@@ -716,65 +645,4 @@ fn readerBody(r: Box<dyn crate::internal::ioutil::IoReadCloser + Send>) -> reqBo
         }
     });
     http_body_util::StreamBody::new(frames).boxed_unsync()
-}
-
-// netHttpAdapter lets an internal::http RoundTripper be used as a vendor::net_http RoundTripper.
-pub struct netHttpAdapter(pub Arc<dyn RoundTripper>);
-
-#[async_trait]
-impl crate::vendor::net_http::RoundTripper for netHttpAdapter {
-    async fn RoundTrip(&self, req: crate::vendor::net_http::Request) -> Result<crate::vendor::net_http::Response> {
-        use tokio::io::AsyncReadExt;
-        let mut data = Vec::new();
-        if req.Body.is_some() {
-            let mut b = req.Body.clone();
-            b.read_to_end(&mut data).await?;
-        }
-        let mut builder = http::Request::builder().method(req.Method.as_str()).uri(req.URL.String());
-        for (k, vs) in req.Header.iter() {
-            for v in vs {
-                builder = builder.header(k.as_str(), v.as_str());
-            }
-        }
-        let resp = self.0.RoundTrip(builder.body(Bytes::from(data))?).await?;
-        let (parts, data) = resp.into_parts();
-        let mut hdr = crate::vendor::net_http::Header::new();
-        for (k, v) in parts.headers.iter() {
-            hdr.Add(k.as_str(), String::from_utf8_lossy(v.as_bytes()).to_string());
-        }
-        let code = parts.status.as_u16() as i32;
-        Ok(crate::vendor::net_http::Response {
-            Status: format!("{} {}", code, parts.status.canonical_reason().unwrap_or("")).trim_end().to_string(),
-            StatusCode: code,
-            Proto: "HTTP/1.1".to_string(),
-            ProtoMajor: 1,
-            ProtoMinor: 1,
-            Header: hdr,
-            ContentLength: data.len() as i64,
-            Body: crate::vendor::net_http::Body::from_bytes(data.to_vec()),
-            Request: Some(Box::new(req)),
-            ..Default::default()
-        })
-    }
-}
-
-/// Adapter into the Go `net/http` RoundTripper of the gostd crate (the `IntoRoundTripper` impls for these two types
-/// cannot live here: trait and `Arc<dyn RoundTripper>` are both foreign to either crate).
-pub trait IntoNetRoundTripper {
-    fn into_round_tripper(self) -> Arc<dyn crate::vendor::net_http::RoundTripper>;
-}
-
-impl IntoNetRoundTripper for Arc<dyn RoundTripper> {
-    fn into_round_tripper(self) -> Arc<dyn crate::vendor::net_http::RoundTripper> {
-        Arc::new(netHttpAdapter(self))
-    }
-}
-
-impl IntoNetRoundTripper for Option<Arc<dyn RoundTripper>> {
-    fn into_round_tripper(self) -> Arc<dyn crate::vendor::net_http::RoundTripper> {
-        match self {
-            Some(t) => Arc::new(netHttpAdapter(t)),
-            None => crate::vendor::net_http::DefaultTransport.clone() as Arc<dyn crate::vendor::net_http::RoundTripper>,
-        }
-    }
 }

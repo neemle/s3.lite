@@ -2,29 +2,29 @@
 //! dropped on the floor, so the FTP/SFTP gateways' `X-Forwarded-For` wrapper never ran.
 use crate::common::*;
 use crate::fake::Resp;
-use s3lite_gostd::vendor::net_http as http;
+use s3lite_kernel::domain::kernel::roundtrip::{reqBody, RoundTripper};
 use s3lite_s3client::{credentials, Options};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// Adds one header to every request and delegates to the stock transport; counts the round trips.
 struct Tagging {
-    inner: Arc<dyn http::RoundTripper>,
+    inner: Arc<dyn RoundTripper>,
     calls: Arc<AtomicUsize>,
 }
 
 #[async_trait::async_trait]
-impl http::RoundTripper for Tagging {
-    async fn RoundTrip(&self, mut r: http::Request) -> anyhow::Result<http::Response> {
+impl RoundTripper for Tagging {
+    async fn RoundTripStreaming(&self, mut r: http::Request<reqBody>) -> anyhow::Result<http::Response<reqBody>> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        r.Header.Set("X-Forwarded-For", "203.0.113.7");
-        self.inner.RoundTrip(r).await
+        r.headers_mut().insert("x-forwarded-for", http::HeaderValue::from_static("203.0.113.7"));
+        self.inner.RoundTripStreaming(r).await
     }
 }
 
-fn tagging() -> (Arc<dyn http::RoundTripper>, Arc<AtomicUsize>) {
+fn tagging() -> (Arc<dyn RoundTripper>, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
-    let inner: Arc<dyn http::RoundTripper> = http::RoundTripper_from(reqwest::Client::new());
+    let inner: Arc<dyn RoundTripper> = Arc::new(reqwest::Client::new());
     (Arc::new(Tagging { inner, calls: calls.clone() }), calls)
 }
 
@@ -32,7 +32,7 @@ fn tagging() -> (Arc<dyn http::RoundTripper>, Arc<AtomicUsize>) {
 async fn a_transport_in_the_options_sees_every_request() {
     let fake = constant(Resp::ok()).await;
     let (tr, calls) = tagging();
-    let o = Options::<Option<Arc<dyn http::RoundTripper>>> {
+    let o = Options::<Option<Arc<dyn RoundTripper>>> {
         Creds: credentials::NewStaticV4(AK, SK, ""),
         Region: "us-east-1".into(),
         Transport: Some(tr),
@@ -54,7 +54,7 @@ async fn a_transport_set_later_replaces_the_default_stack_and_none_restores_it()
     c.SetCustomTransport(tr);
     c.BucketExists(&(), "bucket").await.unwrap();
     assert_eq!((calls.load(Ordering::SeqCst), fake.last().header("x-forwarded-for")), (1, Some("203.0.113.7")));
-    c.SetCustomTransport(None::<Arc<dyn http::RoundTripper>>);
+    c.SetCustomTransport(None::<Arc<dyn RoundTripper>>);
     c.BucketExists(&(), "bucket").await.unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1, "back on the own stack");
     assert_eq!(fake.last().header("x-forwarded-for"), None);
@@ -64,7 +64,7 @@ async fn a_transport_set_later_replaces_the_default_stack_and_none_restores_it()
 async fn a_streaming_put_goes_through_the_transport_with_its_body() {
     let fake = constant(Resp::ok()).await;
     let (tr, calls) = tagging();
-    let o = Options::<Option<Arc<dyn http::RoundTripper>>> {
+    let o = Options::<Option<Arc<dyn RoundTripper>>> {
         Creds: credentials::NewStaticV4(AK, SK, ""),
         Region: "us-east-1".into(),
         Transport: Some(tr),

@@ -10,7 +10,7 @@ use crate::internal::mountinfo;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::net;
-use crate::vendor::net_http as http;
+use crate::domain::kernel::roundtrip::RoundTripper;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use super::*;
@@ -29,7 +29,7 @@ pub const URLEndpointType: EndpointType = 2;
 #[derive(Clone)]
 pub struct ProxyEndpoint {
     pub Endpoint: Endpoint, // embedded
-    pub Transport: Option<Arc<dyn http::RoundTripper>>,
+    pub Transport: Option<Arc<dyn RoundTripper>>,
 }
 
 impl Deref for ProxyEndpoint {

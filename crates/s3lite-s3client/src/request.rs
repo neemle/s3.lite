@@ -64,7 +64,7 @@ pub(super) struct ClientInner {
     pub appName: Mutex<String>,
     pub appVersion: Mutex<String>,
     pub http: Mutex<reqwest::Client>,
-    pub custom: Mutex<Option<Arc<dyn crate::vendor::net_http::RoundTripper>>>,
+    pub custom: Mutex<Option<Arc<dyn s3lite_kernel::domain::kernel::roundtrip::RoundTripper>>>,
     pub bucketLoc: Mutex<HashMap<String, String>>,
     pub healthStatus: AtomicI32,
     pub hcStop: Mutex<Option<Arc<AtomicBool>>>,

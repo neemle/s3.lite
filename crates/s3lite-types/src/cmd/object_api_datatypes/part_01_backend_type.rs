@@ -7,7 +7,6 @@ use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::admin_types;
 use crate::domain::kernel::units;
-use crate::vendor::net_http as http;
 use super::*;
 
 // BackendType - represents different backend types.

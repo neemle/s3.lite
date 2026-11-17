@@ -15,7 +15,7 @@ use crate::internal::logger::target::loggertypes as types;
 use crate::internal::once;
 use crate::internal::store;
 use crate::pkg::net as xnet;
-use crate::vendor::net_http as http;
+use crate::domain::kernel::roundtrip::{DefaultTransport, RoundTripper};
 use tokio_util::task::TaskTracker;
 use super::*;
 
@@ -24,12 +24,6 @@ const ContentType: &str = "Content-Type";
 const WebhookEventPayloadCount: &str = "x-minio-webhook-payload-count";
 const SrvVersion: &str = "x-minio-version";
 const SrvDeploymentID: &str = "x-minio-deployment-id";
-
-// drainBody reads the rest of a response body and closes it so the connection can be reused (Go `xhttp.DrainBody`).
-fn drainBody(mut body: impl xioutil::IoReadCloser) {
-    xioutil::DiscardReader(&mut body);
-    let _ = body.Close();
-}
 
 // NOTE: Go `any` log entries are carried as serde_json::Value here.
 // NOTE: Go `chan any` (with len/cap/select) -> crossbeam_channel pair.
@@ -95,7 +89,7 @@ pub struct Config {
     #[serde(rename = "string")]
     pub Proxy: String,
     #[serde(skip)]
-    pub Transport: Option<Arc<dyn http::RoundTripper>>,
+    pub Transport: Option<Arc<dyn RoundTripper>>,
     #[serde(rename = "httpTimeout")]
     pub HTTPTimeout: Duration,
 
@@ -154,7 +148,6 @@ pub struct Target {
     pub(super) initQueueOnce: once::Init,
 
     pub(super) config: Config,
-    pub(super) client: http::Client,
     pub(super) httpTimeout: Duration,
 
     // weak handle on the owning Arc (set by New); lets the logger::Target interface reach Init(self: &Arc<Self>).
@@ -299,46 +292,49 @@ impl Target {
         let ctx = ctx.child_token();
         let _cancel = ctx.clone().drop_guard();
 
-        let mut req = match http::NewRequestWithContext(ctx.clone(), http::MethodPost, &self.Endpoint(), payload.to_vec()) {
-            Ok(req) => req,
-            Err(err) => {
-                return Err(anyhow!("invalid configuration for '{}'; {}", self.Endpoint(), err));
+        let req = self.buildRequest(payload, payloadCount, payloadType)?;
+        let transport = self.config.Transport.clone().unwrap_or_else(|| DefaultTransport.clone());
+        let sent = tokio::select! {
+            r = tokio::time::timeout(timeout, transport.RoundTrip(req)) => {
+                r.unwrap_or_else(|_| Err(anyhow!("context deadline exceeded")))
             }
+            _ = ctx.cancelled() => Err(anyhow!("context canceled")),
         };
+        // The response is buffered by the transport: nothing is left to drain.
+        let resp = sent.map_err(|err| {
+            anyhow!("{} returned '{}', please check your endpoint configuration", self.Endpoint(), err)
+        })?;
+        self.checkStatus(resp.status())
+    }
+
+    // buildRequest is the POST of one payload with the headers the log endpoint expects.
+    fn buildRequest(&self, payload: &[u8], payloadCount: isize, payloadType: &str) -> Result<::http::Request<Bytes>> {
+        let mut req = ::http::Request::post(self.Endpoint())
+            .header(WebhookEventPayloadCount, payloadCount.to_string())
+            .header(SrvVersion, logger::ServerVersion())
+            .header(SrvDeploymentID, logger::DeploymentID())
+            // Set user-agent to indicate s3.lite release
+            // version to the configured log endpoint
+            .header("User-Agent", self.config.UserAgent.as_str());
         if payloadType != "" {
-            req.Header.Set(ContentType, payloadType);
+            req = req.header(ContentType, payloadType);
         }
-        req.Header.Set(WebhookEventPayloadCount, &payloadCount.to_string());
-        req.Header.Set(SrvVersion, &logger::ServerVersion());
-        req.Header.Set(SrvDeploymentID, &logger::DeploymentID());
-
-        // Set user-agent to indicate s3.lite release
-        // version to the configured log endpoint
-        req.Header.Set("User-Agent", &self.config.UserAgent);
-
         if self.config.AuthToken != "" {
-            req.Header.Set("Authorization", &self.config.AuthToken);
+            req = req.header("Authorization", self.config.AuthToken.as_str());
         }
+        req.body(Bytes::copy_from_slice(payload))
+            .map_err(|err| anyhow!("invalid configuration for '{}'; {}", self.Endpoint(), err))
+    }
 
-        let resp = match tokio::time::timeout(timeout, self.client.Do(req)).await {
-            Ok(Ok(resp)) => resp,
-            Ok(Err(err)) => {
-                return Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.Endpoint(), err));
-            }
-            Err(_) => {
-                return Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.Endpoint(), "context deadline exceeded"));
-            }
-        };
-
-        // Drain any response.
-        drainBody(resp.Body);
-
-        if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+    fn checkStatus(&self, status: ::http::StatusCode) -> Result<()> {
+        if status.is_success() {
             // accepted HTTP status codes.
             return Ok(());
-        } else if resp.StatusCode == http::StatusForbidden {
-            return Err(anyhow!("{} returned '{}', please check if your auth token is correctly set", self.Endpoint(), resp.Status));
+        } else if status == ::http::StatusCode::FORBIDDEN {
+            return Err(anyhow!(
+                "{} returned '{}', please check if your auth token is correctly set", self.Endpoint(), status
+            ));
         }
-        Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.Endpoint(), resp.Status))
+        Err(anyhow!("{} returned '{}', please check your endpoint configuration", self.Endpoint(), status))
     }
 }

@@ -32,24 +32,6 @@ use crate::internal::logger;
 use crate::internal::s3select;
 use super::*;
 
-// ArcRoundTripper lets a shared Arc<dyn http::RoundTripper> be boxed as an owned http::RoundTripper.
-pub struct ArcRoundTripper(pub Arc<dyn http::RoundTripper>);
-
-#[async_trait::async_trait]
-impl http::RoundTripper for ArcRoundTripper {
-    async fn RoundTrip(&self, req: http::Request) -> Result<http::Response> {
-        self.0.RoundTrip(req).await
-    }
-}
-
-// federatedWriteTransport (object_handlers_common) is used as the S3 client transport.
-#[async_trait::async_trait]
-impl http::RoundTripper for federatedWriteTransport {
-    async fn RoundTrip(&self, req: http::Request) -> Result<http::Response> {
-        federatedWriteTransport::RoundTrip(self, &req).await
-    }
-}
-
 // federatedInternalAppName is the S3 client application token that
 // getRemoteInstanceClient attaches to every legacy federation proxy request. It
 // is declared next to its only producer so that the literal keeps its historical
@@ -61,17 +43,13 @@ pub const federatedInternalAppName: &str = "minio-federated";
 // var getRemoteInstanceClient = func(...)
 pub async fn getRemoteInstanceClient(app: &AppState, r: &Request, host: &str) -> Result<s3client::Core> {
     let cred = getReqAccessCred(r, &app.cfg.site.read().Region()).await;
-    let mut transport = app.repl.instance_transport();
-    if transport.is_none() {
-        transport = Some(http::DefaultTransport.clone() as Arc<dyn http::RoundTripper>);
-    }
-    let transport = transport.unwrap();
+    let transport = app.repl.instance_transport().unwrap_or_else(|| xhttp::DefaultTransport.clone());
     // In a federated deployment, all the instances share config files
     // and hence expected to have same credentials.
     let core = s3client::NewCore(host, s3client::Options {
         Creds: credentials::NewStaticV4(&cred.AccessKey, &cred.SecretKey, ""),
         Secure: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
-        Transport: Some(Arc::new(federatedWriteTransport { RoundTripper: Box::new(ArcRoundTripper(transport)) }) as Arc<dyn http::RoundTripper>),
+        Transport: Some(Arc::new(federatedWriteTransport { RoundTripper: transport }) as Arc<dyn xhttp::RoundTripper>),
         MaxRetries: s3client::NoRetries,
         ..Default::default()
     })?;

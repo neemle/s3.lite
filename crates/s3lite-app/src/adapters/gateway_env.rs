@@ -5,7 +5,7 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use crate::cmd::App;
 use s3lite_api::cmd::*;
-use s3lite_gostd::vendor::net_http::RoundTripper;
+use s3lite_http::internal::http::RoundTripper;
 use async_trait::async_trait;
 use s3lite_auth::auth;
 use s3lite_ctx::Ctx;

@@ -387,7 +387,7 @@ async fn apply_logger_webhook(app: &AppState, a: &ApplyArgs<'_>) {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
             l.UserAgent = userAgent.clone();
-            l.Transport = Some(Arc::new(xhttp::netHttpAdapter(NewHTTPTransportWithClientCerts(&app.rt, &l.ClientCert, &l.ClientKey).await)));
+            l.Transport = Some(NewHTTPTransportWithClientCerts(&app.rt, &l.ClientCert, &l.ClientKey).await);
         }
     }
     // Webhook workers outlive the bounded configuration reload.
@@ -410,7 +410,7 @@ async fn apply_audit_webhook(app: &AppState, a: &ApplyArgs<'_>) {
         if l.Enabled {
             l.LogOnceIf = Some(configLogOnceConsoleFn());
             l.UserAgent = userAgent.clone();
-            l.Transport = Some(Arc::new(xhttp::netHttpAdapter(NewHTTPTransportWithClientCerts(&app.rt, &l.ClientCert, &l.ClientKey).await)));
+            l.Transport = Some(NewHTTPTransportWithClientCerts(&app.rt, &l.ClientCert, &l.ClientKey).await);
         }
     }
 

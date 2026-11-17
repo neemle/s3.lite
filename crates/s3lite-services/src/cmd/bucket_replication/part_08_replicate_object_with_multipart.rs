@@ -8,7 +8,6 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use s3lite_rt::io;
 use crate::admin_types;
 use crate::s3_client as s3c;
@@ -74,7 +73,7 @@ pub async fn replicateObjectWithMultipart(ctx: &Ctx, c: &s3c::Core, bucket: &str
                 hr = hash::NewReader(ctx, Box::new(PartReader::new(&mut *r, partInfo.ActualSize)), partInfo.ActualSize, "", "", partInfo.ActualSize)?;
             }
 
-            let mut cHeader = http::Header::default();
+            let mut cHeader = s3c::Header::default();
             cHeader.Add(xhttp::SrvSourceReplicationRequest, "true");
             if !isSSEC {
                 let (cs, _) = getCRCMeta(objInfo, partInfo.Number as i32, None).await;

@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use parking_lot::Mutex;
 use s3lite_auth::auth;
 use s3lite_gateway_ftp::env::{GatewayCtx, GatewayEnv};
+use s3lite_http::internal::http::{reqBody, RoundTripper, Transport};
 use s3lite_time::Timestamp;
 use s3lite_admin_types as admin_types;
 use std::sync::{Arc, OnceLock};
@@ -31,6 +32,18 @@ impl Fixture {
 
 struct TestEnv(&'static Fixture);
 
+// Closes every connection after its response: the fixture is shared by tests that each run on their own runtime, and a
+// pooled keep-alive connection stays bound to the runtime of the test that opened it ("dispatch task is gone").
+struct NoKeepAlive(Transport);
+
+#[async_trait]
+impl RoundTripper for NoKeepAlive {
+    async fn RoundTripStreaming(&self, mut r: http::Request<reqBody>) -> anyhow::Result<http::Response<reqBody>> {
+        r.headers_mut().insert(http::header::CONNECTION, http::HeaderValue::from_static("close"));
+        self.0.RoundTripStreaming(r).await
+    }
+}
+
 #[async_trait]
 impl GatewayEnv for TestEnv {
     fn srv_port(&self) -> String {
@@ -47,10 +60,8 @@ impl GatewayEnv for TestEnv {
     }
     // The fixture is shared by tests that each run on their own runtime: a pooled keep-alive connection would stay bound
     // to the runtime of the test that opened it ("dispatch task is gone"), so every request opens its own connection.
-    fn client_transport(&self) -> std::sync::Arc<dyn s3lite_gostd::vendor::net_http::RoundTripper> {
-        let mut t = s3lite_gostd::vendor::net_http::Transport::default();
-        t.DisableKeepAlives = true;
-        std::sync::Arc::new(t)
+    fn client_transport(&self) -> std::sync::Arc<dyn RoundTripper> {
+        std::sync::Arc::new(NoKeepAlive(Transport::default()))
     }
     fn publish_trace(&self, info: admin_types::TraceInfo) {
         self.0.traces.lock().push(info);

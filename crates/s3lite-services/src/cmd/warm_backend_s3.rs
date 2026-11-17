@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
-use crate::vendor::net_http as nethttp;
 
 pub struct warmBackendS3 {
     pub client: s3_client::Client,
@@ -108,10 +107,7 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: admin_types::TierS3, tier: &str)
     // Credentials initialization
     let creds: credentials::Credentials = if conf.AWSRole {
         credentials::New(Box::new(credentials::IAM {
-            Client: nethttp::Client {
-                // TODO(port): Go uses NewHTTPTransport() (custom DNS/TLS); xhttp::Transport is not a net_http::RoundTripper yet.
-                Transport: Some(nethttp::DefaultTransport.clone() as Arc<dyn nethttp::RoundTripper>), ..Default::default()
-            },
+            Client: (),
             ..Default::default()
         }))
     } else if !conf.AWSRoleWebIdentityTokenFile.is_empty() && !conf.AWSRoleARN.is_empty() {
@@ -121,10 +117,7 @@ pub fn newWarmBackendS3(repl: &ReplState, conf: admin_types::TierS3, tier: &str)
             sessionName = "minio-tier-".to_string() + &mustGetUUID();
         }
         let s3WebIdentityIAM = credentials::IAM {
-            Client: nethttp::Client {
-                // TODO(port): Go uses NewHTTPTransport() (custom DNS/TLS); xhttp::Transport is not a net_http::RoundTripper yet.
-                Transport: Some(nethttp::DefaultTransport.clone() as Arc<dyn nethttp::RoundTripper>), ..Default::default()
-            },
+            Client: (),
             EKSIdentity: credentials::EKSIdentity {
                 TokenFile: conf.AWSRoleWebIdentityTokenFile.clone(),
                 RoleARN: conf.AWSRoleARN.clone(),

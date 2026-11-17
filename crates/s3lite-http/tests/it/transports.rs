@@ -205,16 +205,16 @@ async fn the_rest_adapter_carries_an_rpc_through_a_real_transport() {
 }
 
 #[tokio::test]
-async fn the_net_http_adapter_serves_a_vendor_request() {
-    use s3lite_http::internal::http::IntoNetRoundTripper;
-    use s3lite_gostd::vendor::net_http::RoundTripper as _;
+async fn the_streaming_round_trip_hands_over_the_response_body_as_a_stream() {
+    use tokio::io::AsyncReadExt;
     let (_srv, addr) = serve(echo()).await;
     let tr: Arc<dyn RoundTripper> = Arc::new(settings().getDefaultTransport(0));
-    let net = tr.into_round_tripper();
-    let req = nh::NewRequest("GET", &format!("http://{addr}/"), Vec::<u8>::new()).unwrap();
-    let resp = net.RoundTrip(req).await.unwrap();
-    assert_eq!(resp.StatusCode, 200);
-    assert!(resp.Status.starts_with("200"));
+    let (parts, _) = get(addr, "/").into_parts();
+    let resp = tr.RoundTripStreaming(http::Request::from_parts(parts, x::emptyBody())).await.unwrap();
+    assert_eq!(resp.status(), 200);
+    let mut text = String::new();
+    x::bodyReader(resp.into_body()).read_to_string(&mut text).await.unwrap();
+    assert!(text.starts_with("ua="), "{text}");
 }
 
 #[test]
