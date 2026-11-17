@@ -156,7 +156,7 @@ impl S3Select {
         };
 
         for inputRecord in inputRecords.into_iter() {
-            match self.evalRow(queue, inputRecord.as_ref()).await? {
+            match self.evalRow(queue, inputRecord).await? {
                 RowFlow::Next => {}
                 RowFlow::SkipRows => break,
                 RowFlow::StopAll => return Ok(Step::Break),
@@ -204,9 +204,10 @@ impl S3Select {
     }
 
     // evaluates one input row: aggregates it, or adds its output record to the queue (sent once the queue is full)
-    async fn evalRow(&mut self, queue: &mut EvalQueue, inputRecord: &dyn sql::Record) -> Result<RowFlow> {
+    // (the input record is owned: a `&dyn Record` is not Send and must not live across the awaits below)
+    async fn evalRow(&mut self, queue: &mut EvalQueue, inputRecord: Box<dyn sql::Record>) -> Result<RowFlow> {
         if self.statement.as_ref().unwrap().lock().IsAggregated() {
-            if let Err(e) = self.statement.as_mut().unwrap().get_mut().AggregateRow(inputRecord) {
+            if let Err(e) = self.statement.as_mut().unwrap().get_mut().AggregateRow(inputRecord.as_ref()) {
                 queue.err = Some(e);
                 return Ok(RowFlow::StopAll);
             }
@@ -217,7 +218,7 @@ impl S3Select {
         // The type of these should not change.
         // The queue should always have at least one entry left for this to work.
         let outputRecord = self.nextOutputRecord(queue);
-        let outputRecord = match self.statement.as_mut().unwrap().get_mut().Eval(inputRecord, outputRecord) {
+        let outputRecord = match self.statement.as_mut().unwrap().get_mut().Eval(inputRecord.as_ref(), outputRecord) {
             Ok(r) => {
                 queue.err = None;
                 r
