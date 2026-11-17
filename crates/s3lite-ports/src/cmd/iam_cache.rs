@@ -176,7 +176,7 @@ impl iamCache {
                 Err(e) => errs.push(Some(e)),
             }
         }
-        let err = errors::Join(errs);
+        let err = s3lite_errkit::ErrorSet::join(errs);
         match err {
             Some(e) => Err(e),
             None => Ok(policies),

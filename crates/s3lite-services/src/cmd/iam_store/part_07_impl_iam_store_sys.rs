@@ -223,7 +223,7 @@ impl IAMStoreSys {
         if cache.iamUserPolicyMap.get(accessKey).is_some_and(|mp| !mp.UpdatedAt.is_after(&boundary)) {
             cache.iamUserPolicyMap.remove(accessKey);
         }
-        if let Some(err) = errors::Join(cleanupErrors) {
+        if let Some(err) = s3lite_errkit::ErrorSet::join(cleanupErrors) {
             return Err(iamCommittedCleanupError { err: err, retained: retained }.into());
         }
         if retained {
@@ -314,7 +314,7 @@ impl IAMStoreSys {
         if revoked.len() != 0 {
             cache.updatedAt = Timestamp::now();
         }
-        match errors::Join(failures) {
+        match s3lite_errkit::ErrorSet::join(failures) {
             Some(e) => Err(e),
             None => Ok(revoked),
         }
@@ -366,7 +366,7 @@ impl IAMStoreSys {
                     failures.push(Some(err));
                 }
         }
-        match errors::Join(failures) {
+        match s3lite_errkit::ErrorSet::join(failures) {
             Some(e) => Err(e),
             None => Ok(()),
         }

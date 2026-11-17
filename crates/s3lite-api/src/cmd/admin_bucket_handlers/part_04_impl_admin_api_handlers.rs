@@ -541,7 +541,7 @@ impl adminAPIHandlers {
             }
             if fields.0.contains_key(bucketPolicyConfig) && meta.PolicyConfigJSON.len() == 0 {
                 // An omitted bulk Policy cannot express deletion.
-                err = errors::Join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
+                err = s3lite_errkit::ErrorSet::join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
                     Type: madmin::SRBucketMetaTypePolicy.into(), Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default()
                 }).await.err()]);
             }
@@ -553,7 +553,7 @@ impl adminAPIHandlers {
                 // one config must not withhold CORS from the reachable ones.
                 let (corsEvent, live) = newBucketCORSReplicationEvent(bucket, meta);
                 if live {
-                    err = errors::Join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(corsEvent).await.err()]);
+                    err = s3lite_errkit::ErrorSet::join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(corsEvent).await.err()]);
                 }
             }
             if let Some(err) = err {

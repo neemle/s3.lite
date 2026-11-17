@@ -61,7 +61,7 @@ impl IAMObjectStore {
             errs.push(err);
         }
 
-        let err = errors::Join(errs);
+        let err = s3lite_errkit::ErrorSet::join(errs);
         (policyDocs, match err { Some(e) => Err(e), None => Ok(()) })
     }
 

@@ -138,7 +138,7 @@ pub const replicateBucketMetadata: &str = "SRPeerReplicateBucketMeta";
 pub const siteReplicationEdit: &str = "SiteReplicationEdit";
 
 // ---- more local helpers for Go stdlib bits (errors.Unwrap, encoding/xml, time.IsZero, net/url Host) ----
-pub(super) fn errors_Unwrap(e: Result<()>) -> Result<()> {
+pub(crate) fn errors_Unwrap(e: Result<()>) -> Result<()> {
     match e {
         Ok(()) => Ok(()),
         Err(e) => {

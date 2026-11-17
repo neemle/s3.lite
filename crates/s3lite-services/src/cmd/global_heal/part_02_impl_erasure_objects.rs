@@ -559,7 +559,8 @@ impl erasureObjects {
                         Box::new(move |errs: &[Option<Error>]| {
                             let success = countErrs(errs, None);
                             if success < ndisks / 2 + 1 {
-                                *retErr.lock() = Some(anyhow!("one or more errors reported during listing: {}", errors::Join(errs.iter()).map(|e| e.to_string()).unwrap_or_default()));
+                                *retErr.lock() = Some(anyhow!("one or more errors reported during listing: {}", errs.iter().flatten().map(ToString::to_string).collect::<Vec<_>>().join("
+")));
                             }
                         })
                     }),
