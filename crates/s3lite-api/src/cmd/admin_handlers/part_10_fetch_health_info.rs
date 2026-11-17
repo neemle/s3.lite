@@ -92,8 +92,8 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
                     let metrics = m.ByHost.remove(&host).unwrap();
                     m.ByHost.insert(anonAddr(&host), metrics);
                 }
-                let legacy = m.legacy();
-                legacy
+                
+                m.legacy()
             }
         }
     };

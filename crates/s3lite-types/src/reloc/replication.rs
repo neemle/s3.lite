@@ -78,13 +78,13 @@ impl replicateTargetDecision {
 }
 
 pub fn newReplicateTargetDecision(arn: &str, replicate: bool, sync: bool) -> replicateTargetDecision {
-    let d = replicateTargetDecision {
+    
+    replicateTargetDecision {
         Replicate: replicate,
         Synchronous: sync,
         Arn: arn.to_string(),
         ..Default::default()
-    };
-    d
+    }
 }
 
 /// ReplicateDecision represents replication decision for each target
@@ -448,13 +448,13 @@ impl ActiveWorkerStat {
 
     pub fn get(&self) -> ActiveWorkerStat {
         let a = self;
-        let w = ActiveWorkerStat {
+        
+        ActiveWorkerStat {
             Curr: a.Curr,
             Avg: a.Avg,
             Max: a.Max,
             ..Default::default()
-        };
-        w
+        }
     }
 }
 
@@ -597,8 +597,8 @@ pub fn calcAvg(x: f64, y: f64, n1: i64, n2: i64) -> f64 {
     if n1 + n2 == 0 {
         return 0.0;
     }
-    let avg = (x * n1 as f64 + y * n2 as f64) / (n1 + n2) as f64;
-    avg
+    
+    (x * n1 as f64 + y * n2 as f64) / (n1 + n2) as f64
 }
 
 impl XferStats {

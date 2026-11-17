@@ -268,8 +268,8 @@ pub async fn replicateDelete(repl: &ReplState, ctx: &Ctx, mut dobj: DeletedObjec
             let ctx_ref = &ctx;
             let dobj_ref = &dobj;
             futs.push(async move {
-                let tgtInfo = replicateDeleteToTarget(repl, ctx_ref, dobj_ref, &tgtClnt).await;
-                tgtInfo
+                
+                replicateDeleteToTarget(repl, ctx_ref, dobj_ref, &tgtClnt).await
             });
         }
         rinfos.Targets.extend(futures::future::join_all(futs).await);

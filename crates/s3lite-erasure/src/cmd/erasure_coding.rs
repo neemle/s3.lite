@@ -135,8 +135,8 @@ impl Erasure {
         let shardSize = self.ShardSize();
         let shardFileSize = self.ShardFileSize(totalLength);
         let endShard = (startOffset + length) / self.blockSize;
-        let tillOffset = std::cmp::min(endShard * shardSize + shardSize, shardFileSize);
-        tillOffset
+        
+        std::cmp::min(endShard * shardSize + shardSize, shardFileSize)
     }
 }
 

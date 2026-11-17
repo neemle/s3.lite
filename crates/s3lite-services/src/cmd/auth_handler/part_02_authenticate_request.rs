@@ -383,6 +383,6 @@ pub static supportedS3AuthTypes: LazyLock<HashMap<authType, ()>> = LazyLock::new
 
 // Validate if the authType is valid and supported.
 pub fn isSupportedS3AuthType(aType: authType) -> bool {
-    let ok = supportedS3AuthTypes.contains_key(&aType);
-    ok
+    
+    supportedS3AuthTypes.contains_key(&aType)
 }

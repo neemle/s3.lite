@@ -92,8 +92,8 @@ impl NotificationSys {
         }
         while wg.join_next().await.is_some() {}
 
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // restClientFromHash will return a deterministic peerRESTClient based on s.

@@ -36,8 +36,8 @@ impl<T: Default + Serialize + serde::de::DeserializeOwned> JSONPool<T> {
     // NewJSON returns a new JSONPool.
     // No initial value is set.
     pub fn NewJSON(self: &Arc<Self>) -> JSON<T> {
-        let mut j = JSON { p: self.clone(), val: None };
-        j
+        
+        JSON { p: self.clone(), val: None }
     }
 
     // NewJSONWith returns a new JSON with the provided value.

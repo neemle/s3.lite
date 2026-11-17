@@ -319,7 +319,8 @@ impl ReplicationStats {
         let r = self;
         // if r == nil { return SRMetricsSummary{} }
 
-        let m = SRMetricsSummary {
+        
+        SRMetricsSummary {
             Uptime: UTCNow().timestamp() - DateTime::<Utc>::from(*app().life.boot_time).timestamp(),
             Queued: r.qCache.getSiteStats(),
             ActiveWorkers: r.ActiveWorkers(),
@@ -328,8 +329,7 @@ impl ReplicationStats {
             ReplicaSize: r.srStats.ReplicaSize.load(Ordering::SeqCst),
             ReplicaCount: r.srStats.ReplicaCount.load(Ordering::SeqCst),
             ..Default::default()
-        };
-        m
+        }
     }
 
     // Get replication metrics for a bucket from this node since this node came up.

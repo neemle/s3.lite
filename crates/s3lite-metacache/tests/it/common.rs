@@ -185,8 +185,8 @@ pub async fn write_stream(entries: Vec<metaCacheEntry>) -> Vec<u8> {
     let mut w = newMetacacheWriter(Box::new(sink.clone()), 0);
     w.write(entries).await.expect("write");
     w.Close().await.expect("close");
-    let b = sink.0.lock().unwrap().clone();
-    b
+    
+    sink.0.lock().unwrap().clone()
 }
 
 pub fn reader(bytes: Vec<u8>) -> metacacheReader {

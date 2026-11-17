@@ -250,8 +250,8 @@ impl NotificationSys {
         });
         while wg.join_next().await.is_some() {}
 
-        let results = std::mem::take(&mut *results.lock().unwrap());
-        results
+        
+        std::mem::take(&mut *results.lock().unwrap())
     }
 
     // SpeedTest run GET/PUT tests at input concurrency for requested object size,
@@ -319,8 +319,8 @@ impl NotificationSys {
         });
         while wg.join_next().await.is_some() {}
 
-        let results = std::mem::take(&mut *results.lock().unwrap());
-        results
+        
+        std::mem::take(&mut *results.lock().unwrap())
     }
 
     // DriveSpeedTest - Drive performance information
@@ -388,7 +388,7 @@ impl NotificationSys {
         }
 
         while wg.join_next().await.is_some() {}
-        let errs = std::mem::take(&mut *errs.lock().unwrap());
-        errs
+        
+        std::mem::take(&mut *errs.lock().unwrap())
     }
 }

@@ -182,7 +182,8 @@ pub fn newMetacacheWriter(out: WalkDirWriter, blockSize: usize) -> metacacheWrit
     if blockSize < 8 << 10 {
         blockSize = 128 << 10;
     }
-    let w = metacacheWriter {
+    
+    metacacheWriter {
         streamErr: Arc::new(std::sync::Mutex::new(None)),
         mw: None,
         creator: Some(out),
@@ -190,8 +191,7 @@ pub fn newMetacacheWriter(out: WalkDirWriter, blockSize: usize) -> metacacheWrit
         blockSize: blockSize,
         streamWg: None,
         reuseBlocks: false,
-    };
-    w
+    }
 }
 
 impl metacacheWriter {

@@ -29,12 +29,12 @@ impl Config {
     /// Clone returns a cloned copy of LDAP config.
     pub fn Clone(&self) -> Config {
         // Go: if l == nil { return Config{} }
-        let cfg = Config {
+        
+        Config {
             LDAP: self.LDAP.Clone(),
             stsExpiryDuration: self.stsExpiryDuration,
             stsTrustedProxies: self.stsTrustedProxies.clone(),
-        };
-        cfg
+        }
     }
 }
 

@@ -252,8 +252,8 @@ pub struct DeadlineWorker {
 // NewDeadlineWorker constructs a new DeadlineWorker with the given timeout.
 // To return values, use the WithDeadline helper instead.
 pub fn NewDeadlineWorker(timeout: Duration) -> DeadlineWorker {
-    let dw = DeadlineWorker { timeout };
-    dw
+    
+    DeadlineWorker { timeout }
 }
 
 impl DeadlineWorker {

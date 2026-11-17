@@ -14,7 +14,8 @@ use super::*;
 pub fn NewTargetList(ctx: &Ctx) -> Arc<TargetList> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
     let (tx, rx) = tokio::sync::mpsc::channel::<asyncEvent>(maxConcurrentAsyncSend);
-    let list = Arc::new(TargetList {
+    
+    Arc::new(TargetList {
         currentSendCalls: AtomicI64::new(0),
         totalEvents: AtomicI64::new(0),
         eventsSkipped: AtomicI64::new(0),
@@ -26,6 +27,5 @@ pub fn NewTargetList(ctx: &Ctx) -> Arc<TargetList> {
         statLock: PlRwLock::new(()),
         targetStats: PlRwLock::new(HashMap::new()),
         startOnce: std::sync::Once::new(),
-    });
-    list
+    })
 }

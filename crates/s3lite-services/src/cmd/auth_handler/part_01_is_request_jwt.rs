@@ -73,14 +73,14 @@ pub fn isRequestSignatureV2(r: &http::Request) -> bool {
 
 // Verify if request has AWS PreSign Version '4'.
 pub fn isRequestPresignedSignatureV4(r: &http::Request) -> bool {
-    let ok = r.Form.contains_key(xhttp::AmzCredential);
-    ok
+    
+    r.Form.contains_key(xhttp::AmzCredential)
 }
 
 // Verify request has AWS PreSign Version '2'.
 pub fn isRequestPresignedSignatureV2(r: &http::Request) -> bool {
-    let ok = r.Form.contains_key(xhttp::AmzAccessKeyID);
-    ok
+    
+    r.Form.contains_key(xhttp::AmzAccessKeyID)
 }
 
 // Verify if request has AWS Post policy Signature Version '4'.

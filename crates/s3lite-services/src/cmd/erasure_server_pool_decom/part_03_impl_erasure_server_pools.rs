@@ -189,7 +189,8 @@ impl erasureObjects {
 
         let fn_agreed = fn_.clone();
         let fn_partial = fn_.clone();
-        let err = listPathRaw(ctx, listPathRawOptions {
+        
+        listPathRaw(ctx, listPathRawOptions {
             disks: disks,
             bucket: bi.Name.clone(),
             path: bi.Prefix.clone(),
@@ -213,8 +214,7 @@ impl erasureObjects {
             })),
             finished: None,
             ..Default::default()
-        }).await;
-        err
+        }).await
     }
 }
 

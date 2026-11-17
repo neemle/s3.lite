@@ -16,6 +16,6 @@ pub const EnvKMSAutoEncryption: &str = "S3LITE_KMS_AUTO_ENCRYPTION";
 // the S3LITE_KMS_AUTO_ENCRYPTION env. variable is
 // set to "on".
 pub fn LookupAutoEncryption() -> bool {
-    let auto = config::ParseBool(&env::Get(EnvKMSAutoEncryption, config::EnableOff)).unwrap_or(false);
-    auto
+    
+    config::ParseBool(&env::Get(EnvKMSAutoEncryption, config::EnableOff)).unwrap_or(false)
 }

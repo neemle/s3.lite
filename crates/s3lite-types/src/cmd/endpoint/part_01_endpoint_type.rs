@@ -161,10 +161,10 @@ pub fn isValidURLEndpoint(u: &url::URL) -> bool {
     // Valid URL style endpoint is
     // - Scheme field must contain "http" or "https"
     // - All field should be empty except Host and Path.
-    let isURLOk = (u.Scheme == "http" || u.Scheme == "https") &&
+    
+    (u.Scheme == "http" || u.Scheme == "https") &&
         u.User.is_none() && u.Opaque == "" && !u.ForceQuery &&
-        u.RawQuery == "" && u.Fragment == "";
-    isURLOk
+        u.RawQuery == "" && u.Fragment == ""
 }
 
 // NewEndpoint - returns new endpoint based on given arguments.

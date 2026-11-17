@@ -227,8 +227,8 @@ impl scannerMetrics {
         if m >= scannerMetricLast {
             return 0;
         }
-        let val = p.operations[m as usize].load(Ordering::SeqCst);
-        val
+        
+        p.operations[m as usize].load(Ordering::SeqCst)
     }
 
     /// lastMinute returns the last minute statistics of a metric.
@@ -238,8 +238,8 @@ impl scannerMetrics {
         if m >= scannerMetricLastRealtime {
             return AccElem::default();
         }
-        let val = p.latency[m as usize].total();
-        val
+        
+        p.latency[m as usize].total()
     }
 
     /// lifetimeActions returns the lifetime count of the specified ilm metric.
@@ -248,8 +248,8 @@ impl scannerMetrics {
         if a == lifecycle::NoneAction || a >= lifecycle::ActionCount {
             return 0;
         }
-        let val = p.actions[a.0 as usize].load(Ordering::SeqCst);
-        val
+        
+        p.actions[a.0 as usize].load(Ordering::SeqCst)
     }
 
     /// lastMinuteActions returns the last minute statistics of an ilm metric.
@@ -258,8 +258,8 @@ impl scannerMetrics {
         if a == lifecycle::NoneAction || a >= lifecycle::ActionCount {
             return AccElem::default();
         }
-        let val = p.actionsLatency[a.0 as usize].total();
-        val
+        
+        p.actionsLatency[a.0 as usize].total()
     }
 
     /// setCycle updates the current cycle metrics.

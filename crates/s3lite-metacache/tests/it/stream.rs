@@ -16,8 +16,8 @@ fn s2_of(raw: &[u8]) -> Vec<u8> {
             let mut w = s2::NewWriter(sink.clone(), vec![]);
             w.Write(&raw).await.unwrap();
             w.Close().await.unwrap();
-            let b = sink.0.lock().unwrap().clone();
-            b
+            
+            sink.0.lock().unwrap().clone()
         })
     })
     .join()

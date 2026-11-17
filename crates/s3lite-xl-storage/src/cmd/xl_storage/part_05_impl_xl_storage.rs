@@ -135,7 +135,7 @@ impl xlStorage {
         let legacyJSON = Arc::new(AtomicBool::new(false));
         let legacyJSONc = legacyJSON.clone();
         let volumeDirC = volumeDir.clone();
-        let mut buf = withDeadlineBorrowed(ctx, { let t = s.host.drive_max_timeout(); t }, |ctx| { let volumeDir = volumeDirC.clone(); async move {
+        let mut buf = withDeadlineBorrowed(ctx, {  s.host.drive_max_timeout() }, |ctx| { let volumeDir = volumeDirC.clone(); async move {
             let r = s.readAllDataWithDMTime(&ctx, volume, &volumeDir, &pathJoin(&[&volumeDir, path, xlStorageFormatFile]));
             let (mut buf, mut err): (Vec<u8>, Option<Error>) = match r {
                 Ok((b, _)) => (b, None),

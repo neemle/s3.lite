@@ -186,7 +186,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (origvolume, volume, path, versionID) = (origvolume.to_string(), volume.to_string(), path.to_string(), versionID.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.to_token().clone(), { let t = p.storage.host.drive_max_timeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<FileInfo, _, _>(ctx.to_token().clone(), {  p.storage.host.drive_max_timeout() }, move |_| async move {
             storage.ReadVersion(&c, &origvolume, &volume, &path, &versionID, opts).await
         }).await;
         let mut err = errOf(&r);
@@ -201,7 +201,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<Vec<u8>, _, _>(ctx.to_token().clone(), { let t = p.storage.host.drive_max_timeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<Vec<u8>, _, _>(ctx.to_token().clone(), {  p.storage.host.drive_max_timeout() }, move |_| async move {
             storage.ReadAll(&c, &volume, &path).await
         }).await;
         // defer func() { sz = len(buf); done(int64(sz), &err) }()
@@ -218,7 +218,7 @@ impl xlStorageDiskIDCheck {
         let storage = p.storage.clone();
         let (volume, path) = (volume.to_string(), path.to_string());
         let c = ctx.clone();
-        let r = xioutil::WithDeadline::<RawFileInfo, _, _>(ctx.to_token().clone(), { let t = p.storage.host.drive_max_timeout(); t }, move |_| async move {
+        let r = xioutil::WithDeadline::<RawFileInfo, _, _>(ctx.to_token().clone(), {  p.storage.host.drive_max_timeout() }, move |_| async move {
             storage.ReadXL(&c, &volume, &path, readData).await
         }).await;
         // defer func() { done(int64(len(rf.Buf)), &err) }()

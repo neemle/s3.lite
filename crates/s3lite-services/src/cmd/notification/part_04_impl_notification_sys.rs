@@ -373,7 +373,7 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 }

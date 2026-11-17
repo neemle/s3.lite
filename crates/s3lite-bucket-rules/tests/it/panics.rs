@@ -135,14 +135,14 @@ fn very_deep_documents_do_not_exhaust_the_stack() {
     let targets = Targets::of(&[]);
     let worker = std::thread::Builder::new().stack_size(1 << 20).spawn(move || {
         let b = doc.as_bytes();
-        let all_err = ParseLifecycleConfig(b).is_err()
+        
+        ParseLifecycleConfig(b).is_err()
             && cors::ParseBucketCorsConfig(b).is_err()
             && ParseBucketSSEConfig(b).is_err()
             && versioning::ParseConfig(&mut &*b).is_err()
             && lock::ParseObjectLockConfig(&mut &*b).is_err()
             && replication::ParseConfig(&mut &*b).map(|c| c.Rules.is_empty()).unwrap_or(true)
-            && ParseConfig(b, "", &targets).map(|c| c.QueueList.is_empty()).unwrap_or(true);
-        all_err
+            && ParseConfig(b, "", &targets).map(|c| c.QueueList.is_empty()).unwrap_or(true)
     });
     assert!(worker.unwrap().join().expect("no parser may unwind"), "no parser accepts a 200000 level document");
 }

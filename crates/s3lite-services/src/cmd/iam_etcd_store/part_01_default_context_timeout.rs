@@ -61,12 +61,12 @@ pub fn newIAMEtcdStore(client: Arc<EtcdClient>, usersSysType: UsersSysType, auth
     let index = Arc::new(iamRevisionIndex::default());
     // store.revisions = &store.index
     cache.revisions = Some(index.clone());
-    let store = IAMEtcdStore {
+    
+    IAMEtcdStore {
         iamCache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
         client: client,
         usersSysType: usersSysType,
         auth,
-    };
-    store
+    }
 }

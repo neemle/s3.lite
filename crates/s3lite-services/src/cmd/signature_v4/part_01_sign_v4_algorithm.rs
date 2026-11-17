@@ -106,26 +106,26 @@ pub fn getSignedHeaders(signedHeaders: &http::Header) -> String {
 pub fn getCanonicalRequest(extractedSignedHeaders: &http::Header, payload: &str, queryStr: &str, urlPath: &str, method: &str) -> String {
     let rawQuery = queryStr.replace("+", "%20");
     let encodedPath = s3utils::EncodePath(urlPath);
-    let canonicalRequest = vec![
+    
+    vec![
         method.to_string(),
         encodedPath,
         rawQuery,
         getCanonicalHeaders(extractedSignedHeaders),
         getSignedHeaders(extractedSignedHeaders),
         payload.to_string(),
-    ].join("\n");
-    canonicalRequest
+    ].join("\n")
 }
 
 // getScope generate a string of a specific date, an AWS region, and a service.
 pub fn getScope(t: Timestamp, region: &str) -> String {
-    let scope = vec![
+    
+    vec![
         t.to_date_stamp(),
         region.to_string(),
         serviceS3.0.to_string(),
         "aws4_request".to_string(),
-    ].join(SlashSeparator);
-    scope
+    ].join(SlashSeparator)
 }
 
 // goStringBytes returns the bytes of a Go string held in a Rust String: bytes that are not UTF-8 (header values) are escaped as
@@ -170,8 +170,8 @@ pub fn getSigningKey(secretKey: &str, t: Timestamp, region: &str, stype: service
     let date = sumHMAC(("AWS4".to_string() + secretKey).as_bytes(), t.to_date_stamp().as_bytes());
     let regionBytes = sumHMAC(&date, region.as_bytes());
     let service = sumHMAC(&regionBytes, stype.0.as_bytes());
-    let signingKey = sumHMAC(&service, "aws4_request".as_bytes());
-    signingKey
+    
+    sumHMAC(&service, "aws4_request".as_bytes())
 }
 
 // getSignature final signature in hexadecimal form.

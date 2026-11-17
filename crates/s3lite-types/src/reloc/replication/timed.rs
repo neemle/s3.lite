@@ -11,8 +11,8 @@ pub struct ReplicationLastMinute {
 
 impl ReplicationLastMinute {
     pub fn merge(&self, other: &ReplicationLastMinute) -> ReplicationLastMinute {
-        let nl = ReplicationLastMinute { LastMinute: self.LastMinute.merge(other.LastMinute) };
-        nl
+        
+        ReplicationLastMinute { LastMinute: self.LastMinute.merge(other.LastMinute) }
     }
 
     pub fn addsize(&mut self, n: i64) {

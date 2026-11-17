@@ -37,14 +37,14 @@ pub fn newIAMObjectStore(objAPI: Option<Arc<dyn ObjectLayer>>, usersSysType: Use
     let index = Arc::new(iamRevisionIndex::default());
     // store.revisions = &store.index
     cache.revisions = Some(index.clone());
-    let store = IAMObjectStore {
+    
+    IAMObjectStore {
         iamCache: Arc::new(parking_lot::RwLock::new(cache)),
         index: index,
         objAPI: objAPI,
         usersSysType: usersSysType,
         auth,
-    };
-    store
+    }
 }
 
 // decryptData

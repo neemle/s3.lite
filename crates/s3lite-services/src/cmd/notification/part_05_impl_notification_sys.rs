@@ -40,8 +40,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // GetPartitions - Disk partition information
@@ -67,8 +67,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // GetOSInfo - Get operating system's information
@@ -94,8 +94,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // getMetrics - Get metrics from all peers.
@@ -128,8 +128,8 @@ impl NotificationSys {
                 reply.lock().unwrap()[index].RealtimeMetrics.Errors = vec![format!("{}: {} (rpc)", sys.peerClients[index].as_ref().unwrap().String(), err)];
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // GetResourceMetrics - gets the resource metrics from all nodes excluding self.
@@ -177,8 +177,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // GetSysServices - Get information about system services
@@ -205,8 +205,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     pub fn addNodeErr(&self, nodeInfo: &mut dyn madmin::NodeInfo, peerClient: &Arc<peerRESTClient>, err: &Error) {
@@ -242,8 +242,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // GetMemInfo - Memory information
@@ -269,8 +269,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 
     // GetProcInfo - Process information
@@ -296,8 +296,8 @@ impl NotificationSys {
                 sys.addNodeErr(&mut reply.lock().unwrap()[index], sys.peerClients[index].as_ref().unwrap(), err);
             }
         }
-        let reply = std::mem::take(&mut *reply.lock().unwrap());
-        reply
+        
+        std::mem::take(&mut *reply.lock().unwrap())
     }
 }
 

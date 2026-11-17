@@ -199,7 +199,8 @@ pub async fn generateCompleteMultipartUploadResponse(bucket: &str, key: &str, lo
     let (cs, _) = oi.decryptChecksums(0, h).await;
     let cs = cs.unwrap_or_default();
     let get = |k: &str| cs.get(k).cloned().unwrap_or_default();
-    let c = CompleteMultipartUploadResponse {
+    
+    CompleteMultipartUploadResponse {
         Location: location.to_string(),
         Bucket: bucket.to_string(),
         Key: key.to_string(),
@@ -212,8 +213,7 @@ pub async fn generateCompleteMultipartUploadResponse(bucket: &str, key: &str, lo
         ChecksumCRC32C: get(&hash::ChecksumCRC32C.String()),
         ChecksumCRC64NVME: get(&hash::ChecksumCRC64NVME.String()),
         ..Default::default()
-    };
-    c
+    }
 }
 
 // generates ListPartsResponse from ListPartsInfo.

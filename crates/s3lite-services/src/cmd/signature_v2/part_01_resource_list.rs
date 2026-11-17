@@ -300,8 +300,8 @@ pub fn preSignatureV2(cred: &auth::Credentials, method: &str, encodedResource: &
 // Return the signature v2 of a given request.
 pub fn signatureV2(cred: &auth::Credentials, method: &str, encodedResource: &str, encodedQuery: &str, headers: &http::Header) -> String {
     let stringToSign = getStringToSignV2(method, encodedResource, encodedQuery, headers, "");
-    let signature = calculateSignatureV2(&stringToSign, &cred.SecretKey);
-    signature
+    
+    calculateSignatureV2(&stringToSign, &cred.SecretKey)
 }
 
 // compareSignatureV2 returns true if and only if both signatures

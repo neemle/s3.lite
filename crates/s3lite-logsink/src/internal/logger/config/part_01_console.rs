@@ -176,15 +176,15 @@ pub struct Config {
 
 // NewConfig - initialize new logger config.
 pub fn NewConfig() -> Config {
-    let cfg = Config {
+    
+
+    Config {
         // Console logging is on by default
         Console: Console { Enabled: true },
         HTTP: HashMap::new(),
         AuditWebhook: HashMap::new(),
         AuditKafka: HashMap::new(),
-    };
-
-    cfg
+    }
 }
 
 pub fn getCfgVal(envName: &str, key: &str, defaultValue: &str) -> String {

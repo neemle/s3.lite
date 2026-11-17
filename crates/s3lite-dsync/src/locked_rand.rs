@@ -28,8 +28,8 @@ impl lockedRandSource {
     // Int63 returns a non-negative pseudo-random 63-bit integer as an int64.
     pub fn Int63(&self) -> i64 {
         let _g = self.lk.lock();
-        let n = unsafe { (*self.src.get()).next_u64() >> 1 } as i64;
-        n
+        
+        (unsafe { (*self.src.get()).next_u64() >> 1 } as i64)
     }
 
     // Seed uses the provided seed value to initialize the generator to a

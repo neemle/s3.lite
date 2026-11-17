@@ -121,8 +121,8 @@ impl DeadlineConn {
             return Err(DeadlineExceeded());
         }
         self.setReadDeadline();
-        let n = self.Conn.Read(b);
-        n
+        
+        self.Conn.Read(b)
     }
 
     // Write - writes data to the connection.
@@ -131,8 +131,8 @@ impl DeadlineConn {
             return Err(DeadlineExceeded());
         }
         self.setWriteDeadline();
-        let n = self.Conn.Write(b);
-        n
+        
+        self.Conn.Write(b)
     }
 
     // SetDeadline will set the deadline for reads and writes.

@@ -141,8 +141,8 @@ pub fn newRecordsMessage(payload: &[u8]) -> Vec<u8> {
 /// message given the total length of the message.
 pub fn payloadLenForMsgLen(messageLength: usize) -> usize {
     let headerLength = recordsHeader.len();
-    let payloadLength = messageLength - 4 - 4 - 4 - headerLength - 4;
-    payloadLength
+    
+    messageLength - 4 - 4 - 4 - headerLength - 4
 }
 
 /// continuationMessage - S3 periodically sends this message to keep the TCP connection open.

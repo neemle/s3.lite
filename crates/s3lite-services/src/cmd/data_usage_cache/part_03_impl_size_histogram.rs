@@ -30,7 +30,8 @@ impl DataUsageCacheUsage for dataUsageCache {
         }
         let e = e.unwrap();
         let flat = self.flatten(e.clone());
-        let dui = DataUsageInfo {
+        
+        DataUsageInfo {
             LastUpdate: self.Info.LastUpdate,
             ObjectsTotalCount: flat.Objects,
             VersionsTotalCount: flat.Versions,
@@ -40,8 +41,7 @@ impl DataUsageCacheUsage for dataUsageCache {
             BucketsUsage: self.bucketsUsageInfo(buckets),
             TierStats: self.tiersUsageInfo(buckets),
             ..Default::default()
-        };
-        dui
+        }
     }
 
     fn tiersUsageInfo(&self, buckets: &[BucketInfo]) -> Option<Box<allTierStats>> {

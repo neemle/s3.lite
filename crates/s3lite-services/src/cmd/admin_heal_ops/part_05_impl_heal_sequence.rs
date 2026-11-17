@@ -34,13 +34,13 @@ impl healSequence {
                             return Err(anyhow::Error::new(HealOpsError::HealStopSignalled));
                         }
 
-                        let err = h.queueHealTask(healSource {
+                        
+                        h.queueHealTask(healSource {
                             bucket: bucket,
                             object: object,
                             versionID: versionID,
                             ..Default::default()
-                        }, madmin::HealItemBucketMetadata).await;
-                        err
+                        }, madmin::HealItemBucketMetadata).await
                     })
                 })).await
             })

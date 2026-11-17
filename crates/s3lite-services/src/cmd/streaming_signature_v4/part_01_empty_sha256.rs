@@ -107,9 +107,9 @@ impl s3ChunkedReader {
         let signingKey = getSigningKey(&self.cred.SecretKey, self.seedDate, &self.region, serviceS3);
 
         // Calculate signature.
-        let newSignature = getSignature(&signingKey, &stringToSign);
+        
 
-        newSignature
+        getSignature(&signingKey, &stringToSign)
     }
 
     // getTrailerChunkSignature - get trailer chunk signature.
@@ -131,9 +131,9 @@ impl s3ChunkedReader {
         let signingKey = getSigningKey(&self.cred.SecretKey, self.seedDate, &self.region, serviceS3);
 
         // Calculate signature.
-        let newSignature = getSignature(&signingKey, &stringToSign);
+        
 
-        newSignature
+        getSignature(&signingKey, &stringToSign)
     }
 }
 

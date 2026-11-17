@@ -198,13 +198,13 @@ impl Target {
                 None => 0,
             }
         };
-        let stats = types::TargetStats {
+        
+
+        types::TargetStats {
             TotalMessages: self.totalMessages.load(Ordering::SeqCst),
             FailedMessages: self.failedMessages.load(Ordering::SeqCst),
             QueueLength: queueLength as isize,
-        };
-
-        stats
+        }
     }
 
     // AssignMigrateTarget assigns a target

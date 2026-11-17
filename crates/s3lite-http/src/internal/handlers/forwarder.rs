@@ -160,8 +160,8 @@ impl Forwarder {
         // contain the original query string. If the Request was created in code, RequestURI
         // will be empty, and we will use the URL object instead
         // TODO(port): RequestURI vs URL distinction: http::Request has a single uri().
-        let u = req.uri().clone();
-        u
+        
+        req.uri().clone()
     }
 
     // Modify the request to handle the target URL
