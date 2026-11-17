@@ -98,7 +98,7 @@ async fn a_refused_connection_is_reported_as_peer_not_reachable() {
 
 #[tokio::test]
 async fn a_missing_client_is_not_reachable_either() {
-    let err = peerRESTClient::callWithContextOpt(None, &gctx(), peerRESTMethodHealth, None, None, -1)
+    let err = peerRESTClient::callWithContextOpt(None, &gctx(), peerRESTMethodHealth, PeerRequest { values: None, body: None, length: -1 })
         .await
         .err()
         .unwrap();

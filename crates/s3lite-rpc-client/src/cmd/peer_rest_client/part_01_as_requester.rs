@@ -41,33 +41,19 @@ pub struct peerRESTClient {
     pub gridConn: Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync>,
 }
 
-// Returns a peer rest client.
-pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcClientHost>) -> peerRESTClient {
-    let mut scheme = "http";
-    if host.is_tls() {
-        scheme = "https";
-    }
-
-    let mut serverURL = url::URL {
-        Scheme: scheme.to_string(),
-        Host: peer.String(),
-        Path: peerRESTPath.to_string(),
-        ..Default::default()
-    };
-
-    let restURL = ::url::Url::parse(&serverURL.String()).expect("valid peer URL");
-    let mut restClient = rest::NewClient(&restURL, internodeTransport(host.as_ref()), Some(Arc::from(host.cached_auth_token())));
-    // Use a separate client to avoid recursive calls.
-    let mut healthClient = rest::NewClient(&restURL, internodeTransport(host.as_ref()), Some(Arc::from(host.cached_auth_token())));
+// The health probe of a peer: the health call of a separate client (to avoid recursive calls), cut off after `timeout`.
+fn peerHealthCheck(
+    restURL: &::url::Url,
+    host: &dyn RpcClientHost,
+    timeout: std::time::Duration,
+) -> Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync> {
+    let mut healthClient = rest::NewClient(restURL, internodeTransport(host), Some(Arc::from(host.cached_auth_token())));
     healthClient.NoMetrics = true;
     let healthClient = Arc::new(healthClient);
-
-    // Construct a new health function.
-    let healthCheckTimeout = restClient.HealthCheckTimeout;
-    restClient.HealthCheckFn = Some(Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
+    Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
         let hc = healthClient.clone();
         Box::pin(async move {
-            let ctx = Ctx::background().with_timeout(healthCheckTimeout);
+            let ctx = Ctx::background().with_timeout(timeout);
             let _defer = scopeguard::guard((), |_| ctx.cancel());
             let (respBody, err) = match hc.Call(&ctx.to_token(), peerRESTMethodHealth, &HashMap::new(), None, -1).await {
                 Ok(b) => (Some(b), None),
@@ -76,38 +62,51 @@ pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcCli
             xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
             !isNetworkError(err.as_ref())
         })
-    }));
-    let restClient = Arc::new(restClient);
-    let gridConn: Arc<arc_swap::ArcSwapOption<grid::Connection>> = Arc::new(arc_swap::ArcSwapOption::const_empty());
+    })
+}
 
-    let peerStr = peer.String();
-    let gridHostC = gridHost.to_string();
+// The grid connection of a peer, looked up on first use: when the peer client is created the grid connection is likely
+// not yet initialized (nil until then).
+fn lazyGridConn(peerStr: String, gridHost: String, host: Arc<dyn RpcClientHost>) -> Box<dyn Fn() -> Option<Arc<grid::Connection>> + Send + Sync> {
+    let cached: arc_swap::ArcSwapOption<grid::Connection> = arc_swap::ArcSwapOption::const_empty();
+    Box::new(move || {
+        if gridHost == "" {
+            bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost is empty for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
+            return None;
+        }
+        let gc = cached.load_full();
+        if gc.is_some() {
+            return gc;
+        }
+        let gc = host.grid()?.Connection(&gridHost);
+        if gc.is_none() {
+            bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost {gridHost:?} not found for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
+            return None;
+        }
+        cached.store(gc.clone());
+        gc
+    })
+}
+
+// Returns a peer rest client.
+pub fn newPeerRESTClient(peer: &xnet::Host, gridHost: &str, host: Arc<dyn RpcClientHost>) -> peerRESTClient {
+    let scheme = if host.is_tls() { "https" } else { "http" };
+    let serverURL = url::URL {
+        Scheme: scheme.to_string(),
+        Host: peer.String(),
+        Path: peerRESTPath.to_string(),
+        ..Default::default()
+    };
+
+    let restURL = ::url::Url::parse(&serverURL.String()).expect("valid peer URL");
+    let mut restClient = rest::NewClient(&restURL, internodeTransport(host.as_ref()), Some(Arc::from(host.cached_auth_token())));
+    // Construct a new health function.
+    restClient.HealthCheckFn = Some(peerHealthCheck(&restURL, host.as_ref(), restClient.HealthCheckTimeout));
     peerRESTClient {
         host: peer.clone(),
-        restClient: restClient,
+        restClient: Arc::new(restClient),
         gridHost: gridHost.to_string(),
-        gridConn: Box::new(move || -> Option<Arc<grid::Connection>> {
-            // Lazy initialization of grid connection.
-            // When we create this peer client, the grid connection is likely not yet initialized.
-            if gridHostC == "" {
-                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost is empty for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
-                return None;
-            }
-            let gc = gridConn.load_full();
-            if gc.is_some() {
-                return gc;
-            }
-            let gm = host.grid();
-            gm.as_ref()?;
-            let gm = gm.unwrap();
-            let gc = gm.Connection(&gridHostC);
-            if gc.is_none() {
-                bugLogIf(&Ctx::background(), Some(&anyhow!("gridHost {gridHostC:?} not found for peer {peerStr}")), &[&(peerStr.clone() + ":gridHost")]);
-                return None;
-            }
-            gridConn.store(gc.clone());
-            gc
-        }),
+        gridConn: lazyGridConn(peer.String(), gridHost.to_string(), host),
     }
 }
 

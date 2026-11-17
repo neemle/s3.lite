@@ -22,52 +22,31 @@ use crate::pkg::net as xnet;
 use super::*;
 
 impl storageRESTClient {
-    pub async fn ReadVersion(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, versionID: String, opts: ReadOptions) -> Result<FileInfo> {
+    pub async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
         let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
+        let fields = [
+            (storageRESTOrigVolume, loc.origvolume),
+            (storageRESTVolume, loc.path.volume),
+            (storageRESTFilePath, loc.path.path),
+            (storageRESTVersionID, loc.versionID),
+            (storageRESTInclFreeVersions, opts.InclFreeVersions.to_string()),
+            (storageRESTHealing, opts.Healing.to_string()),
+        ];
 
         // Use websocket when not reading data.
         if !opts.ReadData {
-            let resp = match storageReadVersionRPC
-                .Call(
-                    ctx,
-                    Some(&*self.gridConn),
-                    grid::NewMSSWith(HashMap::from([
-                        (storageRESTDiskID.to_string(), self.diskID.read().clone()),
-                        (storageRESTOrigVolume.to_string(), origvolume),
-                        (storageRESTVolume.to_string(), volume),
-                        (storageRESTFilePath.to_string(), path),
-                        (storageRESTVersionID.to_string(), versionID),
-                        (storageRESTInclFreeVersions.to_string(), opts.InclFreeVersions.to_string()),
-                        (storageRESTHealing.to_string(), opts.Healing.to_string()),
-                    ])),
-                )
-                .await
-            {
-                Err(err) => return Err(toStorageErr(err)),
-                Ok(r) => r,
-            };
-            return Ok(resp);
+            let mut args: HashMap<String, String> = fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+            args.insert(storageRESTDiskID.to_string(), self.diskID.read().clone());
+            return storageReadVersionRPC.Call(ctx, Some(&*self.gridConn), grid::NewMSSWith(args)).await.map_err(toStorageErr);
         }
 
         let mut values = Values::new();
-        values.Set(storageRESTOrigVolume, &origvolume);
-        values.Set(storageRESTVolume, &volume);
-        values.Set(storageRESTFilePath, &path);
-        values.Set(storageRESTVersionID, &versionID);
-        values.Set(storageRESTInclFreeVersions, &opts.InclFreeVersions.to_string());
-        values.Set(storageRESTHealing, &opts.Healing.to_string());
-
-        let mut respBody = self.callGet(&ctx, storageRESTMethodReadVersion, Some(values), None, -1).await?;
-
-        let res: Result<FileInfo> = async {
-            let mut dec = msgpNewReader(&mut respBody).await?;
-
-            let fi: FileInfo = msgpDecode(&mut dec)?; // fi.DecodeMsg(dec)
-            readMsgpReaderPoolPut(Some(dec));
-            Ok(fi)
+        for (k, v) in &fields {
+            values.Set(k, v);
         }
-        .await;
+        let mut respBody = self.callGet(&ctx, storageRESTMethodReadVersion, RestReq::query(values)).await?;
+        let res = decodeMsgpBody(&mut respBody).await; // fi.DecodeMsg(dec)
         respBody.Drain();
         res
     }
@@ -79,41 +58,23 @@ impl storageRESTClient {
 
         // Use websocket when not reading data.
         if !readData {
-            let resp = match storageReadXLRPC
-                .Call(
-                    ctx,
-                    Some(&*self.gridConn),
-                    grid::NewMSSWith(HashMap::from([
-                        (storageRESTDiskID.to_string(), self.diskID.read().clone()),
-                        (storageRESTVolume.to_string(), volume),
-                        (storageRESTFilePath.to_string(), path),
-                    ])),
-                )
-                .await
-            {
-                Err(err) => return Err(toStorageErr(err)),
-                Ok(r) => r,
-            };
-            return Ok(resp);
+            let args = HashMap::from([
+                (storageRESTDiskID.to_string(), self.diskID.read().clone()),
+                (storageRESTVolume.to_string(), volume),
+                (storageRESTFilePath.to_string(), path),
+            ]);
+            return storageReadXLRPC.Call(ctx, Some(&*self.gridConn), grid::NewMSSWith(args)).await.map_err(toStorageErr);
         }
 
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
 
-        let mut respBody = match self.callGet(&ctx, storageRESTMethodReadXL, Some(values), None, -1).await {
+        let mut respBody = match self.callGet(&ctx, storageRESTMethodReadXL, RestReq::query(values)).await {
             Err(err) => return Err(toStorageErr(err)),
             Ok(b) => b,
         };
-
-        let res: Result<RawFileInfo> = async {
-            let mut dec = msgpNewReader(&mut respBody).await?;
-
-            let rf: RawFileInfo = msgpDecode(&mut dec)?; // rf.DecodeMsg(dec)
-            readMsgpReaderPoolPut(Some(dec));
-            Ok(rf)
-        }
-        .await;
+        let res = decodeMsgpBody(&mut respBody).await; // rf.DecodeMsg(dec)
         respBody.Drain();
         res
     }
@@ -139,56 +100,34 @@ impl storageRESTClient {
     }
 
     // ReadFileStream - returns a reader for the requested file.
-    pub async fn ReadFileStream(&self, ctx: &Ctx, volume: String, path: String, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
+    pub async fn ReadFileStream(&self, ctx: &Ctx, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
-        values.Set(storageRESTVolume, &volume);
-        values.Set(storageRESTFilePath, &path);
+        values.Set(storageRESTVolume, &p.volume);
+        values.Set(storageRESTFilePath, &p.path);
         values.Set(storageRESTOffset, &(offset as isize).to_string());
         values.Set(storageRESTLength, &(length as isize).to_string());
 
-        match self.callGet(&ctx, storageRESTMethodReadFileStream, Some(values), None, -1).await {
+        match self.callGet(&ctx, storageRESTMethodReadFileStream, RestReq::query(values)).await {
             Err(err) => Err(toStorageErr(err)),
             Ok(respBody) => Ok(Box::new(respBody)),
         }
     }
 
     // ReadFile - reads section of a file.
-    pub async fn ReadFile(&self, ctx: &Ctx, volume: String, path: String, offset: i64, buf: &mut [u8], verifier: Option<&BitrotVerifier>) -> Result<i64> {
+    pub async fn ReadFile(&self, ctx: &Ctx, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&BitrotVerifier>) -> Result<i64> {
         let ctx: Ctx = ctx.clone();
+        let buf = dst.buf;
         let mut values = Values::new();
-        values.Set(storageRESTVolume, &volume);
-        values.Set(storageRESTFilePath, &path);
-        values.Set(storageRESTOffset, &(offset as isize).to_string());
+        values.Set(storageRESTVolume, &p.volume);
+        values.Set(storageRESTFilePath, &p.path);
+        values.Set(storageRESTOffset, &(dst.offset as isize).to_string());
         values.Set(storageRESTLength, &buf.len().to_string());
-        if let Some(verifier) = verifier {
-            values.Set(storageRESTBitrotAlgo, &verifier.algorithm.String());
-            values.Set(storageRESTBitrotHash, &hex::encode(&verifier.sum));
-        } else {
-            values.Set(storageRESTBitrotAlgo, "");
-            values.Set(storageRESTBitrotHash, "");
-        }
-        let mut respBody = self.callGet(&ctx, storageRESTMethodReadFile, Some(values), None, -1).await?;
-        // io.ReadFull(respBody, buf)
-        let mut n = 0usize;
-        let mut err: Option<anyhow::Error> = None;
-        while n < buf.len() {
-            match respBody.read(&mut buf[n..]).await {
-                Ok(0) => {
-                    err = Some(if n == 0 {
-                        std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into() // io.EOF
-                    } else {
-                        std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into() // io.ErrUnexpectedEOF
-                    });
-                    break;
-                }
-                Ok(m) => n += m,
-                Err(e) => {
-                    err = Some(e.into());
-                    break;
-                }
-            }
-        }
+        let (algo, hash) = verifier.map(|v| (v.algorithm.String().to_string(), hex::encode(&v.sum))).unwrap_or_default();
+        values.Set(storageRESTBitrotAlgo, &algo);
+        values.Set(storageRESTBitrotHash, &hash);
+        let mut respBody = self.callGet(&ctx, storageRESTMethodReadFile, RestReq::query(values)).await?;
+        let (n, err) = readFull(&mut respBody, buf).await; // io.ReadFull(respBody, buf)
         respBody.Drain();
         match err {
             None => Ok(n as i64),
@@ -197,11 +136,11 @@ impl storageRESTClient {
     }
 
     // ListDir - lists a directory.
-    pub async fn ListDir(&self, ctx: &Ctx, origvolume: String, volume: String, dirPath: String, count: isize) -> Result<Vec<String>> {
+    pub async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
         let ctx: Ctx = ctx.clone();
         let mut values = grid::NewMSS();
-        values.Set(storageRESTVolume, &volume);
-        values.Set(storageRESTDirPath, &dirPath);
+        values.Set(storageRESTVolume, &dir.volume);
+        values.Set(storageRESTDirPath, &dir.path);
         values.Set(storageRESTCount, &count.to_string());
         values.Set(storageRESTOrigVolume, &origvolume);
         values.Set(storageRESTDiskID, &self.diskID.read().clone());
@@ -250,78 +189,41 @@ impl storageRESTClient {
     // DeleteVersions - deletes list of specified versions if present
     pub async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         let ctx: Ctx = ctx.clone();
-        let mut errs: Vec<Option<anyhow::Error>> = Vec::new();
+        let n = versions.len();
         if versions.is_empty() {
-            return errs;
+            return Vec::new();
         }
 
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
-        values.Set(storageRESTTotalVersions, &versions.len().to_string());
+        values.Set(storageRESTTotalVersions, &n.to_string());
 
-        let mut buffer: Vec<u8> = Vec::new();
-        for version in versions.iter() {
-            // version.EncodeMsg(encoder)
-            match version.MarshalMsg(std::mem::take(&mut buffer)) {
-                Ok(b) => buffer = b,
-                Err(err) => {
-                    return sameErrForAll(versions.len(), err);
-                }
-            }
-        }
+        let buffer = match encodeVersions(&versions) {
+            Ok(b) => b,
+            Err(err) => return sameErrForAll(n, err),
+        };
         // storageLogIf(ctx, encoder.Flush()) -- Vec<u8> writer cannot fail to flush
 
-        errs = (0..versions.len()).map(|_| None).collect();
-
-        let mut respBody = match self
-            .call(&ctx, storageRESTMethodDeleteVersions, Some(values), Some(rest::RequestBody::Buffer(::bytes::Bytes::from(buffer))), -1)
-            .await
-        {
-            Err(err) => {
-                let mut err = err;
-                if ctx.is_cancelled() {
-                    err = anyhow::anyhow!("context canceled"); // ctx.Err()
-                }
-                return sameErrForAll(errs.len(), err);
-            }
+        let req = RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buffer)), -1);
+        let respBody = match self.call(&ctx, storageRESTMethodDeleteVersions, req).await {
+            Err(err) if ctx.is_cancelled() => return sameErrForAll(n, anyhow::anyhow!("context canceled")), // ctx.Err()
+            Err(err) => return sameErrForAll(n, err),
             Ok(b) => b,
         };
-
-        let mut reader = match waitForHTTPResponse(Box::new(respBody)).await {
-            Err(err) => return sameErrForAll(errs.len(), toStorageErr(err)),
-            Ok(r) => r,
-        };
-
-        let mut reader = reader;
-        let mut decoder = match msgpNewReader(&mut reader).await {
+        let dErrResp = match readDeleteVersionsErrs(respBody, n).await {
             Ok(d) => d,
-            Err(err) => return sameErrForAll(errs.len(), toStorageErr(err)),
+            Err(errs) => return errs,
         };
-        let dErrResp: DeleteVersionsErrsResp = match msgpDecode(&mut decoder) {
-            // dErrResp.DecodeMsg(decoder)
-            Ok(d) => d,
-            Err(err) => {
-                for i in 0..errs.len() {
-                    errs[i] = Some(toStorageErr(anyhow::anyhow!("{err}")));
-                }
-                return errs;
-            }
-        };
-        readMsgpReaderPoolPut(Some(decoder));
 
+        let mut errs: Vec<Option<anyhow::Error>> = (0..n).map(|_| None).collect();
         for (i, dErr) in dErrResp.Errs.iter().enumerate() {
-            if dErr != "" {
-                errs[i] = Some(toStorageErr(anyhow::anyhow!("{dErr}")));
-            } else {
-                errs[i] = None;
-            }
+            errs[i] = (dErr != "").then(|| toStorageErr(anyhow::anyhow!("{dErr}")));
         }
-
         errs
     }
 
     // RenamePart - renames multipart part file
-    pub async fn RenamePart(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String, meta: Vec<u8>, skipParent: String) -> Result<()> {
+    pub async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
@@ -331,10 +233,10 @@ impl storageRESTClient {
                 Some(&*self.gridConn),
                 RenamePartHandlerParams {
                     DiskID: self.diskID.read().clone(),
-                    SrcVolume: srcVolume,
-                    SrcFilePath: srcPath,
-                    DstVolume: dstVolume,
-                    DstFilePath: dstPath,
+                    SrcVolume: mv.src.volume,
+                    SrcFilePath: mv.src.path,
+                    DstVolume: mv.dst.volume,
+                    DstFilePath: mv.dst.path,
                     Meta: meta,
                     SkipParent: skipParent,
                 },
@@ -353,7 +255,8 @@ impl storageRESTClient {
         let rp = ReadPartsReq { Paths: partMetaPaths };
         let buf = rp.MarshalMsg(Vec::new())?; // rp.MarshalMsg(nil)
 
-        let respBody = self.call(&ctx, storageRESTMethodReadParts, Some(values), Some(rest::RequestBody::Buffer(::bytes::Bytes::from(buf))), -1).await?;
+        let req = RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buf)), -1);
+        let respBody = self.call(&ctx, storageRESTMethodReadParts, req).await?;
 
         let mut respReader = match waitForHTTPResponse(Box::new(respBody)).await {
             Err(err) => return Err(toStorageErr(err)),
@@ -371,6 +274,59 @@ impl storageRESTClient {
 
         Ok(readPartsResp.Infos)
     }
+}
+
+// The msgp object of a REST answer body (fi.DecodeMsg(dec)).
+async fn decodeMsgpBody<T: MsgpType>(body: &mut (dyn AsyncRead + Unpin + Send)) -> Result<T> {
+    let mut dec = msgpNewReader(body).await?;
+    let v: T = msgpDecode(&mut dec)?;
+    readMsgpReaderPoolPut(Some(dec));
+    Ok(v)
+}
+
+// io.ReadFull(r, buf): how much was read and what stopped it (an early end of the body is an unexpected EOF).
+async fn readFull(r: &mut StorageRespBody, buf: &mut [u8]) -> (usize, Option<anyhow::Error>) {
+    let mut n = 0usize;
+    while n < buf.len() {
+        match r.read(&mut buf[n..]).await {
+            Ok(0) => return (n, Some(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into())), // io.EOF / io.ErrUnexpectedEOF
+            Ok(m) => n += m,
+            Err(e) => return (n, Some(e.into())),
+        }
+    }
+    (n, None)
+}
+
+// The per-version errors a DeleteVersions answer carries; when it cannot be read, the error of every one of the `n`
+// versions (one failure for all of them, or the decode failure for each).
+async fn readDeleteVersionsErrs(respBody: StorageRespBody, n: usize) -> std::result::Result<DeleteVersionsErrsResp, Vec<Option<anyhow::Error>>> {
+    let mut decoder = match readMsgpBody(respBody).await {
+        Ok(d) => d,
+        Err(err) => return Err(sameErrForAll(n, err)),
+    };
+    // dErrResp.DecodeMsg(decoder)
+    let dErrResp: DeleteVersionsErrsResp = match msgpDecode(&mut decoder) {
+        Ok(d) => d,
+        Err(err) => return Err((0..n).map(|_| Some(toStorageErr(anyhow::anyhow!("{err}")))).collect()),
+    };
+    readMsgpReaderPoolPut(Some(decoder));
+    Ok(dErrResp)
+}
+
+// The versions of a DeleteVersions call as consecutive msgp objects.
+fn encodeVersions(versions: &[FileInfoVersions]) -> Result<Vec<u8>> {
+    let mut buffer: Vec<u8> = Vec::new();
+    for version in versions {
+        // version.EncodeMsg(encoder)
+        buffer = version.MarshalMsg(buffer)?;
+    }
+    Ok(buffer)
+}
+
+// The msgp reader of a bulk answer: the payload behind the keep-alive filler bytes, buffered.
+async fn readMsgpBody(respBody: StorageRespBody) -> Result<MsgpReader> {
+    let mut reader = waitForHTTPResponse(Box::new(respBody)).await.map_err(toStorageErr)?;
+    msgpNewReader(&mut reader).await.map_err(toStorageErr)
 }
 
 // sameErrForAll answers every slot of a bulk call with the one failure that hit the whole call.

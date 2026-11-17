@@ -22,46 +22,74 @@ use crate::admin_types;
 use crate::pkg::net as xnet;
 use super::*;
 
+/// What a storage REST call sends: the query values and an optional body of `length` bytes (-1 when unknown).
+pub struct RestReq {
+    pub values: Values,
+    pub body: Option<rest::RequestBody>,
+    pub length: i64,
+}
+
+impl RestReq {
+    /// A call without a body.
+    pub fn query(values: Values) -> RestReq {
+        RestReq { values, body: None, length: -1 }
+    }
+
+    /// A call with a body of `length` bytes (-1 when unknown).
+    pub fn withBody(values: Values, body: rest::RequestBody, length: i64) -> RestReq {
+        RestReq { values, body: Some(body), length }
+    }
+}
+
+// One answer of the NSScanner stream: the usage update goes upstream (unless the call is cancelled), the final cache
+// is kept for the caller. The response cannot be reused since it is sent upstream.
+async fn forwardScannerResp(
+    resp: nsScannerResp,
+    ctx: &Ctx,
+    updates: &Option<mpsc::Sender<dataUsageEntry>>,
+    fin: &Mutex<Option<Box<dataUsageCache>>>,
+) -> Result<()> {
+    if let Some(upd) = resp.Update
+        && let Some(u) = updates
+    {
+        tokio::select! {
+            _ = ctx.cancelled() => {}
+            _ = u.send(*upd) => {}
+        }
+    }
+    if let Some(f) = resp.Final {
+        *fin.lock() = Some(f);
+    }
+    Ok(())
+}
+
 impl storageRESTClient {
     // Retrieve location indexes.
     pub fn GetDiskLoc(&self) -> (isize, isize, isize) {
         (self.endpoint.PoolIdx as isize, self.endpoint.SetIdx as isize, self.endpoint.DiskIdx as isize)
     }
 
-    // Wrapper to restClient.CallWithMethod to handle network errors, in case of network error the connection is disconnected
-    // and a healthcheck routine gets invoked that would reconnect.
-    pub async fn callGet(
-        &self,
-        ctx: &Ctx,
-        rpcMethod: &str,
-        values: Option<Values>,
-        body: Option<rest::RequestBody>,
-        length: i64,
-    ) -> Result<StorageRespBody> {
-        let mut values = values.unwrap_or_default();
+    // Wrapper to restClient.CallWithHTTPMethod to handle network errors, in case of network error the connection is
+    // disconnected and a healthcheck routine gets invoked that would reconnect.
+    async fn restCall(&self, ctx: &Ctx, httpMethod: &str, rpcMethod: &str, req: RestReq) -> Result<StorageRespBody> {
+        let mut values = req.values;
         values.Set(storageRESTDiskID, &self.diskID.read().clone());
-        match self.restClient.CallWithHTTPMethod(&ctx.to_token(), "GET", rpcMethod, &values.0, body, length).await {
+        match self.restClient.CallWithHTTPMethod(&ctx.to_token(), httpMethod, rpcMethod, &values.0, req.body, req.length).await {
             Err(err) => Err(toStorageErr(err)),
             Ok(respBody) => Ok(StorageRespBody(respBody)),
         }
     }
 
+    // Wrapper to restClient.CallWithMethod to handle network errors, in case of network error the connection is disconnected
+    // and a healthcheck routine gets invoked that would reconnect.
+    pub async fn callGet(&self, ctx: &Ctx, rpcMethod: &str, req: RestReq) -> Result<StorageRespBody> {
+        self.restCall(ctx, "GET", rpcMethod, req).await
+    }
+
     // Wrapper to restClient.Call to handle network errors, in case of network error the connection is disconnected
     // and a healthcheck routine gets invoked that would reconnect.
-    pub async fn call(
-        &self,
-        ctx: &Ctx,
-        rpcMethod: &str,
-        values: Option<Values>,
-        body: Option<rest::RequestBody>,
-        length: i64,
-    ) -> Result<StorageRespBody> {
-        let mut values = values.unwrap_or_default();
-        values.Set(storageRESTDiskID, &self.diskID.read().clone());
-        match self.restClient.CallWithHTTPMethod(&ctx.to_token(), "POST", rpcMethod, &values.0, body, length).await {
-            Err(err) => Err(toStorageErr(err)),
-            Ok(respBody) => Ok(StorageRespBody(respBody)),
-        }
+    pub async fn call(&self, ctx: &Ctx, rpcMethod: &str, req: RestReq) -> Result<StorageRespBody> {
+        self.restCall(ctx, "POST", rpcMethod, req).await
     }
 
     // Stringer provides a canonicalized representation of network device.
@@ -102,52 +130,23 @@ impl storageRESTClient {
         None
     }
 
-    pub async fn NSScanner(
-        &self,
-        ctx: &Ctx,
-        cache: dataUsageCache,
-        updates: Option<mpsc::Sender<dataUsageEntry>>,
-        scanMode: admin_types::HealScanMode,
-        _: Box<dyn Fn() -> bool + Send + Sync>,
-    ) -> Result<dataUsageCache> {
+    pub async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
         // defer xioutil.SafeClose(updates) -- sender dropped on return
-
-        let mut st = match storageNSScannerRPC
-            .Call(
-                ctx.clone(),
-                Some(&*self.gridConn),
-                nsScannerOptions {
-                    DiskID: self.diskID.read().clone(),
-                    ScanMode: scanMode.0 as isize,
-                    Cache: Some(Box::new(cache.clone())),
-                },
-            )
-            .await
-        {
+        let options = nsScannerOptions {
+            DiskID: self.diskID.read().clone(),
+            ScanMode: opts.scanMode.0 as isize,
+            Cache: Some(Box::new(cache.clone())),
+        };
+        let mut st = match storageNSScannerRPC.Call(ctx.clone(), Some(&*self.gridConn), options).await {
             Err(err) => return Err(toStorageErr(err)),
             Ok(st) => st,
         };
         let fin: Arc<Mutex<Option<Box<dataUsageCache>>>> = Arc::new(Mutex::new(None));
-        let fin2 = fin.clone();
-        let ctx2 = ctx.clone();
-        let updates2 = updates.clone();
+        let (fin2, ctx2, updates2) = (fin.clone(), ctx.clone(), opts.updates.clone());
         let r = st
             .ResultsAsync(move |resp: nsScannerResp| {
                 let (updates2, ctx2, fin2) = (updates2.clone(), ctx2.clone(), fin2.clone());
-                async move {
-                    if let Some(upd) = resp.Update
-                        && let Some(u) = &updates2 {
-                            tokio::select! {
-                                _ = ctx2.cancelled() => {}
-                                _ = u.send(*upd) => {}
-                            }
-                        }
-                    if let Some(f) = resp.Final {
-                        *fin2.lock() = Some(f);
-                    }
-                    // The response cannot be reused since it is sent upstream.
-                    Ok(())
-                }
+                async move { forwardScannerResp(resp, &ctx2, &updates2, &fin2).await }
             })
             .await;
         if let Err(err) = r {
@@ -182,6 +181,18 @@ impl storageRESTClient {
         *self.diskID.write() = id;
     }
 
+    // One DiskInfo grid call; the error the drive reports in the answer is an error of the call.
+    async fn diskInfoRPC(gridConn: &grid::Subroute, ctx: Ctx, opts: DiskInfoOptions) -> Result<DiskInfo> {
+        let info = match storageDiskInfoRPC.Call(ctx, Some(gridConn), opts).await {
+            Err(err) => return Err(toStorageErr(err)),
+            Ok(i) => i,
+        };
+        if info.Error != "" {
+            return Err(toStorageErr(anyhow::anyhow!("{}", info.Error)));
+        }
+        Ok(info)
+    }
+
     pub async fn DiskInfo(&self, ctx: &Ctx, mut opts: DiskInfoOptions) -> Result<DiskInfo> {
         let ctx: Ctx = ctx.clone();
         if !self.IsOnlineWS() {
@@ -198,15 +209,7 @@ impl storageRESTClient {
             let (ctx, cancel) = context_WithTimeout(&ctx, Duration::from_secs(5));
 
             opts.DiskID = self.diskID.read().clone();
-
-            let info = match storageDiskInfoRPC.Call(ctx, Some(&*self.gridConn), opts).await {
-                Err(err) => return Err(toStorageErr(err)),
-                Ok(i) => i,
-            };
-            if info.Error != "" {
-                return Err(toStorageErr(anyhow::anyhow!("{}", info.Error)));
-            }
-            return Ok(info);
+            return Self::diskInfoRPC(&self.gridConn, ctx, opts).await;
         } // In all other cases cache the value upto 1sec.
 
         let gridConn = self.gridConn.clone();
@@ -222,14 +225,7 @@ impl storageRESTClient {
                     let (ctx, cancel) = context_WithTimeout(&Ctx::background(), Duration::from_secs(5));
 
                     let nopts = DiskInfoOptions { DiskID: diskID.read().clone(), Metrics: true, ..Default::default() };
-                    let info = match storageDiskInfoRPC.Call(ctx, Some(&*gridConn), nopts).await {
-                        Err(err) => return Err(toStorageErr(err)),
-                        Ok(i) => i,
-                    };
-                    if info.Error != "" {
-                        return Err(toStorageErr(anyhow::anyhow!("{}", info.Error)));
-                    }
-                    Ok(info)
+                    Self::diskInfoRPC(&gridConn, ctx, nopts).await
                 })
             }),
         );
@@ -290,28 +286,21 @@ impl storageRESTClient {
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
-        let mut respBody = self.call(&ctx, storageRESTMethodAppendFile, Some(values), Some(rest::RequestBody::Buffer(::bytes::Bytes::from(buf))), -1).await?;
+        let mut respBody = self.call(&ctx, storageRESTMethodAppendFile, RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(buf)), -1)).await?;
         respBody.Drain();
         Ok(())
     }
 
-    pub async fn CreateFile(
-        &self,
-        ctx: &Ctx,
-        origvolume: String,
-        volume: String,
-        path: String,
-        size: i64,
-        reader: Box<dyn AsyncRead + Unpin + Send>,
-    ) -> Result<()> {
+    pub async fn CreateFile(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let mut values = Values::new();
-        values.Set(storageRESTVolume, &volume);
-        values.Set(storageRESTFilePath, &path);
-        values.Set(storageRESTLength, &(size as isize).to_string());
+        values.Set(storageRESTVolume, &p.volume);
+        values.Set(storageRESTFilePath, &p.path);
+        values.Set(storageRESTLength, &(src.size as isize).to_string());
         values.Set(storageRESTOrigVolume, &origvolume);
 
-        let mut respBody = self.call(&ctx, storageRESTMethodCreateFile, Some(values), Some(rest::RequestBody::Reader(Box::new(SyncReqBody(reader)))), size).await?;
+        let body = rest::RequestBody::Reader(Box::new(SyncReqBody(erase_reader_lifetime(src.reader))));
+        let mut respBody = self.call(&ctx, storageRESTMethodCreateFile, RestReq::withBody(values, body, src.size)).await?;
         // waitForHTTPResponse consumes the body (drain handled there).
         match waitForHTTPResponse(Box::new(respBody)).await {
             Ok(_) => Ok(()),
@@ -319,7 +308,7 @@ impl storageRESTClient {
         }
     }
 
-    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, volume: String, path: String, fi: FileInfo) -> Result<()> {
+    pub async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
@@ -330,8 +319,8 @@ impl storageRESTClient {
                 MetadataHandlerParams {
                     DiskID: self.diskID.read().clone(),
                     OrigVolume: origvolume,
-                    Volume: volume,
-                    FilePath: path,
+                    Volume: p.volume,
+                    FilePath: p.path,
                     FI: fi,
                     ..Default::default()
                 },
@@ -341,7 +330,7 @@ impl storageRESTClient {
             .map_err(toStorageErr)
     }
 
-    pub async fn UpdateMetadata(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
+    pub async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
@@ -351,8 +340,8 @@ impl storageRESTClient {
                 Some(&*self.gridConn),
                 MetadataHandlerParams {
                     DiskID: self.diskID.read().clone(),
-                    Volume: volume,
-                    FilePath: path,
+                    Volume: p.volume,
+                    FilePath: p.path,
                     UpdateOpts: opts,
                     FI: fi,
                     ..Default::default()
@@ -363,7 +352,7 @@ impl storageRESTClient {
             .map_err(toStorageErr)
     }
 
-    pub async fn DeleteVersion(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo, forceDelMarker: bool, opts: DeleteOptions) -> Result<()> {
+    pub async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
@@ -373,11 +362,11 @@ impl storageRESTClient {
                 Some(&*self.gridConn),
                 DeleteVersionHandlerParams {
                     DiskID: self.diskID.read().clone(),
-                    Volume: volume,
-                    FilePath: path,
-                    ForceDelMarker: forceDelMarker,
+                    Volume: p.volume,
+                    FilePath: p.path,
+                    ForceDelMarker: del.forceDelMarker,
                     FI: fi,
-                    Opts: opts,
+                    Opts: del.opts,
                 },
             )
             .await

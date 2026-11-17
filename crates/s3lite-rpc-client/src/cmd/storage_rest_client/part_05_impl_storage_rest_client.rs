@@ -25,7 +25,7 @@ use super::*;
 impl storageRESTClient {
 
     // RenameFile - renames a file.
-    pub async fn RenameFile(&self, ctx: &Ctx, srcVolume: String, srcPath: String, dstVolume: String, dstPath: String) -> Result<()> {
+    pub async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
         let ctx: Ctx = ctx.clone();
         let (ctx, cancel) = context_WithTimeout(&ctx, self.host.drive_max_timeout());
 
@@ -35,10 +35,10 @@ impl storageRESTClient {
                 Some(&*self.gridConn),
                 RenameFileHandlerParams {
                     DiskID: self.diskID.read().clone(),
-                    SrcVolume: srcVolume,
-                    SrcFilePath: srcPath,
-                    DstVolume: dstVolume,
-                    DstFilePath: dstPath,
+                    SrcVolume: mv.src.volume,
+                    SrcFilePath: mv.src.path,
+                    DstVolume: mv.dst.volume,
+                    DstFilePath: mv.dst.path,
                 },
             )
             .await
@@ -54,7 +54,8 @@ impl storageRESTClient {
 
         let reader: Vec<u8> = fi.MarshalMsg(Vec::new())?; // msgp.Encode(&reader, &fi)
 
-        let respBody = self.call(&ctx, storageRESTMethodVerifyFile, Some(values), Some(rest::RequestBody::Buffer(::bytes::Bytes::from(reader))), -1).await?;
+        let req = RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(reader)), -1);
+        let respBody = self.call(&ctx, storageRESTMethodVerifyFile, req).await?;
 
         let mut respReader = match waitForHTTPResponse(Box::new(respBody)).await {
             Err(err) => return Err(toStorageErr(err)),
@@ -82,7 +83,8 @@ impl storageRESTClient {
         let body = req.MarshalMsg(Vec::new())?; // req.MarshalMsg(nil)
 
         let blen = body.len() as i64;
-        let respBody = self.call(&ctx, storageRESTMethodDeleteBulk, Some(values), Some(rest::RequestBody::Buffer(::bytes::Bytes::from(body))), blen).await?;
+        let req = RestReq::withBody(values, rest::RequestBody::Buffer(::bytes::Bytes::from(body)), blen);
+        let respBody = self.call(&ctx, storageRESTMethodDeleteBulk, req).await?;
 
         match waitForHTTPResponse(Box::new(respBody)).await {
             Ok(_) => Ok(()),
@@ -92,41 +94,19 @@ impl storageRESTClient {
 
     pub async fn StatInfoFile(&self, ctx: &Ctx, volume: String, path: String, glob: bool) -> Result<Vec<StatInfo>> {
         let ctx: Ctx = ctx.clone();
-        let mut stat: Vec<StatInfo> = Vec::new();
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
         values.Set(storageRESTGlob, &glob.to_string());
-        let respBody = self.call(&ctx, storageRESTMethodStatInfoFile, Some(values), None, -1).await?;
+        let respBody = self.call(&ctx, storageRESTMethodStatInfoFile, RestReq::query(values)).await?;
         let mut respReader = match waitForHTTPResponse(Box::new(respBody)).await {
             Err(err) => return Err(toStorageErr(err)),
             Ok(r) => r,
         };
         let mut rd = msgpNewReader(&mut respReader).await?;
-
-        let mut err: Option<anyhow::Error> = None;
-        loop {
-            // io.EOF at the start of an object terminates the stream cleanly; a cut object is an error
-            if (rd.position() as usize) >= rd.get_ref().len() {
-                break;
-            }
-            let st: StatInfo = match msgpDecode(&mut rd) {
-                // st.DecodeMsg(rd)
-                Err(e) => {
-                    err = Some(e);
-                    break;
-                }
-                Ok(st) => st,
-            };
-
-            stat.push(st);
-        }
+        let stat = decodeStatInfos(&mut rd);
         readMsgpReaderPoolPut(Some(rd));
-
-        match err {
-            None => Ok(stat),
-            Some(e) => Err(toStorageErr(e)),
-        }
+        stat.map_err(toStorageErr)
     }
 
     // CleanAbandonedData will read metadata of the object on disk
@@ -136,7 +116,7 @@ impl storageRESTClient {
         let mut values = Values::new();
         values.Set(storageRESTVolume, &volume);
         values.Set(storageRESTFilePath, &path);
-        let respBody = self.call(&ctx, storageRESTMethodCleanAbandoned, Some(values), None, -1).await?;
+        let respBody = self.call(&ctx, storageRESTMethodCleanAbandoned, RestReq::query(values)).await?;
         match waitForHTTPResponse(Box::new(respBody)).await {
             Ok(_) => Ok(()),
             Err(err) => Err(toStorageErr(err)),
@@ -152,6 +132,32 @@ impl storageRESTClient {
 
 pub use s3lite_types::reloc::misc::emptyDiskID; // moved down: shared by the local and the remote drive
 
+// The health probe of a drive: the health call of a separate client (to avoid recursive calls), cut off after `timeout`;
+// only a drive that answers "disk not found" is down.
+fn storageHealthCheck(
+    serverURL: &url::Url,
+    transport: Arc<dyn rest::RoundTripper>,
+    host: &dyn RpcClientHost,
+    timeout: Duration,
+) -> Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync> {
+    let mut healthClient = rest::NewClient(serverURL, transport, Some(Arc::from(host.cached_auth_token())));
+    healthClient.NoMetrics = true;
+    let healthClient = Arc::new(healthClient);
+    Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
+        let (ctx, cancel) = context_WithTimeout(&Ctx::background(), timeout);
+        let hc = healthClient.clone();
+        Box::pin(async move {
+            let _cancel = cancel; // cancelled (dropped) when the probe ends
+            let (respBody, err) = match hc.Call(&ctx.to_token(), storageRESTMethodHealth, &HashMap::new(), None, -1).await {
+                Ok(b) => (Some(b), None),
+                Err(e) => (None, Some(e)),
+            };
+            xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
+            err.is_none_or(|e| toStorageErr(e).to_string() != StorageError::DiskNotFound.to_string())
+        })
+    })
+}
+
 // Returns a storage rest client.
 pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Manager, host: Arc<dyn RpcClientHost>) -> Result<storageRESTClient> {
     let mut serverURL = url::Url::parse(&format!("{}://{}", endpoint.Scheme, endpoint.Host))?;
@@ -161,32 +167,11 @@ pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Ma
     let transport: Arc<dyn rest::RoundTripper> = host.internode_transport().map(|t| Arc::new(xhttp::restAdapter(t)) as Arc<dyn rest::RoundTripper>).ok_or_else(|| anyhow::anyhow!("internode transport is not initialized"))?;
     let mut restClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(host.cached_auth_token())));
     if healthCheck {
-        // Use a separate client to avoid recursive calls.
-        let mut healthClient = rest::NewClient(&serverURL, transport.clone(), Some(Arc::from(host.cached_auth_token())));
-        healthClient.NoMetrics = true;
-        let healthClient = Arc::new(healthClient);
-        let timeout = restClient.HealthCheckTimeout;
-        restClient.HealthCheckFn = Some(Arc::new(move || -> futures::future::BoxFuture<'static, bool> {
-            let (ctx, cancel) = context_WithTimeout(&Ctx::background(), timeout);
-            let hc = healthClient.clone();
-            Box::pin(async move {
-                let _cancel = cancel; // cancelled (dropped) when the probe ends
-                let (respBody, err) = match hc.Call(&ctx.to_token(), storageRESTMethodHealth, &HashMap::new(), None, -1).await {
-                    Ok(b) => (Some(b), None),
-                    Err(e) => (None, Some(e)),
-                };
-                xhttp::DrainBody(respBody.map(|b| b as Box<dyn xioutil::IoReadCloser>));
-                err.is_none_or(|e| toStorageErr(e).to_string() != StorageError::DiskNotFound.to_string())
-            })
-        }));
+        restClient.HealthCheckFn = Some(storageHealthCheck(&serverURL, transport, &*host, restClient.HealthCheckTimeout));
     }
-    let Some(conn) = gm.Connection(&endpoint.GridHost()).and_then(|c| c.Subroute(&endpoint.Path)) else {
-        return Err(anyhow::anyhow!(
-            "unable to find connection for {} in targets: {:?}",
-            endpoint.GridHost(),
-            gm.Targets()
-        ))
-    };
+    let conn = gm.Connection(&endpoint.GridHost()).and_then(|c| c.Subroute(&endpoint.Path)).ok_or_else(|| {
+        anyhow::anyhow!("unable to find connection for {} in targets: {:?}", endpoint.GridHost(), gm.Targets())
+    })?;
     let client = storageRESTClient {
         endpoint: endpoint,
         restClient: Arc::new(restClient),
@@ -197,6 +182,16 @@ pub fn newStorageRESTClient(endpoint: Endpoint, healthCheck: bool, gm: &grid::Ma
     };
     client.SetDiskID(emptyDiskID.to_string());
     Ok(client)
+}
+
+// The StatInfo objects of a body, one after the other until its end; an object that is cut off is an error.
+fn decodeStatInfos(rd: &mut MsgpReader) -> Result<Vec<StatInfo>> {
+    let mut stat = Vec::new();
+    // io.EOF at the start of an object terminates the stream cleanly
+    while (rd.position() as usize) < rd.get_ref().len() {
+        stat.push(msgpDecode(rd)?); // st.DecodeMsg(rd)
+    }
+    Ok(stat)
 }
 
 // ---- url.Values helpers (Go net/url) ----
@@ -258,10 +253,7 @@ impl crate::cmd::storage_interface::StorageAPI for storageRESTClient {
         self.DiskInfo(ctx, opts).await
     }
     async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, opts: NSScannerOpts) -> Result<dataUsageCache> {
-        let updates = opts.updates;
-        let scanMode = opts.scanMode;
-        let shouldSleep = opts.shouldSleep;
-        self.NSScanner(ctx, cache, updates, scanMode, shouldSleep).await
+        self.NSScanner(ctx, cache, opts).await
     }
     async fn MakeVol(&self, ctx: &Ctx, volume: String) -> Result<()> {
         self.MakeVol(ctx, volume).await
@@ -279,11 +271,7 @@ impl crate::cmd::storage_interface::StorageAPI for storageRESTClient {
         self.DeleteVol(ctx, volume, forceDelete).await
     }
     async fn DeleteVersion(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, del: DeleteVersionOpts) -> Result<()> {
-        let volume = p.volume;
-        let path = p.path;
-        let forceDelMarker = del.forceDelMarker;
-        let opts = del.opts;
-        self.DeleteVersion(ctx, volume, path, fi.for_wire(self.host.meta_prefix()), forceDelMarker, opts).await
+        self.DeleteVersion(ctx, p, fi.for_wire(self.host.meta_prefix()), del).await
     }
     async fn DeleteVersions(&self, ctx: &Ctx, volume: String, versions: Vec<FileInfoVersions>, opts: DeleteOptions) -> Vec<Option<anyhow::Error>> {
         let wire = self.host.meta_prefix();
@@ -294,72 +282,40 @@ impl crate::cmd::storage_interface::StorageAPI for storageRESTClient {
         self.DeleteBulk(ctx, volume, paths).await
     }
     async fn WriteMetadata(&self, ctx: &Ctx, origvolume: String, p: StoragePath, fi: FileInfo) -> Result<()> {
-        let volume = p.volume;
-        let path = p.path;
-        self.WriteMetadata(ctx, origvolume, volume, path, fi.for_wire(self.host.meta_prefix())).await
+        self.WriteMetadata(ctx, origvolume, p, fi.for_wire(self.host.meta_prefix())).await
     }
     async fn UpdateMetadata(&self, ctx: &Ctx, p: StoragePath, fi: FileInfo, opts: UpdateMetadataOpts) -> Result<()> {
-        let volume = p.volume;
-        let path = p.path;
-        self.UpdateMetadata(ctx, volume, path, fi.for_wire(self.host.meta_prefix()), opts).await
+        self.UpdateMetadata(ctx, p, fi.for_wire(self.host.meta_prefix()), opts).await
     }
     async fn ReadVersion(&self, ctx: &Ctx, loc: VersionLoc, opts: ReadOptions) -> Result<FileInfo> {
-        let origvolume = loc.origvolume;
-        let volume = loc.path.volume;
-        let path = loc.path.path;
-        let versionID = loc.versionID;
-        self.ReadVersion(ctx, origvolume, volume, path, versionID, opts).await.map(FileInfo::from_wire)
+        self.ReadVersion(ctx, loc, opts).await.map(FileInfo::from_wire)
     }
     async fn ReadXL(&self, ctx: &Ctx, volume: String, path: String, readData: bool) -> Result<RawFileInfo> {
         self.ReadXL(ctx, volume, path, readData).await
     }
     async fn RenameData(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
-        let srcVolume = mv.src.volume;
-        let srcPath = mv.src.path;
-        let dstVolume = mv.dst.volume;
-        let dstPath = mv.dst.path;
-        self.RenameData(ctx, srcVolume, srcPath, fi.for_wire(self.host.meta_prefix()), dstVolume, dstPath, opts).await
+        self.RenameData(ctx, mv, fi.for_wire(self.host.meta_prefix()), opts).await
     }
     async fn ListDir(&self, ctx: &Ctx, origvolume: String, dir: StoragePath, count: isize) -> Result<Vec<String>> {
-        let volume = dir.volume;
-        let dirPath = dir.path;
-        self.ListDir(ctx, origvolume, volume, dirPath, count).await
+        self.ListDir(ctx, origvolume, dir, count).await
     }
     async fn ReadFile(&self, ctx: &Ctx, p: StoragePath, dst: FileSlice<'_>, verifier: Option<&mut BitrotVerifier>) -> Result<i64> {
-        let volume = p.volume;
-        let path = p.path;
-        let offset = dst.offset;
-        let buf = dst.buf;
-        self.ReadFile(ctx, volume, path, offset, buf, verifier.map(|v| &*v)).await
+        self.ReadFile(ctx, p, dst, verifier.map(|v| &*v)).await
     }
     async fn AppendFile(&self, ctx: &Ctx, volume: String, path: String, buf: Vec<u8>) -> Result<()> {
         self.AppendFile(ctx, volume, path, buf).await
     }
     async fn CreateFile(&self, ctx: &Ctx, origvolume: String, p: StoragePath, src: FileSource<'_>) -> Result<()> {
-        let olume = p.volume;
-        let path = p.path;
-        let size = src.size;
-        let reader = src.reader;
-        self.CreateFile(ctx, origvolume, olume, path, size, erase_reader_lifetime(reader)).await
+        self.CreateFile(ctx, origvolume, p, src).await
     }
     async fn ReadFileStream(&self, ctx: &Ctx, p: StoragePath, offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
-        let volume = p.volume;
-        let path = p.path;
-        self.ReadFileStream(ctx, volume, path, offset, length).await
+        self.ReadFileStream(ctx, p, offset, length).await
     }
     async fn RenameFile(&self, ctx: &Ctx, mv: RenameMove) -> Result<()> {
-        let srcVolume = mv.src.volume;
-        let srcPath = mv.src.path;
-        let dstVolume = mv.dst.volume;
-        let dstPath = mv.dst.path;
-        self.RenameFile(ctx, srcVolume, srcPath, dstVolume, dstPath).await
+        self.RenameFile(ctx, mv).await
     }
     async fn RenamePart(&self, ctx: &Ctx, mv: RenameMove, meta: Vec<u8>, skipParent: String) -> Result<()> {
-        let srcVolume = mv.src.volume;
-        let srcPath = mv.src.path;
-        let dstVolume = mv.dst.volume;
-        let dstPath = mv.dst.path;
-        self.RenamePart(ctx, srcVolume, srcPath, dstVolume, dstPath, meta, skipParent).await
+        self.RenamePart(ctx, mv, meta, skipParent).await
     }
     async fn CheckParts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         self.CheckParts(ctx, volume, path, fi).await

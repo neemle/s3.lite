@@ -48,19 +48,8 @@ impl storageRESTClient {
     pub async fn CheckParts(&self, ctx: &Ctx, volume: String, path: String, fi: FileInfo) -> Result<Box<CheckPartsResp>> {
         let ctx: Ctx = ctx.clone();
         let resp: Arc<Mutex<Option<Box<CheckPartsResp>>>> = Arc::new(Mutex::new(None));
-        let mut st = match storageCheckPartsRPC
-            .Call(
-                ctx,
-                Some(&*self.gridConn),
-                CheckPartsHandlerParams {
-                    DiskID: self.diskID.read().clone(),
-                    Volume: volume,
-                    FilePath: path,
-                    FI: fi,
-                },
-            )
-            .await
-        {
+        let params = CheckPartsHandlerParams { DiskID: self.diskID.read().clone(), Volume: volume, FilePath: path, FI: fi };
+        let mut st = match storageCheckPartsRPC.Call(ctx, Some(&*self.gridConn), params).await {
             Err(err) => return Err(toStorageErr(err)),
             Ok(st) => st,
         };
@@ -78,24 +67,15 @@ impl storageRESTClient {
     }
 
     // RenameData - rename source path to destination path atomically, metadata and data file.
-    pub async fn RenameData(
-        &self,
-        ctx: &Ctx,
-        srcVolume: String,
-        srcPath: String,
-        fi: FileInfo,
-        dstVolume: String,
-        dstPath: String,
-        opts: RenameOptions,
-    ) -> Result<RenameDataResp> {
+    pub async fn RenameData(&self, ctx: &Ctx, mv: RenameMove, fi: FileInfo, opts: RenameOptions) -> Result<RenameDataResp> {
         let ctx: Ctx = ctx.clone();
         let has_data = fi.Data.is_some();
         let params = RenameDataHandlerParams {
             DiskID: self.diskID.read().clone(),
-            SrcVolume: srcVolume,
-            SrcPath: srcPath,
-            DstPath: dstPath,
-            DstVolume: dstVolume,
+            SrcVolume: mv.src.volume,
+            SrcPath: mv.src.path,
+            DstPath: mv.dst.path,
+            DstVolume: mv.dst.volume,
             FI: fi,
             Opts: opts,
         };

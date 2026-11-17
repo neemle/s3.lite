@@ -16,6 +16,14 @@ use crate::internal::rest;
 use crate::pkg::net as xnet;
 use super::*;
 
+/// What a peer REST call sends besides its method: the query values and an optional body of `length` bytes (-1 when
+/// unknown).
+pub struct PeerRequest {
+    pub values: Option<url::Values>,
+    pub body: Option<rest::RequestBody>,
+    pub length: i64,
+}
+
 impl peerRESTClient {
     // Wrapper to restClient.Call to handle network errors, in case of network error the connection is marked disconnected
     // permanently. The only way to restore the connection is at the xl-sets layer by xlsets.monitorAndConnectEndpoints()
@@ -38,10 +46,10 @@ impl peerRESTClient {
     }
 
     // callWithContext on a possibly nil client (Go: nil *peerRESTClient receiver).
-    pub async fn callWithContextOpt(client: Option<&peerRESTClient>, ctx: &grid::Ctx, method: &str, values: Option<url::Values>, body: Option<rest::RequestBody>, length: i64) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
+    pub async fn callWithContextOpt(client: Option<&peerRESTClient>, ctx: &grid::Ctx, method: &str, req: PeerRequest) -> Result<Box<dyn xioutil::IoReadCloser + Send>> {
         match client {
             None => Err(anyhow::Error::new(PeerReachError::PeerNotReachable)),
-            Some(c) => c.callWithContext(ctx, method, values, body, length).await,
+            Some(c) => c.callWithContext(ctx, method, req.values, req.body, req.length).await,
         }
     }
 

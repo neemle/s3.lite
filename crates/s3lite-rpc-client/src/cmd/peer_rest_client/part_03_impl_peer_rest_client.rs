@@ -88,14 +88,7 @@ impl peerRESTClient {
         };
         // Go ignores the stream error (the stream ends when the connection closes).
         let _ = st.Results(|b: Vec<u8>| -> Result<()> {
-            match traceCh.try_send(b) {
-                Ok(()) => {}
-                Err(mpsc::error::TrySendError::Full(b)) | Err(mpsc::error::TrySendError::Closed(b)) => {
-                    // Do not block on slow receivers.
-                    // Just recycle the buffer.
-                    grid::PutByteBuffer(b);
-                }
-            }
+            forwardTraceFrame(traceCh, b);
             Ok(())
         }).await;
     }
@@ -104,14 +97,11 @@ impl peerRESTClient {
     pub fn Trace(self: &Arc<Self>, ctx: grid::Ctx, traceCh: mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
         let client = self.clone();
         tokio::spawn(async move {
-            loop {
+            let mut again = true;
+            while again {
                 // Blocks until context is canceled or an error occurs.
                 client.doTrace(&ctx, &traceCh, traceOpts.clone()).await;
-                if ctx.is_cancelled() {
-                    return;
-                }
-                // There was error in the REST request, retry after sometime as probably the peer is down.
-                tokio::time::sleep(Duration::from_secs(5)).await;
+                again = pauseBeforeRetry(&ctx).await;
             }
         });
     }
@@ -126,15 +116,8 @@ impl peerRESTClient {
             Err(err) => return,
         };
         // Go ignores the stream error (the stream ends when the connection closes).
-        let _ = st.Results(|mut b: grid::Bytes| -> Result<()> {
-            let data = b.0.take().unwrap_or_default();
-            match logCh.try_send(data) {
-                Ok(()) => {}
-                Err(_) => {
-                    consoleLogRPC.PutResponse(b);
-                    // Do not block on slow receivers.
-                }
-            }
+        let _ = st.Results(|b: grid::Bytes| -> Result<()> {
+            forwardLogFrame(logCh, b);
             Ok(())
         }).await;
     }
@@ -143,15 +126,37 @@ impl peerRESTClient {
     pub fn ConsoleLog(self: &Arc<Self>, ctx: grid::Ctx, kind: admin_types::LogMask, logCh: mpsc::Sender<Vec<u8>>) {
         let client = self.clone();
         tokio::spawn(async move {
-            loop {
+            let mut again = true;
+            while again {
                 client.doConsoleLog(&ctx, kind.clone(), &logCh).await;
-                if ctx.is_cancelled() {
-                    return;
-                }
-                // There was error in the REST request, retry after sometime as probably the peer is down.
-                tokio::time::sleep(Duration::from_secs(5)).await;
+                again = pauseBeforeRetry(&ctx).await;
             }
         });
+    }
+}
+
+// After a stream ended: false when the context is done, else (there was error in the REST request) the retry comes after
+// sometime as probably the peer is down.
+async fn pauseBeforeRetry(ctx: &grid::Ctx) -> bool {
+    if ctx.is_cancelled() {
+        return false;
+    }
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    true
+}
+
+// A trace frame goes to the receiver; a slow receiver does not block, the buffer is just recycled.
+fn forwardTraceFrame(traceCh: &mpsc::Sender<Vec<u8>>, b: Vec<u8>) {
+    if let Err(mpsc::error::TrySendError::Full(b) | mpsc::error::TrySendError::Closed(b)) = traceCh.try_send(b) {
+        grid::PutByteBuffer(b);
+    }
+}
+
+// A console log frame goes to the receiver; a slow receiver does not block, the response is just recycled.
+fn forwardLogFrame(logCh: &mpsc::Sender<Vec<u8>>, mut b: grid::Bytes) {
+    let data = b.0.take().unwrap_or_default();
+    if logCh.try_send(data).is_err() {
+        consoleLogRPC.PutResponse(b);
     }
 }
 

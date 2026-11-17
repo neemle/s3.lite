@@ -1,6 +1,7 @@
 //! `storageRESTClient` over REST: the request shapes of the bulk / streaming calls and the mapping of the answers.
 use crate::common::*;
 use s3lite_ctx::Ctx;
+use s3lite_ports::ports::storage::{FileSlice, FileSource, StoragePath};
 use s3lite_rpc_proto::cmd::*;
 use s3lite_types::cmd::StorageError;
 
@@ -44,7 +45,7 @@ async fn read_file_stream_is_a_get_with_offset_and_length() {
     let c = storage_client(&srv, DISK, true).await;
 
     let mut r = c
-        .ReadFileStream(&Ctx::background(), "vol".into(), "obj".into(), 4, 6)
+        .ReadFileStream(&Ctx::background(), StoragePath::new("vol", "obj"), 4, 6)
         .await
         .unwrap();
     let mut got = Vec::new();
@@ -68,7 +69,7 @@ async fn read_file_fills_the_buffer_and_sends_the_bitrot_keys_empty_without_a_ve
     let mut buf = [0u8; 4];
 
     let n = c
-        .ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None)
+        .ReadFile(&Ctx::background(), StoragePath::new("vol", "obj"), FileSlice { offset: 0, buf: &mut buf }, None)
         .await
         .unwrap();
 
@@ -89,7 +90,7 @@ async fn read_file_with_a_short_body_is_an_unexpected_eof() {
     let mut buf = [0u8; 4];
 
     let err = c
-        .ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None)
+        .ReadFile(&Ctx::background(), StoragePath::new("vol", "obj"), FileSlice { offset: 0, buf: &mut buf }, None)
         .await
         .unwrap_err();
 
@@ -104,9 +105,9 @@ async fn create_file_sends_the_declared_length_and_waits_for_the_filler_protocol
     // keepHTTPResponseAlive: filler bytes (32), then 0 = ok.
     let srv = FakeServer::start(|_| Reply::ok(&[32, 32, 0])).await;
     let c = storage_client(&srv, DISK, true).await;
-    let body: Box<dyn tokio::io::AsyncRead + Unpin + Send> = Box::new(std::io::Cursor::new(b"hello world".to_vec()));
+    let mut body = std::io::Cursor::new(b"hello world".to_vec());
 
-    c.CreateFile(&Ctx::background(), "orig".into(), "vol".into(), "obj".into(), 11, body)
+    c.CreateFile(&Ctx::background(), "orig".into(), StoragePath::new("vol", "obj"), FileSource { size: 11, reader: &mut body })
         .await
         .unwrap();
 
@@ -126,10 +127,10 @@ async fn create_file_maps_the_error_text_after_the_error_marker_to_the_typed_err
     let text = StorageError::DiskFull.to_string();
     let srv = FakeServer::start(move |_| Reply::ok(&[&[1u8][..], text.as_bytes()].concat())).await;
     let c = storage_client(&srv, DISK, true).await;
-    let body: Box<dyn tokio::io::AsyncRead + Unpin + Send> = Box::new(std::io::Cursor::new(b"x".to_vec()));
+    let mut body = std::io::Cursor::new(b"x".to_vec());
 
     let err = c
-        .CreateFile(&Ctx::background(), String::new(), "vol".into(), "obj".into(), 1, body)
+        .CreateFile(&Ctx::background(), String::new(), StoragePath::new("vol", "obj"), FileSource { size: 1, reader: &mut body })
         .await
         .unwrap_err();
 
@@ -152,7 +153,7 @@ async fn an_error_answer_is_mapped_through_the_typed_wire_texts() {
         let mut buf = [0u8; 1];
 
         let err = c
-            .ReadFile(&Ctx::background(), "vol".into(), "obj".into(), 0, &mut buf, None)
+            .ReadFile(&Ctx::background(), StoragePath::new("vol", "obj"), FileSlice { offset: 0, buf: &mut buf }, None)
             .await
             .unwrap_err();
 

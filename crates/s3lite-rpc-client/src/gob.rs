@@ -63,6 +63,11 @@ pub fn NewDecoder<R: Read>(r: R) -> Decoder<R> {
     Decoder { r, go: GoDecoder::new() }
 }
 
+/// The end of the input after `got` bytes of a frame header: a clean EOF between frames, else an unexpected one.
+fn eof_after(got: usize) -> Error {
+    if got == 0 { anyhow!("EOF") } else { anyhow!("unexpected EOF") }
+}
+
 impl<R: Read> Decoder<R> {
     fn read_frame(&mut self) -> Result<Vec<u8>> {
         let mut hdr = [0u8; 4];
@@ -70,10 +75,7 @@ impl<R: Read> Decoder<R> {
         while got < 4 {
             let n = self.r.read(&mut hdr[got..])?;
             if n == 0 {
-                if got == 0 {
-                    return Err(anyhow!("EOF"));
-                }
-                return Err(anyhow!("unexpected EOF"));
+                return Err(eof_after(got));
             }
             got += n;
         }
