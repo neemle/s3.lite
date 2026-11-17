@@ -5,41 +5,17 @@ use crate::prelude::*;
 
 // IsEventError - checks whether given error is event error or not.
 pub fn IsEventError(err: &Error) -> bool {
-    if err.downcast_ref::<ErrInvalidFilterName>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrFilterNamePrefix>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrFilterNameSuffix>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrInvalidFilterValue>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrDuplicateEventName>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrUnsupportedConfiguration>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrDuplicateQueueConfiguration>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrUnknownRegion>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrARNNotFound>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrInvalidARN>().is_some() {
-        return true;
-    }
-    if err.downcast_ref::<ErrInvalidEventName>().is_some() {
-        return true;
-    }
-
-    false
+    err.downcast_ref::<ErrInvalidFilterName>().is_some()
+        || err.downcast_ref::<ErrFilterNamePrefix>().is_some()
+        || err.downcast_ref::<ErrFilterNameSuffix>().is_some()
+        || err.downcast_ref::<ErrInvalidFilterValue>().is_some()
+        || err.downcast_ref::<ErrDuplicateEventName>().is_some()
+        || err.downcast_ref::<ErrUnsupportedConfiguration>().is_some()
+        || err.downcast_ref::<ErrDuplicateQueueConfiguration>().is_some()
+        || err.downcast_ref::<ErrUnknownRegion>().is_some()
+        || err.downcast_ref::<ErrARNNotFound>().is_some()
+        || err.downcast_ref::<ErrInvalidARN>().is_some()
+        || err.downcast_ref::<ErrInvalidEventName>().is_some()
 }
 
 // ErrInvalidFilterName - invalid filter name error.

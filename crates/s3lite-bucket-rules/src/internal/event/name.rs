@@ -69,54 +69,64 @@ impl std::fmt::Display for Name {
     }
 }
 
+// The single event names each abbreviated ("All") event type stands for.
+const EXPANSIONS: [(Name, &[Name]); 7] = [
+    (
+        ObjectAccessedAll,
+        &[
+            ObjectAccessedGet,
+            ObjectAccessedHead,
+            ObjectAccessedGetRetention,
+            ObjectAccessedGetLegalHold,
+            ObjectAccessedAttributes,
+        ],
+    ),
+    (
+        ObjectCreatedAll,
+        &[
+            ObjectCreatedCompleteMultipartUpload,
+            ObjectCreatedCopy,
+            ObjectCreatedPost,
+            ObjectCreatedPut,
+            ObjectCreatedPutRetention,
+            ObjectCreatedPutLegalHold,
+            ObjectCreatedPutTagging,
+            ObjectCreatedDeleteTagging,
+        ],
+    ),
+    (
+        ObjectRemovedAll,
+        &[
+            ObjectRemovedDelete,
+            ObjectRemovedDeleteMarkerCreated,
+            ObjectRemovedNoOP,
+            ObjectRemovedDeleteAllVersions,
+        ],
+    ),
+    (
+        ObjectReplicationAll,
+        &[
+            ObjectReplicationFailed,
+            ObjectReplicationComplete,
+            ObjectReplicationNotTracked,
+            ObjectReplicationMissedThreshold,
+            ObjectReplicationReplicatedAfterThreshold,
+        ],
+    ),
+    (ObjectRestoreAll, &[ObjectRestorePost, ObjectRestoreCompleted]),
+    (ObjectTransitionAll, &[ObjectTransitionFailed, ObjectTransitionComplete]),
+    (ObjectScannerAll, &[ObjectManyVersions, ObjectLargeVersions, PrefixManyFolders]),
+];
+
 impl Name {
     // Expand - returns expanded values of abbreviated event type.
     pub fn Expand(&self) -> Vec<Name> {
-        match *self {
-            ObjectAccessedAll => vec![
-                ObjectAccessedGet, ObjectAccessedHead,
-                ObjectAccessedGetRetention, ObjectAccessedGetLegalHold, ObjectAccessedAttributes,
-            ],
-            ObjectCreatedAll => vec![
-                ObjectCreatedCompleteMultipartUpload, ObjectCreatedCopy,
-                ObjectCreatedPost, ObjectCreatedPut,
-                ObjectCreatedPutRetention, ObjectCreatedPutLegalHold,
-                ObjectCreatedPutTagging, ObjectCreatedDeleteTagging,
-            ],
-            ObjectRemovedAll => vec![
-                ObjectRemovedDelete,
-                ObjectRemovedDeleteMarkerCreated,
-                ObjectRemovedNoOP,
-                ObjectRemovedDeleteAllVersions,
-            ],
-            ObjectReplicationAll => vec![
-                ObjectReplicationFailed,
-                ObjectReplicationComplete,
-                ObjectReplicationNotTracked,
-                ObjectReplicationMissedThreshold,
-                ObjectReplicationReplicatedAfterThreshold,
-            ],
-            ObjectRestoreAll => vec![
-                ObjectRestorePost,
-                ObjectRestoreCompleted,
-            ],
-            ObjectTransitionAll => vec![
-                ObjectTransitionFailed,
-                ObjectTransitionComplete,
-            ],
-            ObjectScannerAll => vec![
-                ObjectManyVersions,
-                ObjectLargeVersions,
-                PrefixManyFolders,
-            ],
-            Everything => {
-                let mut res: Vec<Name> = vec![Name(0); (objectSingleTypesEnd.0 - 1) as usize];
-                for i in 0..res.len() {
-                    res[i] = Name((i + 1) as i32);
-                }
-                res
-            }
-            _ => vec![*self],
+        if *self == Everything {
+            return (1..objectSingleTypesEnd.0).map(Name).collect();
+        }
+        match EXPANSIONS.iter().find(|(all, _)| all == self) {
+            Some((_, names)) => names.to_vec(),
+            None => vec![*self],
         }
     }
 
@@ -135,50 +145,7 @@ impl Name {
 
     // String - returns string representation of event type.
     pub fn String(&self) -> String {
-        match *self {
-            BucketCreated => return "s3:BucketCreated:*".to_string(),
-            BucketRemoved => return "s3:BucketRemoved:*".to_string(),
-            ObjectAccessedAll => return "s3:ObjectAccessed:*".to_string(),
-            ObjectAccessedGet => return "s3:ObjectAccessed:Get".to_string(),
-            ObjectAccessedGetRetention => return "s3:ObjectAccessed:GetRetention".to_string(),
-            ObjectAccessedGetLegalHold => return "s3:ObjectAccessed:GetLegalHold".to_string(),
-            ObjectAccessedHead => return "s3:ObjectAccessed:Head".to_string(),
-            ObjectAccessedAttributes => return "s3:ObjectAccessed:Attributes".to_string(),
-            ObjectCreatedAll => return "s3:ObjectCreated:*".to_string(),
-            ObjectCreatedCompleteMultipartUpload => return "s3:ObjectCreated:CompleteMultipartUpload".to_string(),
-            ObjectCreatedCopy => return "s3:ObjectCreated:Copy".to_string(),
-            ObjectCreatedPost => return "s3:ObjectCreated:Post".to_string(),
-            ObjectCreatedPut => return "s3:ObjectCreated:Put".to_string(),
-            ObjectCreatedPutTagging => return "s3:ObjectCreated:PutTagging".to_string(),
-            ObjectCreatedDeleteTagging => return "s3:ObjectCreated:DeleteTagging".to_string(),
-            ObjectCreatedPutRetention => return "s3:ObjectCreated:PutRetention".to_string(),
-            ObjectCreatedPutLegalHold => return "s3:ObjectCreated:PutLegalHold".to_string(),
-            ObjectRemovedAll => return "s3:ObjectRemoved:*".to_string(),
-            ObjectRemovedDelete => return "s3:ObjectRemoved:Delete".to_string(),
-            ObjectRemovedDeleteMarkerCreated => return "s3:ObjectRemoved:DeleteMarkerCreated".to_string(),
-            ObjectRemovedNoOP => return "s3:ObjectRemoved:NoOP".to_string(),
-            ObjectRemovedDeleteAllVersions => return "s3:ObjectRemoved:DeleteAllVersions".to_string(),
-            ILMDelMarkerExpirationDelete => return "s3:LifecycleDelMarkerExpiration:Delete".to_string(),
-            ObjectReplicationAll => return "s3:Replication:*".to_string(),
-            ObjectReplicationFailed => return "s3:Replication:OperationFailedReplication".to_string(),
-            ObjectReplicationComplete => return "s3:Replication:OperationCompletedReplication".to_string(),
-            ObjectReplicationNotTracked => return "s3:Replication:OperationNotTracked".to_string(),
-            ObjectReplicationMissedThreshold => return "s3:Replication:OperationMissedThreshold".to_string(),
-            ObjectReplicationReplicatedAfterThreshold => return "s3:Replication:OperationReplicatedAfterThreshold".to_string(),
-            ObjectRestoreAll => return "s3:ObjectRestore:*".to_string(),
-            ObjectRestorePost => return "s3:ObjectRestore:Post".to_string(),
-            ObjectRestoreCompleted => return "s3:ObjectRestore:Completed".to_string(),
-            ObjectTransitionAll => return "s3:ObjectTransition:*".to_string(),
-            ObjectTransitionFailed => return "s3:ObjectTransition:Failed".to_string(),
-            ObjectTransitionComplete => return "s3:ObjectTransition:Complete".to_string(),
-            ObjectManyVersions => return "s3:Scanner:ManyVersions".to_string(),
-            ObjectLargeVersions => return "s3:Scanner:LargeVersions".to_string(),
-
-            PrefixManyFolders => return "s3:Scanner:BigPrefix".to_string(),
-            _ => {}
-        }
-
-        String::new()
+        NAME_STRINGS.iter().find(|(name, _)| name == self).map_or_else(String::new, |(_, text)| (*text).to_string())
     }
 
     // MarshalXML - encodes to XML data.
@@ -226,48 +193,53 @@ impl<'de> Deserialize<'de> for Name {
     }
 }
 
+// Event names and their wire (S3) strings; the single source for both directions.
+const NAME_STRINGS: [(Name, &str); 38] = [
+    (BucketCreated, "s3:BucketCreated:*"),
+    (BucketRemoved, "s3:BucketRemoved:*"),
+    (ObjectAccessedAll, "s3:ObjectAccessed:*"),
+    (ObjectAccessedGet, "s3:ObjectAccessed:Get"),
+    (ObjectAccessedGetRetention, "s3:ObjectAccessed:GetRetention"),
+    (ObjectAccessedGetLegalHold, "s3:ObjectAccessed:GetLegalHold"),
+    (ObjectAccessedHead, "s3:ObjectAccessed:Head"),
+    (ObjectAccessedAttributes, "s3:ObjectAccessed:Attributes"),
+    (ObjectCreatedAll, "s3:ObjectCreated:*"),
+    (ObjectCreatedCompleteMultipartUpload, "s3:ObjectCreated:CompleteMultipartUpload"),
+    (ObjectCreatedCopy, "s3:ObjectCreated:Copy"),
+    (ObjectCreatedPost, "s3:ObjectCreated:Post"),
+    (ObjectCreatedPut, "s3:ObjectCreated:Put"),
+    (ObjectCreatedPutTagging, "s3:ObjectCreated:PutTagging"),
+    (ObjectCreatedDeleteTagging, "s3:ObjectCreated:DeleteTagging"),
+    (ObjectCreatedPutRetention, "s3:ObjectCreated:PutRetention"),
+    (ObjectCreatedPutLegalHold, "s3:ObjectCreated:PutLegalHold"),
+    (ObjectRemovedAll, "s3:ObjectRemoved:*"),
+    (ObjectRemovedDelete, "s3:ObjectRemoved:Delete"),
+    (ObjectRemovedDeleteMarkerCreated, "s3:ObjectRemoved:DeleteMarkerCreated"),
+    (ObjectRemovedNoOP, "s3:ObjectRemoved:NoOP"),
+    (ObjectRemovedDeleteAllVersions, "s3:ObjectRemoved:DeleteAllVersions"),
+    (ILMDelMarkerExpirationDelete, "s3:LifecycleDelMarkerExpiration:Delete"),
+    (ObjectReplicationAll, "s3:Replication:*"),
+    (ObjectReplicationFailed, "s3:Replication:OperationFailedReplication"),
+    (ObjectReplicationComplete, "s3:Replication:OperationCompletedReplication"),
+    (ObjectReplicationNotTracked, "s3:Replication:OperationNotTracked"),
+    (ObjectReplicationMissedThreshold, "s3:Replication:OperationMissedThreshold"),
+    (ObjectReplicationReplicatedAfterThreshold, "s3:Replication:OperationReplicatedAfterThreshold"),
+    (ObjectRestoreAll, "s3:ObjectRestore:*"),
+    (ObjectRestorePost, "s3:ObjectRestore:Post"),
+    (ObjectRestoreCompleted, "s3:ObjectRestore:Completed"),
+    (ObjectTransitionAll, "s3:ObjectTransition:*"),
+    (ObjectTransitionFailed, "s3:ObjectTransition:Failed"),
+    (ObjectTransitionComplete, "s3:ObjectTransition:Complete"),
+    (ObjectManyVersions, "s3:Scanner:ManyVersions"),
+    (ObjectLargeVersions, "s3:Scanner:LargeVersions"),
+    (PrefixManyFolders, "s3:Scanner:BigPrefix"),
+];
+
 // ParseName - parses string to Name.
 pub fn ParseName(s: &str) -> Result<Name> {
-    match s {
-        "s3:BucketCreated:*" => Ok(BucketCreated),
-        "s3:BucketRemoved:*" => Ok(BucketRemoved),
-        "s3:ObjectAccessed:*" => Ok(ObjectAccessedAll),
-        "s3:ObjectAccessed:Get" => Ok(ObjectAccessedGet),
-        "s3:ObjectAccessed:GetRetention" => Ok(ObjectAccessedGetRetention),
-        "s3:ObjectAccessed:GetLegalHold" => Ok(ObjectAccessedGetLegalHold),
-        "s3:ObjectAccessed:Head" => Ok(ObjectAccessedHead),
-        "s3:ObjectAccessed:Attributes" => Ok(ObjectAccessedAttributes),
-        "s3:ObjectCreated:*" => Ok(ObjectCreatedAll),
-        "s3:ObjectCreated:CompleteMultipartUpload" => Ok(ObjectCreatedCompleteMultipartUpload),
-        "s3:ObjectCreated:Copy" => Ok(ObjectCreatedCopy),
-        "s3:ObjectCreated:Post" => Ok(ObjectCreatedPost),
-        "s3:ObjectCreated:Put" => Ok(ObjectCreatedPut),
-        "s3:ObjectCreated:PutRetention" => Ok(ObjectCreatedPutRetention),
-        "s3:ObjectCreated:PutLegalHold" => Ok(ObjectCreatedPutLegalHold),
-        "s3:ObjectCreated:PutTagging" => Ok(ObjectCreatedPutTagging),
-        "s3:ObjectCreated:DeleteTagging" => Ok(ObjectCreatedDeleteTagging),
-        "s3:ObjectRemoved:*" => Ok(ObjectRemovedAll),
-        "s3:ObjectRemoved:Delete" => Ok(ObjectRemovedDelete),
-        "s3:ObjectRemoved:DeleteMarkerCreated" => Ok(ObjectRemovedDeleteMarkerCreated),
-        "s3:ObjectRemoved:NoOP" => Ok(ObjectRemovedNoOP),
-        "s3:ObjectRemoved:DeleteAllVersions" => Ok(ObjectRemovedDeleteAllVersions),
-        "s3:LifecycleDelMarkerExpiration:Delete" => Ok(ILMDelMarkerExpirationDelete),
-        "s3:Replication:*" => Ok(ObjectReplicationAll),
-        "s3:Replication:OperationFailedReplication" => Ok(ObjectReplicationFailed),
-        "s3:Replication:OperationCompletedReplication" => Ok(ObjectReplicationComplete),
-        "s3:Replication:OperationMissedThreshold" => Ok(ObjectReplicationMissedThreshold),
-        "s3:Replication:OperationReplicatedAfterThreshold" => Ok(ObjectReplicationReplicatedAfterThreshold),
-        "s3:Replication:OperationNotTracked" => Ok(ObjectReplicationNotTracked),
-        "s3:ObjectRestore:*" => Ok(ObjectRestoreAll),
-        "s3:ObjectRestore:Post" => Ok(ObjectRestorePost),
-        "s3:ObjectRestore:Completed" => Ok(ObjectRestoreCompleted),
-        "s3:ObjectTransition:Failed" => Ok(ObjectTransitionFailed),
-        "s3:ObjectTransition:Complete" => Ok(ObjectTransitionComplete),
-        "s3:ObjectTransition:*" => Ok(ObjectTransitionAll),
-        "s3:Scanner:ManyVersions" => Ok(ObjectManyVersions),
-        "s3:Scanner:LargeVersions" => Ok(ObjectLargeVersions),
-        "s3:Scanner:BigPrefix" => Ok(PrefixManyFolders),
-        _ => Err(ErrInvalidEventName { Name: s.to_string() }.into()),
+    match NAME_STRINGS.iter().find(|(_, text)| *text == s) {
+        Some((name, _)) => Ok(*name),
+        None => Err(ErrInvalidEventName { Name: s.to_string() }.into()),
     }
 }
 

@@ -79,21 +79,24 @@ impl FilterRuleList {
         // type filterRuleList FilterRuleList
         let rules: FilterRuleList = quick_xml::de::from_str(xml)?;
 
-        // FilterRuleList must have only one prefix and/or suffix.
-        let mut nameSet: StringSet<String> = StringSet::new();
-        for rule in rules.Rules.iter() {
-            if nameSet.contains(&rule.Name) {
-                if rule.Name == "prefix" {
-                    return Err(ErrFilterNamePrefix {}.into());
-                }
-
-                return Err(ErrFilterNameSuffix {}.into());
-            }
-
-            nameSet.insert(rule.Name.clone());
-        }
+        rules.checkUniqueNames()?;
 
         *self = rules;
+        Ok(())
+    }
+
+    // FilterRuleList must have only one prefix and/or suffix.
+    fn checkUniqueNames(&self) -> Result<()> {
+        let mut nameSet: StringSet<String> = StringSet::new();
+        for rule in self.Rules.iter() {
+            if nameSet.insert(rule.Name.clone()) {
+                continue;
+            }
+            return Err(match rule.Name.as_str() {
+                "prefix" => ErrFilterNamePrefix {}.into(),
+                _ => ErrFilterNameSuffix {}.into(),
+            });
+        }
         Ok(())
     }
 
@@ -196,22 +199,38 @@ impl Queue {
         // type queue Queue
         let parsedQueue: Queue = quick_xml::de::from_str(xml)?;
 
-        if parsedQueue.common.Events.len() == 0 {
-            return Err(anyhow!("missing event name(s)"));
-        }
-
-        let mut eventStringSet: StringSet<String> = StringSet::new();
-        for eventName in parsedQueue.common.Events.iter() {
-            if eventStringSet.contains(&eventName.String()) {
-                return Err(ErrDuplicateEventName { EventName: eventName.clone() }.into());
-            }
-
-            eventStringSet.insert(eventName.String());
-        }
+        parsedQueue.checkEvents()?;
 
         *self = parsedQueue;
 
         Ok(())
+    }
+
+    // The queue must name at least one event, each at most once.
+    fn checkEvents(&self) -> Result<()> {
+        if self.common.Events.is_empty() {
+            return Err(anyhow!("missing event name(s)"));
+        }
+
+        let mut eventStringSet: StringSet<String> = StringSet::new();
+        for eventName in self.common.Events.iter() {
+            if !eventStringSet.insert(eventName.String()) {
+                return Err(ErrDuplicateEventName { EventName: eventName.clone() }.into());
+            }
+        }
+        Ok(())
+    }
+
+    // The checks Go runs on the nested elements while decoding a queue, in document order.
+    fn validateElements(&self) -> Result<()> {
+        let filterRules = &self.common.Filter.RuleList;
+        for rule in filterRules.Rules.iter() {
+            if rule.Name != "prefix" && rule.Name != "suffix" {
+                return Err(ErrInvalidFilterName { FilterName: rule.Name.clone() }.into());
+            }
+        }
+        filterRules.checkUniqueNames()?;
+        self.checkEvents()
     }
 
     // Validate - checks whether queue has valid values or not.
@@ -278,6 +297,25 @@ pub struct Config {
     pub TopicList: Vec<topic>,
 }
 
+// Whether `later` repeats `first`; the region is ignored when `first` has none (server region not set).
+fn isDuplicateQueue(first: &Queue, later: &Queue) -> bool {
+    let mut later = later.clone();
+    // Removes the region from ARN if server region is not set
+    if later.ARN.region != "" && first.ARN.region == "" {
+        later.ARN.region = String::new();
+    }
+    *first == later
+}
+
+fn checkDuplicateQueues(queues: &[Queue]) -> Result<()> {
+    for (i, q1) in queues.iter().enumerate() {
+        if queues[i + 1..].iter().any(|q2| isDuplicateQueue(q1, q2)) {
+            return Err(ErrDuplicateQueueConfiguration { Queue: q1.clone() }.into());
+        }
+    }
+    Ok(())
+}
+
 impl Config {
     // UnmarshalXML - decodes XML data.
     // TODO(port): Go takes (*xml.Decoder, xml.StartElement); here takes the element's XML text.
@@ -288,47 +326,11 @@ impl Config {
 
         // Go validates nested elements while decoding (FilterRule, FilterRuleList and Queue UnmarshalXML), in document order.
         for q in parsedConfig.QueueList.iter() {
-            for rule in q.common.Filter.RuleList.Rules.iter() {
-                if rule.Name != "prefix" && rule.Name != "suffix" {
-                    return Err(ErrInvalidFilterName { FilterName: rule.Name.clone() }.into());
-                }
-            }
-            let mut nameSet: StringSet<String> = StringSet::new();
-            for rule in q.common.Filter.RuleList.Rules.iter() {
-                if !nameSet.insert(rule.Name.clone()) {
-                    if rule.Name == "prefix" {
-                        return Err(ErrFilterNamePrefix {}.into());
-                    }
-                    return Err(ErrFilterNameSuffix {}.into());
-                }
-            }
-            if q.common.Events.len() == 0 {
-                return Err(anyhow!("missing event name(s)"));
-            }
-            let mut eventStringSet: StringSet<String> = StringSet::new();
-            for eventName in q.common.Events.iter() {
-                if !eventStringSet.insert(eventName.String()) {
-                    return Err(ErrDuplicateEventName { EventName: eventName.clone() }.into());
-                }
-            }
+            q.validateElements()?;
         }
 
         // Empty queue list means user wants to delete the notification configuration.
-        if parsedConfig.QueueList.len() > 0 {
-            let n = parsedConfig.QueueList.len();
-            for (i, q1) in parsedConfig.QueueList[..n - 1].iter().enumerate() {
-                for q2 in parsedConfig.QueueList[i + 1..].iter() {
-                    let mut q2 = q2.clone();
-                    // Removes the region from ARN if server region is not set
-                    if q2.ARN.region != "" && q1.ARN.region == "" {
-                        q2.ARN.region = String::new();
-                    }
-                    if *q1 == q2 {
-                        return Err(ErrDuplicateQueueConfiguration { Queue: q1.clone() }.into());
-                    }
-                }
-            }
-        }
+        checkDuplicateQueues(&parsedConfig.QueueList)?;
 
         if parsedConfig.LambdaList.len() > 0 || parsedConfig.TopicList.len() > 0 {
             return Err(ErrUnsupportedConfiguration {}.into());
