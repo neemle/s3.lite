@@ -1,4 +1,4 @@
-//! s3lite-config (rank R2): the server configuration core. It depends on `s3lite-gostd`, `s3lite-kernel` and
+//! s3lite-config (rank R2): the server configuration core. It depends on `s3lite-kernel` and
 //! `s3lite-s3client` (for the `set::StringSet` type that is part of the public API) and on utility crates; it has no
 //! knowledge of the logger, HTTP servers, KMS, events or any application context.
 //!
@@ -76,5 +76,4 @@ pub mod internal;
 pub mod pkg;
 pub mod consts;
 mod prelude;
-pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
