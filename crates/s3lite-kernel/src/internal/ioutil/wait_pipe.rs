@@ -89,7 +89,7 @@ impl io_PipeReader {
             if let Some(w) = &s.werr {
                 return match w {
                     None => Ok(0), // io.EOF
-                    Some(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e.clone())),
+                    Some(e) => Err(std::io::Error::other(e.clone())),
                 };
             }
             s = blocking(|| cv.wait(s).unwrap());
@@ -147,7 +147,7 @@ impl io_PipeWriter {
                 let remaining = s.data.len();
                 s.data.clear();
                 s.has_data = false;
-                return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e.clone()));
+                return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, e));
             }
             s = blocking(|| cv.wait(s).unwrap());
         }
@@ -247,7 +247,7 @@ pub fn WaitPipe() -> (PipeReader, PipeWriter) {
     let wg = sync_WaitGroup::default();
     wg.Add(1);
     let wg_wait = wg.clone();
-    let wg_done = wg.clone();
+    let wg_done = wg;
     let pr = PipeReader { PipeReader: r, wait: Box::new(move || wg_wait.Wait()) };
     let pw = PipeWriter { PipeWriter: w, once: std::sync::Once::new(), done: Box::new(move || wg_done.Done()) };
     (pr, pw)

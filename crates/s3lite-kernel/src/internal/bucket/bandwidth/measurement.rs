@@ -49,10 +49,8 @@ impl bucketMeasurement {
         let startTime = g.startTime;
         g.startTime = Some(endTime);
 
-        let startTime = match startTime {
-            None => return, // m.startTime.IsZero()
-            Some(t) => t,
-        };
+        // m.startTime.IsZero()
+        let Some(startTime) = startTime else { return };
 
         if endTime < startTime {
             return;

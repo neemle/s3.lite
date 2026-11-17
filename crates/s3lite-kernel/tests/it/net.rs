@@ -124,7 +124,7 @@ fn host_equality_and_constructors() {
     assert_eq!(format!("{a}"), "h:1");
     let hosts = StringsToHosts(&["a:1".to_string(), "b".to_string()]).unwrap();
     assert_eq!(hosts.iter().map(Host::String).collect::<Vec<_>>(), vec!["a:1", "b"]);
-    assert!(StringsToHosts(&["ok".to_string(), "".to_string()]).is_err());
+    assert!(StringsToHosts(&["ok".to_string(), String::new()]).is_err());
     assert!(StringsToHosts(&[]).unwrap().is_empty());
 }
 
@@ -260,7 +260,7 @@ fn escaped_path_keeps_a_canonical_raw_path() {
     assert_eq!(u.Path, "/a/b/c");
     assert_eq!(u.RawPath, "/a%2Fb/c");
     assert_eq!(u.EscapedPath(), "/a%2Fb/c");
-    let mut v = u.clone();
+    let mut v = u;
     v.RawPath = "/bogus".into();
     assert_eq!(v.EscapedPath(), "/a/b/c", "a raw path that does not decode to Path is ignored");
     v.RawPath = String::new();
@@ -492,7 +492,7 @@ fn canonical_raw_paths_may_contain_sub_delimiters_and_must_not_contain_unencoded
     assert_eq!(u.RawPath, "/a%2Fb:c;d=e,f!g(h)*'$&+@");
     assert_eq!(u.EscapedPath(), "/a%2Fb:c;d=e,f!g(h)*'$&+@");
     // brackets are accepted in a raw path as well (the path itself is escaped when it is printed)
-    let mut v = u.clone();
+    let mut v = u;
     v.Path = "/x[1]/y".into();
     v.RawPath = "/x[1]/y".into();
     assert_eq!(v.EscapedPath(), "/x[1]/y");

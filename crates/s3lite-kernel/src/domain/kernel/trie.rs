@@ -48,10 +48,7 @@ impl Trie {
 
     /// PrefixMatch - prefix match.
     pub fn PrefixMatch(&self, key: &str) -> Vec<String> {
-        match self.findNode(key) {
-            None => Vec::new(),
-            Some(node) => self.Walk(node),
-        }
+        self.findNode(key).map_or_else(Vec::new, |node| self.Walk(node))
     }
 
     /// Walk the tree.

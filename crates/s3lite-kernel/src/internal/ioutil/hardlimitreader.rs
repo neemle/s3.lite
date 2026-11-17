@@ -35,12 +35,12 @@ pub struct HardLimitedReader {
 impl HardLimitedReader {
     pub fn Read(&mut self, p: &mut [u8]) -> std::io::Result<usize> {
         if self.N < 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::Other, HardLimitError::Overread));
+            return Err(std::io::Error::other(HardLimitError::Overread));
         }
         let n = self.R.read(p)?;
         self.N -= n as i64;
         if self.N < 0 {
-            return Err(std::io::Error::new(std::io::ErrorKind::Other, HardLimitError::Overread));
+            return Err(std::io::Error::other(HardLimitError::Overread));
         }
         Ok(n)
     }

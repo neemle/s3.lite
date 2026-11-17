@@ -12,9 +12,8 @@ pub fn GetInterfaceNetStats(interf: &str) -> Result<NetDevLine> {
 // netStatsOf picks one interface out of the (possibly failed) procfs read.
 pub(crate) fn netStatsOf(dev: procfs::ProcResult<std::collections::HashMap<String, procfs::net::DeviceStatus>>, interf: &str) -> Result<NetDevLine> {
     let netDev = dev.map_err(anyhow::Error::new)?;
-    let ndl = match netDev.get(interf) {
-        Some(ndl) => ndl,
-        None => return Err(anyhow!("{} interface not found", interf)),
+    let Some(ndl) = netDev.get(interf) else {
+        return Err(anyhow!("{} interface not found", interf));
     };
     Ok(ndl.clone().into())
 }

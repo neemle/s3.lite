@@ -79,10 +79,7 @@ impl std::ops::Deref for writeCloser {
 impl std::io::Write for writeCloser {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         let (n, err) = self.RingBuffer.Write(buf);
-        match err {
-            Some(e) => Err(std::io::Error::new(std::io::ErrorKind::Other, e)),
-            None => Ok(n),
-        }
+        err.map_or(Ok(n), |e| Err(std::io::Error::other(e)))
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -96,9 +93,6 @@ impl IoCloser for writeCloser {
     /// Close provides a close method for the WriteCloser.
     fn Close(&mut self) -> Result<()> {
         self.CloseWriter();
-        match self.Flush() {
-            Some(e) => Err(e.into()),
-            None => Ok(()),
-        }
+        self.Flush().map_or_else(|| Ok(()), |e| Err(e.into()))
     }
 }

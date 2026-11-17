@@ -134,7 +134,7 @@ impl dynamicTimeout {
             let mut timeout = self.timeout.load(Ordering::SeqCst);
             if maxDur < timeout {
                 // Move 50% toward the max.
-                timeout = (maxDur + timeout) / 2;
+                timeout = i64::midpoint(maxDur, timeout);
             }
             if timeout < self.minimum {
                 timeout = self.minimum;

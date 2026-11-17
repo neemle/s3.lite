@@ -207,7 +207,7 @@ impl URL {
             return None;
         }
         // Like pkg, the bare name is used (an IPv6 literal loses its brackets).
-        Some(host.Name.clone())
+        Some(host.Name)
     }
 
     /// MarshalJSON - converts to JSON string data.
@@ -235,7 +235,7 @@ impl URL {
         let joined = parts
             .iter()
             .filter(|s| !s.is_empty())
-            .cloned()
+            .copied()
             .collect::<Vec<_>>()
             .join("/");
         let mut cleaned = cleanPath(&joined);
@@ -318,13 +318,11 @@ pub fn ParseQuery(query: &str) -> HashMap<String, Vec<String>> {
             Some((k, v)) => (k, v),
             None => (kv, ""),
         };
-        let k = match super::super::url::QueryUnescape(k) {
-            Ok(k) => k,
-            Err(_) => continue,
+        let Ok(k) = super::super::url::QueryUnescape(k) else {
+            continue;
         };
-        let v = match super::super::url::QueryUnescape(v) {
-            Ok(v) => v,
-            Err(_) => continue,
+        let Ok(v) = super::super::url::QueryUnescape(v) else {
+            continue;
         };
         m.entry(k).or_default().push(v);
     }
@@ -404,9 +402,8 @@ pub(super) fn validUserinfo(s: &str) -> bool {
 pub(super) fn parseHostPart(host: &str) -> Result<String> {
     if host.starts_with('[') {
         // Parse an IP-Literal in RFC 3986 and RFC 6874.
-        let i = match host.rfind(']') {
-            None => return Err(anyhow!("missing ']' in host")),
-            Some(i) => i,
+        let Some(i) = host.rfind(']') else {
+            return Err(anyhow!("missing ']' in host"));
         };
         let colonPort = &host[i + 1..];
         if !validOptionalPort(colonPort) {

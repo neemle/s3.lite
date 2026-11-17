@@ -190,13 +190,14 @@ fn concurrent_gets_share_one_update() {
             Ok(c2.fetch_add(1, Ordering::SeqCst) + 1)
         }),
     );
-    let hs: Vec<_> = (0..4)
+
+    let got: Vec<usize> = (0..4)
         .map(|_| {
             let c = c.clone();
             std::thread::spawn(move || c.Get().unwrap())
         })
+        .map(|h| h.join().unwrap())
         .collect();
-    let got: Vec<usize> = hs.into_iter().map(|h| h.join().unwrap()).collect();
     assert_eq!(got, vec![1, 1, 1, 1], "everyone sees the value of the single update");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }

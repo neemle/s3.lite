@@ -19,7 +19,6 @@ s3lite-ctx = { path = "../s3lite-ctx" }
 
 anyhow = { workspace = true }
 arc-swap = { workspace = true }
-async-trait = { workspace = true }
 base64 = { workspace = true }
 bytesize = { workspace = true }
 bytes = { workspace = true }

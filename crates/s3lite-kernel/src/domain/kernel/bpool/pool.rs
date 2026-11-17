@@ -29,13 +29,7 @@ impl<T: Default> Pool<T> {
         if let Some(v) = v {
             return v;
         }
-        match &self.New {
-            None => {
-                let t: T = T::default();
-                t
-            }
-            Some(New) => New(),
-        }
+        self.New.as_ref().map_or_else(T::default, |New| New())
     }
 
     /// Put a used T.

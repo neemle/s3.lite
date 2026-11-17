@@ -95,10 +95,10 @@ impl MetaPrefix {
 
     /// Reads the setting from `lookup` (the process environment at boot; a blank value means "not set").
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, MetaPrefixError> {
-        match lookup(ENV_INTERNAL_META_PREFIX).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
-            Some(v) => Self::parse(&v),
-            None => Ok(Self::default()),
-        }
+        lookup(ENV_INTERNAL_META_PREFIX)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| Ok(Self::default()), |v| Self::parse(&v))
     }
 
     /// The prefix in lower-case spelling.

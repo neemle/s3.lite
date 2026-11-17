@@ -126,10 +126,7 @@ impl Monitor {
     pub fn updateMeasurement(&self, opts: &BucketOptions, bytes: u64) {
         let mut mlock = self.bucketsMeasurement.write();
 
-        let tm = match mlock.get(opts) {
-            Some(tm) => tm.clone(),
-            None => Arc::new(bucketMeasurement::default()),
-        };
+        let tm = mlock.get(opts).cloned().unwrap_or_else(|| Arc::new(bucketMeasurement::default()));
         tm.incrementBytes(bytes);
         mlock.insert(opts.clone(), tm);
     }
@@ -254,10 +251,8 @@ impl Monitor {
         let mut tlock = self.bucketsThrottle.write();
         let limitBytes = limit / (self.NodeCount as i64);
         let key = BucketOptions { Name: bucket.to_string(), ReplicationARN: arn.to_string() };
-        let throttle = match tlock.get(&key) {
-            Some(t) => t.clone(),
-            None => Arc::new(parking_lot::RwLock::new(bucketThrottle::default())),
-        };
+        let throttle =
+            tlock.get(&key).cloned().unwrap_or_else(|| Arc::new(parking_lot::RwLock::new(bucketThrottle::default())));
         {
             let mut t = throttle.write();
             t.NodeBandwidthPerSec = limitBytes;

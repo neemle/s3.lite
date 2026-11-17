@@ -440,19 +440,20 @@ fn a_writer_blocked_on_a_full_buffer_gets_the_close_error() {
 #[test]
 fn several_blocked_readers_are_released_by_one_write() {
     let rb = New(8).SetBlocking(true);
-    let readers: Vec<_> = (0..3)
-        .map(|_| {
-            let rb = rb.clone();
-            std::thread::spawn(move || rb.ReadByte())
-        })
-        .collect();
+
     let blocked_reader = {
         let rb = rb.clone();
         std::thread::spawn(move || read_all(&rb, 1))
     };
     std::thread::sleep(Duration::from_millis(80));
     rb.Write(b"abcd");
-    let mut got: Vec<u8> = readers.into_iter().map(|h| h.join().unwrap().0).collect();
+    let mut got: Vec<u8> = (0..3)
+        .map(|_| {
+            let rb = rb.clone();
+            std::thread::spawn(move || rb.ReadByte())
+        })
+        .map(|h| h.join().unwrap().0)
+        .collect();
     got.extend(blocked_reader.join().unwrap().0);
     got.sort();
     assert_eq!(got, b"abcd");

@@ -32,7 +32,7 @@ pub fn Match(pattern: &str, name: &str) -> bool {
 
 /// Has returns true if the input pattern has a wildcard (pattern).
 pub fn Has(pattern: &str) -> bool {
-    pattern.contains(|c| c == '*' || c == '?')
+    pattern.contains(['*', '?'])
 }
 
 /// Keep one backtracking point instead of recursively exploring both

@@ -120,10 +120,10 @@ pub mod errgroup {
                 };
                 let res = {
                     use futures::FutureExt;
-                    match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
-                        Ok(r) => r,
-                        Err(_) => Err(anyhow!("errgroup: task panicked")),
-                    }
+                    std::panic::AssertUnwindSafe(fut)
+                        .catch_unwind()
+                        .await
+                        .unwrap_or_else(|_| Err(anyhow!("errgroup: task panicked")))
                 };
                 if let Err(e) = res {
                     let mut g = errs.lock();

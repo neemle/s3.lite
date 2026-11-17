@@ -165,7 +165,7 @@ pub fn IsConnRefusedErr(err: &Error) -> bool {
     for cause in err.chain() {
         if let Some(e) = ioErrorOf(cause)
             && (e.kind() == std::io::ErrorKind::ConnectionRefused
-                || matches!(e.raw_os_error(), Some(111) | Some(10061) | Some(61)))
+                || matches!(e.raw_os_error(), Some(111 | 10061 | 61)))
             {
                 return true;
             }
@@ -178,7 +178,7 @@ pub fn IsConnResetErr(err: &Error) -> bool {
     for cause in err.chain() {
         if let Some(e) = ioErrorOf(cause)
             && (e.kind() == std::io::ErrorKind::ConnectionReset
-                || matches!(e.raw_os_error(), Some(104) | Some(10054) | Some(54)))
+                || matches!(e.raw_os_error(), Some(104 | 10054 | 54)))
             {
                 return true;
             }

@@ -49,11 +49,9 @@ impl RingBuffer {
         match &err {
             // Internal errors are transient
             None
-            | Some(RbErr::IsEmpty)
-            | Some(RbErr::IsFull)
-            | Some(RbErr::AcquireLock)
-            | Some(RbErr::TooMuchDataToWrite)
-            | Some(RbErr::IsNotEmpty) => {
+            | Some(
+                RbErr::IsEmpty | RbErr::IsFull | RbErr::AcquireLock | RbErr::TooMuchDataToWrite | RbErr::IsNotEmpty,
+            ) => {
                 return err;
             }
             _ => {
@@ -69,10 +67,7 @@ impl RingBuffer {
 
     /// `locked` is Some(inner) when the caller already holds r.mu.
     pub(super) fn readErr(&self, locked: Option<&rbInner>) -> Option<RbErr> {
-        match locked {
-            Some(inner) => inner.readErr(),
-            None => self.mu.lock().readErr(),
-        }
+        locked.map_or_else(|| self.mu.lock().readErr(), super::part_01_rb_err::rbInner::readErr)
     }
 
     /// Read reads up to len(p) bytes into p. It returns the number of bytes read (0 <= n <= len(p)) and any error
@@ -363,10 +358,7 @@ impl RingBuffer {
     /// CloseWithError never overwrites the previous error if it exists
     /// and always returns nil.
     pub fn CloseWithError(&self, err: Option<RbErr>) {
-        let err = match err {
-            None => RbErr::EOF,
-            Some(e) => e,
-        };
+        let err = err.unwrap_or(RbErr::EOF);
         self.setErr(None, Some(err));
     }
 }

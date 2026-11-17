@@ -448,7 +448,7 @@ fn copy_aligned_reports_short_and_failed_writes() {
     let e = CopyAligned(&mut Short { cap: 10, err_on: None, calls: 0 }, &mut Cursor::new(data.clone()), &mut buf, 4096, &file).unwrap_err();
     assert_eq!(e.to_string(), "short write");
     // aligned write that fails
-    let e = CopyAligned(&mut Short { cap: 4096, err_on: Some(1), calls: 0 }, &mut Cursor::new(data.clone()), &mut buf, 4096, &file).unwrap_err();
+    let e = CopyAligned(&mut Short { cap: 4096, err_on: Some(1), calls: 0 }, &mut Cursor::new(data), &mut buf, 4096, &file).unwrap_err();
     assert_eq!(e.to_string(), "sink error");
     // a buffer larger than one block: the aligned part and the unaligned tail are written separately
     let mut wide = vec![0u8; 8192];
@@ -461,7 +461,7 @@ fn copy_aligned_reports_short_and_failed_writes() {
     assert_eq!(CopyAligned(&mut out, &mut Cursor::new(big.clone()), &mut wide, 5000, &file).unwrap(), 5000);
     assert_eq!(out, big);
     // a 4096-byte buffer: the second block is the unaligned tail
-    let e = CopyAligned(&mut Short { cap: 4096, err_on: Some(2), calls: 0 }, &mut Cursor::new(big.clone()), &mut buf, 5000, &file).unwrap_err();
+    let e = CopyAligned(&mut Short { cap: 4096, err_on: Some(2), calls: 0 }, &mut Cursor::new(big), &mut buf, 5000, &file).unwrap_err();
     assert_eq!(e.to_string(), "sink error");
     // unaligned tail only (shorter than one block): the tail write fails
     let e = CopyAligned(&mut Short { cap: 4096, err_on: Some(1), calls: 0 }, &mut Cursor::new(vec![1u8; 100]), &mut buf, 100, &file).unwrap_err();
@@ -549,7 +549,7 @@ fn io_pipe_second_write_waits_for_the_first_to_be_consumed() {
     let w1 = w.clone();
     let first = std::thread::spawn(move || w1.Write(b"first"));
     std::thread::sleep(Duration::from_millis(40));
-    let w2 = w.clone();
+    let w2 = w;
     let second = std::thread::spawn(move || w2.Write(b"second"));
     std::thread::sleep(Duration::from_millis(40));
     let mut buf = [0u8; 16];

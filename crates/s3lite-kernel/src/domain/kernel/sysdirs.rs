@@ -85,10 +85,10 @@ impl SysDirs {
 
     /// Reads the override from `lookup` (the process environment at boot; a blank value means "not set").
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self, SysDirError> {
-        match lookup(ENV_SYS_DIR).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
-            Some(v) => Self::new(&v),
-            None => Ok(Self::standard()),
-        }
+        lookup(ENV_SYS_DIR)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| Ok(Self::standard()), |v| Self::new(&v))
     }
 
     /// The system directory (volume) name, e.g. `.s3lite.sys`.

@@ -63,18 +63,12 @@ impl BytePoolCap {
     pub fn Get(&self) -> Vec<u8> {
         // (Go: `if bp == nil { return nil }` - no nil receivers in Rust)
         let popped = self.c.lock().pop_front();
-        match popped {
-            Some(b) => {
-                // reuse existing buffer
-                b
-            }
-            None => {
-                // create new aligned buffer
-                let mut b = AllocAligned(1, self.wcap).remove(0);
-                b.truncate(self.w);
-                b
-            }
-        }
+        popped.unwrap_or_else(|| {
+            // create new aligned buffer
+            let mut b = AllocAligned(1, self.wcap).remove(0);
+            b.truncate(self.w);
+            b
+        })
     }
 
     /// Put returns the given Buffer to the BytePool.

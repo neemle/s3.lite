@@ -108,8 +108,7 @@ impl<T: Maskable + Clone + Send + Sync + 'static, M: Maskable + 'static> PubSub<
     pub fn Publish(&self, item: T) {
         let subs = self.subs.read();
         for sub in subs.iter() {
-            if sub.types.Contains(Mask(item.Mask())) && (sub.filter.is_none() || (sub.filter.as_ref().unwrap())(&item))
-            {
+            if sub.types.Contains(Mask(item.Mask())) && sub.filter.as_ref().is_none_or(|f| f(&item)) {
                 let _ = sub.ch.try_send(item.clone());
             }
         }

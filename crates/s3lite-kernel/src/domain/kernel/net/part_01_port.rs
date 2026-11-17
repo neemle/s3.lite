@@ -52,7 +52,7 @@ pub fn ParsePort(s: &str) -> Result<Port> {
         Ok(i) => i,
         Err(_) => return Err(anyhow!("invalid port number")),
     };
-    if i < 0 || i > 65535 {
+    if !(0..=65535).contains(&i) {
         return Err(anyhow!("port must be between 0 to 65535"));
     }
     Ok(Port(i as u16))
@@ -284,10 +284,9 @@ impl Userinfo {
         self.username.clone()
     }
     pub fn Password(&self) -> (String, bool) {
-        match &self.password {
-            Some(p) => (p.clone(), true),
-            None => (String::new(), false),
-        }
+        self.password
+            .as_ref()
+            .map_or_else(|| (String::new(), false), |p| (p.clone(), true))
     }
     pub fn String(&self) -> String {
         let mut s = escapeUser(&self.username);

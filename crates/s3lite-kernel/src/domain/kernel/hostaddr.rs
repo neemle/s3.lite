@@ -161,7 +161,7 @@ pub fn isHostIP(ipAddress: &str) -> bool {
         Err(_) => ipAddress.to_string(),
     };
     // Strip off IPv6 zone information.
-    if let Some(i) = host.find("%") {
+    if let Some(i) = host.find('%') {
         host = host[..i].to_string();
     }
     host.parse::<IpAddr>().is_ok()
