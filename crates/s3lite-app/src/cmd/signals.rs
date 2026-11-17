@@ -110,14 +110,17 @@ pub async fn handleSignals(app: App, handles: RootHandles) {
         tokio::select! {
             err = recvHTTPServerError(app) => stopOnHTTPServerError(app, &handles, err).await,
             osSignal = recvOSSignal(app) => stopOnOSSignal(app, &handles, osSignal).await,
-            signal = app.life.service_signal_ch.recv() => {
-                match signal {
-                    Some(serviceRestart) => restartOnServiceSignal(app, &handles).await,
-                    Some(serviceStop) => stopOnServiceSignal(app, &handles).await,
-                    _ => {}
-                }
-            }
+            signal = app.life.service_signal_ch.recv() => handleServiceSignal(app, &handles, signal).await,
         }
+    }
+}
+
+// handleServiceSignal restarts or stops the process on the signals that ask for it.
+async fn handleServiceSignal(app: App, handles: &RootHandles, signal: Option<serviceSignal>) {
+    match signal {
+        Some(serviceRestart) => restartOnServiceSignal(app, handles).await,
+        Some(serviceStop) => stopOnServiceSignal(app, handles).await,
+        _ => {}
     }
 }
 
