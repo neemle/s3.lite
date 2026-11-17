@@ -64,7 +64,7 @@ pub fn done(result: ApiResult) -> Resp {
 }
 
 pub fn not_implemented(what: &str) -> Resp {
-    api_error(&BackendError::new(501, format!("not implemented: {}", what)))
+    api_error(&BackendError::new(501, format!("not implemented: {what}")))
 }
 
 /// set_header adds a header to a response, ignoring values that are not valid header bytes.
@@ -77,8 +77,7 @@ pub fn set_header(resp: &mut Resp, name: &'static str, value: &str) {
 /// with_cookie sets the session cookie (empty token with max_age 0 clears it).
 pub fn with_cookie(mut resp: Resp, token: &str, max_age_secs: u64) -> Resp {
     let cookie = format!(
-        "{}={}; Path=/; Max-Age={}; HttpOnly; SameSite=Lax",
-        SESSION_COOKIE, token, max_age_secs
+        "{SESSION_COOKIE}={token}; Path=/; Max-Age={max_age_secs}; HttpOnly; SameSite=Lax"
     );
     set_header(&mut resp, "Set-Cookie", &cookie);
     resp
@@ -151,6 +150,6 @@ pub async fn read_limited(body: hyper::body::Incoming, limit: usize) -> Result<B
     match Limited::new(body, limit).collect().await {
         Ok(c) => Ok(c.to_bytes()),
         Err(e) if e.to_string().contains("length limit") => Err(BackendError::new(413, "request body too large")),
-        Err(e) => Err(BackendError::bad_request(format!("unable to read request body: {}", e))),
+        Err(e) => Err(BackendError::bad_request(format!("unable to read request body: {e}"))),
     }
 }

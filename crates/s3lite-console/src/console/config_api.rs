@@ -110,7 +110,7 @@ pub async fn info(app: &ConsoleApp, who: &Identity, name: &str) -> ApiResult {
 }
 
 fn restart_flag(r: &ServerResp) -> bool {
-    r.header("x-minio-config-applied").map(|v| v != "true").unwrap_or(false)
+    r.header("x-minio-config-applied").is_some_and(|v| v != "true")
 }
 
 fn quote(v: &str) -> String {
@@ -122,7 +122,7 @@ fn quote(v: &str) -> String {
 }
 
 fn kv_line(name: &str, arn: &str, kvs: &[Value]) -> String {
-    let target = if arn.is_empty() { name.to_string() } else { format!("{}:{}", name, arn) };
+    let target = if arn.is_empty() { name.to_string() } else { format!("{name}:{arn}") };
     let pairs: Vec<String> = kvs
         .iter()
         .filter(|kv| !text(kv, "key").is_empty())
@@ -239,7 +239,7 @@ pub async fn add_endpoint(app: &ConsoleApp, who: &Identity, call: &mut Call) -> 
     }
     let props = v.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
     let kvs: Vec<Value> = props.iter().map(|(k, val)| json!({ "key": k, "value": val })).collect();
-    let line = kv_line(&format!("notify_{}", service), &account, &kvs);
+    let line = kv_line(&format!("notify_{service}"), &account, &kvs);
     let sealed = app.server.seal(who, line.as_bytes())?;
     let r = require_ok(app.server.send(who, ServerReq::admin("PUT", "/set-config-kv").body(sealed)).await?)?;
     let out = json!({ "service": service, "account_id": account, "properties": props, "restart": restart_flag(&r) });

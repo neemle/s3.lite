@@ -52,7 +52,7 @@ pub async fn get_retention(app: &ConsoleApp, who: &Identity, bucket: &str) -> Ap
 fn retention_doc(mode: &str, unit: &str, validity: i64) -> String {
     let period = element(if unit == "years" { "Years" } else { "Days" }, &validity.to_string());
     let rule = format!("<Rule><DefaultRetention>{}{}</DefaultRetention></Rule>", element("Mode", &mode.to_uppercase()), period);
-    format!("<ObjectLockConfiguration xmlns=\"{}\"><ObjectLockEnabled>Enabled</ObjectLockEnabled>{}</ObjectLockConfiguration>", NS, rule)
+    format!("<ObjectLockConfiguration xmlns=\"{NS}\"><ObjectLockEnabled>Enabled</ObjectLockEnabled>{rule}</ObjectLockConfiguration>")
 }
 
 /// set_retention answers `PUT /buckets/{bucket_name}/retention`.
@@ -124,7 +124,7 @@ pub fn tagging_doc(tags: &Map<String, Value>) -> String {
         .iter()
         .map(|(k, v)| format!("<Tag>{}{}</Tag>", element("Key", k), element("Value", v.as_str().unwrap_or(""))))
         .collect();
-    format!("<Tagging xmlns=\"{}\"><TagSet>{}</TagSet></Tagging>", NS, set)
+    format!("<Tagging xmlns=\"{NS}\"><TagSet>{set}</TagSet></Tagging>")
 }
 
 /// tags_of reads the tags of a Tagging document.
@@ -151,8 +151,7 @@ pub fn read_write_policy(bucket: &str) -> String {
     let bucket_acts = r#"["s3:GetBucketLocation","s3:ListBucket","s3:ListBucketMultipartUploads"]"#;
     let p = r#""Effect":"Allow","Principal":{"AWS":["*"]}"#;
     format!(
-        r#"{{"Statement":[{{"Action":{a},{p},"Resource":["arn:aws:s3:::{b}/*"]}},{{"Action":{ba},{p},"Resource":["arn:aws:s3:::{b}"]}}],"Version":"2012-10-17"}}"#,
-        a = acts, ba = bucket_acts, p = p, b = bucket
+        r#"{{"Statement":[{{"Action":{acts},{p},"Resource":["arn:aws:s3:::{bucket}/*"]}},{{"Action":{bucket_acts},{p},"Resource":["arn:aws:s3:::{bucket}"]}}],"Version":"2012-10-17"}}"#
     )
 }
 
@@ -309,8 +308,8 @@ fn encryption_doc(kind: &str, key_id: &str) -> Result<String, Resp> {
         "sse-kms" => format!("<SSEAlgorithm>aws:kms</SSEAlgorithm>{}", element("KMSMasterKeyID", key_id)),
         _ => return Err(bad_body("body", "invalid encryption type")),
     };
-    let rule = format!("<Rule><ApplyServerSideEncryptionByDefault>{}</ApplyServerSideEncryptionByDefault></Rule>", rule);
-    Ok(format!("<ServerSideEncryptionConfiguration xmlns=\"{}\">{}</ServerSideEncryptionConfiguration>", NS, rule))
+    let rule = format!("<Rule><ApplyServerSideEncryptionByDefault>{rule}</ApplyServerSideEncryptionByDefault></Rule>");
+    Ok(format!("<ServerSideEncryptionConfiguration xmlns=\"{NS}\">{rule}</ServerSideEncryptionConfiguration>"))
 }
 
 /// enable_encryption answers `POST /buckets/{bucket_name}/encryption/enable`.

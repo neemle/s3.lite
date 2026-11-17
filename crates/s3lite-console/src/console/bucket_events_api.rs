@@ -81,14 +81,14 @@ fn render_cfg(c: &Cfg) -> String {
         rules += &rule("suffix", &c.suffix);
     }
     if !rules.is_empty() {
-        s += &format!("<Filter><S3Key>{}</S3Key></Filter>", rules);
+        s += &format!("<Filter><S3Key>{rules}</S3Key></Filter>");
     }
     format!("<{0}>{1}</{0}>", c.kind, s)
 }
 
 fn render_all(cfgs: &[Cfg]) -> String {
     let body: String = cfgs.iter().map(render_cfg).collect();
-    format!("<NotificationConfiguration xmlns=\"{}\">{}</NotificationConfiguration>", NS, body)
+    format!("<NotificationConfiguration xmlns=\"{NS}\">{body}</NotificationConfiguration>")
 }
 
 fn console_events(events: &[String]) -> Vec<Value> {

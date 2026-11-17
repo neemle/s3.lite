@@ -131,7 +131,7 @@ pub async fn inspect(app: &ConsoleApp, who: &Identity, call: &Call) -> ApiResult
     }
     let name = format!("inspect-{}-{}.zip", volume, file.replace('/', "-"));
     let mut resp = http::with_body(200, "application/octet-stream", super::object_api::stream_body(s.body));
-    http::set_header(&mut resp, "Content-Disposition", &format!("attachment; filename=\"{}\"", name));
+    http::set_header(&mut resp, "Content-Disposition", &format!("attachment; filename=\"{name}\""));
     Ok(resp)
 }
 
@@ -141,15 +141,15 @@ pub async fn inspect(app: &ConsoleApp, who: &Identity, call: &Call) -> ApiResult
 pub async fn logs(call: &Call) -> ApiResult {
     let base = std::env::var("LOG_SEARCH_URL").unwrap_or_default();
     let token = std::env::var("LOG_SEARCH_QUERY_AUTH_TOKEN").unwrap_or_default();
-    let mut url = format!("{}/api/query?token={}&q=reqinfo", base, token);
+    let mut url = format!("{base}/api/query?token={token}&q=reqinfo");
     for fp in call.query.get("fp").into_iter() {
-        url += &format!("&fp={}", fp);
+        url += &format!("&fp={fp}");
     }
     let order = match call.q("order") {
         o if o.is_empty() => "timeDesc".to_string(),
         o => o,
     };
-    url += &format!("&{}=ok", order);
+    url += &format!("&{order}=ok");
     for k in ["timeStart", "timeEnd"] {
         if !call.q(k).is_empty() {
             url += &format!("&{}={}", k, call.q(k));
@@ -157,9 +157,9 @@ pub async fn logs(call: &Call) -> ApiResult {
     }
     let size = if call.q("pageSize").is_empty() { "10".to_string() } else { call.q("pageSize") };
     let no = if call.q("pageNo").is_empty() { "0".to_string() } else { call.q("pageNo") };
-    url += &format!("&pageSize={}&pageNo={}", size, no);
+    url += &format!("&pageSize={size}&pageNo={no}");
     let scheme = if base.is_empty() { "unsupported protocol scheme \"\"" } else { "the service is not reachable" };
-    let detail = format!("the Log Search API cannot be reached. Please review the URL and try again Get \"{}\": {}", url, scheme);
+    let detail = format!("the Log Search API cannot be reached. Please review the URL and try again Get \"{url}\": {scheme}");
     Err(BackendError { status: 500, message: super::server_port::DEFAULT_MESSAGE.into(), detail })
 }
 
@@ -174,7 +174,7 @@ pub fn releases(call: &Call) -> ApiResult {
 /// widget answers `GET /admin/info/widgets/{widgetId}`: widgets are Prometheus queries (`PROMETHEUS_URL`).
 pub fn widget(id: &str) -> ApiResult {
     if id.parse::<i32>().is_err() {
-        return Ok(super::go_api::coded(422, 601, &format!("widgetId in path must be of type int32: \"{}\"", id)));
+        return Ok(super::go_api::coded(422, 601, &format!("widgetId in path must be of type int32: \"{id}\"")));
     }
     Err(BackendError { status: 500, message: super::server_port::DEFAULT_MESSAGE.into(), detail: "prometheus URL is unreachable".into() })
 }

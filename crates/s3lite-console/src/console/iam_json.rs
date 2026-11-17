@@ -15,7 +15,7 @@ pub fn text(v: &Value, key: &str) -> String {
 /// required reads a non-empty string field.
 pub fn required(v: &Value, key: &str) -> Result<String, BackendError> {
     match text(v, key) {
-        t if t.trim().is_empty() => Err(BackendError::bad_request(format!("{} is required", key))),
+        t if t.trim().is_empty() => Err(BackendError::bad_request(format!("{key} is required"))),
         t => Ok(t),
     }
 }
@@ -34,10 +34,10 @@ pub fn list_of(v: &Value, what: &str) -> Result<Vec<String>, BackendError> {
             .map(|i| {
                 i.as_str()
                     .map(String::from)
-                    .ok_or_else(|| BackendError::bad_request(format!("{} must be a list of strings", what)))
+                    .ok_or_else(|| BackendError::bad_request(format!("{what} must be a list of strings")))
             })
             .collect(),
-        _ => Err(BackendError::bad_request(format!("{} must be a list of strings", what))),
+        _ => Err(BackendError::bad_request(format!("{what} must be a list of strings"))),
     }
 }
 

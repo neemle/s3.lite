@@ -22,7 +22,7 @@ const OP_PING: u8 = 0x9;
 const OP_PONG: u8 = 0xA;
 
 fn accept_key(key: &str) -> String {
-    let digest = Sha1::digest(format!("{}{}", key, WS_GUID).as_bytes());
+    let digest = Sha1::digest(format!("{key}{WS_GUID}").as_bytes());
     base64::engine::general_purpose::STANDARD.encode(digest)
 }
 
@@ -34,11 +34,7 @@ fn handshake_key(req: &Req) -> Option<String> {
     let upgrade = header(req, "upgrade").eq_ignore_ascii_case("websocket");
     let conn = header(req, "connection").to_ascii_lowercase().contains("upgrade");
     let key = header(req, "sec-websocket-key");
-    if upgrade && conn && !key.is_empty() {
-        Some(key.to_string())
-    } else {
-        None
-    }
+    (upgrade && conn && !key.is_empty()).then(|| key.to_string())
 }
 
 /// same_origin refuses cross-site socket requests (no Origin header means a non-browser client).
@@ -48,7 +44,7 @@ fn same_origin(req: &Req) -> bool {
         return true;
     }
     let host = header(req, "host");
-    origin.split("://").nth(1).map(|h| h == host).unwrap_or(false)
+    origin.split("://").nth(1).is_some_and(|h| h == host)
 }
 
 fn switching_protocols(accept: &str) -> Resp {
@@ -222,9 +218,8 @@ async fn handle_text<W: AsyncWrite + Unpin>(
         Err(_) => return Ok(()),
     };
     let rid = v.get("request_id").and_then(Value::as_i64).unwrap_or(0);
-    let who = match app.sessions.identity(token) {
-        Some(who) => who,
-        None => return send_json(w, &error_json(rid, &BackendError::unauthorized("session expired"))).await,
+    let Some(who) = app.sessions.identity(token) else {
+        return send_json(w, &error_json(rid, &BackendError::unauthorized("session expired"))).await;
     };
     match v.get("mode").and_then(Value::as_str).unwrap_or("") {
         "objects" => objects_mode(app, &who, w, &v).await,

@@ -69,8 +69,7 @@ async fn make_request(call: &mut Call) -> Result<MakeBucketReq, BackendError> {
     if let Some(bad) = v.get("versioning").filter(|x| !x.is_object() && !x.is_null()) {
         let kind = if bad.is_boolean() { "bool" } else { "value" };
         return Err(BackendError::bad_request(format!(
-            "json: cannot unmarshal {} into Go struct field MakeBucketRequest.versioning of type models.SetBucketVersioning",
-            kind
+            "json: cannot unmarshal {kind} into Go struct field MakeBucketRequest.versioning of type models.SetBucketVersioning"
         )));
     }
     Ok(MakeBucketReq {

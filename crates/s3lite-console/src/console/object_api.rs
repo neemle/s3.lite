@@ -75,9 +75,9 @@ fn disposition(name: &str, inline: bool) -> String {
     let encoded = percent_encoding::utf8_percent_encode(base, FILENAME_SET);
     let kind = if inline { "inline" } else { "attachment" };
     if ascii == base {
-        return format!("{}; filename=\"{}\"", kind, ascii);
+        return format!("{kind}; filename=\"{ascii}\"");
     }
-    format!("{}; filename=\"{}\"; filename*=UTF-8''{}", kind, ascii, encoded)
+    format!("{kind}; filename=\"{ascii}\"; filename*=UTF-8''{encoded}")
 }
 
 pub fn stream_body(rx: super::backend::BodyStream) -> http::Body {
@@ -148,7 +148,7 @@ pub async fn metadata(app: &ConsoleApp, bucket: &str, call: &Call) -> Resp {
 
 fn upload_key(prefix: &str, filename: &str) -> Result<String, BackendError> {
     let key = if prefix.is_empty() || prefix.ends_with('/') {
-        format!("{}{}", prefix, filename)
+        format!("{prefix}{filename}")
     } else {
         prefix.to_string()
     };

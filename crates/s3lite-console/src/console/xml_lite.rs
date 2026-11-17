@@ -16,7 +16,7 @@ pub fn tag(xml: &str, name: &str) -> String {
 
 /// blocks returns the inner XML of every `<name>` element (non-nested use).
 pub fn blocks(xml: &str, name: &str) -> Vec<String> {
-    let (open, close) = (format!("<{}>", name), format!("</{}>", name));
+    let (open, close) = (format!("<{name}>"), format!("</{name}>"));
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(s) = rest.find(&open) {
@@ -30,7 +30,7 @@ pub fn blocks(xml: &str, name: &str) -> Vec<String> {
 
 /// has tells whether the element is present (also in its self-closing form).
 pub fn has(xml: &str, name: &str) -> bool {
-    xml.contains(&format!("<{}>", name)) || xml.contains(&format!("<{}/>", name))
+    xml.contains(&format!("<{name}>")) || xml.contains(&format!("<{name}/>"))
 }
 
 /// element renders `<name>text</name>`.

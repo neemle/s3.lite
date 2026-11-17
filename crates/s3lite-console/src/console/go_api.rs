@@ -14,12 +14,12 @@ pub fn coded(status: u16, code: u32, message: &str) -> Resp {
 
 /// missing is the 422 error of a required request field that is absent.
 pub fn missing(field: &str, place: &str) -> Resp {
-    coded(422, 602, &format!("{} in {} is required", field, place))
+    coded(422, 602, &format!("{field} in {place} is required"))
 }
 
 /// bad_body is the 400 error of an unparsable JSON body.
 pub fn bad_body(what: &str, err: &str) -> Resp {
-    coded(400, 400, &format!("parsing {} body from \"\" failed, because {}", what, err))
+    coded(400, 400, &format!("parsing {what} body from \"\" failed, because {err}"))
 }
 
 /// compact drops the zero values (empty strings, 0, false) of an object like Go omitempty; null (a nil Go
@@ -47,10 +47,10 @@ pub fn arr(items: Vec<Value>) -> Value {
 /// body_json reads and parses the JSON request body; a parse failure is the Go 400 error.
 pub async fn body_json(call: &mut Call, what: &str) -> Result<Value, Resp> {
     let ctype = call.headers.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let has_body = call.headers.get("content-length").and_then(|v| v.to_str().ok()).map(|n| n != "0").unwrap_or(false);
+    let has_body = call.headers.get("content-length").and_then(|v| v.to_str().ok()).is_some_and(|n| n != "0");
     if has_body && !ctype.to_ascii_lowercase().starts_with("application/json") {
         let shown = if ctype.is_empty() { "application/octet-stream" } else { ctype.as_str() };
-        return Err(coded(415, 415, &format!("unsupported media type \"{}\", only [application/json] are allowed", shown)));
+        return Err(coded(415, 415, &format!("unsupported media type \"{shown}\", only [application/json] are allowed")));
     }
     let raw = call.read_body(BODY_LIMIT).await.map_err(|e| http::api_error(&e))?;
     serde_json::from_slice(&raw).map_err(|e| bad_body(what, &e.to_string()))
@@ -72,7 +72,7 @@ pub fn unmatched(method: &str, segs: &[&str]) -> Resp {
     use super::route_table::{lookup, Lookup};
     let path = format!("/api/v1/{}", segs.join("/"));
     match lookup(method, segs) {
-        Lookup::NoPath => coded(404, 404, &format!("path {} was not found", path)),
+        Lookup::NoPath => coded(404, 404, &format!("path {path} was not found")),
         Lookup::WrongMethod(allowed) => {
             coded(405, 405, &format!("method {} is not allowed, but [{}] are", method, allowed.join(" ")))
         }

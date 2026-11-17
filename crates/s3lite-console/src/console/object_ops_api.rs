@@ -17,7 +17,7 @@ const NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
 const WEEK_SECS: u64 = 7 * 24 * 3600;
 
 fn key_path(bucket: &str, key: &str) -> String {
-    format!("{}/{}", bucket, key)
+    format!("{bucket}/{key}")
 }
 
 /// version_required is the go-swagger error of a missing `version_id` query.
@@ -63,7 +63,7 @@ fn expiry(call: &Call) -> Result<u64, Resp> {
 fn console_base(call: &Call) -> String {
     let host = call.headers.get("host").and_then(|h| h.to_str().ok()).unwrap_or("localhost");
     let proto = call.headers.get("x-forwarded-proto").and_then(|h| h.to_str().ok()).unwrap_or("http");
-    format!("{}://{}", proto, host)
+    format!("{proto}://{host}")
 }
 
 /// share answers `GET /buckets/{bucket_name}/objects/share`: a link of this console to the presigned object URL.
@@ -137,7 +137,7 @@ pub async fn delete_retention(app: &ConsoleApp, who: &Identity, bucket: &str, ca
         Ok(v) => v,
         Err(r) => return Ok(r),
     };
-    let doc = format!("<Retention xmlns=\"{}\"></Retention>", NS);
+    let doc = format!("<Retention xmlns=\"{NS}\"></Retention>");
     let req = object_req(bucket, call, "retention", &version).body(doc).h("x-amz-bypass-governance-retention", "true");
     put_sub(app, who, req).await
 }
@@ -205,7 +205,7 @@ async fn version_details(app: &ConsoleApp, who: &Identity, bucket: &str, o: &sup
     }
     let Ok(h) = app.server.send(who, req).await else { return v };
     lock_fields(&mut v, &h);
-    if h.header("x-amz-tagging-count").map(|c| c != "0").unwrap_or(false)
+    if h.header("x-amz-tagging-count").is_some_and(|c| c != "0")
         && let Some(tags) = tag_fields(app, who, bucket, o).await {
             v["tags"] = tags;
         }
@@ -324,7 +324,7 @@ impl ZipJob {
         let mut obj = match self.server.stream(&self.who, req).await {
             Ok(o) if (200..300).contains(&o.status) => o,
             _ => {
-                let _ = self.tx.send(Err(std::io::Error::other(format!("unable to read {}", key)))).await;
+                let _ = self.tx.send(Err(std::io::Error::other(format!("unable to read {key}")))).await;
                 return Err(());
             }
         };
@@ -369,7 +369,7 @@ fn decode_link(token: &str) -> BackendResult<String> {
     let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let raw = engine.decode(token.as_bytes()).map_err(|_| {
         let at = token.bytes().position(|b| !(b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).unwrap_or(token.len());
-        BackendError { status: 500, message: DEFAULT_MESSAGE.into(), detail: format!("illegal base64 data at input byte {}", at) }
+        BackendError { status: 500, message: DEFAULT_MESSAGE.into(), detail: format!("illegal base64 data at input byte {at}") }
     })?;
     String::from_utf8(raw).map_err(|_| BackendError::bad_request("invalid link"))
 }
@@ -395,7 +395,7 @@ pub async fn shared_download(app: &ConsoleApp, token: &str) -> Resp {
     let mut resp = http::with_body(status, "application/octet-stream", super::object_api::stream_body(obj.body));
     let name = url.split('?').next().unwrap_or("").rsplit('/').next().unwrap_or("");
     let name = percent_encoding::percent_decode_str(name).decode_utf8_lossy().into_owned();
-    http::set_header(&mut resp, "Content-Disposition", &format!("attachment; filename=\"{}\"", name));
+    http::set_header(&mut resp, "Content-Disposition", &format!("attachment; filename=\"{name}\""));
     for (k, v) in obj.headers.iter().filter(|(k, _)| matches!(k.to_lowercase().as_str(), "content-disposition" | "content-length")) {
         if let Ok(name) = hyper::header::HeaderName::from_bytes(k.as_bytes())
             && let Ok(val) = hyper::header::HeaderValue::from_str(v) {

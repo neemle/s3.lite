@@ -62,7 +62,7 @@ async fn file_response(path: &Path, no_cache: bool) -> Option<Resp> {
 }
 
 fn looks_like_asset(request_path: &str) -> bool {
-    request_path.rsplit('/').next().map(|n| n.contains('.')).unwrap_or(false)
+    request_path.rsplit('/').next().is_some_and(|n| n.contains('.'))
 }
 
 fn missing_ui(root: &Path) -> Resp {
@@ -78,7 +78,7 @@ fn missing_ui(root: &Path) -> Resp {
 pub async fn serve(root: &Path, request_path: &str) -> Resp {
     if let Some(p) = safe_join(root, request_path) {
         if p.is_file()
-            && let Some(r) = file_response(&p, p.file_name().map(|n| n == "index.html").unwrap_or(false)).await {
+            && let Some(r) = file_response(&p, p.file_name().is_some_and(|n| n == "index.html")).await {
                 return r;
             }
     } else {

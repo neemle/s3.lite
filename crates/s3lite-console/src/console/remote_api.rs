@@ -19,7 +19,7 @@ pub fn parse_target(url: &str, use_tls: bool) -> (String, bool) {
 /// min_len is the go-swagger length validation of a body field.
 pub fn min_len(v: &Value, field: &str, min: usize) -> Option<Resp> {
     let n = text(v, field).chars().count();
-    (n < min).then(|| coded(422, 604, &format!("{} in body should be at least {} chars long", field, min)))
+    (n < min).then(|| coded(422, 604, &format!("{field} in body should be at least {min} chars long")))
 }
 
 /// list_targets reads the replication targets of a bucket ("" = all buckets).

@@ -86,7 +86,7 @@ fn resources(st: &Value) -> Vec<String> {
 /// reaches tells whether a policy document has a statement with a resource that matches the bucket.
 fn reaches(document: &str, bucket: &str) -> bool {
     let doc: Value = serde_json::from_str(document).unwrap_or(Value::Null);
-    let targets = [format!("arn:aws:s3:::{}", bucket), format!("arn:aws:s3:::{}/x", bucket)];
+    let targets = [format!("arn:aws:s3:::{bucket}"), format!("arn:aws:s3:::{bucket}/x")];
     let statements = match doc.get("Statement") {
         Some(Value::Array(a)) => a.clone(),
         Some(v) => vec![v.clone()],

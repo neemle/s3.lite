@@ -52,7 +52,7 @@ fn client(skip_verify: bool) -> reqwest::Client {
 }
 
 fn transport(e: impl std::fmt::Display) -> BackendError {
-    BackendError::new(500, format!("{}", e))
+    BackendError::new(500, format!("{e}"))
 }
 
 impl Loopback {

@@ -29,7 +29,7 @@ pub struct Rule {
 }
 
 fn on(xml: &str, outer: &str) -> bool {
-    blocks(xml, outer).first().map(|b| tag(b, "Status") == "Enabled").unwrap_or(false)
+    blocks(xml, outer).first().is_some_and(|b| tag(b, "Status") == "Enabled")
 }
 
 fn rule_tags(b: &str) -> String {
@@ -94,7 +94,7 @@ fn rule_doc(r: &Rule) -> String {
     d += &filter_doc(r);
     d += &format!("<SourceSelectionCriteria>{}</SourceSelectionCriteria>", flag_el("ReplicaModifications", r.metadata));
     d += &flag_el("ExistingObjectReplication", r.existing);
-    format!("<Rule>{}</Rule>", d)
+    format!("<Rule>{d}</Rule>")
 }
 
 fn config_doc(rules: &[Rule]) -> String {
@@ -170,7 +170,7 @@ pub async fn update(app: &ConsoleApp, who: &Identity, bucket: &str, id: &str, ca
         Err(r) => return Ok(r),
     };
     let mut rules = load(app, who, bucket).await?;
-    let missing = || failure_detail(format!("error modifying replication for bucket: rule with ID {} not found in replication configuration", id));
+    let missing = || failure_detail(format!("error modifying replication for bucket: rule with ID {id} not found in replication configuration"));
     apply_edit(rules.iter_mut().find(|r| r.id == id).ok_or_else(missing)?, &v);
     store(app, who, bucket, &rules).await?;
     Ok(http::empty(201))
@@ -180,7 +180,7 @@ async fn remove_ids(app: &ConsoleApp, who: &Identity, bucket: &str, ids: &[Strin
     let mut rules = load(app, who, bucket).await?;
     for id in ids {
         let at = rules.iter().position(|r| &r.id == id);
-        let at = at.ok_or_else(|| failure_detail(format!("rule with ID {} not found in replication configuration", id)))?;
+        let at = at.ok_or_else(|| failure_detail(format!("rule with ID {id} not found in replication configuration")))?;
         rules.remove(at);
     }
     store(app, who, bucket, &rules).await

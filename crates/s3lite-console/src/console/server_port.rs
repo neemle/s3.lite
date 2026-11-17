@@ -140,10 +140,10 @@ impl ServerResp {
 
 /// xml_text returns the text of the first `<tag>` element ("" when absent).
 pub fn xml_text(xml: &str, tag: &str) -> String {
-    let open = format!("<{}>", tag);
+    let open = format!("<{tag}>");
     let Some(start) = xml.find(&open) else { return String::new() };
     let rest = &xml[start + open.len()..];
-    let end = rest.find(&format!("</{}>", tag)).unwrap_or(rest.len());
+    let end = rest.find(&format!("</{tag}>")).unwrap_or(rest.len());
     rest[..end].to_string()
 }
 

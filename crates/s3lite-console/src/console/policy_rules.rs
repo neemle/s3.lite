@@ -26,13 +26,13 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 
 fn is_public(st: &Value) -> bool {
     let any = |v: &Value| strings(Some(v)).iter().any(|s| s == "*");
-    let principal = st.get("Principal").map(|p| any(p) || p.get("AWS").map(any).unwrap_or(false));
+    let principal = st.get("Principal").map(|p| any(p) || p.get("AWS").is_some_and(any));
     st.get("Effect").and_then(Value::as_str) == Some("Allow") && principal.unwrap_or(false)
 }
 
 /// object_prefix returns the prefix of an object-level resource ("" for the whole bucket).
 fn object_prefix(resource: &str, bucket: &str) -> Option<String> {
-    let rest = resource.strip_prefix(&format!("arn:aws:s3:::{}/", bucket))?;
+    let rest = resource.strip_prefix(&format!("arn:aws:s3:::{bucket}/"))?;
     Some(rest.strip_suffix('*').unwrap_or(rest).to_string())
 }
 
@@ -71,13 +71,13 @@ pub fn rules(policy: &str, bucket: &str) -> Vec<(String, String)> {
 }
 
 fn touches(st: &Value, bucket: &str, prefix: &str) -> bool {
-    let obj = format!("arn:aws:s3:::{}/{}*", bucket, prefix);
+    let obj = format!("arn:aws:s3:::{bucket}/{prefix}*");
     let list_cond = st.pointer("/Condition/StringEquals/s3:prefix").map(|v| strings(Some(v)));
     strings(st.get("Resource")).iter().any(|r| r == &obj) || list_cond == Some(vec![prefix.to_string()])
 }
 
 fn bucket_level(bucket: &str, access: &str, prefix: &str) -> Vec<Value> {
-    let arn = format!("arn:aws:s3:::{}", bucket);
+    let arn = format!("arn:aws:s3:::{bucket}");
     let mut base: Vec<&str> = READ_BUCKET.to_vec();
     if matches!(access, "writeonly" | "readwrite") {
         base.extend(WRITE_BUCKET);
@@ -98,7 +98,7 @@ fn object_level(bucket: &str, access: &str, prefix: &str) -> Value {
         acts.extend(WRITE_OBJECT);
     }
     acts.sort();
-    statement(&acts, format!("arn:aws:s3:::{}/{}*", bucket, prefix), None)
+    statement(&acts, format!("arn:aws:s3:::{bucket}/{prefix}*"), None)
 }
 
 /// set_rule returns the policy with the prefix rule replaced (`none` removes it).
