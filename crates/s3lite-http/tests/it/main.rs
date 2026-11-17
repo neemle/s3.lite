@@ -3,10 +3,10 @@
 //! connections, the certificate manager and the panic paths of every callback the crate runs.
 #![allow(non_snake_case, non_upper_case_globals, dead_code)]
 
-mod backpressure;
 mod certs_tls;
 mod common;
 mod deadlineconn;
+mod fallback;
 mod handlers;
 mod headers;
 mod listener_dial;

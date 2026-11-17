@@ -35,11 +35,10 @@ fn set_log_err_body_without_a_response_recorder_is_a_no_op() {
 
 #[test]
 fn set_log_err_body_switches_the_recorder_that_the_trace_shares() {
-    let (w, _seen) = crate::recorders::fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    let tc = TraceCtxt { ResponseRecorder: Some(rr.Stats()), ..Default::default() };
+    let stats = Arc::new(xhttp::ResponseStats::new());
+    let tc = TraceCtxt { ResponseRecorder: Some(stats.clone()), ..Default::default() };
     tc.SetLogErrBody();
-    rr.WriteHeader(500);
-    rr.Write(b"bad").unwrap();
-    assert_eq!(rr.Body(), b"bad".to_vec(), "an error body is kept once the trace asked for it");
+    stats.note_header(500, []);
+    stats.note_write(b"bad", 3);
+    assert_eq!(stats.Body(&http::HeaderMap::new()), b"bad".to_vec(), "an error body is kept once the trace asked for it");
 }

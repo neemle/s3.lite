@@ -40,7 +40,7 @@ socket2 = { workspace = true, features = ["all"] }
 tokio = { workspace = true, features = ["full"] }
 tokio-rustls = { workspace = true }
 axum = { workspace = true, default-features = false, features = ["http1", "tokio"] }
-tower = { workspace = true }
+tower = { workspace = true, features = ["util"] }
 tokio-util = { workspace = true, features = ["io", "codec"] }
 url = { workspace = true }
 x509-parser = { workspace = true, features = ["verify"] }

@@ -1,0 +1,51 @@
+//! Protocol switches: a handler that answered `101 Switching Protocols` takes the connection over.
+use super::*;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+
+/// Async byte stream of a connection that was taken over from the HTTP server.
+pub trait UpgradedIo: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> UpgradedIo for T {}
+
+/// A connection handed over after a protocol switch: the stream, and the bytes the server had already read from it
+/// past the request head.
+pub struct UpgradedConn {
+    pub io: Box<dyn UpgradedIo>,
+    pub buffered: Vec<u8>,
+}
+
+/// The slot a handler arms (`ConnMeta::take_upgrade`) and the connection loop fills once hyper let go of the transport.
+pub(super) type UpgradeSlot = Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<UpgradedConn>>>>;
+
+/// A connection a handler took over: dropping it ends the connection's context.
+pub(super) struct upgradedIo {
+    pub inner: Conn,
+    pub cancel: Option<Ctx>,
+}
+
+impl Drop for upgradedIo {
+    fn drop(&mut self) {
+        if let Some(c) = self.cancel.take() {
+            c.cancel();
+        }
+    }
+}
+
+impl AsyncRead for upgradedIo {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for upgradedIo {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+}

@@ -1,6 +1,6 @@
 //! s3lite-tlskit: the TLS vocabulary the other crates share, on top of `rustls` (engine, certificate chain check,
-//! PEM and DER types from `rustls-pki-types`) and `x509-parser` (certificate fields). Rank R0, so the gostd
-//! `net_http::Request` can carry a [`TlsConnInfo`] without a cycle.
+//! PEM and DER types from `rustls-pki-types`) and `x509-parser` (certificate fields). Rank R0, so every crate above
+//! can carry a [`TlsConnInfo`] without a cycle.
 //!
 //! * [`ciphers`]: the server's cipher suite lists as IANA ids.
 //! * [`cert`]: [`TlsCertificate`] (DER chain + key), PEM loading, root stores from DER lists.

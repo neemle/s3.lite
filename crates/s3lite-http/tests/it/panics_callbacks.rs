@@ -1,8 +1,7 @@
 //! Panics inside callbacks the crate invokes (wrapped conns, transports, health checks, lookups, connection state
 //! callbacks): the panic reaches the caller or ends one task, never poisons shared state, and the next call works.
 use s3lite_ctx::Ctx;
-use crate::common::{get_raw, reply};
-use s3lite_gostd::vendor::net_http as nh;
+use crate::common::{app, get_raw, reply};
 use s3lite_http::internal::deadlineconn::{self as dc, NetConn};
 use s3lite_http::internal::http as xhttp;
 use s3lite_http::internal::rest;
@@ -131,11 +130,9 @@ async fn a_panic_in_a_lookup_reaches_the_dialing_task_only() {
 async fn a_panicking_connection_state_callback_costs_only_its_connection() {
     let first = Arc::new(AtomicBool::new(true));
     let f = first.clone();
-    let h = nh::HandlerFunc::new(|mut w: nh::ResponseWriterHandle, _r: nh::Request| async move {
-        reply(&mut w, 200, "ok");
-    });
+    let h = app(|_req| async move { reply(200, "ok") });
     let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseHandler(h);
+    srv.UseFallback(h);
     srv.http_Server.get_mut().ConnState = Some(Arc::new(move |_c: &dyn std::any::Any, st| {
         if st == xhttp::ConnState::StateNew && f.swap(false, Ordering::SeqCst) {
             panic!("boom: ConnState callback");

@@ -5,8 +5,12 @@
 //! `internal::http::Server` (hyper, the production accept loop) over TCP with handlers that panic, several times in a
 //! row, in every shape the port uses (async handler, sync handler, a panic inside a sync-over-async bridge, the
 //! production `setCriticalErrorHandler` wrapper), and require that a normal request is still answered afterwards.
-//! The same for the grid (single and stream handlers that panic) lives in s3lite-grid: tests/panic_isolation.rs.
+//! This is the legacy stack: shim handlers behind `UseHandler` (the bridge of `s3lite-services`) wrapped by the production
+//! `setCriticalErrorHandler`. A plain tower fallback that panics is covered in s3lite-http (tests/it/panics.rs), the shim
+//! handler shapes alone in s3lite-services (tests/legacy_http/panics.rs). The same for the grid (single and stream handlers
+//! that panic) lives in s3lite-grid: tests/panic_isolation.rs.
 use s3lite_api::internal::http as xhttp;
+use s3lite_api::internal::http::ServerLegacyExt as _;
 use s3lite_ctx::Ctx;
 use s3lite_api::vendor::net_http as nh;
 use s3lite_api::vendor::net_http::ResponseWriter;
@@ -95,7 +99,7 @@ async fn panics_keep_the_server_up(port: u16, h: nh::Handler) {
     }
 }
 
-// The bare-handler variants (the server itself answers 500 and keeps serving) live in s3lite-http: tests/it/panics.rs.
+// The bare-handler variants (the server itself answers 500 and keeps serving) live in s3lite-http and s3lite-services (see above).
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn critical_error_handler_answers_500_and_survives() {

@@ -1,11 +1,10 @@
 //! `pkg::certs` (CertPool, GetRootCAs, the hot-reloading certificate Manager) and TLS serving: an HTTPS server on
 //! 127.0.0.1 whose certificates come from the manager, with clients built by `NewClientConfig`.
 use rustls::pki_types::{pem::PemObject as _, CertificateDer};
-use crate::common::{parse_reply, reply};
+use crate::common::{app, parse_reply, reply};
 use s3lite_config::internal::config::LoadX509KeyPair;
 use s3lite_ctx::Ctx;
 use s3lite_tlskit::ServerTlsConfig;
-use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::http::{self as xhttp, NewClientConfig, TlsConfig};
 use s3lite_http::pkg::certs::{self, ClientHelloInfo, Manager};
 use std::path::PathBuf;
@@ -207,9 +206,9 @@ fn client_config(h2: bool) -> Arc<rustls::ClientConfig> {
 }
 
 /// An HTTPS server on 127.0.0.1:<ephemeral> whose certificates come from `m`; every request is answered by `h`.
-pub async fn start_https(m: &Manager, h: nh::Handler) -> std::net::SocketAddr {
+pub async fn start_https(m: &Manager, h: axum::Router) -> std::net::SocketAddr {
     let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseHandler(h).UseTLSConfig(Some(ServerTlsConfig {
+    srv.UseFallback(h).UseTLSConfig(Some(ServerTlsConfig {
         get_certificate: Some(m.GetCertificate()),
         alpn_protocols: vec!["http/1.1".to_string()],
         ..Default::default()
@@ -224,10 +223,8 @@ pub async fn start_https(m: &Manager, h: nh::Handler) -> std::net::SocketAddr {
     addr
 }
 
-pub fn ok_handler(body: &'static str) -> nh::Handler {
-    nh::HandlerFunc::new(move |mut w: nh::ResponseWriterHandle, _r: nh::Request| async move {
-        reply(&mut w, 200, body);
-    })
+pub fn ok_handler(body: &'static str) -> axum::Router {
+    app(move |_req| async move { reply(200, body) })
 }
 
 async fn https_get(addr: std::net::SocketAddr, host: &str) -> anyhow::Result<crate::common::Reply> {
@@ -245,8 +242,9 @@ async fn https_is_served_with_the_certificate_the_manager_selects() {
     let dir = Dir::new();
     let m = manager(&dir);
     m.AddCertificate(&dir.put("b.crt", SAN_CRT), &dir.put("b.key", SAN_KEY)).unwrap();
-    let h = nh::HandlerFunc::new(|mut w: nh::ResponseWriterHandle, r: nh::Request| async move {
-        reply(&mut w, 200, &format!("tls={}", r.TLS.is_some()));
+    let h = app(|req| async move {
+        let tls = req.extensions().get::<s3lite_http::internal::http::ConnMeta>().is_some_and(|m| m.tls.is_some());
+        reply(200, &format!("tls={tls}"))
     });
     let addr = start_https(&m, h).await;
 

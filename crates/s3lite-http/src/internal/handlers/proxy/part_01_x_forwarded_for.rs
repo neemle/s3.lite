@@ -176,35 +176,40 @@ pub struct RemoteAddr(pub String);
 #[derive(Clone, Debug, Default)]
 pub struct TlsInfo;
 
-pub fn remoteAddr(r: &crate::vendor::net_http::Request) -> String {
-    r.RemoteAddr.clone()
+/// What the source-address helpers need to know about a request: its headers, the peer address ("ip:port"), whether the
+/// connection is TLS, and the host the request was addressed to when it carries no Host header (HTTP/2's :authority).
+#[derive(Clone, Copy)]
+pub struct SourceReq<'a> {
+    pub headers: &'a http::HeaderMap,
+    pub remote: &'a str,
+    pub tls: bool,
+    pub host: &'a str,
 }
 
-pub fn hasTLS(r: &crate::vendor::net_http::Request) -> bool {
-    r.TLS.is_some()
+pub fn remoteAddr(r: &SourceReq<'_>) -> String {
+    r.remote.to_string()
 }
 
-pub fn reqHost(r: &crate::vendor::net_http::Request) -> String {
-    let h = r.Header.Get("Host");
+pub fn hasTLS(r: &SourceReq<'_>) -> bool {
+    r.tls
+}
+
+pub fn reqHost(r: &SourceReq<'_>) -> String {
+    let h = hdrGet(r, "Host");
     if h != "" {
         return h;
     }
-    r.Host.clone()
+    r.host.to_string()
 }
 
-// r.Header.Get(k)
-pub fn hdrGet(r: &crate::vendor::net_http::Request, k: &str) -> String {
-    r.Header.Get(k)
-}
-
-// r.Header.Set(k, v)
-pub fn hdrSet(r: &mut crate::vendor::net_http::Request, k: &str, v: &str) {
-    r.Header.Set(k, v);
+// r.Header.Get(k): the first value of the header
+pub fn hdrGet(r: &SourceReq<'_>, k: &str) -> String {
+    r.headers.get(k).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default()
 }
 
 // r.Header.Values(k)
-pub fn hdrValues(r: &crate::vendor::net_http::Request, k: &str) -> Vec<String> {
-    r.Header.Values(k)
+pub fn hdrValues(r: &SourceReq<'_>, k: &str) -> Vec<String> {
+    r.headers.get_all(k).iter().map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).collect()
 }
 
 // net.SplitHostPort: Some((host, port)) on success, None on error.
@@ -251,7 +256,7 @@ pub fn ipString(ip: &IpAddr) -> String {
 
 // GetSourceScheme retrieves the scheme from the X-Forwarded-Proto and RFC7239
 // Forwarded headers (in that order).
-pub fn GetSourceScheme(r: &crate::vendor::net_http::Request) -> String {
+pub fn GetSourceScheme(r: &SourceReq<'_>) -> String {
     let mut scheme = String::new();
 
     // Retrieve the scheme from X-Forwarded-Proto.
@@ -327,7 +332,7 @@ pub fn GetSourceScheme(r: &crate::vendor::net_http::Request) -> String {
 // The scheme headers are deliberately not covered: GetSourceScheme feeds the
 // Location URL rather than a policy decision, and suppressing it would hand
 // http:// URLs to every deployment terminating TLS at a proxy.
-pub fn GetSourceIPFromHeaders(r: &crate::vendor::net_http::Request) -> String {
+pub fn GetSourceIPFromHeaders(r: &SourceReq<'_>) -> String {
     ensure_init();
     let policy = *sourceIPPolicy.read();
     match policy {
@@ -345,7 +350,7 @@ pub fn GetSourceIPFromHeaders(r: &crate::vendor::net_http::Request) -> String {
 // unverifiedSourceIP reads the headers the way s3.lite always has, taking the
 // left-most X-Forwarded-For entry and falling back through X-Real-IP to RFC 7239
 // Forwarded. Every value here is a claim by whoever sent it.
-pub fn unverifiedSourceIP(r: &crate::vendor::net_http::Request) -> String {
+pub fn unverifiedSourceIP(r: &SourceReq<'_>) -> String {
     let mut addr = String::new();
 
     if *enableXFFHeader {

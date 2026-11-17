@@ -1,8 +1,7 @@
 //! The REST client (internode RPC): request construction, error mapping, offline marking, health-check recovery,
 //! and the logging hooks, against a fake `RoundTripper` and (for the transport adapters) a real in-process server.
-use crate::common::{reply, serve};
+use crate::common::{app, header_of, reply, serve};
 use anyhow::{anyhow, Result};
-use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::rest::{self, HttpRequest, HttpResponse, RequestBody, RoundTripper};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
@@ -306,9 +305,9 @@ fn rest_error_is_a_timeout_with_its_text() {
 
 #[tokio::test]
 async fn the_reqwest_adapter_round_trips_through_a_real_server() {
-    let h = nh::HandlerFunc::new(|mut w: nh::ResponseWriterHandle, r: nh::Request| async move {
-        let line = format!("{} {} {}", r.Method, r.URL.Path, r.Header.Get("Authorization"));
-        reply(&mut w, 200, &line);
+    let h = app(|req| async move {
+        let line = format!("{} {} {}", req.method(), req.uri().path(), header_of(&req, "authorization"));
+        reply(200, &line)
     });
     let (_srv, addr) = serve(h).await;
     let auth: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(|| "t".to_string());

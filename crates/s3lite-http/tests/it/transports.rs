@@ -3,7 +3,7 @@
 //! the adapters to the REST client.
 use s3lite_ctx::Ctx;
 use crate::certs_tls::{ok_handler, start_https};
-use crate::common::{reply, serve};
+use crate::common::{app, header_of, reply, serve};
 use bytes::Bytes;
 use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::http::{self as x, ConnSettings, RoundTripper, Transport};
@@ -17,26 +17,27 @@ fn get(addr: std::net::SocketAddr, path: &str) -> http::Request<Bytes> {
     http::Request::builder().method("GET").uri(format!("http://{addr}{path}")).body(Bytes::new()).unwrap()
 }
 
-fn echo() -> nh::Handler {
-    nh::HandlerFunc::new(|mut w: nh::ResponseWriterHandle, r: nh::Request| async move {
-        match r.URL.Path.as_str() {
+fn echo() -> axum::Router {
+    app(|req| async move {
+        match req.uri().path() {
             "/gzip" => {
                 let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
                 gz.write_all(b"compressed answer").unwrap();
-                if r.Header.Get("Accept-Encoding") == "gzip" {
-                    w.Header().Set("Content-Encoding", "gzip");
+                if header_of(&req, "accept-encoding") == "gzip" {
                     let packed = gz.finish().unwrap();
-                    w.WriteHeader(200);
-                    let _ = w.Write(&packed);
+                    let mut resp = reply(200, "");
+                    resp.headers_mut().insert("content-encoding", "gzip".parse().unwrap());
+                    *resp.body_mut() = axum::body::Body::from(packed);
+                    resp
                 } else {
-                    reply(&mut w, 200, "plain answer");
+                    reply(200, "plain answer")
                 }
             }
             "/slow" => {
                 tokio::time::sleep(Duration::from_secs(3)).await;
-                reply(&mut w, 200, "late");
+                reply(200, "late")
             }
-            _ => reply(&mut w, 200, &format!("ua={}", r.Header.Get("User-Agent"))),
+            _ => reply(200, &format!("ua={}", header_of(&req, "user-agent"))),
         }
     })
 }
@@ -188,11 +189,10 @@ async fn insecure_remote_targets_accept_an_untrusted_certificate_and_secure_ones
 
 #[tokio::test]
 async fn the_rest_adapter_carries_an_rpc_through_a_real_transport() {
-    let h = nh::HandlerFunc::new(|mut w: nh::ResponseWriterHandle, r: nh::Request| async move {
-        let mut body = Vec::new();
-        let mut b = r.Body.clone();
-        let _ = tokio::io::AsyncReadExt::read_to_end(&mut b, &mut body).await;
-        reply(&mut w, 200, &format!("{} {} body={}", r.Method, r.URL.Path, String::from_utf8_lossy(&body)));
+    let h = app(|req| async move {
+        let (method, path) = (req.method().clone(), req.uri().path().to_string());
+        let body = axum::body::to_bytes(req.into_body(), usize::MAX).await.unwrap_or_default();
+        reply(200, &format!("{method} {path} body={}", String::from_utf8_lossy(&body)))
     });
     let (_srv, addr) = serve(h).await;
     let tr: Arc<dyn RoundTripper> = Arc::new(settings().getDefaultTransport(0));

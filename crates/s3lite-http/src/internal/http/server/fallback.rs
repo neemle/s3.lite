@@ -1,0 +1,131 @@
+//! The fallback: the service that answers every request no surface and no front service claimed.
+//!
+//! It is a plain tower service (an `axum::Router` is one). The server owns what net/http did around a handler: the
+//! `417` for an `Expect` header without `100-continue`, the `Connection: close` for a `100-continue` request whose
+//! body nobody read, the `503` of a draining server, the in-flight counter and the recovery from a panic of the service
+//! (logged, answered `500`; the server keeps serving).
+use super::surface::{Admitted, admit, enter_gate, guarded, shutdown_reply};
+use super::*;
+use axum::body::Body;
+use futures::FutureExt;
+use http_body_util::BodyExt;
+use std::convert::Infallible;
+use tower::ServiceExt;
+
+/// The boxed fallback service.
+pub type Fallback = tower::util::BoxCloneSyncService<hyper::Request<Body>, hyper::Response<Body>, Infallible>;
+
+/// Boxes a tower service as the fallback.
+pub fn boxFallback<S>(service: S) -> Fallback
+where
+    S: tower::Service<hyper::Request<Body>, Response = hyper::Response<Body>, Error = Infallible> + Clone + Send + Sync + 'static,
+    S::Future: Send + 'static,
+{
+    tower::util::BoxCloneSyncService::new(service)
+}
+
+/// The fallback that answers `404 page not found` to every request (the reply of Go's `http.NotFoundHandler`).
+pub fn NotFoundFallback() -> axum::Router {
+    axum::Router::new().fallback(|| async { text_reply(hyper::StatusCode::NOT_FOUND, "404 page not found") })
+}
+
+/// A plain-text error reply the way Go's `http.Error` writes it.
+fn text_reply(status: hyper::StatusCode, msg: &str) -> hyper::Response<Body> {
+    hyper::Response::builder()
+        .status(status)
+        .header(hyper::header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .header("x-content-type-options", "nosniff")
+        .body(Body::from(format!("{msg}\n")))
+        .expect("static response")
+}
+
+/// What the server needs from the connection to run the fallback for one request.
+pub(super) struct FallbackCall {
+    pub ci: Arc<connInfo>,
+    pub service: Fallback,
+    pub guard: reqGuard,
+    pub gate: Option<SurfaceGate>,
+}
+
+/// What a request says about `Expect` (HTTP/1 only: HTTP/2 has no `100-continue` hand-shake of its own here).
+struct Expectation {
+    /// An `Expect` header without the `100-continue` token: refused with 417 before any service runs.
+    unsupported: bool,
+    /// An `Expect: 100-continue` request on HTTP/1.
+    continue100: bool,
+}
+
+fn expectation(req: &hyper::Request<hyper::body::Incoming>) -> Expectation {
+    let h1 = req.version() != hyper::Version::HTTP_2;
+    let expect = req.headers().get(hyper::header::EXPECT).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned()).unwrap_or_default();
+    let has_token = expect.split(',').any(|t| t.trim().eq_ignore_ascii_case("100-continue"));
+    Expectation { unsupported: h1 && !expect.is_empty() && !has_token, continue100: h1 && has_token }
+}
+
+/// Does the request say it has a body (a Content-Length other than 0, or a Transfer-Encoding)?
+fn declares_body(h: &hyper::HeaderMap) -> bool {
+    let length = h.get(hyper::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok());
+    match length {
+        Some(n) => n != 0,
+        None => h.contains_key(hyper::header::TRANSFER_ENCODING),
+    }
+}
+
+fn expectation_failed(guard: reqGuard) -> hyper::Response<guardedBody> {
+    let inner: respBody = http_body_util::Empty::<bytes::Bytes>::new().map_err(|never| match never {}).boxed_unsync();
+    hyper::Response::builder()
+        .status(hyper::StatusCode::EXPECTATION_FAILED)
+        .header(hyper::header::CONNECTION, "close")
+        .header(hyper::header::CONTENT_LENGTH, "0")
+        .body(guardedBody { inner, _guard: guard, _end: None })
+        .expect("static response")
+}
+
+// panicMessage - the text of a panic payload (`panic!("..")` carries a &str or a String).
+fn panicMessage(rec: &(dyn std::any::Any + Send)) -> String {
+    match (rec.downcast_ref::<&str>(), rec.downcast_ref::<String>()) {
+        (Some(s), _) => s.to_string(),
+        (_, Some(s)) => s.clone(),
+        _ => "panic with a non-string payload".to_string(),
+    }
+}
+
+/// What net/http does when a handler panics: the panic is logged and only this request ends, with a bare 500.
+fn recovered(meta: &ConnMeta, site: &str, rec: &(dyn std::any::Any + Send)) -> hyper::Response<Body> {
+    meta.log(&format!("http: panic serving {site}: {}", panicMessage(rec)));
+    text_reply(hyper::StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
+}
+
+/// Runs the service for one request; a panic of the call becomes a 500 reply.
+async fn call_service(service: Fallback, request: hyper::Request<Body>) -> hyper::Response<Body> {
+    let site = format!("{} {} {}", request.extensions().get::<ConnMeta>().map(|m| m.remote.as_str()).unwrap_or_default(), request.method(), request.uri());
+    let meta = request.extensions().get::<ConnMeta>().cloned().unwrap_or_else(ConnMeta::detached);
+    match std::panic::AssertUnwindSafe(service.oneshot(request)).catch_unwind().await {
+        Ok(Ok(resp)) => resp,
+        Ok(Err(never)) => match never {},
+        Err(rec) => recovered(&meta, &site, rec.as_ref()),
+    }
+}
+
+/// Serves one request with the fallback service.
+pub(super) async fn serve_fallback(call: FallbackCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
+    let FallbackCall { ci, service, guard, gate } = call;
+    let expect = expectation(&req);
+    if expect.unsupported {
+        return expectation_failed(guard);
+    }
+    if !enter_gate(&gate) {
+        return shutdown_reply(guard);
+    }
+    let has_body = declares_body(req.headers());
+    let Admitted { request, end, polled } = admit(&ci, gate, req, expect.continue100);
+    let mut resp = call_service(service, request).await;
+    // net/http: an "Expect: 100-continue" request whose body was never read (no 100 Continue was sent, so the client may
+    // or may not send the body) is answered with "Connection: close"; otherwise the body bytes the client sends anyway
+    // would be parsed as the next request on the connection.
+    let switched = resp.status() == hyper::StatusCode::SWITCHING_PROTOCOLS;
+    if expect.continue100 && !switched && has_body && !polled.load(std::sync::atomic::Ordering::SeqCst) {
+        resp.headers_mut().insert(hyper::header::CONNECTION, hyper::header::HeaderValue::from_static("close"));
+    }
+    guarded(resp, guard, end)
+}

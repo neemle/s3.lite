@@ -1,16 +1,16 @@
 //! Shared helpers: an in-process server on an ephemeral port and a minimal raw HTTP/1.1 client.
 use s3lite_ctx::Ctx;
-use s3lite_gostd::vendor::net_http as nh;
+use axum::body::Body;
 use s3lite_http::internal::http as xhttp;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// Starts `h` behind `xhttp::Server` on 127.0.0.1 with an ephemeral port and returns the server and its address.
-pub async fn serve(h: nh::Handler) -> (Arc<xhttp::Server>, SocketAddr) {
+/// Starts `app` as the fallback of `xhttp::Server` on 127.0.0.1 with an ephemeral port and returns the server and its address.
+pub async fn serve(app: axum::Router) -> (Arc<xhttp::Server>, SocketAddr) {
     let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
-    srv.UseHandler(h);
+    srv.UseFallback(app);
     let srv = Arc::new(srv);
     let run = srv.Init(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
     tokio::spawn(async move {
@@ -103,8 +103,26 @@ pub async fn read_reply(s: &mut tokio::net::TcpStream) -> Reply {
     }
 }
 
-/// A writer helper for handlers: status line, then the body.
-pub fn reply(w: &mut dyn nh::ResponseWriter, code: i32, body: &str) {
-    w.WriteHeader(code);
-    let _ = w.Write(body.as_bytes());
+/// A reply with a status and a body.
+pub fn reply(code: u16, body: &str) -> axum::response::Response {
+    axum::response::Response::builder().status(code).body(Body::from(body.to_string())).unwrap()
+}
+
+/// The fallback of a test server: every request goes to `f`.
+pub fn app<F, Fut>(f: F) -> axum::Router
+where
+    F: Fn(axum::extract::Request) -> Fut + Clone + Send + Sync + 'static,
+    Fut: std::future::Future<Output = axum::response::Response> + Send + 'static,
+{
+    axum::Router::new().fallback(f)
+}
+
+/// The peer address the server recorded for a request.
+pub fn peer_of(req: &axum::extract::Request) -> String {
+    req.extensions().get::<xhttp::ConnMeta>().map(|m| m.remote.clone()).unwrap_or_default()
+}
+
+/// A header of a request ("" when absent).
+pub fn header_of(req: &axum::extract::Request, name: &str) -> String {
+    req.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string()
 }

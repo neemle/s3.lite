@@ -94,16 +94,16 @@ fn server_defaults() {
 
 #[test]
 fn neutral_request_headers_are_copied_to_the_upstream_names() {
-    use s3lite_gostd::vendor::net_textproto::MIMEHeader;
-    let mut h = MIMEHeader::new();
-    h.Set("x-s3lite-force-create", "true");
-    h.Set("x-minio-force-delete", "false");
-    h.Set("x-s3lite-force-delete", "true");
+    let mut h = http::HeaderMap::new();
+    h.insert("x-s3lite-force-create", "true".parse().unwrap());
+    h.insert("x-minio-force-delete", "false".parse().unwrap());
+    h.insert("x-s3lite-force-delete", "true".parse().unwrap());
     x::alias_request_headers(&mut h);
-    assert_eq!(h.Get(x::SrvForceCreate), "true");
-    assert_eq!(h.Get(x::SrvForceDelete), "true", "the neutral spelling wins when both are sent");
-    assert_eq!(h.Get("x-s3lite-force-create"), "true", "the neutral header stays: a signed request lists it");
-    assert!(!h.Has("x-s3lite-extract"), "an absent header stays absent");
+    let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    assert_eq!(get(x::SrvForceCreate), "true");
+    assert_eq!(get(x::SrvForceDelete), "true", "the neutral spelling wins when both are sent");
+    assert_eq!(get("x-s3lite-force-create"), "true", "the neutral header stays: a signed request lists it");
+    assert!(!h.contains_key("x-s3lite-extract"), "an absent header stays absent");
     for (neutral, upstream) in x::NEUTRAL_REQUEST_HEADERS {
         assert!(neutral.starts_with("x-s3lite-") && upstream.starts_with("x-minio-"), "{neutral} -> {upstream}");
     }

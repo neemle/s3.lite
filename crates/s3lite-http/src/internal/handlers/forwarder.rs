@@ -217,75 +217,50 @@ pub fn ipv6fix(clientIP: &str) -> String {
     clientIP.split('%').next().unwrap_or("").to_string()
 }
 
-// netHTTPView builds the vendor net_http::Request view (headers, host, peer address, TLS) of an
-// http::Request so that the shared proxy helpers (which work on net_http::Request) can be used.
-fn netHTTPView(req: &http::Request<Bytes>) -> crate::vendor::net_http::Request {
-    let mut r = crate::vendor::net_http::Request::default();
-    for (k, v) in req.headers().iter() {
-        if let Ok(v) = v.to_str() {
-            r.Header.Add(k.as_str(), v);
-        }
+// peerOf - the peer address, the TLS flag and the host of an http::Request, as the extensions the server layer sets
+// (RemoteAddr, TlsInfo) and the request target carry them.
+fn peerOf(req: &http::Request<Bytes>) -> (String, bool, String) {
+    let remote = req.extensions().get::<RemoteAddr>().map(|ra| ra.0.clone()).unwrap_or_default();
+    let host = req.uri().authority().map(std::string::ToString::to_string).unwrap_or_default();
+    (remote, req.extensions().get::<TlsInfo>().is_some(), host)
+}
+
+fn viewOf<'a>(req: &'a http::Request<Bytes>, peer: &'a (String, bool, String)) -> SourceReq<'a> {
+    SourceReq { headers: req.headers(), remote: &peer.0, tls: peer.1, host: &peer.2 }
+}
+
+// setIfEmpty sets a forwarding header the request does not carry yet (or carries empty).
+fn setIfEmpty(h: &mut http::HeaderMap, k: &'static str, v: &str) {
+    if h.get(k).is_none_or(|old| old.is_empty())
+        && let Ok(v) = http::HeaderValue::from_str(v)
+    {
+        h.insert(k, v);
     }
-    r.Method = req.method().to_string();
-    r.Host = req.uri().authority().map(std::string::ToString::to_string).unwrap_or_default();
-    if let Some(ra) = req.extensions().get::<RemoteAddr>() {
-        r.RemoteAddr = ra.0.clone();
-    }
-    if req.extensions().get::<TlsInfo>().is_some() {
-        r.TLS = Some(Default::default());
-    }
-    r
 }
 
 impl headerRewriter {
     pub fn Rewrite(&self, req: &mut http::Request<Bytes>) {
-        let mut r = netHTTPView(req);
-
+        let peer = peerOf(req);
         // Forwarding this request attaches the node's own identity to it, so anything
         // the peer was not entitled to claim has to go first. X-Forwarded-For needs no
         // such handling: the reverse proxy appends the peer we actually saw, and the
         // receiving node reaches that entry before any the client injected to its
         // left. X-Real-IP and RFC 7239 Forwarded carry no chain, so a client's copy
         // would otherwise arrive at the next node vouched for by this one.
-        if !TrustsForwardedHeaders(&r) {
-            r.Header.Del(xRealIP);
-            r.Header.Del(forwarded);
+        if !TrustsForwardedHeaders(&viewOf(req, &peer)) {
+            req.headers_mut().remove(xRealIP);
+            req.headers_mut().remove(forwarded);
         }
 
-        if let Some((clientIP, _)) = net_SplitHostPort(&remoteAddr(&r)) {
-            let clientIP = ipv6fix(&clientIP);
-            if hdrGet(&r, xRealIP) == "" {
-                hdrSet(&mut r, xRealIP, &clientIP);
-            }
+        if let Some((clientIP, _)) = net_SplitHostPort(&peer.0) {
+            setIfEmpty(req.headers_mut(), xRealIP, &ipv6fix(&clientIP));
         }
-
-        let xfProto = hdrGet(&r, xForwardedProto);
-        if xfProto == "" {
-            if hasTLS(&r) {
-                hdrSet(&mut r, xForwardedProto, "https");
-            } else {
-                hdrSet(&mut r, xForwardedProto, "http");
-            }
-        }
-
-        if hdrGet(&r, xForwardedPort) == "" {
-            let p = forwardedPortOf(&r);
-            hdrSet(&mut r, xForwardedPort, &p);
-        }
-
-        let reqHost = reqHost(&r);
-        if hdrGet(&r, xForwardedHost) == "" && reqHost != "" {
-            hdrSet(&mut r, xForwardedHost, &reqHost);
-        }
-
-        // Copy the headers this function manages back to the outgoing request.
-        for k in [xRealIP, forwarded, xForwardedProto, xForwardedPort, xForwardedHost] {
-            req.headers_mut().remove(k);
-            for v in r.Header.Values(k) {
-                if let Ok(hv) = http::HeaderValue::from_str(&v) {
-                    req.headers_mut().append(k, hv);
-                }
-            }
+        setIfEmpty(req.headers_mut(), xForwardedProto, if peer.1 { "https" } else { "http" });
+        let port = forwardedPortOf(&viewOf(req, &peer));
+        setIfEmpty(req.headers_mut(), xForwardedPort, &port);
+        let host = reqHost(&viewOf(req, &peer));
+        if host != "" {
+            setIfEmpty(req.headers_mut(), xForwardedHost, &host);
         }
     }
 }
@@ -293,11 +268,11 @@ impl headerRewriter {
 pub fn forwardedPort(req: Option<&http::Request<Bytes>>) -> String {
     match req {
         None => String::new(),
-        Some(r) => forwardedPortOf(&netHTTPView(r)),
+        Some(r) => forwardedPortOf(&viewOf(r, &peerOf(r))),
     }
 }
 
-fn forwardedPortOf(req: &crate::vendor::net_http::Request) -> String {
+fn forwardedPortOf(req: &SourceReq<'_>) -> String {
     if let Some((_, port)) = net_SplitHostPort(&reqHost(req))
         && port != "" {
             return port;

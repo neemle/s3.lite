@@ -157,7 +157,7 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
                         Time: reqEndTime,
                         Headers: crate::internal::logger::header_map(&respHeaders),
                         StatusCode: respStats.StatusCode() as i32,
-                        Body: respStats.Body(&respHeaders),
+                        Body: respStats.Body(&respHeaders.to_header_map()),
                     },
                     CallStats: admin_types::TraceCallStats {
                         Latency: (reqEndTime - respStats.StartTime).to_std().unwrap_or_default(),

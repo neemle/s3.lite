@@ -1,8 +1,8 @@
-//! A hyper-level front service: a request it claims is answered before the net/http shim (`serve_one`) sees it.
+//! A hyper-level front service: a request it claims is answered before the fallback service (`serve_one`) sees it.
 //! W11 spike: the S3 surface served by the `s3s` crate sits here while the rest of the routes stay on the old handler.
 use futures::future::BoxFuture;
 
-/// The response body of a front service (what the shim body type is made of).
+/// The response body of a front service.
 pub type FrontBody = http_body_util::combinators::UnsyncBoxBody<bytes::Bytes, std::io::Error>;
 
 /// A service that takes over a subset of the requests of one listener.

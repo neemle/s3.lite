@@ -42,7 +42,7 @@ use super::*;
 // checked against the allow-list should win; it also keeps the header precedence
 // identical to the default mode. Deployments whose proxy authors only X-Real-IP
 // must strip X-Forwarded-For at the edge.
-pub fn forwardedSourceIP(r: &crate::vendor::net_http::Request) -> String {
+pub fn forwardedSourceIP(r: &SourceReq<'_>) -> String {
     if *enableXFFHeader {
         let addr = untrustedHop(&hdrValues(r, xForwardedFor), canonicalSourceIP);
         if addr != "" {
@@ -170,7 +170,7 @@ pub fn isTrustedHop(addr: &str) -> bool {
 // reach the S3 layer over 127.0.0.1 and declare their session's client with
 // X-Forwarded-For (see cmd/sftp-server-driver.go), so excluding loopback would
 // attribute every FTP and SFTP request to the server itself.
-pub fn peerMayForward(r: &crate::vendor::net_http::Request) -> bool {
+pub fn peerMayForward(r: &SourceReq<'_>) -> bool {
     let peer = canonicalSourceIP(&remoteAddr(r));
     if peer == "" {
         return false;
@@ -185,7 +185,7 @@ pub fn peerMayForward(r: &crate::vendor::net_http::Request) -> bool {
 // TrustsForwardedHeaders reports whether the source-address headers already
 // present on a request may be believed. The node-to-node forwarder uses this to
 // decide whether to relay what it received or overwrite it.
-pub fn TrustsForwardedHeaders(r: &crate::vendor::net_http::Request) -> bool {
+pub fn TrustsForwardedHeaders(r: &SourceReq<'_>) -> bool {
     ensure_init();
     let policy = *sourceIPPolicy.read();
     match policy {
@@ -198,7 +198,7 @@ pub fn TrustsForwardedHeaders(r: &crate::vendor::net_http::Request) -> bool {
 // GetSourceIPRaw retrieves the IP from the request headers
 // and falls back to r.RemoteAddr when necessary.
 // however returns without bracketing.
-pub fn GetSourceIPRaw(r: &crate::vendor::net_http::Request) -> String {
+pub fn GetSourceIPRaw(r: &SourceReq<'_>) -> String {
     let mut addr = GetSourceIPFromHeaders(r);
     if addr == "" {
         addr = remoteAddr(r);
@@ -214,7 +214,7 @@ pub fn GetSourceIPRaw(r: &crate::vendor::net_http::Request) -> String {
 
 // GetSourceIP retrieves the IP from the request headers
 // and falls back to r.RemoteAddr when necessary.
-pub fn GetSourceIP(r: &crate::vendor::net_http::Request) -> String {
+pub fn GetSourceIP(r: &SourceReq<'_>) -> String {
     let addr = GetSourceIPRaw(r);
     if addr.contains(':') {
         return format!("[{}]", addr);

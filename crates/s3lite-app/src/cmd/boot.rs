@@ -14,6 +14,7 @@ use s3lite_api::internal::color;
 use s3lite_api::internal::config;
 use s3lite_api::internal::config::api;
 use s3lite_api::internal::http as xhttp;
+use s3lite_api::internal::http::ServerLegacyExt as _;
 use s3lite_api::internal::logger;
 use s3lite_api::pkg::certs;
 use s3lite_api::pkg::env;
@@ -302,7 +303,7 @@ async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) 
         app.infra.grid_start.cancel(); // close(globalGridStart)
         app.infra.lock_grid_start.cancel(); // close(globalLockGridStart)
 
-        let httpServer = Arc::new(new_http_server(app, handler, surfaces, getCert, true));
+        let httpServer = Arc::new(new_http_server(app, Some(handler), surfaces, getCert, true));
         tokio::spawn(serve_http(app, httpServer.clone()));
         setHTTPServer(app, Some(httpServer));
         if let Some(adminServer) = adminServer {
@@ -313,20 +314,23 @@ async fn configure_server(app: App, getCert: Option<certs::GetCertificateFunc>) 
 
 /// The listener of the management APIs (admin, KMS) when they have an address of their own: no S3 on it.
 fn new_admin_server(app: App, addr: String, surfaces: Vec<xhttp::Surface>, getCert: Option<certs::GetCertificateFunc>) -> xhttp::Server {
-    let mut server = new_http_server(app, s3lite_api::vendor::net_http::NotFoundHandler(), surfaces, getCert, false);
+    let mut server = new_http_server(app, None, surfaces, getCert, false);
     server.Addrs = vec![addr];
     server
 }
 
 /// The HTTP/1 listener preserves absolute header deadlines and renews the body read/write idle limits, so transfers may
 /// outlast IdleTimeout.
-fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, surfaces: Vec<xhttp::Surface>, getCert: Option<certs::GetCertificateFunc>, s3: bool) -> xhttp::Server {
+fn new_http_server(app: App, handler: Option<xhttp::LegacyHandler>, surfaces: Vec<xhttp::Surface>, getCert: Option<certs::GetCertificateFunc>, s3: bool) -> xhttp::Server {
     let mut httpServer = xhttp::NewServer(getServerListenAddrs(app));
     let idleTimeout = app.rt.server_ctxt.read().IdleTimeout;
     let readHeaderTimeout = app.rt.server_ctxt.read().ReadHeaderTimeout;
+    match handler {
+        Some(h) => httpServer.UseHandler(setCriticalErrorHandler(corsHandler(app, h))),
+        None => httpServer.UseFallback(xhttp::NotFoundFallback()),
+    };
     httpServer
         .UseSurfaces(surfaces)
-        .UseHandler(setCriticalErrorHandler(corsHandler(app, handler)))
         .UseTLSConfig(newTLSConfig(getCert))
         .UseIdleTimeout(idleTimeout)
         .UseReadTimeout(idleTimeout)

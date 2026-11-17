@@ -13,15 +13,17 @@
 //!
 //! ## `internal::http`
 //! * Server: [`NewServer`](internal::http::NewServer)`(addrs)` builds a [`Server`](internal::http::Server) that
-//!   listens on several addresses; configure with `UseHandler`, `UseTLSConfig`, `UseIdleTimeout`, `UseReadTimeout`,
+//!   listens on several addresses; configure with `UseFallback` (a tower service, e.g. an `axum::Router`, that answers
+//!   what no surface and no front service claims), `UseSurfaces`, `UseTLSConfig`, `UseIdleTimeout`, `UseReadTimeout`,
 //!   `UseReadHeaderTimeout`, `UseWriteTimeout`, `UseBaseContext`, `UseCustomLogger`, `UseTCPOptions`. `Init(ctx,
 //!   listen_err_callback)` binds the addresses (a bad address is reported through the callback, `Init` fails only
 //!   when none could be bound) and returns the `serve` future; `GetRequestCount()` is the number of requests in
 //!   flight; `Shutdown()` closes the listening sockets (new connections are refused) and makes every later request on
 //!   existing connections answer `503` with `Connection: close` and `Retry-After: 60`; a second `Shutdown`, or one
-//!   before `Init`, returns "http: Server closed". HTTP/1 and (over TLS with ALPN) HTTP/2 are served; a handler that
-//!   panics is answered with 500 (or the connection is cut when the reply already started) and the server keeps
-//!   serving. `ConnState` callbacks see `New -> Active -> Idle -> Closed`. `SetSrvVersion` / `SetDeploymentID` fill
+//!   before `Init`, returns "http: Server closed". HTTP/1 and (over TLS with ALPN) HTTP/2 are served; a fallback
+//!   service that panics is answered with 500 (or the connection is cut when the reply already started) and the
+//!   server keeps serving. A request that switches protocols takes its connection over through
+//!   `ConnMeta::take_upgrade` (`UpgradedConn`). `ConnState` callbacks see `New -> Active -> Idle -> Closed`. `SetSrvVersion` / `SetDeploymentID` fill
 //!   the process-wide `GlobalSrvVersion` / `GlobalDeploymentID` that the root reads for response headers and logs.
 //! * Listeners and dialing: `newHTTPListener`, `httpListener` (`AcceptConn`, `Close`, `Addr`, `Addrs`), `TCPOptions`
 //!   (user timeout, buffer sizes, no-delay, VRF interface, idle timeout), `IdleConn` (strict idle limit while waiting
@@ -34,8 +36,9 @@
 //!   `rest::NewClient`) and `netHttpAdapter` / `IntoNetRoundTripper` (for `vendor::net_http`). `NewClientConfig`,
 //!   `RootsClientConfig` and `serverTls` map `crypto/tls` configurations onto rustls; `goErrType` and
 //!   `goTlsConnectError` give TLS failures the text of Go's `crypto/tls`.
-//! * Observation: `RequestRecorder` / `ResponseRecorder` (sizes, status, time to first byte, optional bodies) and
-//!   their shared halves `RequestStats` / `ResponseStats`.
+//! * Observation: `RequestRecorder` (sizes, optional body) and `ResponseStats` (status, sizes, time to first byte,
+//!   optional body; a response writer reports into it through `note_header` / `note_write`), shared with the trace
+//!   context.
 //! * Names: the S3 and internode header / parameter constants (`ContentMD5`, `AmzRequestID`, `SrvDeploymentID`, ...).
 //!   `ContentMD5` stays here on purpose: `s3lite-hash` and the S3 handlers read it from this module.
 //!
@@ -53,7 +56,8 @@
 //! Source-address trust and reverse proxying: `ConfigureSourceIPTrust()` reads `S3LITE_API_TRUSTED_PROXIES` (unset:
 //! forwarded headers from any peer are believed; `none`/`off`: from nobody; a list of addresses and CIDR blocks: only
 //! from listed peers and loopback, read right to left; a malformed list fails closed with an error). `GetSourceIP`,
-//! `GetSourceIPRaw`, `GetSourceIPFromHeaders`, `GetSourceScheme`, `TrustsForwardedHeaders`; `Forwarder`
+//! `GetSourceIPRaw`, `GetSourceIPFromHeaders`, `GetSourceScheme`, `TrustsForwardedHeaders` (all take a `SourceReq`:
+//! the headers, the peer address, the TLS flag and the host); `Forwarder`
 //! (`NewForwarder`, `ServeHTTP`) relays a request upstream with the `X-Real-IP` / `X-Forwarded-*` headers rewritten
 //! under the same policy. Call `ConfigureSourceIPTrust` after the environment files are loaded and never while serving.
 //!

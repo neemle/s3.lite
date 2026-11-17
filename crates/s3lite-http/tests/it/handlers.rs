@@ -1,8 +1,7 @@
 //! `handlers`: the source-address trust policy (`S3LITE_API_TRUSTED_PROXIES`), the X-Forwarded-* / Forwarded
 //! parsing, and the reverse-proxy `Forwarder` against an in-process upstream.
-use crate::common::{reply, serve};
+use crate::common::{app, header_of, reply, serve};
 use bytes::Bytes;
-use s3lite_gostd::vendor::net_http as nh;
 use s3lite_http::internal::handlers as h;
 use s3lite_kernel::pkg::env;
 use std::sync::Arc;
@@ -37,13 +36,42 @@ impl Drop for Policy {
     }
 }
 
-fn request(remote: &str, headers: &[(&str, &str)]) -> nh::Request {
-    let mut r = nh::Request::default();
-    r.RemoteAddr = remote.to_string();
-    for (k, v) in headers {
-        r.Header.Add(k, v);
+/// The facts of a request the source-address helpers read.
+struct Req {
+    headers: http::HeaderMap,
+    remote: String,
+}
+
+impl Req {
+    fn view(&self) -> h::SourceReq<'_> {
+        h::SourceReq { headers: &self.headers, remote: &self.remote, tls: false, host: "" }
     }
-    r
+}
+
+fn request(remote: &str, headers: &[(&str, &str)]) -> Req {
+    let mut map = http::HeaderMap::new();
+    for (k, v) in headers {
+        map.append(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), http::HeaderValue::from_str(v).unwrap());
+    }
+    Req { headers: map, remote: remote.to_string() }
+}
+
+/// The helpers under test, on a `Req`.
+mod src {
+    use super::{h, Req};
+
+    pub fn GetSourceIP(r: &Req) -> String {
+        h::GetSourceIP(&r.view())
+    }
+    pub fn GetSourceIPRaw(r: &Req) -> String {
+        h::GetSourceIPRaw(&r.view())
+    }
+    pub fn GetSourceScheme(r: &Req) -> String {
+        h::GetSourceScheme(&r.view())
+    }
+    pub fn TrustsForwardedHeaders(r: &Req) -> bool {
+        h::TrustsForwardedHeaders(&r.view())
+    }
 }
 
 #[test]
@@ -87,8 +115,8 @@ fn configure_installs_the_policy_from_the_environment() {
     let (_p, verdict) = Policy::set("none");
     verdict.unwrap();
     let r = request("203.0.113.9:5555", &[("X-Forwarded-For", "1.2.3.4")]);
-    assert!(!h::TrustsForwardedHeaders(&r));
-    assert_eq!(h::GetSourceIP(&r), "203.0.113.9", "no header is believed");
+    assert!(!src::TrustsForwardedHeaders(&r));
+    assert_eq!(src::GetSourceIP(&r), "203.0.113.9", "no header is believed");
 }
 
 #[test]
@@ -96,7 +124,7 @@ fn configure_reports_a_bad_list_and_leaves_the_server_closed() {
     let (_p, verdict) = Policy::set("bogus");
     assert!(verdict.is_err());
     let r = request("203.0.113.9:5555", &[("X-Forwarded-For", "1.2.3.4")]);
-    assert_eq!(h::GetSourceIP(&r), "203.0.113.9");
+    assert_eq!(src::GetSourceIP(&r), "203.0.113.9");
 }
 
 #[test]
@@ -104,8 +132,8 @@ fn default_policy_takes_the_leftmost_forwarded_for_entry() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let r = request("10.0.0.2:1000", &[("X-Forwarded-For", "198.51.100.1, 10.0.0.9")]);
-    assert_eq!(h::GetSourceIP(&r), "198.51.100.1");
-    assert!(h::TrustsForwardedHeaders(&r));
+    assert_eq!(src::GetSourceIP(&r), "198.51.100.1");
+    assert!(src::TrustsForwardedHeaders(&r));
 }
 
 #[test]
@@ -113,13 +141,13 @@ fn default_policy_falls_back_to_real_ip_then_rfc7239_then_the_peer() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let real = request("10.0.0.2:1", &[("X-Real-IP", "198.51.100.7")]);
-    assert_eq!(h::GetSourceIP(&real), "198.51.100.7");
+    assert_eq!(src::GetSourceIP(&real), "198.51.100.7");
     let fwd = request("10.0.0.2:1", &[("Forwarded", "for=198.51.100.8;proto=https, for=10.0.0.1")]);
-    assert_eq!(h::GetSourceIP(&fwd), "198.51.100.8");
+    assert_eq!(src::GetSourceIP(&fwd), "198.51.100.8");
     let quoted = request("10.0.0.2:1", &[("Forwarded", "for=\"2001:db8::5\"")]);
-    assert_eq!(h::GetSourceIP(&quoted), "[2001:db8::5]", "IPv6 comes back in brackets, quotes stripped");
+    assert_eq!(src::GetSourceIP(&quoted), "[2001:db8::5]", "IPv6 comes back in brackets, quotes stripped");
     let none = request("10.0.0.2:1", &[]);
-    assert_eq!(h::GetSourceIP(&none), "10.0.0.2");
+    assert_eq!(src::GetSourceIP(&none), "10.0.0.2");
 }
 
 #[test]
@@ -127,15 +155,15 @@ fn ipv6_peers_are_bracketed_and_raw_form_is_not() {
     let (_p, v) = Policy::set("");
     v.unwrap();
     let r = request("[2001:db8::1]:9000", &[]);
-    assert_eq!(h::GetSourceIP(&r), "[2001:db8::1]");
-    assert_eq!(h::GetSourceIPRaw(&r), "2001:db8::1");
+    assert_eq!(src::GetSourceIP(&r), "[2001:db8::1]");
+    assert_eq!(src::GetSourceIPRaw(&r), "2001:db8::1");
 }
 
 #[test]
 fn a_peer_without_a_port_is_returned_as_is() {
     let (_p, v) = Policy::set("");
     v.unwrap();
-    assert_eq!(h::GetSourceIPRaw(&request("10.1.1.1", &[])), "10.1.1.1");
+    assert_eq!(src::GetSourceIPRaw(&request("10.1.1.1", &[])), "10.1.1.1");
 }
 
 #[test]
@@ -143,8 +171,8 @@ fn listed_policy_ignores_headers_from_unlisted_peers() {
     let (_p, v) = Policy::set("10.0.0.0/8");
     v.unwrap();
     let r = request("192.0.2.50:4000", &[("X-Forwarded-For", "6.6.6.6"), ("X-Real-IP", "7.7.7.7")]);
-    assert!(!h::TrustsForwardedHeaders(&r));
-    assert_eq!(h::GetSourceIP(&r), "192.0.2.50");
+    assert!(!src::TrustsForwardedHeaders(&r));
+    assert_eq!(src::GetSourceIP(&r), "192.0.2.50");
 }
 
 #[test]
@@ -153,8 +181,8 @@ fn listed_policy_reads_the_chain_right_to_left_and_skips_trusted_hops() {
     v.unwrap();
     // the client claims 6.6.6.6 at the left, the real client 198.51.100.4 was appended by the proxy at 10.0.0.1
     let r = request("10.0.0.2:4000", &[("X-Forwarded-For", "6.6.6.6, 198.51.100.4, 10.0.0.1")]);
-    assert!(h::TrustsForwardedHeaders(&r));
-    assert_eq!(h::GetSourceIP(&r), "198.51.100.4", "a forged left-most entry must not win");
+    assert!(src::TrustsForwardedHeaders(&r));
+    assert_eq!(src::GetSourceIP(&r), "198.51.100.4", "a forged left-most entry must not win");
 }
 
 #[test]
@@ -162,7 +190,7 @@ fn listed_policy_trusts_loopback_peers() {
     let (_p, v) = Policy::set("10.0.0.0/8");
     v.unwrap();
     let r = request("127.0.0.1:4000", &[("X-Real-IP", "198.51.100.9")]);
-    assert_eq!(h::GetSourceIP(&r), "198.51.100.9");
+    assert_eq!(src::GetSourceIP(&r), "198.51.100.9");
 }
 
 #[test]
@@ -170,9 +198,9 @@ fn listed_policy_uses_the_last_real_ip_value_and_rfc7239_hops() {
     let (_p, v) = Policy::set("10.0.0.0/8");
     v.unwrap();
     let real = request("10.0.0.2:1", &[("X-Real-IP", "1.1.1.1"), ("X-Real-IP", "198.51.100.10")]);
-    assert_eq!(h::GetSourceIP(&real), "198.51.100.10");
+    assert_eq!(src::GetSourceIP(&real), "198.51.100.10");
     let fwd = request("10.0.0.2:1", &[("Forwarded", "for=6.6.6.6, for=198.51.100.11, for=10.0.0.3")]);
-    assert_eq!(h::GetSourceIP(&fwd), "198.51.100.11");
+    assert_eq!(src::GetSourceIP(&fwd), "198.51.100.11");
 }
 
 #[test]
@@ -181,7 +209,7 @@ fn listed_policy_gives_up_after_the_hop_budget() {
     v.unwrap();
     let chain = format!("9.9.9.9{}", ", 10.0.0.1".repeat(150));
     let r = request("10.0.0.2:1", &[("X-Forwarded-For", &chain)]);
-    assert_eq!(h::GetSourceIP(&r), "10.0.0.2", "an unreadable chain falls back to the peer, never to the claim");
+    assert_eq!(src::GetSourceIP(&r), "10.0.0.2", "an unreadable chain falls back to the peer, never to the claim");
 }
 
 #[test]
@@ -208,26 +236,26 @@ fn split_host_port_follows_net_split_host_port() {
 
 #[test]
 fn the_scheme_comes_from_the_forwarding_headers_in_order() {
-    assert_eq!(h::GetSourceScheme(&request("a:1", &[("X-Forwarded-Proto", "HTTPS")])), "https");
-    assert_eq!(h::GetSourceScheme(&request("a:1", &[("X-Forwarded-Scheme", "Http")])), "http");
-    assert_eq!(h::GetSourceScheme(&request("a:1", &[("Forwarded", "for=1.2.3.4;proto=https")])), "https");
-    assert_eq!(h::GetSourceScheme(&request("a:1", &[("Forwarded", "for=1.2.3.4")])), "");
-    assert_eq!(h::GetSourceScheme(&request("a:1", &[])), "");
+    assert_eq!(src::GetSourceScheme(&request("a:1", &[("X-Forwarded-Proto", "HTTPS")])), "https");
+    assert_eq!(src::GetSourceScheme(&request("a:1", &[("X-Forwarded-Scheme", "Http")])), "http");
+    assert_eq!(src::GetSourceScheme(&request("a:1", &[("Forwarded", "for=1.2.3.4;proto=https")])), "https");
+    assert_eq!(src::GetSourceScheme(&request("a:1", &[("Forwarded", "for=1.2.3.4")])), "");
+    assert_eq!(src::GetSourceScheme(&request("a:1", &[])), "");
     let both = request("a:1", &[("X-Forwarded-Proto", "http"), ("Forwarded", "for=1.2.3.4;proto=https")]);
-    assert_eq!(h::GetSourceScheme(&both), "http", "X-Forwarded-Proto wins over Forwarded");
+    assert_eq!(src::GetSourceScheme(&both), "http", "X-Forwarded-Proto wins over Forwarded");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Forwarder
 // ---------------------------------------------------------------------------------------------------------------
 
-fn upstream() -> nh::Handler {
-    nh::HandlerFunc::new(|mut w: nh::ResponseWriterHandle, r: nh::Request| async move {
+fn upstream() -> axum::Router {
+    app(|req| async move {
         let seen: Vec<String> = ["Host", "X-Real-IP", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Host", "X-Custom"]
             .iter()
-            .map(|k| format!("{k}={}", if *k == "Host" { r.Host.clone() } else { r.Header.Get(k) }))
+            .map(|k| format!("{k}={}", header_of(&req, k)))
             .collect();
-        reply(&mut w, 200, &format!("{} {}?{}\n{}", r.Method, r.URL.Path, r.URL.RawQuery, seen.join("\n")));
+        reply(200, &format!("{} {}?{}\n{}", req.method(), req.uri().path(), req.uri().query().unwrap_or(""), seen.join("\n")))
     })
 }
 

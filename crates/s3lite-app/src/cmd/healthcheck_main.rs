@@ -4,7 +4,6 @@ use super::*;
 use s3lite_api::prelude::*;
 use std::sync::LazyLock;
 use super::cli::{GlobalArgs, HealthcheckArgs};
-use s3lite_api::vendor::net_http as http;
 use s3lite_api::internal::http as xhttp;
 
 // Default probe deadlines. Cluster checks are evaluated server-side under the
@@ -62,7 +61,7 @@ impl healthcheckResult {
             return format!("{}: ok ({}, {}ms)", r.Check, r.StatusCode, r.DurationMS);
         }
         let mut label = "unhealthy";
-        if r.StatusCode == http::StatusPreconditionFailed as i64 {
+        if r.StatusCode == ::http::StatusCode::PRECONDITION_FAILED.as_u16() as i64 {
             label = "not safe for maintenance";
         }
         let mut b = String::new();
@@ -185,7 +184,7 @@ pub fn probeHealth(baseURL: &str, check: &str, maintenance: bool, timeout: Durat
         let status = resp.status().as_u16() as i64;
         let hdr = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         res.StatusCode = status;
-        res.Healthy = status == http::StatusOK as i64;
+        res.Healthy = status == ::http::StatusCode::OK.as_u16() as i64;
         res.ServerStatus = hdr(xhttp::SrvServerStatus);
         res.WriteQuorum = hdr(xhttp::SrvWriteQuorum);
         res.ReadQuorum = hdr(xhttp::SrvReadQuorum);

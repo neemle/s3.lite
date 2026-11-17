@@ -1,0 +1,112 @@
+//! Shared helpers: an in-process server (shim handler through the legacy bridge) on an ephemeral port and a minimal raw
+//! HTTP/1.1 client.
+use s3lite_ctx::Ctx;
+use s3lite_services::internal::http::ServerLegacyExt as _;
+use s3lite_services::internal::http as xhttp;
+use s3lite_services::vendor::net_http as nh;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+/// Starts `h` behind `xhttp::Server` on 127.0.0.1 with an ephemeral port and returns the server and its address.
+pub async fn serve(h: nh::Handler) -> (Arc<xhttp::Server>, SocketAddr) {
+    let mut srv = xhttp::NewServer(vec!["127.0.0.1:0".to_string()]);
+    srv.UseHandler(h);
+    let srv = Arc::new(srv);
+    let run = srv.Init(&Ctx::background(), |addr: &str, err: &anyhow::Error| panic!("listen {addr}: {err}")).await.unwrap();
+    tokio::spawn(async move {
+        let _ = run().await;
+    });
+    let addr = srv.listener.lock().as_ref().unwrap().Addrs()[0];
+    (srv, addr)
+}
+
+/// A parsed HTTP/1.1 answer.
+#[derive(Debug)]
+pub struct Reply {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl Reply {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+}
+
+/// Parses everything a server wrote for one request (status line, headers, identity or chunked body).
+pub fn parse_reply(raw: &[u8]) -> Reply {
+    let head_end = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("no end of header") + 4;
+    let head = String::from_utf8_lossy(&raw[..head_end]).into_owned();
+    let mut lines = head.split("\r\n");
+    let status = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+    let headers: Vec<(String, String)> = lines
+        .filter(|l| !l.is_empty())
+        .map(|l| {
+            let (k, v) = l.split_once(':').unwrap();
+            (k.trim().to_string(), v.trim().to_string())
+        })
+        .collect();
+    let chunked = headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("transfer-encoding") && v.contains("chunked"));
+    let rest = &raw[head_end..];
+    let body = if chunked { dechunk(rest) } else { rest.to_vec() };
+    Reply { status, headers, body }
+}
+
+fn dechunk(mut rest: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let eol = match rest.windows(2).position(|w| w == b"\r\n") {
+            Some(i) => i,
+            None => return out,
+        };
+        let size = usize::from_str_radix(String::from_utf8_lossy(&rest[..eol]).trim(), 16).unwrap_or(0);
+        if size == 0 || rest.len() < eol + 2 + size {
+            return out;
+        }
+        out.extend_from_slice(&rest[eol + 2..eol + 2 + size]);
+        rest = &rest[(eol + 2 + size + 2).min(rest.len())..];
+    }
+}
+
+/// One request on its own connection (`Connection: close`); the whole answer up to EOF.
+pub async fn get_raw(addr: SocketAddr, path: &str) -> Vec<u8> {
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+    let mut out = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out)).await;
+    out
+}
+
+pub async fn get(addr: SocketAddr, path: &str) -> Reply {
+    parse_reply(&get_raw(addr, path).await)
+}
+
+/// Reads from `s` until the buffer holds a whole reply with a Content-Length body (keep-alive connections).
+pub async fn read_reply(s: &mut tokio::net::TcpStream) -> Reply {
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 4096];
+    loop {
+        let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut tmp)).await.expect("reply timed out").unwrap();
+        assert!(n > 0, "connection closed before a whole reply: {:?}", String::from_utf8_lossy(&buf));
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            let r = parse_reply(&buf[..end + 4]);
+            let want: usize = r.header("content-length").map(|v| v.parse().unwrap()).unwrap_or(0);
+            if buf.len() >= end + 4 + want {
+                return parse_reply(&buf[..end + 4 + want]);
+            }
+        }
+    }
+}
+
+/// A writer helper for handlers: status line, then the body.
+pub fn reply(w: &mut dyn nh::ResponseWriter, code: i32, body: &str) {
+    w.WriteHeader(code);
+    let _ = w.Write(body.as_bytes());
+}

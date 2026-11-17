@@ -1,50 +1,8 @@
-//! `RequestRecorder` / `ResponseRecorder`: the pass-through wrappers the trace and audit code reads sizes, status
-//! and (optionally) bodies from.
-use s3lite_gostd::vendor::net_http as nh;
-use s3lite_gostd::vendor::net_http::ResponseWriter as _;
+//! `RequestRecorder` / `ResponseStats`: what the trace and audit code reads sizes, status and (optionally) bodies from.
+//! The wrapper that feeds `ResponseStats` from a `net/http` shim writer lives with the legacy bridge in `s3lite-services`
+//! (tests/legacy_http/recorders.rs).
 use s3lite_http::internal::http as xhttp;
 use std::io::{Cursor, Read};
-use std::sync::Arc;
-
-/// What a [`FakeWriter`] was asked to do (shared, because the recorder owns the writer).
-#[derive(Default)]
-pub struct Seen {
-    pub status: Option<i32>,
-    pub body: Vec<u8>,
-    pub flushes: usize,
-}
-
-pub struct FakeWriter {
-    header: nh::Header,
-    seen: Arc<parking_lot::Mutex<Seen>>,
-}
-
-pub fn fake_writer() -> (Box<dyn nh::ResponseWriter>, Arc<parking_lot::Mutex<Seen>>) {
-    let seen = Arc::new(parking_lot::Mutex::new(Seen::default()));
-    (Box::new(FakeWriter { header: nh::Header::new(), seen: seen.clone() }), seen)
-}
-
-impl nh::ResponseWriter for FakeWriter {
-    fn Header(&mut self) -> &mut nh::Header {
-        &mut self.header
-    }
-    fn Write(&mut self, b: &[u8]) -> anyhow::Result<usize> {
-        self.seen.lock().body.extend_from_slice(b);
-        Ok(b.len())
-    }
-    fn WriteHeader(&mut self, code: i32) {
-        self.seen.lock().status = Some(code);
-    }
-    fn as_flusher(&mut self) -> Option<&mut dyn nh::Flusher> {
-        Some(self)
-    }
-}
-
-impl nh::Flusher for FakeWriter {
-    fn Flush(&mut self) {
-        self.seen.lock().flushes += 1;
-    }
-}
 
 fn request_recorder(data: &[u8]) -> xhttp::RequestRecorder {
     xhttp::NewRequestRecorder(Box::new(Cursor::new(data.to_vec())))
@@ -94,84 +52,68 @@ fn request_recorder_close_is_a_no_op() {
     assert_eq!(rr.read(&mut b).unwrap(), 1, "the wrapped reader is not closed");
 }
 
-#[test]
-fn response_recorder_forwards_status_and_body_and_counts_bytes() {
-    let (w, seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.Header().Set("X-Test", "1");
-    rr.WriteHeader(201);
-    assert_eq!(rr.Write(b"hello").unwrap(), 5);
-    assert_eq!(rr.Write(b" world").unwrap(), 6);
-    assert_eq!(rr.StatusCode(), 201);
-    assert_eq!(rr.Size(), 11);
-    let s = seen.lock();
-    assert_eq!(s.status, Some(201));
-    assert_eq!(s.body, b"hello world");
+/// The statistics of a response whose writer reported `code`, the `(name, value)` header fields and `chunks` of body.
+fn stats_of(code: u16, fields: &[(&str, &str)], chunks: &[&[u8]]) -> xhttp::ResponseStats {
+    let st = xhttp::ResponseStats::new();
+    st.note_header(code, fields.iter().map(|(k, v)| (*k, v.to_string())));
+    for c in chunks {
+        st.note_write(c, c.len());
+    }
+    st
 }
 
 #[test]
-fn a_write_without_write_header_sends_200_first() {
-    let (w, seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.Write(b"x").unwrap();
-    assert_eq!(rr.StatusCode(), 200);
-    assert_eq!(seen.lock().status, Some(200));
-}
-
-#[test]
-fn the_status_is_recorded_once_the_second_write_header_is_ignored() {
-    let (w, seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.WriteHeader(404);
-    rr.WriteHeader(500);
-    assert_eq!(rr.StatusCode(), 404);
-    assert_eq!(seen.lock().status, Some(404));
+fn stats_record_the_status_once_and_count_the_bytes() {
+    let st = xhttp::ResponseStats::new();
+    assert_eq!((st.StatusCode(), st.headers_logged()), (200, false));
+    st.note_header(404, [("X-A", "b".to_string())]);
+    st.note_header(500, [("X-B", "c".to_string())]);
+    st.note_write(b"hello", 5);
+    st.note_write(b" world", 6);
+    assert_eq!((st.StatusCode(), st.headers_logged(), st.Size()), (404, true, 11));
 }
 
 #[test]
 fn header_size_counts_the_status_line_and_every_header_line() {
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.Header().Set("X-A", "b");
-    rr.WriteHeader(200);
+    let st = stats_of(200, &[("X-A", "b")], &[]);
     // "200 OK\n" + "X-A: b\n"
-    assert_eq!(rr.HeaderSize(), "200 OK\n".len() + "X-A: b\n".len());
+    assert_eq!(st.HeaderSize(), "200 OK\n".len() + "X-A: b\n".len());
 }
 
 #[test]
 fn bodies_are_hidden_unless_the_flags_ask_for_them() {
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.WriteHeader(200);
-    rr.Write(b"ok body").unwrap();
-    assert_eq!(rr.Body(), xhttp::blobBody.to_vec());
+    let st = stats_of(200, &[], &[b"ok body"]);
+    assert_eq!(st.Body(&http::HeaderMap::new()), xhttp::blobBody.to_vec());
 }
 
 #[test]
 fn error_bodies_are_kept_on_request_but_success_bodies_are_not() {
-    let (w, _seen) = fake_writer();
-    let mut ok = xhttp::NewResponseRecorder(w);
+    let ok = xhttp::ResponseStats::new();
     ok.SetLogErrBody(true);
-    ok.WriteHeader(200);
-    ok.Write(b"fine").unwrap();
-    assert_eq!(ok.Body(), xhttp::blobBody.to_vec());
+    ok.note_header(200, []);
+    ok.note_write(b"fine", 4);
+    assert_eq!(ok.Body(&http::HeaderMap::new()), xhttp::blobBody.to_vec());
 
-    let (w, _seen) = fake_writer();
-    let mut bad = xhttp::NewResponseRecorder(w);
+    let bad = xhttp::ResponseStats::new();
     bad.SetLogErrBody(true);
-    bad.WriteHeader(503);
-    bad.Write(b"<Error/>").unwrap();
-    assert_eq!(bad.Body(), b"<Error/>".to_vec());
+    bad.note_header(503, []);
+    bad.note_write(b"<Error/>", 8);
+    assert_eq!(bad.Body(&http::HeaderMap::new()), b"<Error/>".to_vec());
 }
 
 #[test]
 fn log_all_body_keeps_every_response_body() {
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.SetLogAllBody(true);
-    rr.WriteHeader(200);
-    rr.Write(b"all of it").unwrap();
-    assert_eq!(rr.Body(), b"all of it".to_vec());
+    let st = xhttp::ResponseStats::new();
+    st.SetLogAllBody(true);
+    st.note_header(200, []);
+    st.note_write(b"all of it", 9);
+    assert_eq!(st.Body(&http::HeaderMap::new()), b"all of it".to_vec());
+}
+
+fn gzip_header() -> http::HeaderMap {
+    let mut h = http::HeaderMap::new();
+    h.insert(http::header::CONTENT_ENCODING, "gzip".parse().unwrap());
+    h
 }
 
 #[test]
@@ -180,72 +122,48 @@ fn a_gzip_body_is_logged_decompressed() {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(b"plain text of the answer").unwrap();
     let packed = gz.finish().unwrap();
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.Header().Set("Content-Encoding", "gzip");
-    rr.SetLogAllBody(true);
-    rr.WriteHeader(200);
-    rr.Write(&packed).unwrap();
-    assert_eq!(rr.Body(), b"plain text of the answer".to_vec());
+    let st = xhttp::ResponseStats::new();
+    st.SetLogAllBody(true);
+    st.note_header(200, []);
+    st.note_write(&packed, packed.len());
+    assert_eq!(st.Body(&gzip_header()), b"plain text of the answer".to_vec());
 }
 
 #[test]
 fn a_large_gzip_body_is_replaced_by_a_marker() {
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.Header().Set("Content-Encoding", "gzip");
-    rr.SetLogAllBody(true);
-    rr.WriteHeader(200);
-    rr.Write(&vec![7u8; (1 << 20) + 1]).unwrap();
-    assert_eq!(rr.Body(), xhttp::gzippedBody.to_vec());
+    let st = xhttp::ResponseStats::new();
+    st.SetLogAllBody(true);
+    st.note_header(200, []);
+    let big = vec![7u8; (1 << 20) + 1];
+    st.note_write(&big, big.len());
+    assert_eq!(st.Body(&gzip_header()), xhttp::gzippedBody.to_vec());
 }
 
 #[test]
 fn recording_stops_for_responses_above_ten_mebibytes() {
-    let (w, seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.SetLogAllBody(true);
-    rr.WriteHeader(200);
+    let st = xhttp::ResponseStats::new();
+    st.SetLogAllBody(true);
+    st.note_header(200, []);
     let chunk = vec![1u8; 4 << 20];
     for _ in 0..3 {
-        rr.Write(&chunk).unwrap();
+        st.note_write(&chunk, chunk.len());
     }
-    assert_eq!(rr.Body(), xhttp::blobBody.to_vec(), "past the limit the body log is dropped");
-    assert_eq!(rr.Size(), 12 << 20);
-    assert_eq!(seen.lock().body.len(), 12 << 20, "the client still gets everything");
-}
-
-#[test]
-fn flush_reaches_a_flushing_writer() {
-    let (w, seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    rr.Flush();
-    rr.Flush();
-    assert_eq!(seen.lock().flushes, 2);
+    assert_eq!(st.Body(&http::HeaderMap::new()), xhttp::blobBody.to_vec(), "past the limit the body log is dropped");
+    assert_eq!(st.Size(), 12 << 20);
 }
 
 #[test]
 fn ttfb_is_zero_before_the_first_write_and_set_after() {
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    assert_eq!(rr.TTFB(), std::time::Duration::ZERO);
-    rr.WriteHeader(200);
-    rr.Write(b"x").unwrap();
-    assert!(rr.TTFB() < std::time::Duration::from_secs(5));
+    let st = xhttp::ResponseStats::new();
+    assert_eq!(st.TTFB(), std::time::Duration::ZERO);
+    st.note_header(200, []);
+    st.note_write(b"x", 1);
+    assert!(st.TTFB() < std::time::Duration::from_secs(5));
 }
 
 #[test]
-fn hijack_on_a_writer_without_the_capability_is_an_error() {
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    let e = rr.Hijack().err().expect("hijack must fail");
-    assert!(e.to_string().contains("does not support hijacking"), "{e}");
-}
-
-#[test]
-fn read_from_is_not_implemented_so_io_copy_falls_back_to_write() {
-    let (w, _seen) = fake_writer();
-    let mut rr = xhttp::NewResponseRecorder(w);
-    let e = rr.ReadFrom(&mut Cursor::new(b"abc".to_vec())).unwrap_err();
-    assert!(e.to_string().contains("not implemented"), "{e}");
+fn a_reply_built_as_a_value_reports_its_numbers() {
+    let st = xhttp::ResponseStats::recorded(s3lite_time::Timestamp::now(), 206, std::time::Duration::from_millis(3), 40, 99);
+    assert_eq!((st.StatusCode(), st.HeaderSize(), st.Size()), (206, 40, 99));
+    assert_eq!(st.TTFB(), std::time::Duration::from_millis(3));
 }

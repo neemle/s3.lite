@@ -1,8 +1,8 @@
-//! Surfaces: composition-level `axum::Router`s that the server hands requests to before the net/http-style handler.
+//! Surfaces: composition-level `axum::Router`s that the server hands requests to before the fallback service.
 //!
 //! A [`Surface`] (admin, STS, KMS, health, metrics, internode, ...) is an `axum::Router` plus the path prefixes it
 //! claims. The server asks the surfaces in order; the first one whose prefix matches serves the request, every other
-//! request goes to the legacy handler (S3). A surface can later move to its own listener: nothing in it depends on
+//! request goes to the fallback service. A surface can later move to its own listener: nothing in it depends on
 //! the S3 listener except the [`ConnMeta`] request extension that carries the connection facts (peer address, TLS
 //! state, connection context, protocol upgrade).
 use super::*;
@@ -55,19 +55,41 @@ pub struct ConnMeta {
     pub conn_ctx: Ctx,
     /// Ends when the response is complete or dropped.
     pub req_ctx: Ctx,
-    upgrade: Arc<parking_lot::Mutex<Option<tokio::sync::oneshot::Sender<nh::UpgradedConn>>>>,
+    upgrade: UpgradeSlot,
     h2: bool,
+    error_log: Option<Arc<dyn Fn(&str) + Send + Sync>>,
 }
 
 impl ConnMeta {
     /// The facts of a request that did not come through the server loop (tests): no peer, no TLS.
     pub fn detached() -> ConnMeta {
-        ConnMeta { remote: String::new(), tls: None, conn_ctx: Ctx::background(), req_ctx: Ctx::background(), upgrade: Arc::default(), h2: false }
+        ConnMeta {
+            remote: String::new(),
+            tls: None,
+            conn_ctx: Ctx::background(),
+            req_ctx: Ctx::background(),
+            upgrade: Arc::default(),
+            h2: false,
+            error_log: None,
+        }
+    }
+
+    /// Does the request arrive on an HTTP/2 connection?
+    pub fn is_h2(&self) -> bool {
+        self.h2
+    }
+
+    /// Reports a line to the server's error log (stderr when none is configured).
+    pub fn log(&self, line: &str) {
+        match &self.error_log {
+            Some(log) => log(line),
+            None => eprintln!("{line}"),
+        }
     }
 
     /// Arms the protocol switch: the handler answers `101 Switching Protocols`; once the reply is out the returned
     /// receiver yields the raw connection. HTTP/2 connections cannot be switched.
-    pub fn take_upgrade(&self) -> Result<tokio::sync::oneshot::Receiver<nh::UpgradedConn>> {
+    pub fn take_upgrade(&self) -> Result<tokio::sync::oneshot::Receiver<UpgradedConn>> {
         if self.h2 {
             return Err(anyhow!("http: HTTP/2 connections cannot be upgraded"));
         }
@@ -83,6 +105,16 @@ pub(super) struct ReqEnd {
     ctx: Ctx,
     drain: Option<sharedIncoming>,
     count: Option<Arc<AtomicI32>>,
+    // an `Expect: 100-continue` request whose body nobody asked for stays unread: draining it would make hyper answer
+    // 100 Continue after the final reply
+    expect100: bool,
+}
+
+impl ReqEnd {
+    /// The end of a request that never reached a handler (no context to end, nothing counted, nothing to drain).
+    pub(super) fn idle() -> ReqEnd {
+        ReqEnd { ctx: Ctx::background().child(), drain: None, count: None, expect100: false }
+    }
 }
 
 impl Drop for ReqEnd {
@@ -91,7 +123,9 @@ impl Drop for ReqEnd {
         if let Some(c) = self.count.take() {
             c.fetch_sub(1, Ordering::SeqCst);
         }
-        if let Some(body) = self.drain.take() {
+        if let Some(body) = self.drain.take()
+            && (!self.expect100 || body.was_polled())
+        {
             tokio::spawn(drainRequestBody(body));
         }
     }
@@ -112,39 +146,56 @@ pub struct SurfaceGate {
     pub request_count: Arc<AtomicI32>,
 }
 
-fn shutdown_reply(guard: reqGuard) -> hyper::Response<guardedBody> {
+pub(super) fn shutdown_reply(guard: reqGuard) -> hyper::Response<guardedBody> {
     let inner: respBody = http_body_util::Full::new(bytes::Bytes::from(http_ErrServerClosed().to_string())).map_err(|never| match never {}).boxed_unsync();
-    let end = ReqEnd { ctx: Ctx::background().child(), drain: None, count: None };
     hyper::Response::builder()
         .status(hyper::StatusCode::SERVICE_UNAVAILABLE)
         .header(hyper::header::CONNECTION, "close")
         .header(hyper::header::RETRY_AFTER, "60")
-        .body(guardedBody { inner, _guard: guard, _end: Some(end) })
+        .body(guardedBody { inner, _guard: guard, _end: Some(ReqEnd::idle()) })
         .expect("static response")
 }
 
-/// The request body for the router and the handle that drains what the router left unread. Dropping hyper's `Incoming` with
-/// unread data makes hyper close the connection, which resets it while the client is still uploading.
-fn share_body(body: hyper::body::Incoming) -> (Body, sharedIncoming) {
+/// Counts a request in at the gate. False: the server is shutting down and the request is to be refused.
+pub(super) fn enter_gate(gate: &Option<SurfaceGate>) -> bool {
+    let Some(g) = gate else { return true };
+    if g.in_shutdown.load(Ordering::SeqCst) != 0 {
+        return false;
+    }
+    g.request_count.fetch_add(1, Ordering::SeqCst);
+    true
+}
+
+/// The request body for the service and the handle that drains what the service left unread. Dropping hyper's `Incoming`
+/// with unread data makes hyper close the connection, which resets it while the client is still uploading. A request
+/// without a body gets an empty one.
+fn share_body(body: hyper::body::Incoming) -> (Body, Option<sharedIncoming>) {
+    if hyper::body::Body::is_end_stream(&body) {
+        return (Body::empty(), None);
+    }
     let stream = body.into_data_stream().map_err(std::io::Error::other);
     let reader = tokio_util::io::StreamReader::new(Box::pin(stream));
     let shared = Arc::new(std::sync::Mutex::new(Box::pin(reader) as std::pin::Pin<Box<dyn tokio::io::AsyncRead + Send>>));
     let polled = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let drain = sharedIncoming(shared.clone(), polled.clone());
-    (Body::from_stream(tokio_util::io::ReaderStream::new(sharedIncoming(shared, polled))), drain)
+    (Body::from_stream(tokio_util::io::ReaderStream::new(sharedIncoming(shared, polled))), Some(drain))
 }
 
-/// Serves one request on a surface.
-pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
-    let SurfaceCall { ci, surface, guard, gate } = call;
-    if let Some(g) = &gate {
-        if g.in_shutdown.load(Ordering::SeqCst) != 0 {
-            return shutdown_reply(guard);
-        }
-        g.request_count.fetch_add(1, Ordering::SeqCst);
-    }
+/// A request that passed the gate: its parts (with the connection facts in the extensions), the shared body and what
+/// is left to do at the end of the response.
+pub(super) struct Admitted {
+    pub request: hyper::Request<Body>,
+    pub end: ReqEnd,
+    /// Was the body read (by the service or the drain)? Shared with the body handle.
+    pub polled: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Wraps a request that passed the gate (see `enter_gate`) for a service: shared body, `ConnMeta` extension, the
+/// end-of-request guard that gives the count back.
+pub(super) fn admit(ci: &connInfo, gate: Option<SurfaceGate>, req: hyper::Request<hyper::body::Incoming>, expect100: bool) -> Admitted {
     let (mut parts, body) = req.into_parts();
     let (body, drain) = share_body(body);
+    let polled = drain.as_ref().map(|d| d.1.clone()).unwrap_or_default();
     let req_ctx = ci.ctx.child();
     parts.extensions.insert(ConnMeta {
         remote: ci.remote.clone(),
@@ -153,13 +204,29 @@ pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::
         req_ctx: req_ctx.clone(),
         upgrade: ci.upgrade.clone(),
         h2: ci.h2,
+        error_log: ci.cfg.errorLog.clone(),
     });
-    let end = ReqEnd { ctx: req_ctx, drain: Some(drain), count: gate.map(|g| g.request_count) };
-    let resp = match surface.router.oneshot(hyper::Request::from_parts(parts, body)).await {
-        Ok(r) => r,
-        Err(never) => match never {},
-    };
+    let end = ReqEnd { ctx: req_ctx, drain, count: gate.map(|g| g.request_count), expect100 };
+    Admitted { request: hyper::Request::from_parts(parts, body), end, polled }
+}
+
+/// The answer of a service as a response the connection can send: the end of the request travels with its body.
+pub(super) fn guarded(resp: hyper::Response<Body>, guard: reqGuard, end: ReqEnd) -> hyper::Response<guardedBody> {
     let (head, body) = resp.into_parts();
     let inner: respBody = body.map_err(std::io::Error::other).boxed_unsync();
     hyper::Response::from_parts(head, guardedBody { inner, _guard: guard, _end: Some(end) })
+}
+
+/// Serves one request on a surface.
+pub(super) async fn serve_surface(call: SurfaceCall, req: hyper::Request<hyper::body::Incoming>) -> hyper::Response<guardedBody> {
+    let SurfaceCall { ci, surface, guard, gate } = call;
+    if !enter_gate(&gate) {
+        return shutdown_reply(guard);
+    }
+    let Admitted { request, end, .. } = admit(&ci, gate, req, false);
+    let resp = match surface.router.oneshot(request).await {
+        Ok(r) => r,
+        Err(never) => match never {},
+    };
+    guarded(resp, guard, end)
 }
