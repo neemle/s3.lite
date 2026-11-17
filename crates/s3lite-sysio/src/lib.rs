@@ -31,7 +31,7 @@
 //! * [`fsops`]: named file system operations whose exact semantics the disk layout relies on (`mkdir`, `mkdir_all`,
 //!   `remove`, `remove_all`, `rename`, `open_file` with the [`fsops::oflag`] bits), snake_case, raw `io::Error`.
 //! * [`fsmode`]: [`fsmode::FileMode`], a file's type and permission bits in the bit layout of Go's `os.FileMode`
-//!   (a wire format: `StatInfo.Mode`, FTP/SFTP listings).
+//!   (a wire format: `StatInfo.Mode`).
 //! * [`sys`] (Go `pkg/sys`): [`sys::GetMaxOpenFileLimit`] / [`sys::SetMaxOpenFileLimit`],
 //!   [`sys::GetMaxMemoryLimit`] / [`sys::SetMaxMemoryLimit`] (`(current, max)` pairs) and [`sys::GetMaxThreads`].
 //!

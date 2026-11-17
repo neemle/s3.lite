@@ -61,13 +61,13 @@ fn localNodeIP(app: App) -> String {
 }
 
 // Return the list of address that s3.lite server needs to listen on:
-//   - Returning 127.0.0.1 is necessary so Console will be able to send
-//     requests to the local S3 API.
+//   - Returning 127.0.0.1 is necessary so the server can send
+//     requests to its own local S3 API.
 //   - The returned List needs to be deduplicated as well.
 pub fn getServerListenAddrs(app: App) -> Vec<String> {
     // Use a string set to avoid duplication
     let mut addrs = set::NewStringSet();
-    // Listen on local interface to receive requests from Console
+    // Listen on local interface to receive requests from the server itself
     for ip in localLoopbacks.ToSlice() {
         addrs.Add(&net_JoinHostPort(&ip, &app.rt.srv_port.read()));
     }

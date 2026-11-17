@@ -15,7 +15,6 @@ use s3lite_rpc_client::cmd::*;
 use s3lite_rpc_proto::cmd::*;
 use s3lite_erasure::cmd::*;
 use s3lite_etcd::cmd::*;
-use s3lite_gateway_ftp::cmd::{startFTPServer, startSFTPServer};
 use s3lite_types::reloc::{
     api_errors::*, api_shapes::*, erasure::*, hostnet::*, iam::*, ilm::*, layout::*, locking::*, misc::*, readers::*,
     replication::*, reserved::*, usage::*, usage_cache::*, xl_consts::*,

@@ -31,7 +31,7 @@ scenario_single() {
   sm_wait_http "http://$SMOKE_PREFIX-audit:8080/events" || { echo "audit receiver not up"; FAILED=1; return; }
   # virtual-host style requests under the domain (auth_cases.py), the audit log of every request to the receiver
   SM_ENV=($KMS -e S3LITE_DOMAIN=smoke.s3.local -e S3LITE_AUDIT_WEBHOOK_ENABLE_AUDIT=on -e "S3LITE_AUDIT_WEBHOOK_ENDPOINT_AUDIT=http://$SMOKE_PREFIX-audit:8080/")
-  sm_server s1 -v "$SMOKE_PREFIX-d1:/data" -- server /data --address :9000 --console-address :9001
+  sm_server s1 -v "$SMOKE_PREFIX-d1:/data" -- server /data --address :9000
   sm_wait_ready s1 || { sm_logs s1 single; tail -30 "$SMOKE_OUT/single.log"; FAILED=1; return; }
   local ep="http://$SMOKE_PREFIX-s1:9000"
   docker run --rm --network "$SMOKE_NET" alpine sh -c "for p in live ready; do wget -q -S -O /dev/null $ep/minio/health/\$p 2>&1 | head -1; done"
@@ -163,11 +163,10 @@ scenario_chunked() {
 w2_summary() { summary "$1" "$2"; }
 
 scenario_core() {
-  echo "### core2: ILM expiry/transition, object lock, scanner usage + quota, webhook notify, STS, OIDC, SFTP/FTP, console, metrics, batch"
+  echo "### core2: ILM expiry/transition, object lock, scanner usage + quota, webhook notify, STS, OIDC, metrics, batch"
   sm_net; SM_ENV=($KMS)
   local host="$SMOKE_PREFIX-core" tier="$SMOKE_PREFIX-tier"
-  docker volume create "$SMOKE_PREFIX-cored" >/dev/null; docker volume create "$SMOKE_PREFIX-tierd" >/dev/null; docker volume create "$SMOKE_PREFIX-keys" >/dev/null
-  docker run --rm -v "$SMOKE_PREFIX-keys:/k" ${S3LITE_DEV_IMAGE:-silo-dev} sh -c 'ssh-keygen -q -t ed25519 -N "" -f /k/host_ed25519 && chmod 644 /k/host_ed25519 && ls /k' >/dev/null
+  docker volume create "$SMOKE_PREFIX-cored" >/dev/null; docker volume create "$SMOKE_PREFIX-tierd" >/dev/null
   sm_helper hook w2_hook.py; sm_helper oidc w2_oidc.py
   SM_ENV=()
   sm_server tier -v "$SMOKE_PREFIX-tierd:/data" -- server /data
@@ -175,12 +174,11 @@ scenario_core() {
     -e MINIO_NOTIFY_WEBHOOK_ENABLE_w1=on -e MINIO_NOTIFY_WEBHOOK_ENDPOINT_w1=http://$SMOKE_PREFIX-hook:8080/
     -e MINIO_IDENTITY_OPENID_CONFIG_URL=http://$SMOKE_PREFIX-oidc:8080/.well-known/openid-configuration
     -e MINIO_IDENTITY_OPENID_CLIENT_ID=smoke-client -e MINIO_IDENTITY_OPENID_CLAIM_NAME=policy)
-  sm_server core -v "$SMOKE_PREFIX-cored:/data" -v "$SMOKE_PREFIX-keys:/keys:ro" -- server /data --address :9000 --console-address :9001 \
-    --sftp=address=:8022 --sftp=ssh-private-key=/keys/host_ed25519 --ftp=address=:8021 --ftp=passive-port-range=30000-30010
+  sm_server core -v "$SMOKE_PREFIX-cored:/data" -- server /data --address :9000
   sm_ready_api tier && sm_ready_api core && sm_wait_http "http://$SMOKE_PREFIX-hook:8080/" && sm_wait_http "http://$SMOKE_PREFIX-oidc:8080/jwks" \
     || { FAILED=1; return; }
   SM_PYENV=(-e TIER_EP=http://$tier:9000 -e TAK=$SMOKE_USER -e TSK=$SMOKE_PASS -e HOOK=http://$SMOKE_PREFIX-hook:8080
-            -e OIDC=http://$SMOKE_PREFIX-oidc:8080 -e HOSTN=$host)
+            -e OIDC=http://$SMOKE_PREFIX-oidc:8080)
   sm_w2 w2_core.py "http://$host:9000" ${W2_CASES:-} > "$SMOKE_OUT/core_w2.txt" 2>&1; w2_summary "core2" "$SMOKE_OUT/core_w2.txt"
   sm_logs core core2; sm_logs tier core2_tier; sm_logs hook core2_hook; sm_logs oidc core2_oidc
   docker kill -s TERM "$host" "$tier" >/dev/null; timeout 60 docker wait "$host" "$tier" | sed 's/^/exit code on SIGTERM: /'
@@ -310,7 +308,7 @@ scenario_interop() {
   local rs="$SMOKE_PREFIX-ir" go="$SMOKE_PREFIX-ig"
   docker volume create "$SMOKE_PREFIX-ird" >/dev/null; docker volume create "$SMOKE_PREFIX-igd" >/dev/null
   sm_server ir -v "$SMOKE_PREFIX-ird:/data" -- server /data
-  SM_ENV=(); sm_go_server ig -v "$SMOKE_PREFIX-igd:/data" -- server /data --address :9000 --console-address :9001
+  SM_ENV=(); sm_go_server ig -v "$SMOKE_PREFIX-igd:/data" -- server /data --address :9000
   sm_ready_api ir || { FAILED=1; return; }
   local i; for i in $(seq 1 60); do sm_wait_http "http://$go:9000/minio/health/live" 2 && break; done
   sm_wait_api ig || { docker logs "$go" 2>&1 | tail -5; FAILED=1; return; }

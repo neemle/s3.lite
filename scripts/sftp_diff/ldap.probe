@@ -1,5 +1,0 @@
-ls /
-ls /lbk
-put /work/small.txt /lbk/ldap.txt
-get /lbk/ldap.txt
-rm /lbk/ldap.txt

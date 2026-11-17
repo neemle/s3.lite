@@ -15,14 +15,6 @@ pub fn ErrInvalidXLValue(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn ErrInvalidBrowserValue(err: Option<&anyhow::Error>) -> Err {
-    newErrFn(
-        "Invalid console value",
-        "Please check the passed value",
-        "Environment can only accept `on` and `off` values. To disable Console access, set this value to `off`",
-    )(err)
-}
-
 pub fn ErrInvalidFSOSyncValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid O_SYNC value",

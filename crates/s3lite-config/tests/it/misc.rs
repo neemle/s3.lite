@@ -185,7 +185,7 @@ fn constants_are_the_contract_with_mc() {
 
 #[test]
 fn sub_system_sets() {
-    assert_eq!(config::SubSystems.Len(), 34);
+    assert_eq!(config::SubSystems.Len(), 33);
     for s in ["api", "storage_class", "identity_openid", "notify_webhook", "audit_kafka", "ilm"] {
         assert!(config::SubSystems.Contains(s), "{s}");
     }
@@ -207,10 +207,10 @@ fn registering_help_and_defaults_extends_the_registry() {
 
 #[test]
 fn ui_errors_carry_message_action_and_hint() {
-    let e = config::ErrInvalidBrowserValue(None);
-    assert_eq!(e.msg, "Invalid console value");
+    let e = config::ErrInvalidFSOSyncValue(None);
+    assert_eq!(e.msg, "Invalid O_SYNC value");
     assert!(e.hint.contains("`on` and `off`"));
-    assert_eq!(e.Error(), "Invalid console value", "without a detail the message is the text");
+    assert_eq!(e.Error(), "Invalid O_SYNC value", "without a detail the message is the text");
     let cause = anyhow::anyhow!("underlying");
     let e = config::ErrInvalidCredentials(Some(&cause));
     assert_eq!(e.Error(), "underlying", "the detail wins when there is one");
@@ -226,7 +226,7 @@ fn ui_errors_carry_message_action_and_hint() {
 fn every_ui_error_is_populated() {
     use config::*;
     let all: Vec<fn(Option<&anyhow::Error>) -> Err> = vec![
-        ErrInvalidXLValue, ErrInvalidBrowserValue, ErrInvalidFSOSyncValue, ErrOverlappingDomainValue,
+        ErrInvalidXLValue, ErrInvalidFSOSyncValue, ErrOverlappingDomainValue,
         ErrInvalidDomainValue, ErrInvalidErasureSetSize, ErrInvalidWormValue, ErrInvalidConfigDecryptionKey,
         ErrInvalidCredentials, ErrInvalidRootUserCredentials, ErrMissingEnvCredentialRootUser,
         ErrMissingEnvCredentialRootPassword, ErrMissingEnvCredentialAccessKey, ErrMissingEnvCredentialSecretKey,
@@ -243,7 +243,7 @@ fn every_ui_error_is_populated() {
         assert!(!e.msg.is_empty());
         assert!(!e.action.is_empty() || !e.hint.is_empty() || !e.msg.is_empty());
     }
-    assert_eq!(all.len(), 37);
+    assert_eq!(all.len(), 36);
 }
 
 #[test]
@@ -269,7 +269,7 @@ fn fmt_error_json_and_pretty() {
     let pretty = config::FmtError("Unable to start", Some(&ui), false);
     assert!(pretty.contains("Unable to start: ") && pretty.contains("Unexpected error"), "{pretty}");
     assert!(pretty.contains("> "), "the action line: {pretty}");
-    let hinted: anyhow::Error = config::ErrInvalidBrowserValue(None).into();
+    let hinted: anyhow::Error = config::ErrInvalidFSOSyncValue(None).into();
     let pretty = config::FmtError("Bad value", Some(&hinted), false);
     assert!(pretty.contains("HINT:") && pretty.contains("`on` and `off`"), "{pretty}");
     let plain = config::FmtError("Intro", Some(&anyhow::anyhow!("boom")), false);

@@ -1,10 +1,9 @@
 """Black-box probe of a running s3.lite-compatible server (DOS-83 operational parity).
-usage: probe.py <base-url> [--console <url>]   prints a normalised, diff-able report (no timestamps/ids)."""
+usage: probe.py <base-url>   prints a normalised, diff-able report (no timestamps/ids)."""
 import re, sys, time, urllib3, requests
 urllib3.disable_warnings()
 
 base = sys.argv[1]
-console = sys.argv[sys.argv.index("--console") + 1] if "--console" in sys.argv else None
 SKIP = {"date", "accept-ranges"}  # volatile / irrelevant
 ID = re.compile(r"[0-9A-F]{16}")
 
@@ -26,7 +25,7 @@ def show(method, url, **kw):
     except Exception as e:
         print(f"{method} {url.replace(base, '')} -> EXC {type(e).__name__}")
         return None
-    path = url.replace(base, "").replace(console or "\0", "<console>")
+    path = url.replace(base, "")
     print(f"{method} {path} -> {r.status_code}")
     for k in sorted(r.headers, key=str.lower):
         if k.lower() in SKIP:
@@ -53,7 +52,3 @@ for p in ["/minio/health/live", "/minio/health/ready", "/minio/health/cluster", 
 show("GET", base + "/")                      # anonymous service-level request: AccessDenied + common headers
 show("GET", base + "/no-such-bucket/")       # anonymous bucket request
 show("OPTIONS", base + "/", headers={"Origin": "http://example.com", "Access-Control-Request-Method": "GET"})
-if console:
-    show("GET", console + "/")
-    show("GET", console + "/api/v1/login")
-    show("GET", console + "/minio/health/live")

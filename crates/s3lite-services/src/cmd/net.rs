@@ -17,26 +17,6 @@ pub use crate::domain::kernel::hostaddr::{ipTo4, isHostIP, sortIPs};
 // Local-address helpers (moved down into s3lite-types, W3 relocation R1).
 pub use s3lite_types::reloc::hostnet::*;
 
-pub fn getConsoleEndpoints(app: &AppState) -> Vec<String> {
-    if let Some(u) = app.cfg.browser_redirect_url.read().as_ref() {
-        return vec![u.String()];
-    }
-    let ipList: Vec<String> = if app.rt.srv_console_host.read().as_str() == "" {
-        let mut l = sortIPs(localIP4.ToSlice());
-        l.extend(localIP6.ToSlice());
-        l
-    } else {
-        vec![app.rt.srv_console_host.read().clone()]
-    };
-
-    let mut consoleEndpoints: Vec<String> = Vec::with_capacity(ipList.len());
-    for ip in &ipList {
-        consoleEndpoints.push(getURLScheme(app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst)) + "://" + &net::join_host_port(ip, &app.rt.srv_console_port.read()));
-    }
-
-    consoleEndpoints
-}
-
 pub fn getAPIEndpoints(app: &AppState) -> Vec<String> {
     if app.rt.srv_endpoint.read().as_str() != "" {
         return vec![app.rt.srv_endpoint.read().clone()];

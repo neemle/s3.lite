@@ -220,16 +220,6 @@ wave = "W4"
 status = "extracted"
 paths = []
 
-[crates.s3lite-console]
-wave = "W4"
-status = "extracted"
-paths = []
-
-[crates.s3lite-gateway-ftp]
-wave = "W4"
-status = "extracted"
-paths = []
-
 # ----------------------------------------------------------------------------- W5: the service layer
 # crates/s3lite-services holds every non-inbound stem of src/cmd (erasure engine remainder, IAM, bucket metadata,
 # replication, lifecycle, scanner, heal, notification, tiering, batch, site replication, config, metrics, the process

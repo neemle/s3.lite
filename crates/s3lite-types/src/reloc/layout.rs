@@ -22,7 +22,6 @@ pub struct serverCtxt {
     pub Anonymous: bool,
     pub StrictS3Compat: bool,
     pub Addr: String,
-    pub ConsoleAddr: String,
     /// The address of the management APIs (admin, KMS) when they have a listener of their own.
     pub AdminAddr: String,
     pub ConfigDir: String,
@@ -33,9 +32,6 @@ pub struct serverCtxt {
 
     pub RootUser: String,
     pub RootPwd: String,
-
-    pub FTP: Vec<String>,
-    pub SFTP: Vec<String>,
 
     pub MemLimit: u64,
 

@@ -102,25 +102,8 @@ pub fn configCommonToSrvCtx(cf: config::ServerConfigCommon, ctxt: &mut serverCtx
     if cf.Addr != "" {
         ctxt.Addr = cf.Addr.clone();
     }
-    if cf.ConsoleAddr != "" {
-        ctxt.ConsoleAddr = cf.ConsoleAddr.clone();
-    }
     if cf.CertsDir != "" {
         ctxt.CertsDir = cf.CertsDir.clone();
         ctxt.certsDirSet = true;
-    }
-
-    if cf.Options.FTP.Address != "" {
-        ctxt.FTP.push(format!("address={}", cf.Options.FTP.Address));
-    }
-    if cf.Options.FTP.PassivePortRange != "" {
-        ctxt.FTP.push(format!("passive-port-range={}", cf.Options.FTP.PassivePortRange));
-    }
-
-    if cf.Options.SFTP.Address != "" {
-        ctxt.SFTP.push(format!("address={}", cf.Options.SFTP.Address));
-    }
-    if cf.Options.SFTP.SSHPrivateKey != "" {
-        ctxt.SFTP.push(format!("ssh-private-key={}", cf.Options.SFTP.SSHPrivateKey));
     }
 }

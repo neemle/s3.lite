@@ -548,8 +548,8 @@ impl iamRevisionIndex {
     }
 }
 
-// JWT / LDAP claim keys of the credentials the IAM system issues (the STS handlers, the admin handlers and the FTP / SFTP
-// gateways all build claims with these names; moved down from cmd::sts_handlers for s3lite-gateway-ftp).
+// JWT / LDAP claim keys of the credentials the IAM system issues (the STS handlers and the admin handlers
+// build claims with these names; moved down from cmd::sts_handlers).
 pub const expClaim: &str = "exp";
 pub const ldapUser: &str = "ldapUser"; // this is a key name for a normalized DN value
 pub const ldapActualUser: &str = "ldapActualUser"; // this is a key name for the actual DN value

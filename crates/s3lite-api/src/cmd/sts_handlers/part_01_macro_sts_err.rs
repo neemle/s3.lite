@@ -82,7 +82,7 @@ pub const issClaim: &str = "iss";
 
 
 // LDAP claim keys
-// LDAP claim keys (moved down into s3lite-types for s3lite-gateway-ftp)
+// LDAP claim keys (moved down into s3lite-types)
 pub use s3lite_types::reloc::iam::{ldapActualUser, ldapAttribPrefix, ldapUser, ldapUserN};
 
 

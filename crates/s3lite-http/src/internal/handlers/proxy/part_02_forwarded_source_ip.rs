@@ -166,10 +166,10 @@ pub fn isTrustedHop(addr: &str) -> bool {
 // peerMayForward reports whether the request's TCP peer is allowed to speak for
 // someone else.
 //
-// Loopback is always allowed, configured or not. The FTP and SFTP front-ends
-// reach the S3 layer over 127.0.0.1 and declare their session's client with
-// X-Forwarded-For (see cmd/sftp-server-driver.go), so excluding loopback would
-// attribute every FTP and SFTP request to the server itself.
+// Loopback is always allowed, configured or not: a front-end on the same host
+// reaches the S3 layer over 127.0.0.1 and declares the client with
+// X-Forwarded-For, so excluding loopback would attribute every such request to
+// the server itself.
 pub fn peerMayForward(r: &SourceReq<'_>) -> bool {
     let peer = canonicalSourceIP(&remoteAddr(r));
     if peer == "" {

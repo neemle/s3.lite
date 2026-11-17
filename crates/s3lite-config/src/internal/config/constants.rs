@@ -26,7 +26,6 @@ pub const EnvRootPasswordFile: &str = "S3LITE_ROOT_PASSWORD_FILE";
 // 'podman run -e ENV=value'
 pub const EnvConfigEnvFile: &str = "S3LITE_CONFIG_ENV_FILE";
 
-pub const EnvBrowser: &str = "S3LITE_BROWSER";
 pub const EnvDomain: &str = "S3LITE_DOMAIN";
 pub const EnvPublicIPs: &str = "S3LITE_PUBLIC_IPS";
 pub const EnvFSOSync: &str = "S3LITE_FS_OSYNC";
@@ -38,12 +37,8 @@ pub const EnvSiteName: &str = "S3LITE_SITE_NAME";
 pub const EnvSiteRegion: &str = "S3LITE_SITE_REGION";
 
 pub const EnvSrvServerURL: &str = "S3LITE_SERVER_URL";
-pub const EnvBrowserRedirect: &str = "S3LITE_BROWSER_REDIRECT"; // On by default
-pub const EnvBrowserRedirectURL: &str = "S3LITE_BROWSER_REDIRECT_URL";
 pub const EnvRootDriveThresholdSize: &str = "S3LITE_ROOTDRIVE_THRESHOLD_SIZE";
 pub const EnvRootDiskThresholdSize: &str = "S3LITE_ROOTDISK_THRESHOLD_SIZE"; // Deprecated Sep 2023
-pub const EnvBrowserLoginAnimation: &str = "S3LITE_BROWSER_LOGIN_ANIMATION";
-pub const EnvBrowserSessionDuration: &str = "S3LITE_BROWSER_SESSION_DURATION"; // Deprecated after November 2023
 pub const EnvSrvStsDuration: &str = "S3LITE_STS_DURATION";
 pub const EnvSrvLogQueryURL: &str = "S3LITE_LOG_QUERY_URL";
 pub const EnvSrvLogQueryAuthToken: &str = "S3LITE_LOG_QUERY_AUTH_TOKEN";
@@ -51,7 +46,6 @@ pub const EnvSrvPrometheusURL: &str = "S3LITE_PROMETHEUS_URL";
 pub const EnvSrvPrometheusJobID: &str = "S3LITE_PROMETHEUS_JOB_ID";
 pub const EnvSrvPrometheusExtraLabels: &str = "S3LITE_PROMETHEUS_EXTRA_LABELS";
 pub const EnvSrvPrometheusAuthToken: &str = "S3LITE_PROMETHEUS_AUTH_TOKEN";
-pub const EnvConsoleDebugLogLevel: &str = "S3LITE_CONSOLE_DEBUG_LOGLEVEL";
 
 pub const EnvUpdate: &str = "S3LITE_UPDATE";
 

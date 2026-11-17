@@ -220,11 +220,6 @@ pub fn s3LogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
     logger::LogIf(ctx, "s3", err, errKind);
 }
 
-pub fn sftpLogOnceIf(ctx: &Ctx, err: impl logger::AsLogErr, id: &str, errKind: &[&str]) {
-    let err = err.as_log_err();
-    logger::LogOnceIf(ctx, "sftp", err, id, errKind);
-}
-
 pub fn shutdownLogIf(ctx: &Ctx, err: impl logger::AsLogErr, errKind: &[&str]) {
     let err = err.as_log_err();
     logger::LogIf(ctx, "shutdown", err, errKind);

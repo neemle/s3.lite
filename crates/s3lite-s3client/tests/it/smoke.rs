@@ -1,6 +1,6 @@
 //! Smoke test of the `s3_client` client against a running s3.lite / s3.lite server.
 //!
-//!   s3lite server <dir> --address 127.0.0.1:39000 --console-address 127.0.0.1:39001   (minioadmin/minioadmin)
+//!   s3lite server <dir> --address 127.0.0.1:39000   (minioadmin/minioadmin)
 //!   CARGO_TARGET_DIR=target_s3client cargo test --test s3_client_smoke -- --nocapture
 //!
 //! `S3LITE_SMOKE_ENDPOINT` (default `127.0.0.1:39000`), `S3LITE_SMOKE_ACCESS` / `S3LITE_SMOKE_SECRET`

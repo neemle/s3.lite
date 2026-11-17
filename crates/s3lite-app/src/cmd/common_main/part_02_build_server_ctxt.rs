@@ -7,10 +7,6 @@ use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_api::domain::kernel::units;
-use crate::adapters::console_backend as consoleapi;
-use s3lite_console::shims::console_operations as operations;
-use s3lite_console::shims::consoleoauth2;
-use s3lite_console::shims::consolecerts;
 use s3lite_api::domain::kernel::net;
 use s3lite_api::admin_types;
 use s3lite_api::s3_client as s3c;
@@ -51,8 +47,6 @@ pub fn buildServerCtxt(ctx: &StartArgs, ctxt: &mut serverCtxt) -> Result<()> {
 
     setServerCtxtMemLimit(ctx, ctxt)?;
 
-    ctxt.FTP = ctx.ftp.clone();
-    ctxt.SFTP = ctx.sftp.clone();
     ctxt.Interface = ctx.interface.clone();
     ctxt.UserTimeout = ctx.conn_user_timeout;
     ctxt.SendBufSize = ctx.send_buf_size as isize;
@@ -77,9 +71,6 @@ fn setServerCtxtAddrs(ctx: &StartArgs, ctxt: &mut serverCtxt) {
     ctxt.Anonymous = ctx.anonymous;
     // Fetch address option
     ctxt.Addr = ctx.address.clone();
-
-    // Fetch console address option
-    ctxt.ConsoleAddr = ctx.console_address.clone();
 
     // Fetch the address of the management APIs: empty serves them on the S3 address.
     ctxt.AdminAddr = ctx.admin_address.clone();
@@ -119,21 +110,8 @@ pub fn handleCommonArgs(app: App, ctxt: serverCtxt) {
     }
 
     let addr = ctxt.Addr.clone();
-    let mut consoleAddr = ctxt.ConsoleAddr.clone();
-
-    if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        consoleAddr = checkedConsoleAddr(consoleAddr, &addr);
-    }
 
     setServerHostPort(app, &addr);
-
-    if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        setConsoleHostPort(app, &consoleAddr);
-    }
-
-    if *app.rt.srv_port.read() == *app.rt.srv_console_port.read() {
-        logger::Fatal(&anyhow::Error::msg("--console-address port cannot be same as --address port"), "Unable to start the server", &[]);
-    }
 
     *app.rt.srv_addr.write() = addr;
 
@@ -155,13 +133,6 @@ fn setServerHostPort(app: App, addr: &str) {
     }
 }
 
-/// The host and the port of the Console address.
-fn setConsoleHostPort(app: App, consoleAddr: &str) {
-    let (h, p) = mustSplitHostPort(consoleAddr);
-    *app.rt.srv_console_host.write() = h;
-    *app.rt.srv_console_port.write() = p;
-}
-
 /// A free port of the host; none stops the server with `failure`.
 fn mustGetFreePort(failure: &str) -> String {
     match xnet::GetFreePort() {
@@ -171,22 +142,6 @@ fn mustGetFreePort(failure: &str) -> String {
             unreachable!()
         }
     }
-}
-
-/// The address of the Console: a free port when none is given. It must be a host:port pair other than the S3 address.
-fn checkedConsoleAddr(mut consoleAddr: String, addr: &str) -> String {
-    if consoleAddr == "" {
-        consoleAddr = net::join_host_port("", &mustGetFreePort("Unable to get free port for Console UI on the host"));
-    }
-
-    if let Err(err) = net::split_host_port(&consoleAddr) {
-        logger::Fatal(&anyhow::Error::from(err), "Unable to start listening on console port", &[]);
-    }
-
-    if consoleAddr == addr {
-        logger::Fatal(&anyhow::Error::msg("--console-address cannot be same as --address"), "Unable to start the server", &[]);
-    }
-    consoleAddr
 }
 
 /// Set the config directory.

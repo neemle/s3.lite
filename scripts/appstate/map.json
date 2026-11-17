@@ -228,30 +228,6 @@
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/bootstrap_messages.rs"
   },
-  "globalBrowserConfig": {
-   "ctx": "cfg",
-   "field": "browser_config",
-   "crate": "s3lite-services",
-   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
-  },
-  "globalBrowserEnabled": {
-   "ctx": "cfg",
-   "field": "browser_enabled",
-   "crate": "s3lite-services",
-   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
-  },
-  "globalBrowserRedirect": {
-   "ctx": "cfg",
-   "field": "browser_redirect",
-   "crate": "s3lite-services",
-   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
-  },
-  "globalBrowserRedirectURL": {
-   "ctx": "cfg",
-   "field": "browser_redirect_url",
-   "crate": "s3lite-services",
-   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
-  },
   "globalBucketConnStats": {
    "ctx": "tele",
    "field": "bucket_conn_stats",
@@ -899,18 +875,6 @@
    "field": "srv_client",
    "crate": "s3lite-services",
    "file": "crates/s3lite-services/src/cmd/globals/part_02_global_dns_config.rs"
-  },
-  "globalSrvConsoleHost": {
-   "ctx": "rt",
-   "field": "srv_console_host",
-   "crate": "s3lite-services",
-   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
-  },
-  "globalSrvConsolePort": {
-   "ctx": "rt",
-   "field": "srv_console_port",
-   "crate": "s3lite-services",
-   "file": "crates/s3lite-services/src/cmd/globals/part_01_svc.rs"
   },
   "globalSrvEndpoint": {
    "ctx": "rt",

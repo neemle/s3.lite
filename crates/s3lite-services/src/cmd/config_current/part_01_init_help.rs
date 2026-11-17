@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::Ordering;
-use crate::internal::config::browser;
 use crate::admin_types;
 use crate::internal::config;
 use crate::internal::config::api;
@@ -52,7 +51,6 @@ pub fn initHelp(rt: &RuntimeState) {
         (config::DriveSubSys.to_string(), drive::DefaultKVS.clone()),
         (config::ILMSubSys.to_string(), ilm::DefaultKVS.clone()),
         (config::BatchSubSys.to_string(), batch::DefaultKVS.clone()),
-        (config::BrowserSubSys.to_string(), browser::DefaultKVS.clone()),
     ]);
     // maps.Copy(kvs, notify.DefaultNotificationKVS)
     for (k, v) in notify::DefaultNotificationKVS.iter() {
@@ -206,12 +204,6 @@ pub fn initHelp(rt: &RuntimeState) {
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::BrowserSubSys.to_string(),
-            Description: "manage Browser HTTP specific features, such as Security headers, etc.".to_string(),
-            Optional: true,
-            ..Default::default()
-        },
-        config::HelpKV {
             Key: config::ILMSubSys.to_string(),
             Description: "manage ILM settings for expiration and transition workers".to_string(),
             Optional: true,
@@ -263,7 +255,6 @@ pub fn initHelp(rt: &RuntimeState) {
         (config::NotifyWebhookSubSys.to_string(), notify::HelpWebhook.clone()),
         (config::NotifyESSubSys.to_string(), notify::HelpES.clone()),
         (config::DriveSubSys.to_string(), drive::HelpDrive.clone()),
-        (config::BrowserSubSys.to_string(), browser::Help.clone()),
         (config::ILMSubSys.to_string(), ilm::Help.clone()),
     ]);
 

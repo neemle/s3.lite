@@ -78,7 +78,7 @@ pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Erro
 
     let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &app.rt.srv_host.read());
 
-    // Prints credential, region and browser access.
+    // Prints credential and region.
     printServerCommonMsg(app, strippedAPIEndpoints.clone());
 
     // Prints documentation message.
@@ -133,7 +133,7 @@ pub fn stripStandardPorts(apiEndpoints: Vec<String>, host: &str) -> Vec<String> 
     newAPIEndpoints
 }
 
-// Prints common server startup message. Prints credential, region and browser access.
+// Prints common server startup message. Prints credential and region.
 pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
     // Get saved credentials.
     let cred = app.iam.active_cred.read().clone();
@@ -149,15 +149,6 @@ pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
         logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} \n", cred.SecretKey))), &[]);
         if region != "" {
             logger::Startup(&(color::Blue("   Region: ") + &color::Bold(&sprintf_s(&getFormatStr(region.len(), 2), &region))), &[]);
-        }
-    }
-
-    if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        let consoleEndpointStr = stripStandardPorts(getConsoleEndpoints(app), &app.rt.srv_console_host.read()).join(" ");
-        logger::Startup(&(color::Blue("WebUI: ") + &color::Bold(&format!("{consoleEndpointStr} "))), &[]);
-        if color::IsTerminal() && (!app.rt.server_ctxt.read().Anonymous && !app.rt.server_ctxt.read().JSON && app.cfg.api_config.permitRootAccess()) {
-            logger::Startup(&(color::Blue("   RootUser: ") + &color::Bold(&format!("{} ", cred.AccessKey))), &[]);
-            logger::Startup(&(color::Blue("   RootPass: ") + &color::Bold(&format!("{} ", cred.SecretKey))), &[]);
         }
     }
 

@@ -105,10 +105,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
             if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
                 // FS mode - single server - hard code to `server1`
-                let mut anonCmdLine = cmdLine.replace(app.rt.local_node_name.read().as_str(), "server1");
-                if app.rt.srv_console_host.read().len() > 0 {
-                    anonCmdLine = anonCmdLine.replace(app.rt.srv_console_host.read().as_str(), "server1");
-                }
+                let anonCmdLine = cmdLine.replace(app.rt.local_node_name.read().as_str(), "server1");
                 return anonCmdLine;
             }
 

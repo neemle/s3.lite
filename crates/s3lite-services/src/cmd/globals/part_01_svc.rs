@@ -11,7 +11,6 @@ use crate::pkg::set;
 use crate::internal::bpool;
 use crate::internal::bucket::bandwidth;
 use crate::internal::config;
-use crate::internal::config::browser;
 use crate::internal::grid;
 use crate::internal::handlers;
 use crate::internal::kms;

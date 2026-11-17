@@ -1,14 +1,14 @@
 """Wave 2 'core' cases on one single-drive server (scanner speed fastest, cycle 5 s, webhook target w1, OIDC fake, KMS key,
-public prometheus, sftp/ftp) plus a second server ($TIER_EP, creds TAK/TSK) used as the ILM tier / batch replication target.
-Cases: ilm_expiry ilm_transition lock usage_quota notify sts_assume_role sts_web_identity sftp ftp console metrics batch
-Env: EP AK SK TIER_EP TAK TSK HOOK(http://hook:8080) OIDC(http://oidc:8080) HOSTN(core host name)."""
+public prometheus) plus a second server ($TIER_EP, creds TAK/TSK) used as the ILM tier / batch replication target.
+Cases: ilm_expiry ilm_transition lock usage_quota notify sts_assume_role sts_web_identity metrics batch
+Env: EP AK SK TIER_EP TAK TSK HOOK(http://hook:8080) OIDC(http://oidc:8080)"""
 import datetime as dt
 import io, json, os, re, time, xml.etree.ElementTree as ET
 import requests
 from w2lib import *  # noqa: F401,F403
 
 TIER_EP, TAK, TSK = os.environ.get("TIER_EP", ""), os.environ.get("TAK", ""), os.environ.get("TSK", "")
-HOOK, OIDC, HOSTN = os.environ.get("HOOK", ""), os.environ.get("OIDC", ""), os.environ.get("HOSTN", "")
+HOOK, OIDC = os.environ.get("HOOK", ""), os.environ.get("OIDC", "")
 s3 = s3client()
 PAST = "2020-01-01T00:00:00.000Z"
 LOCKERR = ("InvalidRequest", "AccessDenied", 400, 403)
@@ -318,116 +318,6 @@ def sts_web_identity():
         res("oidc-unknown-policy-no-access", r.status_code in (400, 403), r.text[:200])
     r = requests.post(EP, data={"Action": "AssumeRoleWithWebIdentity", "Version": "2011-06-15", "WebIdentityToken": "garbage.token.value"}, timeout=30)
     res("oidc-garbage-token-refused", r.status_code in (400, 401, 403), f"{r.status_code} {r.text[:200]}")
-
-
-@case
-def sftp():
-    import paramiko
-    mkb("sftpb")
-    t = paramiko.Transport((HOSTN, 8022))
-    t.connect(username=AK, password=SK)
-    c = paramiko.SFTPClient.from_transport(t)
-    res("sftp-root-lists-buckets", "sftpb" in c.listdir("/"), c.listdir("/"))
-    data = os.urandom(3 * 1024 * 1024 + 7)
-    c.putfo(io.BytesIO(data), "/sftpb/up/file.bin")
-    got = s3.get_object(Bucket="sftpb", Key="up/file.bin")["Body"].read()
-    res("sftp-put-visible-via-s3", sha(got) == sha(data), len(got))
-    bio = io.BytesIO()
-    c.getfo("/sftpb/up/file.bin", bio)
-    res("sftp-get-matches", sha(bio.getvalue()) == sha(data))
-    res("sftp-stat-size", c.stat("/sftpb/up/file.bin").st_size == len(data))
-    res("sftp-listdir-prefix", c.listdir("/sftpb/up") == ["file.bin"], c.listdir("/sftpb/up"))
-    s3.put_object(Bucket="sftpb", Key="from-s3", Body=b"s3data")
-    bio = io.BytesIO()
-    c.getfo("/sftpb/from-s3", bio)
-    res("sftp-get-s3-written", bio.getvalue() == b"s3data")
-    c.remove("/sftpb/up/file.bin")
-    res("sftp-remove", fails(lambda: s3.head_object(Bucket="sftpb", Key="up/file.bin"))[0])
-    try:
-        c.mkdir("/sftpnew")
-        res("sftp-mkdir-makes-bucket", "sftpnew" in [b["Name"] for b in s3.list_buckets()["Buckets"]])
-    except Exception as e:  # noqa: BLE001
-        res("sftp-mkdir-makes-bucket", False, e)
-    t.close()
-    t2 = paramiko.Transport((HOSTN, 8022))
-    try:
-        t2.connect(username=AK, password="wrong-password")
-        res("sftp-wrong-password-refused", False, "connected")
-    except paramiko.AuthenticationException:
-        res("sftp-wrong-password-refused", True)
-    user_add("sftpro", "sftpro-secret1")
-    policy_attach("readonly", "sftpro")
-    t3 = paramiko.Transport((HOSTN, 8022))
-    t3.connect(username="sftpro", password="sftpro-secret1")
-    c3 = paramiko.SFTPClient.from_transport(t3)
-    bio = io.BytesIO()
-    c3.getfo("/sftpb/from-s3", bio)
-    res("sftp-readonly-user-reads", bio.getvalue() == b"s3data")
-    try:
-        c3.putfo(io.BytesIO(b"x"), "/sftpb/ro.txt")
-        res("sftp-readonly-user-write-refused", False, "written")
-    except Exception as e:  # noqa: BLE001
-        res("sftp-readonly-user-write-refused", True, e)
-    t3.close()
-
-
-@case
-def ftp():
-    import ftplib
-    mkb("ftpb")
-    f = ftplib.FTP()
-    f.connect(HOSTN, 8021, timeout=30)
-    f.login(AK, SK)
-    f.set_pasv(True)
-    f.cwd("/ftpb")
-    data = os.urandom(2 * 1024 * 1024 + 3)
-    f.storbinary("STOR ftpfile.bin", io.BytesIO(data))
-    res("ftp-put-visible-via-s3", sha(s3.get_object(Bucket="ftpb", Key="ftpfile.bin")["Body"].read()) == sha(data))
-    bio = io.BytesIO()
-    f.retrbinary("RETR ftpfile.bin", bio.write)
-    res("ftp-get-matches", sha(bio.getvalue()) == sha(data))
-    res("ftp-nlst", "ftpfile.bin" in [n.split("/")[-1] for n in f.nlst()], f.nlst())
-    res("ftp-size", f.size("ftpfile.bin") == len(data))
-    f.delete("ftpfile.bin")
-    res("ftp-delete", fails(lambda: s3.head_object(Bucket="ftpb", Key="ftpfile.bin"))[0])
-    f.quit()
-    g = ftplib.FTP()
-    g.connect(HOSTN, 8021, timeout=30)
-    try:
-        g.login(AK, "wrong-password")
-        res("ftp-wrong-password-refused", False, "logged in")
-    except ftplib.error_perm:
-        res("ftp-wrong-password-refused", True)
-
-
-@case
-def console():
-    base = f"http://{HOSTN}:9001"
-    r = requests.post(base + "/api/v1/login", json={"accessKey": AK, "secretKey": SK}, timeout=20)
-    res("console-login", r.status_code in (200, 204) and "token" in r.cookies, f"{r.status_code} {r.text[:200]} {dict(r.headers)}")
-    ck = r.cookies
-    r = requests.post(base + "/api/v1/login", json={"accessKey": AK, "secretKey": "wrong-secret-xx"}, timeout=20)
-    res("console-login-wrong-secret-refused", r.status_code in (401, 403), f"{r.status_code} {r.text[:200]}")
-    r = requests.get(base + "/api/v1/session", cookies=ck, timeout=20)
-    res("console-session", r.status_code == 200 and r.json().get("status") == "ok", f"{r.status_code} {r.text[:300]}")
-    mkb("console-pre")
-    r = requests.get(base + "/api/v1/buckets", cookies=ck, timeout=20)
-    names = [b["name"] for b in (r.json().get("buckets") or [])] if r.status_code == 200 else []
-    res("console-list-buckets", r.status_code == 200 and "console-pre" in names, f"{r.status_code} {r.text[:300]}")
-    r = requests.post(base + "/api/v1/buckets", json={"name": "console-made"}, cookies=ck, timeout=20)
-    res("console-make-bucket", r.status_code in (200, 201) and "console-made" in [b["Name"] for b in s3.list_buckets()["Buckets"]],
-        f"{r.status_code} {r.text[:300]}")
-    s3.put_object(Bucket="console-made", Key="seen.txt", Body=b"console")
-    r = requests.get(base + "/api/v1/buckets/console-made/objects", cookies=ck, timeout=20)
-    res("console-list-objects", r.status_code == 200 and "seen.txt" in r.text, f"{r.status_code} {r.text[:300]}")
-    r = requests.get(base + "/api/v1/session", timeout=20)
-    res("console-session-without-cookie-refused", r.status_code in (401, 403), r.status_code)
-    r = requests.get(base + "/api/v1/buckets", timeout=20)
-    res("console-buckets-without-cookie-refused", r.status_code in (401, 403), r.status_code)
-    r = requests.post(base + "/api/v1/logout", cookies=ck, timeout=20)
-    res("console-logout", r.status_code in (200, 204), f"{r.status_code} {r.text[:200]}")
-    r = requests.get(base + "/api/v1/nosuchroute", cookies=ck, timeout=20)
-    res("console-unknown-route-404", r.status_code in (401, 404), r.status_code)
 
 
 PROM = re.compile(r'^[a-zA-Z_:][a-zA-Z0-9_:]*(\{[^}]*\})? (-?[0-9.]+([eE][-+]?[0-9]+)?|NaN|[-+]Inf)( [0-9]+)?$')

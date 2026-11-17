@@ -1,16 +1,8 @@
 # s3.lite (Rust port) container image.
 #   docker build -f docker/Dockerfile -t s3.lite .
-#   docker run -p 9000:9000 -p 9001:9001 -v s3lite-data:/data -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=change-me-please s3.lite
+#   docker run -p 9000:9000 -v s3lite-data:/data -e MINIO_ROOT_USER=admin -e MINIO_ROOT_PASSWORD=change-me-please s3.lite
 # Drop-in for the s3.lite / s3.lite (Go) image: same port, same /data volume, same MINIO_* environment, same
 # `server /data` arguments. Build context: the repository root (docker/Dockerfile.dockerignore trims it).
-
-# ---- Angular console (served by the embedded console listener on :9001) ----
-FROM node:22-bookworm-slim AS console
-WORKDIR /ng
-COPY web/ng/package.json web/ng/package-lock.json ./
-RUN npm ci --no-audit --no-fund
-COPY web/ng/ ./
-RUN npx ng build
 
 # ---- server binary ----
 FROM rust:1.87-bookworm AS build
@@ -41,22 +33,19 @@ RUN apt-get update \
  && mkdir -p /data /licenses && chmod 0777 /data
 
 # Same secret-file convention as the Go image: MINIO_ROOT_USER_FILE=access_key means /run/secrets/access_key
-# (docker/kubernetes secrets), resolved by the server itself at startup. MINIO_CONSOLE_ADDRESS pins the console to the
-# EXPOSEd port 9001 (without it the console listens on a random port, as in the Go image).
+# (docker/kubernetes secrets), resolved by the server itself at startup.
 ENV MINIO_ACCESS_KEY_FILE=access_key \
     MINIO_SECRET_KEY_FILE=secret_key \
     MINIO_ROOT_USER_FILE=access_key \
     MINIO_ROOT_PASSWORD_FILE=secret_key \
     MINIO_KMS_SECRET_KEY_FILE=kms_master_key \
     MINIO_CONFIG_ENV_FILE=config.env \
-    S3LITE_CONSOLE_DIR=/usr/share/s3lite/console \
     HOME=/tmp
 
 COPY --from=build /out/s3lite /usr/bin/s3lite
-COPY --from=console /ng/dist/s3lite-console/browser /usr/share/s3lite/console
 COPY LICENSE NOTICE /licenses/
 
-EXPOSE 9000 9001
+EXPOSE 9000
 VOLUME ["/data"]
 
 # `ready` (not `live`) so Docker health feeds start-order gating; identical unless KMS/etcd are configured.

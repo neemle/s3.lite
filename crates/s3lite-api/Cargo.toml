@@ -58,7 +58,6 @@ url = { workspace = true }
 mime = { workspace = true }
 minisign-verify = { workspace = true }
 self-replace = { workspace = true }
-multer = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 md-5 = { workspace = true }
 crc32fast = { workspace = true }

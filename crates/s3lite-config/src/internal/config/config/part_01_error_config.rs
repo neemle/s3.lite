@@ -129,7 +129,6 @@ pub const ScannerSubSys: &str = consts::ScannerSubSys;
 pub const CrawlerSubSys: &str = consts::CrawlerSubSys;
 pub const DriveSubSys: &str = consts::DriveSubSys;
 pub const BatchSubSys: &str = consts::BatchSubSys;
-pub const BrowserSubSys: &str = consts::BrowserSubSys;
 pub const ILMSubSys: &str = consts::ILMSubsys;
 
 // Add new constants here (similar to above) if you add new fields to config.
@@ -190,7 +189,6 @@ pub static SubSystemsDynamic: LazyLock<set::StringSet> = LazyLock::new(|| {
         StorageClassSubSys.to_string(),
         ILMSubSys.to_string(),
         BatchSubSys.to_string(),
-        BrowserSubSys.to_string(),
     ])
 });
 
@@ -213,7 +211,6 @@ pub static SubSystemsSingleTargets: LazyLock<set::StringSet> = LazyLock::new(|| 
         DriveSubSys.to_string(),
         ILMSubSys.to_string(),
         BatchSubSys.to_string(),
-        BrowserSubSys.to_string(),
     ])
 });
 

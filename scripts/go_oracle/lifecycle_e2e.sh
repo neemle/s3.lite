@@ -45,10 +45,10 @@ start() { # start <go|rust> <name> <vol> <speed>
              -e MINIO_SCANNER_SPEED="$speed" -e MINIO_PROMETHEUS_AUTH_TYPE=public -e RUST_BACKTRACE=1)
   if [ "$kind" = go ]; then
     docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$(p .check/go_bin):/bin/gobin:ro" "${env[@]}" \
-      alpine /bin/gobin/silo-go server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
+      alpine /bin/gobin/silo-go server /data --address :9000 --certs-dir /certs >/dev/null
   else
     docker run -d --name "$name" --network $NET -v "$vol:/data" -v s3lite-oracle-certs:/certs:ro -v "$TARGET_VOL:/cargo-target:ro" "${env[@]}" \
-      -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" server /data --address :9000 --console-address :9001 --certs-dir /certs >/dev/null
+      -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "$RUST_BIN" server /data --address :9000 --certs-dir /certs >/dev/null
   fi
   wait_ready "$name" || { docker logs --tail 40 "$name" 2>&1; return 1; }
 }

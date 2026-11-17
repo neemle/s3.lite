@@ -8,8 +8,8 @@ KIND=$1; NET=s3lite-ops-net; N=s3lite-ops-rs-$KIND
 docker network inspect $NET >/dev/null 2>&1 || docker network create $NET >/dev/null
 docker rm -f $N >/dev/null 2>&1; docker volume rm -f $N-vol >/dev/null 2>&1; docker volume create $N-vol >/dev/null
 C=(-d --name $N --network $NET -v $N-vol:/data -e MINIO_ROOT_USER=opsroot -e MINIO_ROOT_PASSWORD=opsrootsecret)
-if [ $KIND = go ]; then docker run "${C[@]}" -v "$SRC/.check/go_bin:/bin/gobin:ro" alpine /bin/gobin/silo-go server /data --console-address :9001 >/dev/null
-else docker run "${C[@]}" -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data --console-address :9001 >/dev/null; fi
+if [ $KIND = go ]; then docker run "${C[@]}" -v "$SRC/.check/go_bin:/bin/gobin:ro" alpine /bin/gobin/silo-go server /data >/dev/null
+else docker run "${C[@]}" -v ${SILO_TARGET_VOL:-silo-target-ops}:/cargo-target:ro -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- ${S3LITE_DEV_IMAGE:-silo-dev} "${RUST_BIN:-/cargo-target/debug/s3lite}" server /data >/dev/null; fi
 call() { docker run --rm --network $NET -v "$SRC/scripts/ops:/py:ro" s3lite-oracle-py python /py/admin_call.py http://$N:9000 opsroot opsrootsecret "$@"; }
 for i in $(seq 120); do docker logs $N 2>&1 | grep -q "^Docs:" && break; sleep 1; done
 sleep 2

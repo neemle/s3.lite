@@ -3,21 +3,21 @@
  "crate": "s3lite-config",
  "gate": null,
  "lines": {
-  "covered": 4331,
-  "total": 4334,
-  "percent": 99.9308,
+  "covered": 4200,
+  "total": 4203,
+  "percent": 99.9286,
   "uncovered": 3
  },
  "functions": {
-  "covered": 493,
-  "total": 493,
+  "covered": 483,
+  "total": 483,
   "percent": 100.0,
   "uncovered": 0
  },
  "regions": {
-  "covered": 2309,
-  "total": 2347,
-  "percent": 98.3809,
+  "covered": 2274,
+  "total": 2312,
+  "percent": 98.3564,
   "uncovered": 38
  },
  "branches": {
@@ -55,18 +55,6 @@
    "lines": [58, 58],
    "functions": [9, 9],
    "regions": [64, 65],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-config/src/internal/config/browser/browser.rs": {
-   "lines": [89, 89],
-   "functions": [8, 8],
-   "regions": [33, 33],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-config/src/internal/config/browser/help.rs": {
-   "lines": [42, 42],
-   "functions": [2, 2],
-   "regions": [2, 2],
    "branches": [0, 0]
   },
   "crates/s3lite-config/src/internal/config/callhome/callhome.rs": {

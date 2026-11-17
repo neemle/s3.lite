@@ -92,12 +92,6 @@ async fn stopProcess(app: App, handles: &RootHandles) -> bool {
         shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
     }
 
-    if app.cfg.browser_enabled.load(std::sync::atomic::Ordering::SeqCst)
-        && let Some(srv) = handles.console() {
-            let r = srv.Shutdown();
-            shutdownLogIf(&Ctx::background(), r.as_ref().err(), &[]);
-        }
-
     if let Some(n) = app.notify.event_notifier.read().clone() {
         n.RemoveAllBucketTargets();
     }

@@ -4,7 +4,6 @@
 
 pub mod api;
 pub mod batch;
-pub mod browser;
 pub mod compress;
 pub mod drive;
 pub mod heal;

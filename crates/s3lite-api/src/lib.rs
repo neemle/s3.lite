@@ -26,9 +26,7 @@
 //! # What stays in the root package (the composition root, W7)
 //! A binary-only package with no application logic: the process entry and its start-up glue (`cmd/`: `main`,
 //! `server_main`, `common_main`, `signals`, `server_rlimit`, `server_startup_msg`, the `healthcheck_main` and `fmt_gen`
-//! sub-commands, `console_globals`, the handle of the console server: the console crate has the same rank, so the api
-//! crate cannot name it), `bootstrap/` (the installers `init_all` calls, in Go init order) and `adapters/` (the
-//! implementations of the console and gateway ports over the process-wide state).
+//! sub-commands) and `bootstrap/` (the installers `init_all` calls, in Go init order).
 //!
 //! # Environment and back edges
 //! No hook towards the root: the api crate compiles on its own; the three symbols it used to reach in the root

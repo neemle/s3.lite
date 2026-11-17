@@ -3,33 +3,6 @@
 use super::*;
 use crate::prelude::*;
 
-/// anonymous `FTP struct` in Opts
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct OptsFTP {
-    #[serde(rename = "address", default)]
-    pub Address: String,
-    #[serde(rename = "passive-port-range", default)]
-    pub PassivePortRange: String,
-}
-
-/// anonymous `SFTP struct` in Opts
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct OptsSFTP {
-    #[serde(rename = "address", default)]
-    pub Address: String,
-    #[serde(rename = "ssh-private-key", default)]
-    pub SSHPrivateKey: String,
-}
-
-/// Opts holds s3.lite configuration options
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Opts {
-    #[serde(rename = "ftp", default)]
-    pub FTP: OptsFTP,
-    #[serde(rename = "sftp", default)]
-    pub SFTP: OptsSFTP,
-}
-
 /// ServerConfigVersion struct is used to extract the version
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ServerConfigVersion {
@@ -46,12 +19,8 @@ pub struct ServerConfigCommon {
     pub RootPwd: String,
     #[serde(rename = "address", default)]
     pub Addr: String,
-    #[serde(rename = "console-address", default)]
-    pub ConsoleAddr: String,
     #[serde(rename = "certs-dir", default)]
     pub CertsDir: String,
-    #[serde(rename = "options", default)]
-    pub Options: Opts,
 }
 
 /// ServerConfigV1 represents a s3.lite configuration file v1

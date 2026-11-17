@@ -1,6 +1,6 @@
 //! DOS-83: every source file used to carry `#![allow(unused, ...)]`, and the `unused` group contains `unused_must_use`, the
 //! lint that flags an `async fn` call whose future is never awaited and an ignored `Result`. A dropped future silently
-//! skipped work (replication scheduling after PutObject, the FTP server start, ...). Each file that keeps the `unused`
+//! skipped work (replication scheduling after PutObject, the start of a server task, ...). Each file that keeps the `unused`
 //! allow must re-enable that one lint on the same line (a later attribute wins), and nobody may allow it explicitly.
 use std::path::{Path, PathBuf};
 

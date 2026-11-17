@@ -24,7 +24,7 @@
 //! The S3 handlers (`object_*`, `bucket_*_handlers`, ...), the admin handlers and router, STS, the internode servers
 //! (`peer_rest_server`, `storage_rest_server`, `lock_rest_server`, `peer_s3_server`, `bootstrap_peer_server`, grid
 //! registration), the metrics/health routers and the middleware (`generic_handlers`) live in `s3lite-api`; the process
-//! entry (`main`/`server_main`/`common_main`), the console and gateway adapters and the installers are the root package
+//! entry (`main`/`server_main`/`common_main`) and the installers are the root package
 //! (a binary-only composition root since W7). The few `impl adminAPIHandlers` / `impl storageRESTServer` blocks that sat inside service files
 //! moved the other way (`batch_admin_handlers`, `iam_replication_admin_handlers`, `erasure_multipart_admin_handlers`,
 //! `metacache_walk_rest`).

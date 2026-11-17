@@ -1,3 +1,0 @@
-mkdir /cut
-put /work/small.txt /cut/whole.txt
-putpartial /work/mid.bin /cut/partial.bin 100000

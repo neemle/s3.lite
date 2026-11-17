@@ -46,7 +46,6 @@ pub const ScannerSubSys: &str = "scanner";
 pub const CrawlerSubSys: &str = "crawler";
 pub const DriveSubSys: &str = "drive";
 pub const BatchSubSys: &str = "batch";
-pub const BrowserSubSys: &str = "browser";
 pub const ILMSubsys: &str = "ilm";
 pub const PolicyOPASubSys: &str = "policy_opa";
 pub const PolicyPluginSubSys: &str = "policy_plugin";
@@ -84,7 +83,6 @@ pub static SubSystems: std::sync::LazyLock<set::StringSet> = std::sync::LazyLock
         CrawlerSubSys.to_string(),
         DriveSubSys.to_string(),
         BatchSubSys.to_string(),
-        BrowserSubSys.to_string(),
         ILMSubsys.to_string(),
         PolicyOPASubSys.to_string(),
         PolicyPluginSubSys.to_string(),

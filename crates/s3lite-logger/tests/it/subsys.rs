@@ -11,7 +11,7 @@ fn the_subsystem_names_are_the_go_spellings() {
         (Subsys::ENCRYPTION, "encryption"), (Subsys::ETCD, "etcd"), (Subsys::HEALING, "healing"), (Subsys::IAM, "iam"),
         (Subsys::ILM, "ilm"), (Subsys::INTERNAL, "internal"), (Subsys::KMS, "kms"), (Subsys::METRICS, "metrics"),
         (Subsys::PEERS, "peers"), (Subsys::PROXY, "proxy"), (Subsys::REBALANCE, "rebalance"),
-        (Subsys::REPLICATION, "replication"), (Subsys::S3, "s3"), (Subsys::SCANNER, "scanner"), (Subsys::SFTP, "sftp"),
+        (Subsys::REPLICATION, "replication"), (Subsys::S3, "s3"), (Subsys::SCANNER, "scanner"),
         (Subsys::SHUTDOWN, "shutdown"), (Subsys::STORAGE, "storage"), (Subsys::STS, "sts"), (Subsys::TIER, "tier"),
         (Subsys::TRANSITION, "transition"),
     ];

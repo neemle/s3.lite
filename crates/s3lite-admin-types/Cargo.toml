@@ -29,7 +29,6 @@ libc = { workspace = true }
 parking_lot = { workspace = true, features = ["send_guard", "arc_lock"] }
 percent-encoding = { workspace = true }
 rand = { workspace = true }
-rsa = { workspace = true }
 reqwest = { workspace = true, features = ["rustls"] }
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }

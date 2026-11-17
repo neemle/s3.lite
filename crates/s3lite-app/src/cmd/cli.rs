@@ -4,7 +4,7 @@
 //! Surface kept from the Go server: global flags are accepted before and after the sub-command, long flags take
 //! `--name value` and `--name=value`, a flag with an environment variable uses it when the flag is absent (an empty
 //! value counts as absent), durations use the Go syntax (`30s`, `1h30m`).
-use clap::{ArgAction, CommandFactory, Args, FromArgMatches, Parser, Subcommand};
+use clap::{CommandFactory, Args, FromArgMatches, Parser, Subcommand};
 use s3lite_kernel::pkg::envname;
 use std::time::Duration;
 
@@ -56,9 +56,6 @@ pub struct ServerArgs {
     /// bind N number of listeners per ADDRESS:PORT (deprecated)
     #[arg(long, env = "S3LITE_LISTENERS", hide = true)]
     pub listeners: Option<i64>,
-    /// bind to a specific ADDRESS:PORT for embedded Console UI, ADDRESS can be an IP or hostname
-    #[arg(long = "console-address", env = "S3LITE_CONSOLE_ADDRESS")]
-    pub console_address: Option<String>,
     /// serve the management APIs (admin, KMS) on their own ADDRESS:PORT instead of the S3 address
     #[arg(long = "admin-address", env = "S3LITE_ADMIN_ADDRESS")]
     pub admin_address: Option<String>,
@@ -83,12 +80,6 @@ pub struct ServerArgs {
     /// set a custom max idle connections per host value
     #[arg(long = "max-idle-conns-per-host", env = "S3LITE_MAX_IDLE_CONNS_PER_HOST", hide = true)]
     pub max_idle_conns_per_host: Option<i64>,
-    /// enable and configure an FTP(Secure) server
-    #[arg(long, action = ArgAction::Append, value_name = "OPTION")]
-    pub ftp: Vec<String>,
-    /// enable and configure an SFTP server
-    #[arg(long, action = ArgAction::Append, value_name = "OPTION")]
-    pub sftp: Vec<String>,
     /// provide a custom crossdomain-xml configuration to report at http://endpoint/crossdomain.xml
     #[arg(long = "crossdomain-xml", env = "S3LITE_CROSSDOMAIN_XML", hide = true)]
     pub crossdomain_xml: Option<String>,
@@ -201,12 +192,7 @@ EXAMPLES:
 
   4. Start distributed s3.lite server in an expanded setup; run the following command on all nodes.
      $ s3lite server http://node{1...16}.example.com/mnt/export{1...32} \\
-            http://node{17...64}.example.com/mnt/export{1...64}
-
-  5. Start distributed s3.lite server with FTP and SFTP on ports 8021 and 8022.
-     $ s3lite server http://node{1...4}.example.com/mnt/export{1...4} \\
-           --ftp=\"address=:8021\" --ftp=\"passive-port-range=30000-40000\" \\
-           --sftp=\"address=:8022\" --sftp=\"ssh-private-key=${HOME}/.ssh/id_rsa\"";
+            http://node{17...64}.example.com/mnt/export{1...64}";
 
 const FMT_GEN_EXAMPLES: &str = "EXAMPLES:
   1. Generate format.json.zip containing format.json files for all drives in a distributed s3.lite server pool of 32 nodes with 32 drives each.
@@ -245,11 +231,8 @@ pub struct StartArgs {
     pub memlimit: Option<String>,
     pub config: String,
     pub address: String,
-    pub console_address: String,
     pub admin_address: String,
     pub crossdomain_xml: String,
-    pub ftp: Vec<String>,
-    pub sftp: Vec<String>,
     pub interface: String,
     pub conn_user_timeout: Duration,
     pub idle_timeout: Duration,
@@ -285,11 +268,8 @@ impl StartArgs {
             memlimit: s.memlimit,
             config: s.config.unwrap_or_default(),
             address: s.address,
-            console_address: s.console_address.unwrap_or_default(),
             admin_address: s.admin_address.unwrap_or_default(),
             crossdomain_xml: s.crossdomain_xml.unwrap_or_default(),
-            ftp: s.ftp,
-            sftp: s.sftp,
             interface: s.interface.unwrap_or_default(),
             conn_user_timeout: s.conn_user_timeout.unwrap_or(Duration::from_mins(10)),
             idle_timeout: s.idle_timeout.unwrap_or(s3lite_http::internal::http::DefaultIdleTimeout),
@@ -395,8 +375,8 @@ mod tests {
 
     #[test]
     fn the_server_command_takes_flags_before_and_after_the_drives() {
-        let s = server("server /data --address :9100 --console-address=:9101");
-        assert_eq!((s.dirs, s.address, s.console_address), (vec!["/data".to_string()], ":9100".into(), Some(":9101".into())));
+        let s = server("server /data --address :9100");
+        assert_eq!((s.dirs, s.address), (vec!["/data".to_string()], ":9100".to_string()));
         let s = server("server --address :9100 /data1 /data2");
         assert_eq!((s.dirs, s.address), (vec!["/data1".to_string(), "/data2".to_string()], ":9100".to_string()));
         assert_eq!(server("server /d").address, ":9000");
@@ -414,10 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn repeated_flags_accumulate_and_the_help_and_version_flags_exist() {
-        let s = server("server /d --ftp address=:8021 --ftp passive-port-range=30000-40000 --sftp address=:8022");
-        assert_eq!(s.ftp, vec!["address=:8021", "passive-port-range=30000-40000"]);
-        assert_eq!(s.sftp, vec!["address=:8022"]);
+    fn the_help_and_version_flags_exist() {
         assert!(parsed("-v").version && parsed("--version").version);
         assert!(locked_parse("--help").unwrap().is_none());
         assert!(locked_parse("server -h").unwrap().is_none());
@@ -464,15 +441,13 @@ mod tests {
     #[test]
     fn flags_fall_back_to_their_environment_variable_and_an_empty_one_is_absent() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "S3LITE_LOG_COMPRESS", "S3LITE_IDLE_TIMEOUT", "S3LITE_CONSOLE_ADDRESS", "S3LITE_SHUTDOWN_TIMEOUT"]);
+        let _restore = UnsetOnDrop(["S3LITE_ADDRESS", "S3LITE_LOG_COMPRESS", "S3LITE_IDLE_TIMEOUT", "S3LITE_SHUTDOWN_TIMEOUT"]);
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("S3LITE_ADDRESS", ":9200") };
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("S3LITE_LOG_COMPRESS", "true") };
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("S3LITE_IDLE_TIMEOUT", "45s") };
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var("S3LITE_CONSOLE_ADDRESS", "") };
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("S3LITE_SHUTDOWN_TIMEOUT", "") };
         let parsed = parse("s3lite", &args("server /d")).expect("parses").expect("not a help text");
@@ -487,11 +462,8 @@ mod tests {
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::remove_var("S3LITE_IDLE_TIMEOUT") };
         // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var("S3LITE_CONSOLE_ADDRESS") };
-        // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::remove_var("S3LITE_SHUTDOWN_TIMEOUT") };
         assert_eq!((s.address.as_str(), s.log_compress, s.idle_timeout), (":9200", true, Some(Duration::from_secs(45))));
-        assert!(s.console_address.is_none() || s.console_address.as_deref() == Some(""), "an empty variable is no address");
         assert_eq!(s.shutdown_timeout, None, "an empty variable is not a duration");
     }
 

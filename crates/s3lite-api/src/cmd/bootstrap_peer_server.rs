@@ -116,7 +116,6 @@ pub static skipEnvs: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     m.insert(bootstrapGoChecksumEnv);
     m.insert(s3lite_kernel::domain::kernel::sysdirs::ENV_SYS_DIR); // travels under its own name, see getServerSystemCfg
     m.insert(s3lite_kernel::domain::kernel::metaprefix::ENV_INTERNAL_META_PREFIX); // likewise
-    m.insert("S3LITE_CONSOLE_DIR");
     m.insert("S3LITE_S3CLIENT_TRACE");
     m.insert("S3LITE_DEFAULT_BUCKETS");
     m.insert("S3LITE_DEFAULT_ACCESS_KEY");

@@ -222,7 +222,7 @@ pub fn hasSpaceBE(s: &str) -> bool {
 
 
 // path2BucketObject / path2BucketObjectWithBasePath return bucket and prefix, if any, of a 'path' (moved down into the
-// kernel `objnames` for s3lite-gateway-ftp).
+// kernel `objnames`).
 pub use crate::domain::kernel::objnames::{path2BucketObject, path2BucketObjectWithBasePath};
 
 // cloneMSS will clone a map[string]string.

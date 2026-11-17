@@ -99,11 +99,6 @@ s3lite_state::state_struct! {
         /// s3.lite local server address (in `host:port` format)
         /// Was `static globalSrvAddr`.
         pub srv_addr: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
-        /// Holds the host that was passed using --console-address
-        /// Was `static globalSrvConsoleHost`.
-        pub srv_console_host: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));
-        /// Was `static globalSrvConsolePort`.
-        pub srv_console_port: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new("13333".to_string()));
         /// Holds the possible host endpoint.
         /// Was `static globalSrvEndpoint`.
         pub srv_endpoint: LazyLock<PLRwLock<String>> = LazyLock::new(|| PLRwLock::new(String::new()));

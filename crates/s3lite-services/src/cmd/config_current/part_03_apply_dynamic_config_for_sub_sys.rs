@@ -5,7 +5,6 @@ use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::Ordering;
-use crate::internal::config::browser;
 use crate::admin_types;
 use crate::internal::config;
 use crate::internal::config::api;

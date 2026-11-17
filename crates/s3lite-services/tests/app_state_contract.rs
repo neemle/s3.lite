@@ -14,7 +14,6 @@ struct FakeFreeze(&'static str);
 fn a_fresh_state_starts_at_the_values_the_statics_had() {
     let s = AppState::new();
     assert_eq!(s.rt.srv_port.read().as_str(), "9000");
-    assert_eq!(s.rt.srv_console_port.read().as_str(), "13333");
     assert!(s.rt.inplace_update_disabled.load(Ordering::SeqCst));
     assert!(!s.rt.is_tls.load(Ordering::SeqCst));
     assert_eq!(s.rt.version_unix.load(Ordering::SeqCst), 0);

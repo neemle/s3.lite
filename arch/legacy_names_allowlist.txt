@@ -17,7 +17,7 @@
 # ---------------------------------------------------------------- K: wire / on-disk / behaviour contracts
 K01 ## .* ## \.minio\.sys[A-Za-z0-9_./${}*-]* ## system volume on every drive (format.json, config/, buckets/, multipart/, tmp/); go-src cmd/object-api-utils.go minioMetaBucket
 K02 ## .* ## (?i:x-(?:amz-meta-)?(?:x-)?minio-[a-z0-9_-]*) ## x-minio-* / X-Amz-Meta-[X-]Minio-* headers and xl.meta metadata keys, sent on the wire and persisted; go-src compat-baseline headers (89)
-K03 ## ^crates/s3lite-kernel/(?:src/pkg/envname(?:_tests)?|tests/it/envname)\.rs$|^crates/s3lite-(?:app/src/cmd/cli|services/tests/bootstrap_env_alias|config/tests/it/(?:api_batch_browser|setkvs))\.rs$ ## \b_?(?:MINIO|SILO)_[A-Za-z0-9_]* ## the legacy environment aliases: the S3LITE_ prefix is primary and MINIO_* / SILO_* / _MINIO_* (430 names in compat-baseline plus MINIO_DEFAULT_* of DOS-81) are read as aliases of the same variable (kernel pkg/envname), exercised by the alias tests; spec "Environment variable and HTTP header names"
+K03 ## ^crates/s3lite-kernel/(?:src/pkg/envname(?:_tests)?|tests/it/envname)\.rs$|^crates/s3lite-(?:app/src/cmd/cli|services/tests/bootstrap_env_alias|config/tests/it/(?:api_batch|setkvs))\.rs$ ## \b_?(?:MINIO|SILO)_[A-Za-z0-9_]* ## the legacy environment aliases: the S3LITE_ prefix is primary and MINIO_* / SILO_* / _MINIO_* (430 names in compat-baseline plus MINIO_DEFAULT_* of DOS-81) are read as aliases of the same variable (kernel pkg/envname), exercised by the alias tests; spec "Environment variable and HTTP header names"
 K03b ## ^(?:scripts|docker)/ ## \b_?MINIO_[A-Z0-9_]*|\bSILO_(?:ROOT|DEFAULT|ACCESS|SECRET)[A-Z0-9_]* ## ops scripts, differential tests and image defaults that start the s3.lite binary and the Go reference build with the upstream variable names: they keep driving the server through the legacy aliases (the Go reference binary reads nothing else); the image defaults stay legacy on purpose, an operator override in either spelling must beat them
 K04 ## .* ## \bminioadmin\b ## default root credential (go-src cmd/auth, internal/auth)
 K05 ## .* ## arn:minio:[A-Za-z0-9_*:/.{}-]*|\bminio:s3(?:-object-lambda)?\b ## ARNs (sqs, replication, kms, iam role, lambda) and the minio:s3 policy prefix; go-src internal/event/arn.go, internal/bucket/replication/destination.go
@@ -47,8 +47,6 @@ K28 ## ^(?:src/admin_types/users/part_02_ldap_specific_access_key_info\.rs|crate
 K29 ## ^(?:src/admin_types/info/|crates/s3lite-admin-types/src/info/|crates/s3lite-api/tests/serde_wire_names\.rs) ## "minio_version" ## admin_types ClusterInfo JSON key; go-src madmin-go cluster registration
 K30 ## ^crates/s3lite-api/tests/serde_wire_names\.rs$ ## "(?:minio|MinIO)" ## wire keys pinned by the test: admin_types HealthInfo section, TierConfig section, xl.json v1 release section
 K31 ## ^tests/golden_manual\.rs$ ## s\("(?:minio|MinIO)"\) ## msgp field values pinned by the golden: metric namespace and tier section name
-K33 ## ^web/ng/ ## https?://(?:docs\.)?min\.io/[A-Za-z0-9_./#?=&%-]* ## links into the upstream product documentation (external site)
-K34 ## ^web/ng/src/app/features/monitoring/logs-page/logs-page\.ts$ ## value: 'minio' ## log kind filter value sent to the console API (LogKind of the admin log stream)
 
 # ---------------------------------------------------------------- I: infrastructure names that stay (owner decision)
 I01 ## ^(?:scripts|docker|tests|examples)/ ## \bsilo-(?:dev|target[a-z-]*|cargo|gomod|gocache|go)\b|\bSILO_TARGET_VOL\b ## infrastructure names that stay by owner decision: docker image, cache volumes, the Go reference binary .check/go_bin/silo-go, and the old volume variable still accepted by scripts/dk.sh
@@ -64,10 +62,9 @@ L02 ## ^(?:NOTICE|LICENSE|web/(?:NOTICE|LICENSE|CREDITS|SOURCE\.txt))$ ## (?i:mi
 # ---------------------------------------------------------------- EXEMPT: not scanned
 EXEMPT ## ^(?:crates/s3lite-(?:kernel|auth)/)?tests/fixtures/go_(?:oracle|legacy|xml|pkgdiff|iam|jwtclaims)/[^/]+\.json$ ## - ## recorded output of the Go reference build (golden vectors and manifests), bit-identical by design
 EXEMPT ## ^go-src/ ## - ## git-ignored Go reference tree
-EXEMPT ## ^scripts/(?:go_oracle/go|go_policy|sftp_diff/admtool)/.*\.go$ ## - ## Go programs compiled against go-src: they name its identifiers, packages and json tags
+EXEMPT ## ^scripts/(?:go_oracle/go|go_policy)/.*\.go$ ## - ## Go programs compiled against go-src: they name its identifiers, packages and json tags
 EXEMPT ## ^(?:\.git|\.check|target[A-Za-z0-9_]*|node_modules|web/ng/\.angular)/ ## - ## build output and tool state
 EXEMPT ## ^arch/legacy_names_(?:allowlist\.txt|baseline\.json)$|^tests/no_legacy_names\.rs$ ## - ## the guard itself
 EXEMPT ## ^tests/fixtures/go_[a-z0-9_]+/gen/ ## - ## Go generator programs compiled against go-src (use upstream package names); revisit if the generators are re-aliased
-EXEMPT ## ^web/app/ ## - ## T: vendored upstream React console used only as a reference (OpenMaxIO tag, see web/SOURCE.txt); delete the tree or move it under a git-ignored path, then drop this rule
 K35 ## ^crates/s3lite-metacache/(?:src|tests)/ ## minio_cache ## continuation-marker tag `[minio_cache:v2,id:..,p:..,s:..]` that S3 clients carry between list pages and that Go nodes write and parse (go-src cmd/metacache-marker.go markerTagVersion); documented in the crate doc and pinned by tests/it/markers.rs
 K36 ## ^crates/s3lite-s3-api/Cargo\.toml$ ## features = \["minio"\] ## cargo feature of the s3s crate (its name, not ours) that adds the upstream extension fields to the DTOs: DeleteReplication of the replication rule, the version id of a replicated write

@@ -1,5 +1,5 @@
 //! `Options.Transport` (a `RoundTripper`) is honoured: every request of the client goes through it. It used to be
-//! dropped on the floor, so the FTP/SFTP gateways' `X-Forwarded-For` wrapper never ran.
+//! dropped on the floor, so a transport wrapper of the caller never ran.
 use crate::common::*;
 use crate::fake::Resp;
 use s3lite_kernel::domain::kernel::roundtrip::{reqBody, RoundTripper};

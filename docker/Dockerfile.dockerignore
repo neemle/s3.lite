@@ -6,7 +6,3 @@
 !src/
 !LICENSE
 !NOTICE
-!web/ng/
-web/ng/node_modules
-web/ng/dist
-web/ng/.angular

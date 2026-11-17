@@ -36,7 +36,6 @@ impl Subsys {
     pub const REPLICATION: Subsys = Subsys("replication");
     pub const S3: Subsys = Subsys("s3");
     pub const SCANNER: Subsys = Subsys("scanner");
-    pub const SFTP: Subsys = Subsys("sftp");
     pub const SHUTDOWN: Subsys = Subsys("shutdown");
     pub const STORAGE: Subsys = Subsys("storage");
     pub const STS: Subsys = Subsys("sts");

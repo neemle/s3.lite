@@ -57,7 +57,7 @@ pub fn NewRemoteTargetHTTPTransport(rt: &RuntimeState, insecure: bool) -> Box<dy
 
 
 // pathClean is like path.Clean but does not return "." for empty inputs, instead returns "empty" as is
-// (moved down into the kernel `objnames` for s3lite-gateway-ftp).
+// (moved down into the kernel `objnames`).
 pub use crate::domain::kernel::objnames::pathClean;
 
 pub fn trimLeadingSlash(ep: &str) -> String {

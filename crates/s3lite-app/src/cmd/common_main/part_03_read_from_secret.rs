@@ -6,10 +6,6 @@ use std::sync::atomic::Ordering;
 use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use s3lite_api::domain::kernel::units;
-use crate::adapters::console_backend as consoleapi;
-use s3lite_console::shims::console_operations as operations;
-use s3lite_console::shims::consoleoauth2;
-use s3lite_console::shims::consolecerts;
 use s3lite_api::s3_client::pkg::set;
 use s3lite_api::admin_types;
 use s3lite_api::s3_client as s3c;
@@ -154,12 +150,6 @@ pub fn initMetaPrefix(app: App) {
 pub fn serverHandleEarlyEnvVars(app: App) {
     initSysDirs(app);
     initMetaPrefix(app);
-    match config::ParseBool(&env::Get(config::EnvBrowser, config::EnableOn)) {
-        Ok(b) => app.cfg.browser_enabled.store(b, Ordering::SeqCst),
-        Err(err) => {
-            logger::Fatal(&Error::from(config::ErrInvalidBrowserValue(Some(&err))), "Invalid S3LITE_BROWSER value in environment variable", &[]);
-        }
-    }
 }
 
 pub async fn serverHandleEnvVars(app: App) {
@@ -172,9 +162,6 @@ pub async fn serverHandleEnvVars(app: App) {
         logger::Fatal(&err, "Invalid %s value in environment variable", &[&handlers::EnvTrustedProxies]);
     }
 
-    if app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        handleBrowserRedirectEnv(app);
-    }
     handleServerURLEnv(app);
     handleFSOSyncEnv(app);
     handleRootDiskThresholdEnv(app);
@@ -196,20 +183,6 @@ fn fatalIfErr<T>(res: Result<T>, msg: &str) -> T {
             unreachable!()
         }
     }
-}
-
-fn handleBrowserRedirectEnv(app: App) {
-    let redirectURL = env::Get(config::EnvBrowserRedirectURL, "");
-    if redirectURL != "" {
-        let u = fatalIfErr(xnet::ParseHTTPURL(&redirectURL), "Invalid S3LITE_BROWSER_REDIRECT_URL value in environment variable");
-        // Look for if URL has invalid values and return error.
-        if !isValidXnetURLEndpoint(&u) {
-            let err = anyhow!("URL contains unexpected resources, expected URL to be one of http(s)://console.example.com or a /minio subpath on an API endpoint such as http(s)://s3.lite.example.com/s3.lite: {}", u.String());
-            logger::Fatal(&err, "Invalid S3LITE_BROWSER_REDIRECT_URL value is environment variable", &[]);
-        }
-        *app.cfg.browser_redirect_url.write() = Some(Arc::new(u));
-    }
-    app.cfg.browser_redirect.store(env::Get(config::EnvBrowserRedirect, config::EnableOn) == config::EnableOn, Ordering::SeqCst);
 }
 
 fn handleServerURLEnv(app: App) {

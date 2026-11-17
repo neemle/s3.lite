@@ -11,7 +11,6 @@ use std::sync::atomic::Ordering;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::batch;
-use crate::internal::config::browser;
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::drive;
@@ -79,7 +78,7 @@ impl<'a> ConfigApplier<'a> {
             config::APISubSys | config::CompressionSubSys | config::StorageClassSubSys
             | config::DriveSubSys => self.apply_basic(a, subSys),
             config::HealSubSys | config::BatchSubSys | config::ScannerSubSys
-            | config::ILMSubSys | config::BrowserSubSys => Ok(self.apply_workers(a, subSys)),
+            | config::ILMSubSys => Ok(self.apply_workers(a, subSys)),
             config::LoggerWebhookSubSys | config::AuditWebhookSubSys | config::AuditKafkaSubSys => {
                 self.apply_logging(a, subSys).await;
                 Ok(None)
@@ -103,8 +102,7 @@ impl<'a> ConfigApplier<'a> {
             config::HealSubSys => self.apply_heal(a),
             config::BatchSubSys => self.apply_batch(a),
             config::ScannerSubSys => self.apply_scanner(a),
-            config::ILMSubSys => self.apply_ilm(a),
-            _ => self.apply_browser(a),
+            _ => self.apply_ilm(a),
         }
     }
 
@@ -309,16 +307,6 @@ impl<'a> ConfigApplier<'a> {
                 if let Err(err) = self.app.cfg.drive_config.write().Update(driveConfig) {
                     configLogIf(a.ctx, Some(&anyhow!("Unable to update drive config: {err}")), &[]);
                 }
-            }
-        }
-    }
-
-    fn apply_browser(&self, a: &ApplyArgs<'_>) -> Option<Error> {
-        match browser::LookupConfig(a.s.kv(config::BrowserSubSys, config::Default)) {
-            Err(err) => Some(anyhow!("Unable to apply browser config: {err}")),
-            Ok(browserCfg) => {
-                self.app.cfg.browser_config.write().Update(browserCfg);
-                None
             }
         }
     }

@@ -513,14 +513,6 @@ modules = [
   "cmd::healthcheck_handler", "cmd::healthcheck_router",
 ]
 
-[crates.s3lite-console-api]
-zone = "inbound"
-cargo = "s3lite-console"
-description = "console inbound adapter: Angular static files, /api/v1 REST, object-manager websocket; drives ConsoleBackend, implemented over ports::object::ObjectLayer"
-modules = [
-  "console",
-]
-
 [crates.s3lite-telemetry]
 zone = "application"
 cargo = "s3lite-services"
@@ -534,14 +526,6 @@ modules = [
   "cmd::metrics_v3_replication", "cmd::metrics_v3_scanner", "cmd::metrics_v3_system_cpu",
   "cmd::metrics_v3_system_drive", "cmd::metrics_v3_system_memory", "cmd::metrics_v3_system_network",
   "cmd::metrics_v3_system_process", "cmd::metrics_v3_types",
-]
-
-[crates.s3lite-gateway-ftp]
-zone = "inbound"
-cargo = "s3lite-gateway-ftp"
-description = "FTP/SFTP gateways"
-modules = [
-  "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",
 ]
 
 [crates.s3lite-web]
@@ -798,21 +782,6 @@ zone = "shim"
 description = "third-party SDK shims that move into the metrics-prom adapter/crate"
 modules = [
   "vendor::client_model", "vendor::expfmt", "vendor::prometheus",
-]
-
-[crates.shim-sdk-gateway-ftp]
-zone = "shim"
-description = "third-party SDK shims that move into the gateway-ftp adapter/crate"
-modules = [
-]
-
-[crates.shim-sdk-console]
-zone = "shim"
-cargo = "s3lite-console"
-description = "third-party SDK shims that move into the console adapter/crate"
-modules = [
-  "vendor::console", "vendor::console_api", "vendor::console_objects", "vendor::console_operations", "vendor::consoleapi",
-  "vendor::consolecerts", "vendor::consoleoauth2",
 ]
 
 [crates.shim-sdk-s3select]
@@ -1126,14 +1095,13 @@ s3lite-rpc-proto = "single module; messages only"
 s3lite-metacache = "single module; listing cache engine"
 s3lite-metrics-api = "single module"
 s3lite-health-api = "single module"
-s3lite-gateway-ftp = "single module"
 
 # ------------------------------------------------------------------ declared-interface registry (201.2)
 # What a context exports across its boundary and which ports it consumes; `internal` names must not appear outside.
 # Names are the TARGET names from the spec; archlint v1 only validates that registry contexts exist (not enforced by name).
 [interfaces.s3]
 exports = [
-  "objsvc::{ObjectService, BucketService, MultipartService} (facade for ftp/sftp and admin)",
+  "objsvc::{ObjectService, BucketService, MultipartService} (facade for admin)",
   "command structs constructed by s3-api::validation (ValidatedPutObject-style; owned by objsvc)",
   "ObjectInfo / ObjectError (owned by s3lite-types)",
 ]
@@ -1409,16 +1377,15 @@ R4 = ["s3lite-logsink", "s3lite-crypto", "s3lite-bucket-rules", "s3lite-etcd", "
 R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto", "s3lite-state"]
 R6 = ["s3lite-metacache", "s3lite-xl-storage", "s3lite-grid", "s3lite-rpc-client", "s3lite-erasure"]
 R7 = ["s3lite-services", "s3lite-iam", "s3lite-bucket-meta", "s3lite-notify-svc", "s3lite-replication", "s3lite-site-repl", "s3lite-ilm", "s3lite-tier", "s3lite-scanner", "s3lite-heal", "s3lite-batch", "s3lite-cluster", "s3lite-telemetry", "s3lite-objsvc"]
-R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api", "s3lite-gateway-ftp", "s3lite-console"]
+R8 = ["s3lite-api", "s3lite-web", "s3lite-s3-api", "s3lite-admin-api", "s3lite-sts-api", "s3lite-internode-api", "s3lite-metrics-api", "s3lite-health-api"]
 R9 = ["s3lite-app", "s3lite"]
 
 # Physical location: the identities (module paths as the root crate sees them through its seams) each real crate
-# contains.  Identities not listed here (cmd::*, ports, bootstrap, domain::types, internal::grid, vendor::console_objects (its
-# object-layer adapters live in s3lite-console, the iam* files stay in the root),
+# contains.  Identities not listed here (cmd::*, ports, bootstrap, domain::types, internal::grid, vendor::console_objects (the iam* files stay in the root),
 # vendor::zip, vendor::crypto_tls, prelude) are still files of the root package.
 [cargo.owns]
 s3lite-app = [
-  "adapters", "bootstrap", "cmd::boot", "cmd::common_main", "cmd::healthcheck_main", "cmd::main",
+  "bootstrap", "cmd::boot", "cmd::common_main", "cmd::healthcheck_main", "cmd::main",
   "cmd::process_handles", "cmd::server_main", "cmd::server_rlimit", "cmd::server_startup_msg", "cmd::signals", "cmd::wire",
 ]
 s3lite-api = [
@@ -1448,10 +1415,6 @@ s3lite-bucket-rules = [
 s3lite-config = [
   "internal::config", "pkg::console", "pkg::quick",
 ]
-s3lite-console = [
-  "console", "vendor::console", "vendor::console_api", "vendor::console_operations", "vendor::consoleapi",
-  "vendor::consolecerts", "vendor::consoleoauth2",
-]
 s3lite-crypto = [
   "internal::crypto", "internal::kms", "kms_go",
 ]
@@ -1460,9 +1423,6 @@ s3lite-dsync = [
 ]
 s3lite-etcd = [
   "internal::config::dns", "internal::config::etcd",
-]
-s3lite-gateway-ftp = [
-  "cmd::ftp_server", "cmd::ftp_server_driver", "cmd::sftp_server", "cmd::sftp_server_driver", "pkg::sftp",
 ]
 s3lite-hash = [
   "internal::etag", "internal::hash",

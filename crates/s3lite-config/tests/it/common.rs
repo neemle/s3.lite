@@ -1,6 +1,6 @@
 //! Shared helpers: the process environment and the config registries are global, so every test that reads the
 //! environment or registers defaults takes the kernel's env lock through [`env_with`].
-use s3lite_config::internal::config::{self, api, batch, browser, compress, drive, heal, ilm, scanner, storageclass};
+use s3lite_config::internal::config::{self, api, batch, compress, drive, heal, ilm, scanner, storageclass};
 use s3lite_kernel::pkg::env;
 use std::collections::HashMap;
 use std::sync::Once;
@@ -59,7 +59,6 @@ fn register() {
             (config::DriveSubSys.to_string(), drive::DefaultKVS.clone()),
             (config::ILMSubSys.to_string(), ilm::DefaultKVS.clone()),
             (config::BatchSubSys.to_string(), batch::DefaultKVS.clone()),
-            (config::BrowserSubSys.to_string(), browser::DefaultKVS.clone()),
             (config::StorageClassSubSys.to_string(), storageclass::DefaultKVS.clone()),
             (config::HealSubSys.to_string(), heal::DefaultKVS.clone()),
         ]);
@@ -76,7 +75,6 @@ fn register() {
             (config::BatchSubSys.to_string(), batch::Help.clone()),
             (config::ScannerSubSys.to_string(), scanner::Help.clone()),
             (config::DriveSubSys.to_string(), drive::HelpDrive.clone()),
-            (config::BrowserSubSys.to_string(), browser::Help.clone()),
             (config::ILMSubSys.to_string(), ilm::Help.clone()),
         ]));
     });
@@ -109,7 +107,6 @@ fn all_subsystems() -> Vec<&'static str> {
         config::DriveSubSys,
         config::ILMSubSys,
         config::BatchSubSys,
-        config::BrowserSubSys,
         config::StorageClassSubSys,
         config::HealSubSys,
     ]

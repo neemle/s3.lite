@@ -1,6 +1,6 @@
 [package]
 name = "s3lite-config"
-description = "Server configuration core: KV/KVS model, parse/serialize, help, env overrides and the plain sub-systems (api, batch, browser, compress, drive, heal, ilm, scanner, server, storage_class) plus pkg::{quick, console}; rank R2"
+description = "Server configuration core: KV/KVS model, parse/serialize, help, env overrides and the plain sub-systems (api, batch, compress, drive, heal, ilm, scanner, server, storage_class) plus pkg::{quick, console}; rank R2"
 license.workspace = true
 version.workspace = true
 edition.workspace = true

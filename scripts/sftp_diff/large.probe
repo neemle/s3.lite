@@ -1,7 +1,0 @@
-mkdir /big
-put /work/huge.bin /big/huge.bin
-stat /big/huge.bin
-get /big/huge.bin
-ls /big
-rm /big/huge.bin
-rmdir /big

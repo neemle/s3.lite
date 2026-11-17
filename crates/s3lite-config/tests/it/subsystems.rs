@@ -318,19 +318,20 @@ fn scanner_kvs_deprecated() -> KVS {
 
 #[test]
 fn server_config_file_forms() {
+    // the keys of the removed console and FTP/SFTP gateways ("console-address", "options") in an old file are ignored
     let json = r#"{"version":"v1","rootUser":"u","rootPassword":"p","address":":9000","console-address":":9001","certs-dir":"/c",
-        "options":{"ftp":{"address":":8021","passive-port-range":"30000-40000"},"sftp":{"address":":8022","ssh-private-key":"/k"}},
+        "options":{"ftp":{"address":":8021"},"sftp":{"address":":8022"}},
         "pools":[["http://h{1...4}/d"]]}"#;
     let v1: config::ServerConfigV1 = serde_json::from_str(json).unwrap();
     assert_eq!(v1.ServerConfigVersion.Version, "v1");
     assert_eq!(v1.ServerConfigCommon.Addr, ":9000");
-    assert_eq!(v1.ServerConfigCommon.Options.SFTP.SSHPrivateKey, "/k");
+    assert_eq!(v1.ServerConfigCommon.CertsDir, "/c");
     assert_eq!(v1.Pools, vec![vec!["http://h{1...4}/d".to_string()]]);
     let v2: config::ServerConfig = serde_json::from_str(r#"{"version":"v2","pools":[{"args":["/d{1...4}"],"set-drive-count":4}]}"#).unwrap();
     assert_eq!((v2.Pools[0].Args.clone(), v2.Pools[0].SetDriveCount), (vec!["/d{1...4}".to_string()], 4));
     let back = serde_json::to_value(&v1).unwrap();
     assert_eq!(back["rootUser"], "u", "flattened sections serialize at the top level");
-    assert_eq!(back["options"]["ftp"]["passive-port-range"], "30000-40000");
+    assert!(back.get("options").is_none() && back.get("console-address").is_none());
     let empty: config::ServerConfig = serde_json::from_str("{}").unwrap();
     assert!(empty.Pools.is_empty());
     let _ = kvs(&[]);

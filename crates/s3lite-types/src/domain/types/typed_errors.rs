@@ -136,14 +136,3 @@ impl s3lite_errkit::WireCode for PeerError {
     ];
 }
 
-// SftpAuthError - credentials the SFTP gateway refuses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum SftpAuthError {
-    /// error returned in SFTP when user used public key without certificate
-    #[error("public key authentication without certificate is not accepted")]
-    SftpPublicKeyWithoutCert,
-    /// error returned in SFTP when user used certificate which does not contain principal(s)
-    #[error("certificates without principal(s) are not accepted")]
-    SftpCertWithoutPrincipals,
-}
-

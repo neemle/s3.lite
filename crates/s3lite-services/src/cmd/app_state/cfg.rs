@@ -9,7 +9,6 @@ use std::sync::atomic::AtomicBool;
 use crate::pkg::net as xnet;
 use crate::pkg::set;
 use crate::internal::config;
-use crate::internal::config::browser;
 use crate::internal::kms;
 use crate::internal::config::compress;
 use crate::internal::config::dns;
@@ -38,19 +37,6 @@ s3lite_state::state_struct! {
     }
     c
 });
-        /// globalBrowserConfig Browser user configurable settings
-        /// Was `static globalBrowserConfig`.
-        pub browser_config: LazyLock<PLRwLock<browser::Config>> = LazyLock::new(|| PLRwLock::new(Default::default()));
-        /// This flag is set to 'true' by default
-        /// Was `static globalBrowserEnabled`.
-        pub browser_enabled: AtomicBool = AtomicBool::new(true);
-        /// Disable redirect, default is enabled.
-        /// Was `static globalBrowserRedirect`.
-        pub browser_redirect: AtomicBool = AtomicBool::new(false);
-        /// Custom browser redirect URL, not set by default
-        /// and it is automatically deduced.
-        /// Was `static globalBrowserRedirectURL`.
-        pub browser_redirect_url: Svc<xnet::URL> = Svc::new();
         /// Is set to true when Bucket federation is requested
         /// and is 'true' when etcdConfig.PathPrefix is empty
         /// Was `static globalBucketFederation`.

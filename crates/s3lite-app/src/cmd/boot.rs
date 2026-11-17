@@ -1,6 +1,6 @@
 //! The boot sequence of the server (`serverMain` of the Go port) as explicit stages. `build` runs S0-S14 (signals, logger,
 //! environment and command line, `RuntimeInfo`, KMS, root credentials, service shells, grids, the HTTP listener) and
-//! returns an [`AppRunner`]; `AppRunner::run` runs S15-S21 (object layer, quorum, config, IAM / console / gateways,
+//! returns an [`AppRunner`]; `AppRunner::run` runs S15-S21 (object layer, quorum, config, IAM,
 //! background services, the internal S3 client) and then waits for the termination signal. The stage numbers are those
 //! of the AppState design (spec node ad933013): the order is the Go order, it encodes real constraints (the HTTP listener
 //! is up before the object layer exists; services are shells until `Init(objAPI)`).
@@ -38,7 +38,6 @@ pub struct BootArgs<'a> {
 pub struct AppRunner {
     app: App,
     warnings: Warnings,
-    handles: RootHandles,
     env_bootstrap: Option<BootstrapSpec>,
 }
 
@@ -49,7 +48,7 @@ pub async fn build(app: App, args: BootArgs<'_>) -> AppRunner {
     start_signals(app, &handles);
     let env_bootstrap = boot_configuration(app, args.server, &handles).await;
     boot_listener(app, &warnings).await;
-    AppRunner { app, warnings, handles, env_bootstrap }
+    AppRunner { app, warnings, env_bootstrap }
 }
 
 /// Stages S1-S7: the logger, the environment and arguments, the self tests, the KMS and the root credentials; the
@@ -78,13 +77,13 @@ async fn boot_listener(app: App, warnings: &Warnings) {
 impl AppRunner {
     /// Stages S15-S21; returns when a termination signal arrives.
     pub async fn run(self) {
-        let AppRunner { app, warnings, handles, env_bootstrap } = self;
+        let AppRunner { app, warnings, env_bootstrap } = self;
         let newObject = new_object_layer(app).await;
         set_node_names_hex(app);
         wait_for_quorum(app, &newObject).await;
         let err = init_server_config(app, &newObject, &warnings).await;
         warn_default_credentials(app, &warnings);
-        spawn_iam_and_gateways(app, newObject.clone(), handles, env_bootstrap);
+        spawn_iam(app, newObject.clone(), env_bootstrap);
         spawn_background_init(app, newObject.clone(), warnings, err);
         init_server_client(app).await;
         spawn_supervised("resource metrics collection", GlobalContext.to_token(), move || async move {
@@ -476,13 +475,10 @@ fn warn_default_credentials(app: App, warnings: &Warnings) {
 
 // --------------------------------------------------------------------------------------------------------------- S19-S21
 
-/// S19: users, credentials and policies in the background right after the config has initialized, then the console UI
-/// and the FTP / SFTP gateways.
-fn spawn_iam_and_gateways(app: App, newObject: Obj, handles: RootHandles, env_bootstrap: Option<BootstrapSpec>) {
+/// S19: users, credentials and policies in the background right after the config has initialized.
+fn spawn_iam(app: App, newObject: Obj, env_bootstrap: Option<BootstrapSpec>) {
     tokio::spawn(async move {
         init_iam(app, &newObject, env_bootstrap).await;
-        init_console(app, &handles).await;
-        start_gateways(app).await;
     });
 }
 
@@ -501,48 +497,6 @@ async fn init_iam(app: App, newObject: &Obj, env_bootstrap: Option<BootstrapSpec
             s3lite_services::first_start::server::run_server_bootstrap(&spec, newObject.clone(), iamSys, env).await;
         }).await;
         app.life.unfreezeServices();
-    }
-}
-
-/// Initialize Console UI.
-async fn init_console(app: App, handles: &RootHandles) {
-    if !app.cfg.browser_enabled.load(Ordering::SeqCst) {
-        return;
-    }
-    bootstrapTrace(app, "initConsoleServer", async {
-        let srv = match initConsoleServer(app) {
-            Ok(s) => s,
-            Err(err) => {
-                logger::FatalIf(Some(&err), "Unable to initialize console service", &[]);
-                unreachable!()
-            }
-        };
-
-        let srv = Arc::new(srv);
-        handles.set_console(Some(srv.clone()));
-
-        tokio::spawn(async move {
-            logger::FatalIf(srv.Serve().err().as_ref(), "Unable to initialize console server", &[]);
-        });
-    }).await;
-}
-
-/// If we see FTP / SFTP args, start the gateways (they share one view of this server: listener facts, trace pipe, IAM).
-async fn start_gateways(app: App) {
-    let gw = crate::adapters::gateway_env::root_gateway_ctx(app);
-    let ftp = app.rt.server_ctxt.read().FTP.clone();
-    if !ftp.is_empty() {
-        let gw = gw.clone();
-        bootstrapTrace(app, "go startFTPServer", async {
-            tokio::spawn(async move { startFTPServer(gw, ftp).await });
-        }).await;
-    }
-
-    let sftp = app.rt.server_ctxt.read().SFTP.clone();
-    if !sftp.is_empty() {
-        bootstrapTrace(app, "go startSFTPServer", async {
-            tokio::spawn(async move { startSFTPServer(gw, sftp).await });
-        }).await;
     }
 }
 

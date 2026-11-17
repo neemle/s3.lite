@@ -81,12 +81,12 @@ start_node() { # start_node <idx> <kind>
   if [ "$kind" = go ]; then
     docker run -d --name "$(node_name "$i")" --hostname "node$i" --network "$NET" --network-alias "node$i" \
       -v "$GOBIN_DIR:/bin/gobin:ro" $tmount $mounts -e MINIO_ROOT_USER=$ROOT_USER -e MINIO_ROOT_PASSWORD=$ROOT_PASS $GO_EXTRA_ENV \
-      alpine /bin/gobin/silo-go server "$eps" --address :9000 --console-address :9001 $targs >/dev/null
+      alpine /bin/gobin/silo-go server "$eps" --address :9000 $targs >/dev/null
   else
     docker run -d --name "$(node_name "$i")" --hostname "node$i" --network "$NET" --network-alias "node$i" \
       -v "$BIN_VOL:/cargo-target:ro" $tmount $mounts -e MINIO_ROOT_USER=$ROOT_USER -e MINIO_ROOT_PASSWORD=$ROOT_PASS \
       -e RUST_BACKTRACE=1 $RUST_EXTRA_ENV ${RUST_NODE_ENV:-} \
-      -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- "${S3LITE_DEV_IMAGE:-silo-dev}" "$RUST_BIN" server "$eps" --address :9000 --console-address :9001 $targs >/dev/null
+      -e S3LITE_SYS_DIR=.minio.sys -e S3LITE_INTERNAL_META_PREFIX=x-minio-internal- "${S3LITE_DEV_IMAGE:-silo-dev}" "$RUST_BIN" server "$eps" --address :9000 $targs >/dev/null
   fi
   KIND[$((i-1))]="$kind"
 }

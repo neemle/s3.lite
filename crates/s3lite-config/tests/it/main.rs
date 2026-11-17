@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-mod api_batch_browser;
+mod api_batch;
 mod certs;
 mod common;
 mod godecode;

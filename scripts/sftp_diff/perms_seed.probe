@@ -1,3 +1,0 @@
-mkdir /pbk/dir1
-put /work/small.txt /pbk/dir1/seed.txt
-put /work/small.txt /pbk/top.txt
