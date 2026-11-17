@@ -2,7 +2,7 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::internal::madmin; // madmin-go/v3
+use crate::internal::admin_types; // madmin-go/v3
 
 // NamespaceFormat - namespace log format used in some event targets.
 pub const NamespaceFormat: &str = "namespace";
@@ -114,7 +114,7 @@ pub struct Event {
     #[serde(rename = "source")]
     pub Source: Source,
     #[serde(skip)] // json:"-"
-    pub Type: madmin::TraceType,
+    pub Type: admin_types::TraceType,
 }
 
 impl Event {

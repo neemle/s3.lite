@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use super::*;
 
  // github.com/prometheus/client_golang/prometheus
@@ -184,7 +184,7 @@ pub fn updateResourceMetrics(tele: &TeleState, (subSys, name): (MetricSubsystem,
 }
 
 // updateDriveIOStats - Updates the drive IO stats by calculating the difference between the current and latest updated values.
-pub fn updateDriveIOStats(tele: &TeleState, currentStats: madmin::DiskIOStats, latestStats: madmin::DiskIOStats, labels: &HashMap<String, String>) {
+pub fn updateDriveIOStats(tele: &TeleState, currentStats: admin_types::DiskIOStats, latestStats: admin_types::DiskIOStats, labels: &HashMap<String, String>) {
     let diffInSeconds = SystemTime::now().duration_since(*tele.last_drive_stats_refresh.read()).unwrap_or_default().as_secs_f64();
     if diffInSeconds == 0.0 {
         // too soon to update the stats
@@ -254,7 +254,7 @@ pub async fn collectDriveMetrics(app: &AppState, m: &realtimeMetrics) {
 
 pub async fn collectLocalResourceMetrics(app: &AppState) {
     let tele = &app.tele;
-    let types = madmin::MetricsDisk | madmin::MetricNet | madmin::MetricsMem | madmin::MetricsCPU;
+    let types = admin_types::MetricsDisk | admin_types::MetricNet | admin_types::MetricsMem | admin_types::MetricsCPU;
 
     let m = collectLocalMetrics(app, types, &collectMetricsOpts::default()).await;
     for hm in m.ByHost.values() {
@@ -322,7 +322,7 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
 
 pub async fn initLatestValues(app: &AppState) {
     let tele = &app.tele;
-    let m = collectLocalMetrics(app, madmin::MetricsDisk, &collectMetricsOpts::default()).await;
+    let m = collectLocalMetrics(app, admin_types::MetricsDisk, &collectMetricsOpts::default()).await;
     let _g = tele.latest_drive_stats_mu.write();
     let mut lds = tele.latest_drive_stats.write();
     *lds = HashMap::new();

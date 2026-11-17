@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;

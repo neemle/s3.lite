@@ -3,7 +3,7 @@
 use super::*;
 use super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 
@@ -12,7 +12,7 @@ pub const dummyRoleARN: &str = "dummy-internal";
 type Failable<T> = std::result::Result<T, AdminErr>;
 
 /// The users of the access key lists, per config name.
-type OpenIDUsers = HashMap<String, HashMap<String, madmin::OpenIDUserAccessKeys>>;
+type OpenIDUsers = HashMap<String, HashMap<String, admin_types::OpenIDUserAccessKeys>>;
 
 impl adminAPIHandlers {
     // ListAccessKeysOpenIDBulk - GET /api/v1/openid/access-keys?listType=...[&configName=...|&allConfigs=true][&users=...|&all=true]
@@ -24,7 +24,7 @@ impl adminAPIHandlers {
         let userList = self.openidRequestedUsers(&c, &cred, owner).await?;
         let kinds = accessKeyListKinds(&c.form("listType")).ok_or_else(|| c.fail_api(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid list type")))))?;
         let allConfigs = c.form("allConfigs") == "true";
-        let cfgName = Some(c.form("configName")).filter(|n| !n.is_empty()).unwrap_or_else(|| madmin::Default.to_string());
+        let cfgName = Some(c.form("configName")).filter(|n| !n.is_empty()).unwrap_or_else(|| admin_types::Default.to_string());
         let (roleArnMap, mut cfgToUsersMap) = self.openidTargets(&c, allConfigs, &cfgName)?;
         let accessKeys = c.or_fail(self.app.iam.iam_sys.ListAllAccessKeys(&c.ctx).await)?;
         // skip the keys that are not of the type we want
@@ -89,7 +89,7 @@ impl adminAPIHandlers {
         if !userList.is_empty() && !userList.contains(&accessKey.ParentUser) && !userList.contains(&id) {
             return; // skip if not in the user list
         }
-        let user = cfgToUsersMap.entry(cfgName.to_string()).or_default().entry(accessKey.ParentUser.clone()).or_insert_with(|| madmin::OpenIDUserAccessKeys {
+        let user = cfgToUsersMap.entry(cfgName.to_string()).or_default().entry(accessKey.ParentUser.clone()).or_insert_with(|| admin_types::OpenIDUserAccessKeys {
             SrvAccessKey: accessKey.ParentUser.clone(),
             ID: id.clone(),
             ReadableName: claim(openid.GetUserReadableClaim(cfgName)),
@@ -119,13 +119,13 @@ fn openidConfigOf(accessKey: &auth::Credentials, roleArnMap: &HashMap<String, St
 }
 
 /// The configs with their users, both sorted by name.
-fn openidResponse(cfgToUsersMap: OpenIDUsers) -> Vec<madmin::ListAccessKeysOpenIDResp> {
+fn openidResponse(cfgToUsersMap: OpenIDUsers) -> Vec<admin_types::ListAccessKeysOpenIDResp> {
     let mut resp: Vec<_> = cfgToUsersMap
         .into_iter()
         .map(|(ConfigName, usersMap)| {
             let mut Users: Vec<_> = usersMap.into_values().collect();
             Users.sort_by(|a, b| a.SrvAccessKey.cmp(&b.SrvAccessKey));
-            madmin::ListAccessKeysOpenIDResp { ConfigName, Users }
+            admin_types::ListAccessKeysOpenIDResp { ConfigName, Users }
         })
         .collect();
     resp.sort_by(|a, b| a.ConfigName.cmp(&b.ConfigName));

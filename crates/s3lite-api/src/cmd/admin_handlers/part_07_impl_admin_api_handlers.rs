@@ -5,7 +5,7 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, Frame, StreamKind
 use bytes::Bytes;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::units;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use crate::pkg::policy;
 use super::*;
@@ -49,8 +49,8 @@ impl ObjectSpeedParams {
 }
 
 /// The parameters of the drive speed test of a request, with the defaults for what is missing or not a number.
-pub fn driveSpeedTestOpts(form: impl Fn(&str) -> String) -> madmin::DriveSpeedTestOpts {
-    madmin::DriveSpeedTestOpts {
+pub fn driveSpeedTestOpts(form: impl Fn(&str) -> String) -> admin_types::DriveSpeedTestOpts {
+    admin_types::DriveSpeedTestOpts {
         Serial: form("serial") == "true",
         BlockSize: form("blocksize").parse::<u64>().unwrap_or(4 * units::MIB as u64),
         FileSize: form("filesize").parse::<u64>().unwrap_or(units::GIB as u64),
@@ -59,8 +59,8 @@ pub fn driveSpeedTestOpts(form: impl Fn(&str) -> String) -> madmin::DriveSpeedTe
 
 /// The encoder of the stream of an object speed test: every result is a line; while the test has no result yet (or the last
 /// one has no version) the filler is an empty result, afterwards the last result again.
-pub fn objectSpeedFrames() -> impl FnMut(Frame<madmin::SpeedTestResult>) -> Option<Bytes> {
-    let empty: Bytes = json_line(&madmin::SpeedTestResult::default()).unwrap_or_default().into();
+pub fn objectSpeedFrames() -> impl FnMut(Frame<admin_types::SpeedTestResult>) -> Option<Bytes> {
+    let empty: Bytes = json_line(&admin_types::SpeedTestResult::default()).unwrap_or_default().into();
     let mut last = empty.clone();
     move |frame| match frame {
         Frame::Idle => Some(last.clone()),
@@ -73,8 +73,8 @@ pub fn objectSpeedFrames() -> impl FnMut(Frame<madmin::SpeedTestResult>) -> Opti
 }
 
 /// The encoder of the stream of a drive speed test: every result is a line, the filler is an empty result.
-pub fn driveSpeedFrames() -> impl FnMut(Frame<madmin::DriveSpeedTestResult>) -> Option<Bytes> {
-    let empty: Bytes = json_line(&madmin::DriveSpeedTestResult::default()).unwrap_or_default().into();
+pub fn driveSpeedFrames() -> impl FnMut(Frame<admin_types::DriveSpeedTestResult>) -> Option<Bytes> {
+    let empty: Bytes = json_line(&admin_types::DriveSpeedTestResult::default()).unwrap_or_default().into();
     move |frame| match frame {
         Frame::Idle => Some(empty.clone()),
         Frame::Item(result) => json_line(&result).map(Bytes::from),
@@ -203,7 +203,7 @@ pub async fn deleteObjectPerfBucket(app: &'static AppState, objectAPI: &dyn Obje
     }).await;
 }
 
-pub fn validateObjPerfOptions(ctx: &Ctx, storageInfo: &madmin::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
+pub fn validateObjPerfOptions(ctx: &Ctx, storageInfo: &admin_types::StorageInfo, concurrent: i64, size: i64, autotune: bool) -> (bool, bool, String) {
     let capacityNeeded: u64 = (concurrent * size) as u64;
     let capacity = GetTotalUsableCapacityFree(&storageInfo.Disks, storageInfo);
 
@@ -227,19 +227,19 @@ pub fn validateObjPerfOptions(ctx: &Ctx, storageInfo: &madmin::StorageInfo, conc
     (true, autotune, String::new())
 }
 
-// Returns true if the madmin.TraceInfo should be traced,
+// Returns true if the admin_types.TraceInfo should be traced,
 // false if certain conditions are not met.
-// - input entry is not of the type *madmin.TraceInfo*
+// - input entry is not of the type *admin_types.TraceInfo*
 // - errOnly entries are to be traced, not status code 2xx, 3xx.
-// - madmin.TraceInfo type is asked by opts
-pub fn shouldTrace(trcInfo: &madmin::TraceInfo, opts: &madmin::ServiceTraceOpts) -> bool {
+// - admin_types.TraceInfo type is asked by opts
+pub fn shouldTrace(trcInfo: &admin_types::TraceInfo, opts: &admin_types::ServiceTraceOpts) -> bool {
     // Reject all unwanted types.
     let want = opts.TraceTypes();
     if !want.Contains(trcInfo.TraceType) {
         return false;
     }
 
-    let isHTTP = trcInfo.TraceType.Overlaps(madmin::TraceInternal | madmin::TraceS3) && trcInfo.HTTP.is_some();
+    let isHTTP = trcInfo.TraceType.Overlaps(admin_types::TraceInternal | admin_types::TraceS3) && trcInfo.HTTP.is_some();
 
     // Check latency...
     if opts.Threshold > Duration::ZERO && trcInfo.Duration < opts.Threshold {
@@ -261,8 +261,8 @@ pub fn shouldTrace(trcInfo: &madmin::TraceInfo, opts: &madmin::ServiceTraceOpts)
 }
 
 /// The trace options of a request (the query parameters).
-pub fn extractTraceOptions(form: impl Fn(&str) -> String) -> (madmin::ServiceTraceOpts, Result<()>) {
-    let mut opts = madmin::ServiceTraceOpts::default();
+pub fn extractTraceOptions(form: impl Fn(&str) -> String) -> (admin_types::ServiceTraceOpts, Result<()>) {
+    let mut opts = admin_types::ServiceTraceOpts::default();
     if let Err(err) = opts.ParseForm(&form) {
         return (opts, Err(err));
     }
@@ -308,12 +308,12 @@ mod tests {
     fn object_speed_frames_repeat_the_last_result() {
         let mut frames = objectSpeedFrames();
         let empty = frames(Frame::Idle).unwrap();
-        assert_eq!(empty, Bytes::from(json_line(&madmin::SpeedTestResult::default()).unwrap()), "no result yet");
-        let result = madmin::SpeedTestResult { Version: "1".to_string(), ..Default::default() };
+        assert_eq!(empty, Bytes::from(json_line(&admin_types::SpeedTestResult::default()).unwrap()), "no result yet");
+        let result = admin_types::SpeedTestResult { Version: "1".to_string(), ..Default::default() };
         let line = frames(Frame::Item(result)).unwrap();
         assert_ne!(line, empty);
         assert_eq!(frames(Frame::Idle).unwrap(), line, "the last result is repeated");
-        assert_eq!(frames(Frame::Item(madmin::SpeedTestResult::default())).unwrap(), empty);
+        assert_eq!(frames(Frame::Item(admin_types::SpeedTestResult::default())).unwrap(), empty);
         assert_eq!(frames(Frame::Idle).unwrap(), empty, "a result without a version is not repeated");
     }
 
@@ -322,7 +322,7 @@ mod tests {
         let mut frames = driveSpeedFrames();
         let filler = frames(Frame::Idle).unwrap();
         assert!(filler.ends_with(b"\n"));
-        let result = madmin::DriveSpeedTestResult { Version: "2".to_string(), ..Default::default() };
+        let result = admin_types::DriveSpeedTestResult { Version: "2".to_string(), ..Default::default() };
         assert_ne!(frames(Frame::Item(result)).unwrap(), filler);
         assert_eq!(frames(Frame::Idle).unwrap(), filler);
     }
@@ -337,13 +337,13 @@ mod tests {
 
     #[test]
     fn should_trace_filters_by_type_threshold_and_status() {
-        let opts = madmin::ServiceTraceOpts { S3: true, ..Default::default() };
-        let mut info = madmin::TraceInfo { TraceType: madmin::TraceS3, ..Default::default() };
+        let opts = admin_types::ServiceTraceOpts { S3: true, ..Default::default() };
+        let mut info = admin_types::TraceInfo { TraceType: admin_types::TraceS3, ..Default::default() };
         assert!(shouldTrace(&info, &opts));
-        info.TraceType = madmin::TraceOS;
+        info.TraceType = admin_types::TraceOS;
         assert!(!shouldTrace(&info, &opts), "type not asked for");
-        let slow = madmin::ServiceTraceOpts { S3: true, Threshold: Duration::from_secs(1), ..Default::default() };
-        info.TraceType = madmin::TraceS3;
+        let slow = admin_types::ServiceTraceOpts { S3: true, Threshold: Duration::from_secs(1), ..Default::default() };
+        info.TraceType = admin_types::TraceS3;
         assert!(!shouldTrace(&info, &slow), "faster than the threshold");
     }
 }

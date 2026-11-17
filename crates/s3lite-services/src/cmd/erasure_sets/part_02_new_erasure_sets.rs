@@ -4,7 +4,7 @@ use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
 use s3lite_ctx::Ctx;
 use crate::pkg::set;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::logger;
 use crate::pkg::console;
@@ -297,7 +297,7 @@ impl erasureSets {
     // StorageInfo - combines output of StorageInfo across all erasure coded object sets.
     pub async fn StorageInfo(&self, ctx: &Ctx) -> StorageInfo {
         let s = self;
-        let mut storageInfo = madmin::StorageInfo::default();
+        let mut storageInfo = admin_types::StorageInfo::default();
 
         let futs = s.sets.iter().map(|set| async move { set.StorageInfo(ctx).await });
         let storageInfos: Vec<StorageInfo> = futures::future::join_all(futs).await;

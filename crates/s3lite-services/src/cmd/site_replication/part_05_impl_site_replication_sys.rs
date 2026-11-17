@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -33,7 +33,7 @@ pub(super) fn iamReplicationResult(err: Error) -> Result<()> {
 
 impl SiteReplicationSys {
     /// PeerIAMUserChangeHandler - copies IAM user to local.
-    pub async fn PeerIAMUserChangeHandler(&self, change: Option<madmin::SRIAMUser>, updatedAt: Timestamp) -> Result<()> {
+    pub async fn PeerIAMUserChangeHandler(&self, change: Option<admin_types::SRIAMUser>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(change) = change else {
             return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
@@ -74,7 +74,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerGroupInfoChangeHandler - copies group changes to local.
-    pub async fn PeerGroupInfoChangeHandler(&self, change: Option<madmin::SRGroupInfo>, updatedAt: Timestamp) -> Result<()> {
+    pub async fn PeerGroupInfoChangeHandler(&self, change: Option<admin_types::SRGroupInfo>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(change) = change else {
             return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
@@ -94,7 +94,7 @@ impl SiteReplicationSys {
         } else {
             let snapshot: bool = ctx.value::<iamGroupSnapshot>().is_some();
             if !snapshot && !updReq.Status.is_empty() && updReq.Members.is_empty() {
-                err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
+                err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == admin_types::GroupEnabled).await.map(|_| ());
             } else {
                 if self.deps().iam.iam_sys.LDAPConfig.read().Enabled() {
                     // We don't allow internal group manipulation in this API when
@@ -104,7 +104,7 @@ impl SiteReplicationSys {
                     err = self.deps().iam.iam_sys.AddUsersToGroup(&ctx, &updReq.Group, updReq.Members.clone()).await.map(|_| ());
                 }
                 if err.is_ok() && !updReq.Status.is_empty() {
-                    err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == madmin::GroupEnabled).await.map(|_| ());
+                    err = self.deps().iam.iam_sys.SetGroupStatus(&ctx, &updReq.Group, updReq.Status == admin_types::GroupEnabled).await.map(|_| ());
                 }
             }
         }
@@ -116,7 +116,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerSvcAccChangeHandler - copies service-account change to local.
-    pub async fn PeerSvcAccChangeHandler(&self, change: Option<madmin::SRSvcAccChange>, updatedAt: Timestamp) -> Result<()> {
+    pub async fn PeerSvcAccChangeHandler(&self, change: Option<admin_types::SRSvcAccChange>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(change) = change else {
             return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
@@ -199,7 +199,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerPolicyMappingHandler - copies policy mapping to local.
-    pub async fn PeerPolicyMappingHandler(&self, mapping: Option<madmin::SRPolicyMapping>, updatedAt: Timestamp) -> Result<()> {
+    pub async fn PeerPolicyMappingHandler(&self, mapping: Option<admin_types::SRPolicyMapping>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(mapping) = mapping else {
             return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
@@ -253,7 +253,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerSTSAccHandler - replicates STS credential locally.
-    pub async fn PeerSTSAccHandler(&self, stsCred: Option<madmin::SRSTSCredential>, updatedAt: Timestamp) -> Result<()> {
+    pub async fn PeerSTSAccHandler(&self, stsCred: Option<admin_types::SRSTSCredential>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(stsCred) = stsCred else {
             return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
@@ -313,7 +313,7 @@ impl SiteReplicationSys {
 
     /// BucketMetaHook - called when bucket meta changes happen and need to be
     /// replicated to peer clusters.
-    pub async fn BucketMetaHook(&self, item: madmin::SRBucketMeta) -> Result<()> {
+    pub async fn BucketMetaHook(&self, item: admin_types::SRBucketMeta) -> Result<()> {
         let deps = self.deps();
         // The change has already been applied to the local cluster at this
         // point, and only needs to be updated on all remote peer clusters.
@@ -329,7 +329,7 @@ impl SiteReplicationSys {
             .concDo(
                 deps.repl,
                 None,
-                Box::new(|d: String, p: madmin::PeerInfo| {
+                Box::new(|d: String, p: admin_types::PeerInfo| {
                     async move {
                         let state = stateRef;
                         let siteClient = match state.getSiteClient(deps, &d) {

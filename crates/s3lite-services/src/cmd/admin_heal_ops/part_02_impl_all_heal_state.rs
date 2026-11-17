@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
@@ -15,9 +15,9 @@ use super::*;
 
 impl allHealState {
     // getLocalHealingDisks returns local healing disks indexed by endpoint.
-    pub fn getLocalHealingDisks(&self) -> HashMap<String, madmin::HealingDisk> {
+    pub fn getLocalHealingDisks(&self) -> HashMap<String, admin_types::HealingDisk> {
         let ahs = self.RWMutex.read();
-        let mut dst: HashMap<String, madmin::HealingDisk> = HashMap::with_capacity(ahs.healStatus.len());
+        let mut dst: HashMap<String, admin_types::HealingDisk> = HashMap::with_capacity(ahs.healStatus.len());
         for (_, v) in ahs.healStatus.iter() {
             dst.insert(v.Endpoint.clone(), v.toHealingDisk());
         }
@@ -108,10 +108,10 @@ impl allHealState {
     }
 
     pub async fn stopHealSequence(&self, rt: &RuntimeState, path: &str) -> (Vec<u8>, APIError) {
-        let hsp: madmin::HealStopSuccess;
+        let hsp: admin_types::HealStopSuccess;
         let (he, exists) = self.getHealSequence(path);
         if !exists {
-            hsp = madmin::HealStopSuccess {
+            hsp = admin_types::HealStopSuccess {
                 ClientToken: "unknown".to_string(),
                 StartTime: UTCNow(),
                 ..Default::default()
@@ -123,7 +123,7 @@ impl allHealState {
                 clientToken = format!("{}{}{}", he.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&rt.proxy_endpoints.read()));
             }
 
-            hsp = madmin::HealStopSuccess {
+            hsp = admin_types::HealStopSuccess {
                 ClientToken: clientToken,
                 ClientAddress: he.clientAddress.clone(),
                 StartTime: he.startTime,
@@ -210,7 +210,7 @@ impl allHealState {
             tokio::spawn(async move { h2.healSequenceStart(objAPI).await });
         }
 
-        match serde_json::to_vec(&madmin::HealStartSuccess {
+        match serde_json::to_vec(&admin_types::HealStartSuccess {
             ClientToken: clientToken,
             ClientAddress: h.clientAddress.clone(),
             StartTime: h.startTime,
@@ -288,7 +288,7 @@ pub struct healSource {
     pub object: String,
     pub versionID: String,
     pub noWait: bool,                     // a non blocking call, if task queue is full return right away.
-    pub opts: Option<madmin::HealOpts>,   // optional heal option overrides default setting
+    pub opts: Option<admin_types::HealOpts>,   // optional heal option overrides default setting
 }
 
 // Go chan error with close semantics (sender side may be closed once)
@@ -343,7 +343,7 @@ pub struct healSequenceState {
     pub endTime: Option<Timestamp>, // None == zero time
 
     // heal settings applied to this heal sequence
-    pub settings: madmin::HealOpts,
+    pub settings: admin_types::HealOpts,
 
     // current accumulated status of the heal sequence
     pub currentStatus: healSequenceStatus,
@@ -352,13 +352,13 @@ pub struct healSequenceState {
     pub lastSentResultIndex: i64,
 
     // Number of total items scanned against item type
-    pub scannedItemsMap: HashMap<madmin::HealItemType, i64>,
+    pub scannedItemsMap: HashMap<admin_types::HealItemType, i64>,
 
     // Number of total items healed against item type
-    pub healedItemsMap: HashMap<madmin::HealItemType, i64>,
+    pub healedItemsMap: HashMap<admin_types::HealItemType, i64>,
 
     // Number of total items where healing failed against item type
-    pub healFailedItemsMap: HashMap<madmin::HealItemType, i64>,
+    pub healFailedItemsMap: HashMap<admin_types::HealItemType, i64>,
 
     // The time of the last scan/heal activity
     pub lastHealActivity: Option<Timestamp>, // None == zero time
@@ -366,7 +366,7 @@ pub struct healSequenceState {
 
 impl healSequence {
     // settings - snapshot of the heal settings applied to this heal sequence.
-    pub fn settings(&self) -> madmin::HealOpts {
+    pub fn settings(&self) -> admin_types::HealOpts {
         self.mutex.read().settings.clone()
     }
 

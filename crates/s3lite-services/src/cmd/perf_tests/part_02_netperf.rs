@@ -11,7 +11,7 @@ use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::internal::http as xhttp;
@@ -19,7 +19,7 @@ use crate::internal::ioutil as xioutil;
 use crate::pkg::randreader;
 use super::*;
 
-pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> madmin::NetperfNodeResult {
+pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::NetperfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::rng().fill_bytes(&mut r.buf);
@@ -70,7 +70,7 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> m
     app.infra.net_perf_rx.Reset();
     let deltaSecs = delta.num_nanoseconds().unwrap_or(0) as f64 / 1e9;
     let errStrV = errStr.lock().clone();
-    madmin::NetperfNodeResult {
+    admin_types::NetperfNodeResult {
         Endpoint: String::new(),
         TX: r.n.load(Ordering::SeqCst) / duration.as_secs_f64() as u64,
         RX: (rx / deltaSecs) as u64,
@@ -79,14 +79,14 @@ pub async fn netperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> m
     }
 }
 
-pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> madmin::SiteNetPerfNodeResult {
+pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) -> admin_types::SiteNetPerfNodeResult {
     let mut r = netperfReader { n: AtomicU64::new(0), eof: tokio_util::sync::CancellationToken::new(), buf: Vec::new() };
     r.buf = vec![0u8; 128 * units::KIB as usize];
     rand::rng().fill_bytes(&mut r.buf);
     let r = Arc::new(r);
 
     let clusterInfos = match app.repl.site_replication_sys.GetClusterInfo().await {
-        Err(err) => return madmin::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
+        Err(err) => return admin_types::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
         Ok(c) => c,
     };
 
@@ -129,7 +129,7 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
     }
 
     app.infra.site_net_perf_rx.Reset();
-    madmin::SiteNetPerfNodeResult {
+    admin_types::SiteNetPerfNodeResult {
         Endpoint: String::new(),
         TX: r.n.load(Ordering::SeqCst),
         TXTotalDuration: duration,
@@ -143,7 +143,7 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
 
 /// Streams random data to the site `peer` (its DevNull call, which counts and discards it) until the reader ends, the context
 /// is done or the call fails; a failure is noted in `errors`.
-pub async fn perfDevNull(app: &'static AppState, ctx: &Ctx, peer: &madmin::PeerInfo, reader: Arc<netperfReader>, errors: &parking_lot::Mutex<String>) {
+pub async fn perfDevNull(app: &'static AppState, ctx: &Ctx, peer: &admin_types::PeerInfo, reader: Arc<netperfReader>, errors: &parking_lot::Mutex<String>) {
     let sent = async {
         let client = app.repl.site_replication_sys.getSiteClient(&peer.DeploymentID).await?;
         client.dev_null(netperfChunks(reader)).await

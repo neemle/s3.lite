@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use tokio::sync::mpsc;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_bucket_rules::internal::bucket::lifecycle;
 use super::*;
 
@@ -114,12 +114,12 @@ impl allTierStats {
         Box::new(dst)
     }
 
-    pub fn populateStats(&self, stats: &mut HashMap<String, madmin::TierStats>) {
+    pub fn populateStats(&self, stats: &mut HashMap<String, admin_types::TierStats>) {
         // Update stats for tiers as they become available.
         for (tier, st) in self.Tiers.iter() {
             stats.insert(
                 tier.clone(),
-                madmin::TierStats {
+                admin_types::TierStats {
                     TotalSize: st.TotalSize,
                     NumVersions: st.NumVersions as _,
                     NumObjects: st.NumObjects as _,

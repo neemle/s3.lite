@@ -5,7 +5,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use super::*;
 
 // Copyright (c) 2015-2022 MinIO, Inc.
@@ -162,12 +162,12 @@ impl siteResyncMetrics {
         Ok(())
     }
 
-    pub fn report(&self, dID: &str) -> Option<madmin::SiteResyncMetrics> {
+    pub fn report(&self, dID: &str) -> Option<admin_types::SiteResyncMetrics> {
         let sm = self;
         let g = sm.RWMutex.read();
         let rst = g.peerResyncMap.get(dID)?;
         let rs = g.resyncStatus.get(&rst.resyncID)?;
-        let mut m = madmin::SiteResyncMetrics {
+        let mut m = admin_types::SiteResyncMetrics {
             CollectedAt: rs.LastUpdate,
             StartTime: rs.StartTime,
             LastUpdate: rs.LastUpdate,

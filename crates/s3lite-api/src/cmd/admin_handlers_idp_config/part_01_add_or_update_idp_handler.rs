@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
 use crate::internal::config;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap;
 use crate::pkg::policy;
 use crate::prelude::*;
@@ -14,14 +14,14 @@ type Failable<T> = std::result::Result<T, AdminErr>;
 /// The config type of the route, when it is one of the identity providers.
 pub fn idpConfigType(c: &AdminCall) -> Failable<String> {
     let idpCfgType = c.var("type");
-    if madmin::ValidIDPConfigTypes.Contains(&idpCfgType) { Ok(idpCfgType) } else { Err(c.fail(ErrAdminConfigInvalidIDPType)) }
+    if admin_types::ValidIDPConfigTypes.Contains(&idpCfgType) { Ok(idpCfgType) } else { Err(c.fail(ErrAdminConfigInvalidIDPType)) }
 }
 
 /// The config sub-system of an identity provider type (empty for any other type).
 pub fn idpSubSys(idpCfgType: &str) -> &'static str {
     match idpCfgType {
-        madmin::OpenidIDPCfg => madmin::IdentityOpenIDSubSys,
-        madmin::LDAPIDPCfg => madmin::IdentityLDAPSubSys,
+        admin_types::OpenidIDPCfg => admin_types::IdentityOpenIDSubSys,
+        admin_types::LDAPIDPCfg => admin_types::IdentityLDAPSubSys,
         _ => "",
     }
 }
@@ -30,10 +30,10 @@ pub fn idpSubSys(idpCfgType: &str) -> &'static str {
 fn idpTarget(c: &AdminCall, idpCfgType: &str) -> Failable<String> {
     let cfgName = c.var("name");
     if cfgName.is_empty() {
-        return Ok(madmin::Default.to_string());
+        return Ok(admin_types::Default.to_string());
     }
-    if idpCfgType == madmin::LDAPIDPCfg && cfgName != madmin::Default {
-        // LDAP does not support multiple configurations. So cfgName must be empty or `madmin.Default`.
+    if idpCfgType == admin_types::LDAPIDPCfg && cfgName != admin_types::Default {
+        // LDAP does not support multiple configurations. So cfgName must be empty or `admin_types.Default`.
         return Err(c.fail(ErrAdminConfigLDAPNonDefaultConfigName));
     }
     Ok(cfgName)
@@ -41,7 +41,7 @@ fn idpTarget(c: &AdminCall, idpCfgType: &str) -> Failable<String> {
 
 /// The config input as the key-value line of the sub-system and target (`identity_openid:dex1 key=value ...`).
 pub fn idpConfigLine(subSys: &str, cfgTarget: &str, kv: &[u8]) -> String {
-    let tgtSuffix = if cfgTarget == madmin::Default { String::new() } else { format!("{}{}", config::SubSystemSeparator, cfgTarget) };
+    let tgtSuffix = if cfgTarget == admin_types::Default { String::new() } else { format!("{}{}", config::SubSystemSeparator, cfgTarget) };
     format!("{}{}{}{}", subSys, tgtSuffix, config::KvSpaceSeparator, String::from_utf8_lossy(kv))
 }
 
@@ -105,7 +105,7 @@ impl adminAPIHandlers {
 }
 
 pub fn handleCreateUpdateValidation(iam: &IamState, s: &config::Config, subSys: &str, cfgTarget: &str, isUpdate: bool) -> APIErrorCode {
-    if cfgTarget != madmin::Default {
+    if cfgTarget != admin_types::Default {
         // This cannot give an error at this point.
         let subSysTargets = s.GetAvailableTargets(subSys).unwrap_or_default();
         let subSysTargetsSet = set::CreateStringSet(subSysTargets);
@@ -124,9 +124,9 @@ pub fn handleCreateUpdateValidation(iam: &IamState, s: &config::Config, subSys: 
     // to figure out if this is a valid create or update API call.
 
     // This cannot really error (FIXME: improve the type for GetConfigInfo)
-    let cfgInfos: Vec<madmin::IDPCfgInfo> = match subSys {
-        madmin::IdentityOpenIDSubSys => iam.iam_sys.OpenIDConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default(),
-        madmin::IdentityLDAPSubSys => iam.iam_sys.LDAPConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default(),
+    let cfgInfos: Vec<admin_types::IDPCfgInfo> = match subSys {
+        admin_types::IdentityOpenIDSubSys => iam.iam_sys.OpenIDConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default(),
+        admin_types::IdentityLDAPSubSys => iam.iam_sys.LDAPConfig.read().GetConfigInfo(s, cfgTarget).unwrap_or_default(),
         _ => Vec::new(),
     };
 

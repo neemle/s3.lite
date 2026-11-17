@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -330,7 +330,7 @@ impl replicationResyncer {
         let app = self.app;
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = startTime.elapsed();
-            if app.tele.trace.NumSubscribers(madmin::TraceReplicationResync) > 0 {
+            if app.tele.trace.NumSubscribers(admin_types::TraceReplicationResync) > 0 {
                 let nodeName = app.rt.local_node_name.read().clone();
                 app.tele.trace.Publish(replicationResyncTrace(nodeName, &resyncID, startTimeUTC, duration, &path, err, sz));
             }
@@ -338,14 +338,14 @@ impl replicationResyncer {
     }
 }
 
-pub fn replicationResyncTrace(nodeName: String, resyncID: &str, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn replicationResyncTrace(nodeName: String, resyncID: &str, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
     let funcName = format!("replication.(resyncID={resyncID})");
-    madmin::TraceInfo {
-        TraceType: madmin::TraceReplicationResync,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceReplicationResync,
         Time: startTime,
         NodeName: nodeName,
         FuncName: funcName,

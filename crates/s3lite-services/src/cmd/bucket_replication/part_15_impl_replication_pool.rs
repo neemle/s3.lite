@@ -9,7 +9,7 @@ use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -187,7 +187,7 @@ pub async fn saveResyncStatus(ctx: &Ctx, bucket: &str, brs: &BucketReplicationRe
 /// getReplicationDiff returns un-replicated objects in a channel.
 /// If a non-nil channel is returned it must be consumed fully or
 /// the provided context must be canceled.
-pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, opts: madmin::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<madmin::DiffInfo>> {
+pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, bucket: &str, opts: admin_types::ReplDiffOpts) -> Result<tokio::sync::mpsc::Receiver<admin_types::DiffInfo>> {
     let cfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
         Err(err) => {
             replLogOnceIf(ctx, &err, bucket, &[]);
@@ -212,14 +212,14 @@ pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<d
         Config: cfg,
         remotes: Some(tgts),
     };
-    let (diffCh, diffRx) = tokio::sync::mpsc::channel::<madmin::DiffInfo>(4000);
+    let (diffCh, diffRx) = tokio::sync::mpsc::channel::<admin_types::DiffInfo>(4000);
     let ctx = ctx.clone();
     let bucket = bucket.to_string();
     tokio::spawn(async move {
         // defer xioutil.SafeClose(diffCh): diffCh is dropped when this task ends
         while let Some(res) = objInfoCh.recv().await {
             if let Some(err) = res.Err {
-                let _ = diffCh.send(madmin::DiffInfo { Err: Some(err), ..Default::default() }).await;
+                let _ = diffCh.send(admin_types::DiffInfo { Err: Some(err), ..Default::default() }).await;
                 return;
             }
             if contextCanceled(&ctx) {
@@ -244,13 +244,13 @@ pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<d
             if roi.ReplicationStatus.Empty() && !roi.ExistingObjResync.mustResync() {
                 continue;
             }
-            let mut tgtsMap: HashMap<String, madmin::TgtDiffInfo> = HashMap::new();
+            let mut tgtsMap: HashMap<String, admin_types::TgtDiffInfo> = HashMap::new();
             for (arn, st) in roi.TargetStatuses.iter() {
                 if opts.ARN.is_empty() || opts.ARN == *arn {
                     if !opts.Verbose && (*st == *replication::Completed || *st == *replication::Replica) {
                         continue;
                     }
-                    tgtsMap.insert(arn.clone(), madmin::TgtDiffInfo {
+                    tgtsMap.insert(arn.clone(), admin_types::TgtDiffInfo {
                         ReplicationStatus: st.String(),
                         ..Default::default()
                     });
@@ -266,7 +266,7 @@ pub async fn getReplicationDiff(app: &'static AppState, ctx: &Ctx, objAPI: Arc<d
                     tgtsMap.insert(arn.clone(), t);
                 }
             }
-            let di = madmin::DiffInfo {
+            let di = admin_types::DiffInfo {
                 Object: obj.Name.clone(),
                 VersionID: obj.VersionID.clone(),
                 LastModified: obj.ModTime,

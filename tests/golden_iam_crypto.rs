@@ -114,7 +114,7 @@ fn kms_ctx(k: &str, v: &str) -> kms::Context {
 }
 
 #[test]
-fn madmin_decrypts_go_ciphertexts() {
+fn admin_decrypts_go_ciphertexts() {
     let v = load();
     // 0x00 argon2id+AES-256-GCM, 0x01 argon2id+ChaCha20-Poly1305, 0x02 pbkdf2+AES-256-GCM (FIPS builds)
     for (name, ct) in [("aes", &v.madminAES), ("chacha", &v.madminChaCha), ("pbkdf2", &v.madminPBKDF2)] {
@@ -126,7 +126,7 @@ fn madmin_decrypts_go_ciphertexts() {
 }
 
 #[test]
-fn madmin_rejects_wrong_password_and_truncation() {
+fn admin_rejects_wrong_password_and_truncation() {
     let v = load();
     assert!(crypto::legacy_payload::DecryptData("rootuser:other", std::io::Cursor::new(v.madminAES.clone())).is_err());
     let mut cut = v.madminBig.clone();
@@ -136,8 +136,8 @@ fn madmin_rejects_wrong_password_and_truncation() {
 }
 
 #[test]
-fn madmin_is_encrypted_matches_go() {
-    // madmin.IsEncrypted: len > 32 and data[32] is one of 0x00,0x01,0x02
+fn admin_is_encrypted_matches_go() {
+    // admin_types.IsEncrypted: len > 32 and data[32] is one of 0x00,0x01,0x02
     let v = load();
     assert!(crypto::legacy_payload::IsEncrypted(&v.madminAES));
     assert!(crypto::legacy_payload::IsEncrypted(&v.madminChaCha));

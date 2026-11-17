@@ -2,7 +2,7 @@
 //! The service is mounted on the admin router, so it shares the listener (HTTP/2 over TLS, or h2c on a plain listener) and the
 //! surface of the admin API; its paths start with `s3lite_sitepb::SERVICE_PREFIX`.
 use super::super::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -93,12 +93,12 @@ impl SiteBackend for SiteRpc {
     }
 
     async fn remove_peer(&self, req: pb::RemoveRequest) -> Reply<()> {
-        let req = madmin::SRRemoveReq { RequestingDepID: req.requesting_deployment_id, SiteNames: req.site_names, RemoveAll: req.remove_all };
+        let req = admin_types::SRRemoveReq { RequestingDepID: req.requesting_deployment_id, SiteNames: req.site_names, RemoveAll: req.remove_all };
         self.sys().InternalRemoveReq(&self.app.repl, &self.objectLayer()?, req).await.map_err(failed)
     }
 
     async fn edit_state(&self, req: pb::StateRequest) -> Reply<()> {
-        let state = madmin::SRStateEditReq { Peers: peersFromPb(req.peers), UpdatedAt: timeFromPb(req.updated_at) };
+        let state = admin_types::SRStateEditReq { Peers: peersFromPb(req.peers), UpdatedAt: timeFromPb(req.updated_at) };
         self.sys().PeerStateEditReq(state).await.map_err(failed)
     }
 
@@ -108,7 +108,7 @@ impl SiteBackend for SiteRpc {
     }
 
     async fn replicate_iam_item(&self, doc: pb::Document) -> Reply<()> {
-        let item: madmin::SRIAMItem = serde_json::from_slice(&doc.json).map_err(invalid)?;
+        let item: admin_types::SRIAMItem = serde_json::from_slice(&doc.json).map_err(invalid)?;
         self.sys().peerReplicateIAMItem(item).await.map_err(failed)
     }
 
@@ -121,7 +121,7 @@ impl SiteBackend for SiteRpc {
     }
 
     async fn replicate_bucket_meta(&self, doc: pb::Document) -> Reply<()> {
-        let item: madmin::SRBucketMeta = serde_json::from_slice(&doc.json).map_err(invalid)?;
+        let item: admin_types::SRBucketMeta = serde_json::from_slice(&doc.json).map_err(invalid)?;
         self.sys().peerReplicateBucketItem(item).await.map_err(failed)
     }
 

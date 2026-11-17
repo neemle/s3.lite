@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 use crate::internal::cachevalue;
-use crate::madmin;
+use crate::admin_types;
 
 /// metricsCache - cache for metrics.
 ///
@@ -15,8 +15,8 @@ pub struct metricsCache {
     pub dataUsageInfo: Arc<cachevalue::Cache<DataUsageInfo>>,
     pub esetHealthResult: Arc<cachevalue::Cache<HealthResult>>,
     pub driveMetrics: Arc<cachevalue::Cache<storageMetrics>>,
-    pub memoryMetrics: Arc<cachevalue::Cache<madmin::MemInfo>>,
-    pub cpuMetrics: Arc<cachevalue::Cache<madmin::CPUMetrics>>,
+    pub memoryMetrics: Arc<cachevalue::Cache<admin_types::MemInfo>>,
+    pub cpuMetrics: Arc<cachevalue::Cache<admin_types::CPUMetrics>>,
     pub clusterDriveMetrics: Arc<cachevalue::Cache<storageMetrics>>,
     pub nodesUpDown: Arc<cachevalue::Cache<nodesOnline>>,
 }
@@ -68,7 +68,7 @@ pub struct driveIOStatMetrics {
 /// storageMetrics - cached storage metrics.
 #[derive(Debug, Clone, Default)]
 pub struct storageMetrics {
-    pub storageInfo: madmin::StorageInfo,
+    pub storageInfo: admin_types::StorageInfo,
     pub ioStats: HashMap<String, driveIOStatMetrics>,
     pub onlineDrives: isize,
     pub offlineDrives: isize,
@@ -109,8 +109,8 @@ pub fn newESetHealthResultCache() -> Arc<cachevalue::Cache<HealthResult>> {
 
 // The kernel counters restart from zero when a drive is replaced or its stats reset (Go's uint64 subtraction wraps
 // there; a debug build panicked in the metrics task instead): a counter that went backwards counts as no activity.
-pub fn getDiffStats(initialStats: &madmin::DiskIOStats, currentStats: &madmin::DiskIOStats) -> madmin::DiskIOStats {
-    madmin::DiskIOStats {
+pub fn getDiffStats(initialStats: &admin_types::DiskIOStats, currentStats: &admin_types::DiskIOStats) -> admin_types::DiskIOStats {
+    admin_types::DiskIOStats {
         ReadIOs: currentStats.ReadIOs.saturating_sub(initialStats.ReadIOs),
         WriteIOs: currentStats.WriteIOs.saturating_sub(initialStats.WriteIOs),
         ReadSectors: currentStats.ReadSectors.saturating_sub(initialStats.ReadSectors),
@@ -122,7 +122,7 @@ pub fn getDiffStats(initialStats: &madmin::DiskIOStats, currentStats: &madmin::D
     }
 }
 
-pub fn getDriveIOStatMetrics(ioStats: &madmin::DiskIOStats, duration: Duration) -> driveIOStatMetrics {
+pub fn getDriveIOStatMetrics(ioStats: &admin_types::DiskIOStats, duration: Duration) -> driveIOStatMetrics {
     let mut m = driveIOStatMetrics::default();
     let durationSecs = duration.as_secs_f64();
 
@@ -148,7 +148,7 @@ pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<sto
     // prevDriveIOStats is used to calculate "per second"
     // values for IOStat related disk metrics e.g. reads/sec.
     // (prevDriveIOStats, prevDriveIOStatsRefreshedAt) guarded by prevDriveIOStatsMu
-    let prevDriveIOStatsMu: Arc<parking_lot::RwLock<(Option<HashMap<String, madmin::DiskIOStats>>, SystemTime)>> =
+    let prevDriveIOStatsMu: Arc<parking_lot::RwLock<(Option<HashMap<String, admin_types::DiskIOStats>>, SystemTime)>> =
         Arc::new(parking_lot::RwLock::new((None, SystemTime::UNIX_EPOCH)));
 
     let loadDriveMetrics = move || -> Result<storageMetrics> {
@@ -198,10 +198,10 @@ pub fn newDriveMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<sto
     )
 }
 
-pub fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<madmin::CPUMetrics>> {
-    let loadCPUMetrics = move || -> Result<madmin::CPUMetrics> {
-        let mut v = madmin::CPUMetrics::default();
-        let types = madmin::MetricsCPU;
+pub fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::CPUMetrics>> {
+    let loadCPUMetrics = move || -> Result<admin_types::CPUMetrics> {
+        let mut v = admin_types::CPUMetrics::default();
+        let types = admin_types::MetricsCPU;
 
         let m = s3lite_rt::block_on(collectLocalMetrics(
             app,
@@ -229,10 +229,10 @@ pub fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<madmi
     )
 }
 
-pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<madmin::MemInfo>> {
-    let loadMemoryMetrics = move || -> Result<madmin::MemInfo> {
-        let mut v = madmin::MemInfo::default();
-        let types = madmin::MetricsMem;
+pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<admin_types::MemInfo>> {
+    let loadMemoryMetrics = move || -> Result<admin_types::MemInfo> {
+        let mut v = admin_types::MemInfo::default();
+        let types = admin_types::MetricsMem;
 
         let m = s3lite_rt::block_on(collectLocalMetrics(
             app,

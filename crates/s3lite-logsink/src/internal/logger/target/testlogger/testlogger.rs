@@ -7,7 +7,7 @@ use crate::prelude::*;
 use std::io::Write as _;
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use crate::madmin::logger::log;
+use crate::admin_types::logger::log;
 use crate::internal::logger;
 use crate::internal::logger::target::loggertypes as types;
 

@@ -13,7 +13,7 @@
 # Needs the images silo-dev (OpenSSH client, python3), alpine, osixia/openldap:1.5.0, .check/go_bin/silo-go, the Rust
 # binary and the probe example in the cargo target volume
 #   (SILO_TARGET_VOL=silo-target-sftp scripts/dk.sh cargo build --bin s3lite --example sftp_probe)
-# and the madmin helper: ADMTOOL=$PWD/.check/admtool/admtool (scripts/sftp_diff/admtool/build.sh builds it).
+# and the admin_types helper: ADMTOOL=$PWD/.check/admtool/admtool (scripts/sftp_diff/admtool/build.sh builds it).
 # KINDS=go (or rust) runs one server only. Results: .check/sftp_out/<scenario>.{go,rust}.txt, <scenario>.diff.
 # Everything created here (network s3lite-sftp-net, volume s3lite-sftp-keys, containers s3lite-sftp-*) is removed at the end;
 # no host ports are published.
@@ -25,7 +25,7 @@ if command -v cygpath >/dev/null 2>&1; then SRC="$(cygpath -w "$PWD")"; SEP='\';
 p() { echo "${SRC}${SEP}${1//\//$SEP}"; }
 NET=s3lite-sftp-net KEYS=s3lite-sftp-keys TARGET_VOL="${SILO_TARGET_VOL:-silo-target-sftp}"
 OUT=.check/sftp_out; mkdir -p "$OUT"
-ADMTOOL="${ADMTOOL:?set ADMTOOL to the madmin helper binary (build it with scripts/sftp_diff/admtool/build.sh)}"
+ADMTOOL="${ADMTOOL:?set ADMTOOL to the admin_types helper binary (build it with scripts/sftp_diff/admtool/build.sh)}"
 RK=s3lite RS=s3litesecret123
 CLIENT=(docker run --rm --network $NET -v "$KEYS:/keys" -v "$(p scripts/sftp_diff):/sd:ro" -v "$ADMTOOL:/usr/local/bin/admtool:ro" -v "$TARGET_VOL:/cargo-target:ro" ${S3LITE_DEV_IMAGE:-silo-dev})
 

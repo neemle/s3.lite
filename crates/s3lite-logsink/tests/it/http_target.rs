@@ -4,7 +4,7 @@ use crate::common::{clean, ctx, server, server_delayed, wait_for, Server};
 use s3lite_kernel::domain::kernel::net as xnet;
 use s3lite_logsink::internal::logger::target::http;
 use s3lite_logsink::internal::logger::{self as logger, LogSink};
-use s3lite_madmin::logger::log;
+use s3lite_admin_types::logger::log;
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;

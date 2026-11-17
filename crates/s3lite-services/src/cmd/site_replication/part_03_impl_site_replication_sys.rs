@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -30,7 +30,7 @@ impl SiteReplicationSys {
 
     pub async fn validateIDPSettings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
         let deps = self.deps();
-        let mut s: Vec<madmin::IDPSettings> = Vec::with_capacity(peers.len());
+        let mut s: Vec<admin_types::IDPSettings> = Vec::with_capacity(peers.len());
         for v in peers {
             if v.selfSite {
                 s.push(self.GetIDPSettings().await);
@@ -60,16 +60,16 @@ impl SiteReplicationSys {
     }
 
     /// Netperf for site-replication net perf
-    pub async fn Netperf(&self, duration: Duration) -> Result<madmin::SiteNetPerfResult> {
-        let mut results = madmin::SiteNetPerfResult::default();
+    pub async fn Netperf(&self, duration: Duration) -> Result<admin_types::SiteNetPerfResult> {
+        let mut results = admin_types::SiteNetPerfResult::default();
         let infos = self.GetClusterInfo().await?;
-        let resultsMu: tokio::sync::Mutex<Vec<madmin::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
+        let resultsMu: tokio::sync::Mutex<Vec<admin_types::SiteNetPerfNodeResult>> = tokio::sync::Mutex::new(Vec::new());
         let mut wg = Vec::new();
         for info in infos.Sites.iter() {
             // the local site runs the test itself (siteNetperf: DevNull streams to the others); the others run theirs when asked (NetPerf)
             if globalDeploymentID() == info.DeploymentID {
                 wg.push(Box::pin(async {
-                    let mut result = madmin::SiteNetPerfNodeResult::default();
+                    let mut result = admin_types::SiteNetPerfNodeResult::default();
                     match self.getSiteClient(&info.DeploymentID).await {
                         Err(err) => {
                             result.Error = err.to_string();
@@ -85,8 +85,8 @@ impl SiteReplicationSys {
             }
             wg.push(Box::pin(async {
                 let result = match self.getSiteClient(&info.DeploymentID).await {
-                    Ok(client) => client.net_perf(duration).await.unwrap_or_else(|err| madmin::SiteNetPerfNodeResult { Endpoint: client.endpoint().to_string(), Error: err.to_string(), ..Default::default() }),
-                    Err(err) => madmin::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
+                    Ok(client) => client.net_perf(duration).await.unwrap_or_else(|err| admin_types::SiteNetPerfNodeResult { Endpoint: client.endpoint().to_string(), Error: err.to_string(), ..Default::default() }),
+                    Err(err) => admin_types::SiteNetPerfNodeResult { Error: err.to_string(), ..Default::default() },
                 };
                 resultsMu.lock().await.push(result);
             }));
@@ -97,8 +97,8 @@ impl SiteReplicationSys {
     }
 
     /// GetClusterInfo - returns site replication information.
-    pub async fn GetClusterInfo(&self) -> Result<madmin::SiteReplicationInfo> {
-        let mut info = madmin::SiteReplicationInfo::default();
+    pub async fn GetClusterInfo(&self) -> Result<admin_types::SiteReplicationInfo> {
+        let mut info = admin_types::SiteReplicationInfo::default();
         let _g = self.RLock();
         if !*self.enabled.read() {
             return Ok(info);
@@ -203,7 +203,7 @@ impl SiteReplicationSys {
                     }
                     .boxed()
                 })),
-                Box::new(|deploymentID: String, p: madmin::PeerInfo| {
+                Box::new(|deploymentID: String, p: admin_types::PeerInfo| {
                     async move {
                         let state = stateRef;
                         let siteClient = match state.getSiteClient(deps, &deploymentID) {
@@ -211,7 +211,7 @@ impl SiteReplicationSys {
                             Err(err) => return Err(err),
                         };
 
-                        state.annotatePeerErr(&p.Name, makeBucketWithVersion, siteClient.bucket_ops(bucket, madmin::MakeWithVersioningBktOp, Some(optsMapRef)).await)
+                        state.annotatePeerErr(&p.Name, makeBucketWithVersion, siteClient.bucket_ops(bucket, admin_types::MakeWithVersioningBktOp, Some(optsMapRef)).await)
                     }
                     .boxed()
                 }),
@@ -226,7 +226,7 @@ impl SiteReplicationSys {
                 Some(Box::new(|| {
                     async { state.annotateErr(configureReplication, self.PeerBucketConfigureReplHandler(self.deps().repl, bucket).await) }.boxed()
                 })),
-                Box::new(|deploymentID: String, p: madmin::PeerInfo| {
+                Box::new(|deploymentID: String, p: admin_types::PeerInfo| {
                     async move {
                         let state = stateRef;
                         let siteClient = match state.getSiteClient(deps, &deploymentID) {
@@ -234,7 +234,7 @@ impl SiteReplicationSys {
                             Err(err) => return Err(err),
                         };
 
-                        state.annotatePeerErr(&p.Name, configureReplication, siteClient.bucket_ops(bucket, madmin::ConfigureReplBktOp, None).await)
+                        state.annotatePeerErr(&p.Name, configureReplication, siteClient.bucket_ops(bucket, admin_types::ConfigureReplBktOp, None).await)
                     }
                     .boxed()
                 }),
@@ -258,7 +258,7 @@ impl SiteReplicationSys {
             return Ok(());
         }
 
-        let op = if forceDelete { madmin::ForceDeleteBucketBktOp } else { madmin::DeleteBucketBktOp };
+        let op = if forceDelete { admin_types::ForceDeleteBucketBktOp } else { admin_types::DeleteBucketBktOp };
 
         let stateRef = &state;
         let opRef = &op;
@@ -268,7 +268,7 @@ impl SiteReplicationSys {
             .concDo(
                 deps.repl,
                 None,
-                Box::new(|deploymentID: String, p: madmin::PeerInfo| {
+                Box::new(|deploymentID: String, p: admin_types::PeerInfo| {
                     async move {
                         let state = stateRef;
                         let siteClient = match state.getSiteClient(deps, &deploymentID) {

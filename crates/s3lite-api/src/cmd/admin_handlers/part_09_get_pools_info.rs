@@ -8,8 +8,8 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -22,7 +22,7 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
-pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[madmin::Disk]) -> Result<HashMap<i64, HashMap<i64, madmin::ErasureSetInfo>>> {
+pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[admin_types::Disk]) -> Result<HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>>> {
     let objectAPI = newObjectLayerFn();
     if objectAPI.is_none() {
         return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
@@ -36,14 +36,14 @@ pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[madmin::Disk]) -> Result<HashMa
     }
     let z = z.unwrap();
 
-    let mut poolsInfo: HashMap<i64, HashMap<i64, madmin::ErasureSetInfo>> = HashMap::new();
+    let mut poolsInfo: HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> = HashMap::new();
     for d in allDisks.iter() {
         let mut poolInfo = poolsInfo.get(&(d.PoolIndex as i64)).cloned().unwrap_or_default();
-        let mut erasureSet: madmin::ErasureSetInfo;
+        let mut erasureSet: admin_types::ErasureSetInfo;
         if let Some(es) = poolInfo.get(&(d.SetIndex as i64)) {
             erasureSet = es.clone();
         } else {
-            erasureSet = madmin::ErasureSetInfo::default();
+            erasureSet = admin_types::ErasureSetInfo::default();
             erasureSet.ID = d.SetIndex;
             let mut cache = dataUsageCache::default();
             if let Ok(()) = cache.load(&ctx.to_token(), z.serverPools[d.PoolIndex as usize].sets[d.SetIndex as usize].clone(), dataUsageCacheName).await {
@@ -66,9 +66,9 @@ pub async fn getPoolsInfo(ctx: &Ctx, allDisks: &[madmin::Disk]) -> Result<HashMa
 }
 
 /// The info of the cluster; `host` is the host the caller asked (the name of the local server when it is absent).
-pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> madmin::InfoMessage {
+pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metrics: bool, host: Option<&str>) -> admin_types::InfoMessage {
     const operationTimeout: Duration = Duration::from_secs(10);
-    let mut ldap = madmin::LDAP::default();
+    let mut ldap = admin_types::LDAP::default();
     let ldapCfg = app.iam.iam_sys.LDAPConfig.read().clone();
     if ldapCfg.Enabled() {
         match ldapCfg.LDAP.Connect() {
@@ -76,13 +76,13 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
                 if ldapCfg.LDAP.ServerAddr == "" {
                     ldap.Status = "Not Configured".to_string();
                 } else {
-                    ldap.Status = madmin::ItemOffline.to_string();
+                    ldap.Status = admin_types::ItemOffline.to_string();
                 }
             }
             Ok(mut ldapConn) => {
                 // Close ldap connection to avoid leaks.
                 let _ = ldapConn.Close();
-                ldap.Status = madmin::ItemOnline.to_string();
+                ldap.Status = admin_types::ItemOnline.to_string();
             }
         }
     }
@@ -99,20 +99,20 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     let mut servers = app.notify.notification_sys.ServerInfo(ctx, metrics).await;
     servers.push(local);
 
-    let mut poolsInfo: HashMap<i64, HashMap<i64, madmin::ErasureSetInfo>> = HashMap::new();
-    let mut backend = madmin::ErasureBackend::default();
+    let mut poolsInfo: HashMap<i64, HashMap<i64, admin_types::ErasureSetInfo>> = HashMap::new();
+    let mut backend = admin_types::ErasureBackend::default();
 
-    let mut mode = madmin::ItemInitializing;
+    let mut mode = admin_types::ItemInitializing;
 
-    let mut buckets = madmin::Buckets::default();
-    let mut objects = madmin::Objects::default();
-    let mut versions = madmin::Versions::default();
-    let mut deleteMarkers = madmin::DeleteMarkers::default();
-    let mut usage = madmin::Usage::default();
+    let mut buckets = admin_types::Buckets::default();
+    let mut objects = admin_types::Objects::default();
+    let mut versions = admin_types::Versions::default();
+    let mut deleteMarkers = admin_types::DeleteMarkers::default();
+    let mut usage = admin_types::Usage::default();
 
     let objectAPI = newObjectLayerFn();
     if let Some(objectAPI) = objectAPI {
-        mode = madmin::ItemOnline;
+        mode = admin_types::ItemOnline;
 
         // Load data usage
         let ctx2 = ctx.with_timeout(operationTimeout); let cancel = ctx2.clone();
@@ -120,31 +120,31 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
         cancel.cancel();
         match dataUsageInfo {
             Ok(dataUsageInfo) => {
-                buckets = madmin::Buckets { Count: dataUsageInfo.BucketsCount, ..Default::default() };
-                objects = madmin::Objects { Count: dataUsageInfo.ObjectsTotalCount, ..Default::default() };
-                versions = madmin::Versions { Count: dataUsageInfo.VersionsTotalCount, ..Default::default() };
-                deleteMarkers = madmin::DeleteMarkers { Count: dataUsageInfo.DeleteMarkersTotalCount, ..Default::default() };
-                usage = madmin::Usage { Size: dataUsageInfo.ObjectsTotalSize, ..Default::default() };
+                buckets = admin_types::Buckets { Count: dataUsageInfo.BucketsCount, ..Default::default() };
+                objects = admin_types::Objects { Count: dataUsageInfo.ObjectsTotalCount, ..Default::default() };
+                versions = admin_types::Versions { Count: dataUsageInfo.VersionsTotalCount, ..Default::default() };
+                deleteMarkers = admin_types::DeleteMarkers { Count: dataUsageInfo.DeleteMarkersTotalCount, ..Default::default() };
+                usage = admin_types::Usage { Size: dataUsageInfo.ObjectsTotalSize, ..Default::default() };
             }
             Err(err) => {
-                buckets = madmin::Buckets { Error: err.to_string(), ..Default::default() };
-                objects = madmin::Objects { Error: err.to_string(), ..Default::default() };
-                deleteMarkers = madmin::DeleteMarkers { Error: err.to_string(), ..Default::default() };
-                usage = madmin::Usage { Error: err.to_string(), ..Default::default() };
+                buckets = admin_types::Buckets { Error: err.to_string(), ..Default::default() };
+                objects = admin_types::Objects { Error: err.to_string(), ..Default::default() };
+                deleteMarkers = admin_types::DeleteMarkers { Error: err.to_string(), ..Default::default() };
+                usage = admin_types::Usage { Error: err.to_string(), ..Default::default() };
             }
         }
 
         // Fetching the backend information
         let backendInfo = objectAPI.BackendInfo();
         // Calculate the number of online/offline disks of all nodes
-        let mut allDisks: Vec<madmin::Disk> = Vec::new();
+        let mut allDisks: Vec<admin_types::Disk> = Vec::new();
         for s in servers.iter() {
             allDisks.extend(s.Disks.iter().cloned());
         }
         let (onlineDisks, offlineDisks) = getOnlineOfflineDisksStats(&allDisks);
 
-        backend = madmin::ErasureBackend {
-            Type: madmin::ErasureType,
+        backend = admin_types::ErasureBackend {
+            Type: admin_types::ErasureType,
             OnlineDisks: onlineDisks.Sum(),
             OfflineDisks: offlineDisks.Sum(),
             StandardSCParity: backendInfo.StandardSCParity,
@@ -162,7 +162,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     }
 
     let domain = app.rt.domain_names.read().clone();
-    let mut services = madmin::Services {
+    let mut services = admin_types::Services {
         LDAP: ldap,
         Logger: log,
         Audit: audit,
@@ -175,7 +175,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
         ctx2.cancel();
     }
 
-    madmin::InfoMessage {
+    admin_types::InfoMessage {
         Mode: mode.to_string(),
         Domain: domain,
         Region: app.cfg.site.read().Region(),
@@ -194,11 +194,11 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
     }
 }
 
-pub async fn getKubernetesInfo(dctx: &Ctx) -> madmin::KubernetesInfo {
+pub async fn getKubernetesInfo(dctx: &Ctx) -> admin_types::KubernetesInfo {
     let ctx = dctx.clone().child();
     let _cancel = scopeguard::guard((), |_| { ctx.cancel(); });
 
-    let mut ki = madmin::KubernetesInfo::default();
+    let mut ki = admin_types::KubernetesInfo::default();
 
     // TODO(port): http.NewRequestWithContext / http.Client with globalRemoteTargetTransport
     let client = match reqwest::Client::builder().timeout(Duration::from_secs(10)).build() {
@@ -216,7 +216,7 @@ pub async fn getKubernetesInfo(dctx: &Ctx) -> madmin::KubernetesInfo {
             return ki;
         }
     };
-    match resp.json::<madmin::KubernetesInfo>().await {
+    match resp.json::<admin_types::KubernetesInfo>().await {
         Ok(v) => ki = v,
         Err(err) => {
             ki.Error = err.to_string();

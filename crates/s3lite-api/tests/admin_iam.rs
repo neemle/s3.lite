@@ -6,7 +6,7 @@ use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq, ZipBuf};
 use s3lite_api::cmd::*;
 use s3lite_api::internal::config::Config;
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 use s3lite_api::pkg::policy;
 use s3lite_time::Timestamp;
 use tower::ServiceExt;
@@ -67,7 +67,7 @@ const NEEDS_QUERY: &[(&str, &str)] = &[
     ("GET", "/openid/access-keys"),
 ];
 
-/// Paths of the madmin protocol that this API does not serve any more.
+/// Paths of the admin_types protocol that this API does not serve any more.
 const OLD_PATHS: &[(&str, &str)] = &[
     ("GET", "/minio/admin/v3/list-users"),
     ("PUT", "/minio/admin/v3/add-user?accessKey=alice"),
@@ -168,7 +168,7 @@ async fn failure<T>(r: Result<T, AdminErr>) -> (u16, serde_json::Value) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_json_body_that_is_no_json_is_a_bad_request() {
     let mut c = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], "not json at all");
-    let (status, body) = failure(c.json_body::<madmin::GroupAddRemove>(1 << 20).await).await;
+    let (status, body) = failure(c.json_body::<admin_types::GroupAddRemove>(1 << 20).await).await;
     assert_eq!(status, 400);
     assert!(body["error"].is_string(), "{body}");
 }
@@ -176,7 +176,7 @@ async fn a_json_body_that_is_no_json_is_a_bad_request() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_body_above_the_limit_is_too_large() {
     let mut c = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], &"x".repeat(100));
-    let (status, body) = failure(c.json_body::<madmin::AddOrUpdateUserReq>(10).await).await;
+    let (status, body) = failure(c.json_body::<admin_types::AddOrUpdateUserReq>(10).await).await;
     assert_eq!(status, 400);
     assert!(body["error"].as_str().is_some_and(|e| e.contains("exceeds the allowed maximum")), "{body}");
 }
@@ -184,11 +184,11 @@ async fn a_body_above_the_limit_is_too_large() {
 #[tokio::test(flavor = "multi_thread")]
 async fn plain_json_is_decoded() {
     let mut c = call("PUT", "/api/v1/groups/staff/members", &[("group", "staff")], r#"{"members":["alice","bob"],"isRemove":true}"#);
-    let req: madmin::GroupAddRemove = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
+    let req: admin_types::GroupAddRemove = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
     assert_eq!(req.Members, ["alice", "bob"]);
     assert!(req.IsRemove);
     let mut c = call("PUT", "/api/v1/users/alice", &[("accessKey", "alice")], r#"{"secretKey":"s3cr3tkey","status":"enabled"}"#);
-    let user: madmin::AddOrUpdateUserReq = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
+    let user: admin_types::AddOrUpdateUserReq = c.json_body(1 << 20).await.map_err(|_| "bad body").unwrap();
     assert_eq!(user.SecretKey, "s3cr3tkey");
 }
 
@@ -273,10 +273,10 @@ fn user_status_picks_the_action() {
 
 #[test]
 fn list_types_pick_the_kinds_of_access_keys() {
-    assert_eq!(accessKeyListKinds(madmin::AccessKeyListUsersOnly), Some((false, false)));
-    assert_eq!(accessKeyListKinds(madmin::AccessKeyListSTSOnly), Some((true, false)));
-    assert_eq!(accessKeyListKinds(madmin::AccessKeyListSvcaccOnly), Some((false, true)));
-    assert_eq!(accessKeyListKinds(madmin::AccessKeyListAll), Some((true, true)));
+    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListUsersOnly), Some((false, false)));
+    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListSTSOnly), Some((true, false)));
+    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListSvcaccOnly), Some((false, true)));
+    assert_eq!(accessKeyListKinds(admin_types::AccessKeyListAll), Some((true, true)));
     assert_eq!(accessKeyListKinds("bogus"), None);
     assert_eq!(accessKeyListKinds(""), None);
 }
@@ -285,14 +285,14 @@ fn list_types_pick_the_kinds_of_access_keys() {
 fn replication_items_carry_what_changed() {
     let at = UTCNow();
     let item = userChangeItem("alice", None, true, at);
-    assert_eq!(item.Type, madmin::SRIAMItemIAMUser);
+    assert_eq!(item.Type, admin_types::SRIAMItemIAMUser);
     let user = item.IAMUser.expect("user change");
     assert_eq!((user.AccessKey.as_str(), user.IsDeleteReq), ("alice", true));
     assert_eq!(item.UpdatedAt, at);
 
-    let req = madmin::GroupAddRemove { Group: "staff".into(), IsRemove: true, ..Default::default() };
+    let req = admin_types::GroupAddRemove { Group: "staff".into(), IsRemove: true, ..Default::default() };
     let item = groupChangeItem(req, at);
-    assert_eq!(item.Type, madmin::SRIAMItemGroupInfo);
+    assert_eq!(item.Type, admin_types::SRIAMItemGroupInfo);
     let group = item.GroupInfo.expect("group change");
     assert_eq!((group.UpdateReq.Group.as_str(), group.UpdateReq.IsRemove), ("staff", true));
 }
@@ -302,8 +302,8 @@ fn new_service_accounts_are_replicated_with_their_time() {
     let at = UTCNow();
     let cred = s3lite_api::internal::auth::Credentials { AccessKey: "svc1".into(), ParentUser: "alice".into(), ..Default::default() };
     let opts = newServiceAccountOpts::default();
-    let item = newServiceAccountItem(&cred, &opts, &madmin::AddServiceAccountReq::default(), at);
-    assert_eq!(item.Type, madmin::SRIAMItemSvcAcc);
+    let item = newServiceAccountItem(&cred, &opts, &admin_types::AddServiceAccountReq::default(), at);
+    assert_eq!(item.Type, admin_types::SRIAMItemSvcAcc);
     assert_eq!(item.UpdatedAt, at);
     let create = item.SvcAccChange.and_then(|change| change.Create).expect("a creation");
     assert_eq!((create.AccessKey.as_str(), create.Parent.as_str()), ("svc1", "alice"));

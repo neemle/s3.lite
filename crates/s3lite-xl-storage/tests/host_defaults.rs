@@ -1,7 +1,7 @@
 //! The behaviour of the default host (library use): it must answer with the values the process-wide statics have before
 //! the server starts.
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_xl_storage::host::{DefaultXlStorageHost, XlStorageHost};
 use std::sync::Arc;
 
@@ -40,8 +40,8 @@ fn the_default_trace_bus_belongs_to_the_host_and_has_no_subscribers() {
     let b = h.trace();
     assert!(Arc::ptr_eq(&a, &b), "one bus per host");
     assert!(!Arc::ptr_eq(&a, &DefaultXlStorageHost::new().trace()), "another host has its own bus");
-    assert_eq!(a.NumSubscribers(madmin::TraceStorage), 0);
-    assert_eq!(a.NumSubscribers(madmin::TraceOS), 0);
+    assert_eq!(a.NumSubscribers(admin_types::TraceStorage), 0);
+    assert_eq!(a.NumSubscribers(admin_types::TraceOS), 0);
 }
 
 #[test]

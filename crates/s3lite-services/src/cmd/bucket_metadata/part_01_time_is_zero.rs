@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;
 use crate::internal::bucket::encryption as bucketsse;
@@ -96,11 +96,11 @@ pub struct BucketMetadata {
     #[serde(skip)]
     pub taggingConfig: Option<Arc<tags::Tags>>,
     #[serde(skip)]
-    pub quotaConfig: Option<Arc<madmin::BucketQuota>>,
+    pub quotaConfig: Option<Arc<admin_types::BucketQuota>>,
     #[serde(skip)]
     pub replicationConfig: Option<Arc<replication::Config>>,
     #[serde(skip)]
-    pub bucketTargetConfig: Option<Arc<madmin::BucketTargets>>,
+    pub bucketTargetConfig: Option<Arc<admin_types::BucketTargets>>,
     #[serde(skip)]
     pub bucketTargetConfigMeta: HashMap<String, String>,
     #[serde(skip)]
@@ -117,12 +117,12 @@ pub fn newBucketMetadata(name: &str) -> BucketMetadata {
             XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
             ..Default::default()
         })),
-        quotaConfig: Some(Arc::new(madmin::BucketQuota::default())),
+        quotaConfig: Some(Arc::new(admin_types::BucketQuota::default())),
         versioningConfig: Some(Arc::new(versioning::Versioning {
             XMLNS: "http://s3.amazonaws.com/doc/2006-03-01/".to_string(),
             ..Default::default()
         })),
-        bucketTargetConfig: Some(Arc::new(madmin::BucketTargets::default())),
+        bucketTargetConfig: Some(Arc::new(admin_types::BucketTargets::default())),
         bucketTargetConfigMeta: HashMap::new(),
         ..Default::default()
     }

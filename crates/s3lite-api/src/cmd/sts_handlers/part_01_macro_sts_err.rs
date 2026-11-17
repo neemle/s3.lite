@@ -10,7 +10,7 @@ use crate::internal::auth;
 use crate::internal::config::identity::ldap as idldap;
 use crate::internal::config::identity::openid;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::pkg::wildcard;
 use ::http::Method;

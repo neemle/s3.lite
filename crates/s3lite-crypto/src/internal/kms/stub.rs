@@ -27,7 +27,7 @@ use std::sync::atomic::AtomicU64;
 use chrono::TimeZone;
 use std::sync::LazyLock;
 use parking_lot::Mutex as PLMutex;
-use crate::internal::madmin;
+use crate::internal::admin_types;
 use crate::internal::pkg::wildcard;
 
 // StubCreatedAt is a constant timestamp for testing
@@ -67,8 +67,8 @@ impl conn for StubKMS {
     }
 
     // APIs returns supported APIs
-    async fn APIs(&self) -> Result<Vec<madmin::KMSAPI>> {
-        Ok(vec![madmin::KMSAPI {
+    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
+        Ok(vec![admin_types::KMSAPI {
             Method: "GET".to_string(), // http.MethodGet
             Path: "stub/path".to_string(),
             ..Default::default()
@@ -76,16 +76,16 @@ impl conn for StubKMS {
     }
 
     // Status returns a set of endpoints and their KMS status.
-    async fn Status(&self) -> Result<HashMap<String, madmin::ItemState>> {
+    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let mut m = HashMap::new();
-        m.insert("127.0.0.1".to_string(), madmin::ItemOnline);
+        m.insert("127.0.0.1".to_string(), admin_types::ItemOnline);
         Ok(m)
     }
 
     // ListKeys returns a list of keys with metadata.
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<madmin::KMSKeyInfo>, String)> {
+    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let s = self;
-        let mut matches: Vec<madmin::KMSKeyInfo> = Vec::new();
+        let mut matches: Vec<admin_types::KMSKeyInfo> = Vec::new();
         let mut prefix = req.Prefix.clone();
         if prefix == "" {
             prefix = "*".to_string();
@@ -93,7 +93,7 @@ impl conn for StubKMS {
         // TODO(port): Go mutates req.Prefix in place; req is shared & immutable here
         for keyName in s.KeyNames.lock().iter() {
             if wildcard::MatchAsPatternPrefix(&prefix, keyName) {
-                matches.push(madmin::KMSKeyInfo {
+                matches.push(admin_types::KMSKeyInfo {
                     Name: keyName.clone(),
                     CreatedAt: *StubCreatedAt,
                     CreatedBy: StubCreatedBy.to_string(),

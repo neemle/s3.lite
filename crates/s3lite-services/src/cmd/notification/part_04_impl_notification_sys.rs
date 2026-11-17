@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use crate::internal::bucket::bandwidth;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
@@ -351,9 +351,9 @@ impl NotificationSys {
     }
 
     // GetCPUs - Get all CPU information.
-    pub async fn GetCPUs(&self, ctx: &Ctx) -> Vec<madmin::CPUs> {
+    pub async fn GetCPUs(&self, ctx: &Ctx) -> Vec<admin_types::CPUs> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::CPUs>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::CPUs>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {

@@ -8,8 +8,8 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -252,7 +252,7 @@ impl adminAPIHandlers {
 pub struct healInitParams {
     pub bucket: String,
     pub objPrefix: String,
-    pub hs: madmin::HealOpts,
+    pub hs: admin_types::HealOpts,
     pub clientToken: String,
     pub forceStart: bool,
     pub forceStop: bool,

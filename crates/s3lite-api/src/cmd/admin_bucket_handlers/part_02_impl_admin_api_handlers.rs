@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, ZipBuf};
 use super::super::*;
 use crate::internal::bucket::versioning;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -175,11 +175,11 @@ fn exportFailure(c: &AdminCall, err: Error, cfgFile: &str, bucket: &str) -> Admi
 
 #[derive(Default)]
 pub struct importMetaReport {
-    pub BucketMetaImportErrs: madmin::BucketMetaImportErrs, // embedded
+    pub BucketMetaImportErrs: admin_types::BucketMetaImportErrs, // embedded
 }
 
 impl std::ops::Deref for importMetaReport {
-    type Target = madmin::BucketMetaImportErrs;
+    type Target = admin_types::BucketMetaImportErrs;
     fn deref(&self) -> &Self::Target { &self.BucketMetaImportErrs }
 }
 impl std::ops::DerefMut for importMetaReport {

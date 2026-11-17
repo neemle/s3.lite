@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::Ordering;
 use crate::internal::config::browser;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::batch;

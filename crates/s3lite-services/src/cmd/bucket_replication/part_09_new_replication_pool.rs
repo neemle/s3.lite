@@ -9,7 +9,7 @@ use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::domain::kernel::units;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;

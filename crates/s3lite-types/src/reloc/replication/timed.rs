@@ -152,23 +152,23 @@ impl RTimedMetrics {
         format!("Errors in LastMinute: {}, LastHour: {}, SinceUptime: {}", s.LastMinute.Count, s.LastHour.Count, s.Totals.Count)
     }
 
-    pub fn toMetric(&self) -> madmin::TimedErrStats {
+    pub fn toMetric(&self) -> admin_types::TimedErrStats {
         let rt = self;
         // (rt == nil is not representable)
         let mut errCounts: HashMap<String, i32> = HashMap::new();
         errCounts.extend(rt.ErrCounts.iter().map(|(k, v)| (k.clone(), *v)));
         let minuteTotals = rt.LastMinute.getTotal();
         let hourTotals = rt.LastHour.getTotal();
-        madmin::TimedErrStats {
-            LastMinute: madmin::RStat {
+        admin_types::TimedErrStats {
+            LastMinute: admin_types::RStat {
                 Count: minuteTotals.N as f64,
                 Bytes: minuteTotals.Size,
             },
-            LastHour: madmin::RStat {
+            LastHour: admin_types::RStat {
                 Count: hourTotals.N as f64,
                 Bytes: hourTotals.Size,
             },
-            Totals: madmin::RStat {
+            Totals: admin_types::RStat {
                 Count: rt.SinceUptime.Count as f64,
                 Bytes: rt.SinceUptime.Bytes,
             },

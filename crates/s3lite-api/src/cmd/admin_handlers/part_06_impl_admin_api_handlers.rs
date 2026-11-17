@@ -5,7 +5,7 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, ok_json_line};
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::units;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use crate::pkg::policy;
 use super::*;
@@ -88,7 +88,7 @@ impl adminAPIHandlers {
         self.freeze_s3(&ctx).await;
         let duration = net_perf_duration(&c.form(peerRESTDuration));
         let results = self.app.notify.notification_sys.Netperf(&ctx, duration).await;
-        ok_json_line(&c, &madmin::NetperfResult { NodeResults: results, ..Default::default() })
+        ok_json_line(&c, &admin_types::NetperfResult { NodeResults: results, ..Default::default() })
     }
 }
 

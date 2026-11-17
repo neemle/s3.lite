@@ -3,7 +3,7 @@
 //! The fixtures under tests/fixtures/go_oracle were written by the Go oracle binary (2 node cluster, plain HTTP).
 use serde_json::Value;
 use s3lite_api::cmd::realtimeMetrics;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use std::collections::BTreeSet;
 
 const METRICS: &str = include_str!("fixtures/go_oracle/realtime_metrics_all.json");
@@ -14,21 +14,21 @@ const SYS: &str = include_str!("fixtures/go_oracle/healthinfo_sys_go.json");
 #[test]
 fn metric_type_bits_are_the_go_values() {
     let all = [
-        madmin::MetricsScanner,
-        madmin::MetricsDisk,
-        madmin::MetricsOS,
-        madmin::MetricsBatchJobs,
-        madmin::MetricsSiteResync,
-        madmin::MetricNet,
-        madmin::MetricsMem,
-        madmin::MetricsCPU,
-        madmin::MetricsRPC,
-        madmin::MetricsRuntime,
+        admin_types::MetricsScanner,
+        admin_types::MetricsDisk,
+        admin_types::MetricsOS,
+        admin_types::MetricsBatchJobs,
+        admin_types::MetricsSiteResync,
+        admin_types::MetricNet,
+        admin_types::MetricsMem,
+        admin_types::MetricsCPU,
+        admin_types::MetricsRPC,
+        admin_types::MetricsRuntime,
     ];
     for (i, t) in all.iter().enumerate() {
         assert_eq!(t.0, 1 << i, "metric type #{i}");
     }
-    assert_eq!(madmin::MetricsAll.0, 1023);
+    assert_eq!(admin_types::MetricsAll.0, 1023);
 }
 
 fn canon(v: &Value) -> Value {
@@ -90,12 +90,12 @@ fn realtime_metrics_null_members_decode() {
 /// TraceInfo.http.*.body is a Go []byte: a base64 string, not an array of numbers; header maps are written key sorted.
 #[test]
 fn trace_info_body_is_base64_and_headers_sorted() {
-    let mut t = madmin::TraceInfo::default();
+    let mut t = admin_types::TraceInfo::default();
     let mut h = s3lite_api::vendor::net_http::Header::default();
     for k in ["X-Zed", "Accept-Ranges", "ETag"] {
         h.0.insert(k.to_string(), vec!["v".to_string()]);
     }
-    let mut http = madmin::TraceHTTPStats::default();
+    let mut http = admin_types::TraceHTTPStats::default();
     http.RespInfo.Body = b"<BLOB>".to_vec();
     http.RespInfo.Headers = h;
     t.HTTP = Some(http);
@@ -103,7 +103,7 @@ fn trace_info_body_is_base64_and_headers_sorted() {
     assert!(s.contains("\"body\":\"PEJMT0I+\""), "{}", s);
     let (a, e, z) = (s.find("Accept-Ranges").unwrap(), s.find("ETag").unwrap(), s.find("X-Zed").unwrap());
     assert!(a < e && e < z, "{}", s);
-    let back: madmin::TraceInfo = serde_json::from_str(&s).unwrap();
+    let back: admin_types::TraceInfo = serde_json::from_str(&s).unwrap();
     assert_eq!(back.HTTP.unwrap().RespInfo.Body, b"<BLOB>");
 }
 
@@ -144,10 +144,10 @@ fn assert_same_shape(name: &str, rust: Value, optional: &[&str]) {
     assert!(missing.is_empty() && extra.is_empty(), "{name}: missing {missing:?} extra {extra:?}");
 }
 
-/// madmin.GetProcInfo: every key of the Go output (gopsutil process structs, mem_maps summed, status as a name).
+/// admin_types.GetProcInfo: every key of the Go output (gopsutil process structs, mem_maps summed, status as a name).
 #[test]
 fn healthinfo_procinfo_has_the_go_shape() {
-    let p = rt().block_on(madmin::GetProcInfo(&(), "node1:9000"));
+    let p = rt().block_on(admin_types::GetProcInfo(&(), "node1:9000"));
     assert_eq!(p.NodeCommon.Error, "");
     let v = serde_json::to_value(&p).unwrap();
     assert!(["running", "sleep"].contains(&v["status"].as_str().unwrap()), "{}", v["status"]);
@@ -157,16 +157,16 @@ fn healthinfo_procinfo_has_the_go_shape() {
 
 #[test]
 fn healthinfo_sysconfig_services_errors_have_the_go_shape() {
-    let c = rt().block_on(madmin::GetSysConfig(&(), "node1:9000"));
+    let c = rt().block_on(admin_types::GetSysConfig(&(), "node1:9000"));
     let s = serde_json::to_string(&c).unwrap();
     // keys sorted like Go's map encoding
     let pos: Vec<_> = ["proc-cmdline", "rlimit-max", "thp-config", "time-info"].iter().map(|k| s.find(k)).collect();
     assert!(pos.iter().all(std::option::Option::is_some) && pos.windows(2).all(|w| w[0] < w[1]), "{}", s);
     let v = serde_json::to_value(&c).unwrap();
     assert_eq!(keyset(&v["config"]["time-info"]), keyset(&go_sys("config")["config"]["time-info"]));
-    let sv = rt().block_on(madmin::GetSysServices(&(), "node1:9000"));
+    let sv = rt().block_on(admin_types::GetSysServices(&(), "node1:9000"));
     assert_same_shape("services", serde_json::to_value(&sv).unwrap(), &[]);
-    let se = serde_json::to_value(rt().block_on(madmin::GetSysErrors(&(), "node1:9000"))).unwrap();
+    let se = serde_json::to_value(rt().block_on(admin_types::GetSysErrors(&(), "node1:9000"))).unwrap();
     let keys = ["$.addr", "$.errors", "$.errors[]", "$.error"];
     let allowed: BTreeSet<String> = keys.iter().map(std::string::ToString::to_string).collect();
     assert!(keyset(&se).is_subset(&allowed));
@@ -175,7 +175,7 @@ fn healthinfo_sysconfig_services_errors_have_the_go_shape() {
 /// Partition keeps Go's key order and has `mount_fs_type` (statfs type name) instead of an invented `name`.
 #[test]
 fn healthinfo_partitions_have_the_go_shape() {
-    let p = rt().block_on(madmin::GetPartitions(&(), "node1:9000"));
+    let p = rt().block_on(admin_types::GetPartitions(&(), "node1:9000"));
     assert!(!p.Partitions.is_empty());
     let v = serde_json::to_value(&p).unwrap();
     let mounted = v["partitions"].as_array().unwrap().iter().find(|x| x.get("mountpoint").is_some()).unwrap();
@@ -197,7 +197,7 @@ fn healthinfo_partitions_have_the_go_shape() {
 /// asked reports Go's `Error getting driver info for <if>: <errno>`.
 #[test]
 fn healthinfo_netinfo_reports_ethtool_errors_like_go() {
-    let n = madmin::GetNetInfo("node1:9000", "does-not-exist0");
+    let n = admin_types::GetNetInfo("node1:9000", "does-not-exist0");
     let err = &n.NodeCommon.Error;
     assert!(err.starts_with("Error getting driver info for does-not-exist0: "), "{}", err);
     assert_eq!(n.Interface, "does-not-exist0");
@@ -225,13 +225,13 @@ fn metrics_structs_use_the_go_json_names() {
 /// `config.KVS` is written as `null` (cache, credentials, heal ... in healthinfo's s3.lite.config).
 #[test]
 fn go_nil_slices_are_written_as_null() {
-    let stats = madmin::SpeedTestStats::default();
+    let stats = admin_types::SpeedTestStats::default();
     assert_eq!(serde_json::to_value(&stats).unwrap()["servers"], Value::Null);
-    let back: madmin::SpeedTestStats = serde_json::from_value(serde_json::to_value(&stats).unwrap()).unwrap();
+    let back: admin_types::SpeedTestStats = serde_json::from_value(serde_json::to_value(&stats).unwrap()).unwrap();
     assert!(back.Servers.is_empty());
     let kvs = s3lite_api::internal::config::KVS::default();
     assert_eq!(serde_json::to_string(&kvs).unwrap(), "null");
     let back: s3lite_api::internal::config::KVS = serde_json::from_str("null").unwrap();
     assert!(back.0.is_empty());
-    assert!(s3lite_madmin::SubSystems.Contains("cache") && s3lite_madmin::SubSystems.Contains("credentials"));
+    assert!(s3lite_admin_types::SubSystems.Contains("cache") && s3lite_admin_types::SubSystems.Contains("credentials"));
 }

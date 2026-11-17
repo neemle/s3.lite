@@ -3,7 +3,7 @@
 //! through the `procfs` crate and exist on Linux only).
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use anyhow::Result;
-use s3lite_madmin::{AvgStat, TimesStat};
+use s3lite_admin_types::{AvgStat, TimesStat};
 
 /// Memory that can be given to processes without swapping, in bytes (None when the system does not report it).
 pub fn available_memory() -> Option<u64> {

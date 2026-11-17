@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use base64::Engine as _;
 use crate::vendor::net_http::Request;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::pkg::set;
 use crate::s3_client::pkg::tags;

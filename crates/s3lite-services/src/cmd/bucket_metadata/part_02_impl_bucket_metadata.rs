@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
 use s3lite_kernel::domain::kernel::gojson;
 use crate::domain::kernel::pathx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;
 use crate::internal::bucket::encryption as bucketsse;
@@ -111,7 +111,7 @@ impl BucketMetadata {
         if !b.BucketTargetsConfigJSON.is_empty() {
             b.bucketTargetConfig = Some(Arc::new(parseBucketTargetConfig(cfg, &b.Name, &b.BucketTargetsConfigJSON, &b.BucketTargetsConfigMetaJSON).await?.unwrap_or_default()));
         } else {
-            b.bucketTargetConfig = Some(Arc::new(madmin::BucketTargets::default()));
+            b.bucketTargetConfig = Some(Arc::new(admin_types::BucketTargets::default()));
         }
         Ok(())
     }

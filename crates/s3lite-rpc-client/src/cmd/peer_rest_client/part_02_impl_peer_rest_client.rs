@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use crate::gob;
 use s3lite_urlkit as url;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::bandwidth;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -77,59 +77,59 @@ impl peerRESTClient {
     }
 
     // ServerInfo - fetch server information for a remote node.
-    pub async fn ServerInfo(&self, ctx: &grid::Ctx, metrics: bool) -> Result<madmin::ServerProperties> {
+    pub async fn ServerInfo(&self, ctx: &grid::Ctx, metrics: bool) -> Result<admin_types::ServerProperties> {
         let conn = (self.gridConn)();
         let resp = serverInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSSWith(HashMap::from([(peerRESTMetrics.to_string(), metrics.to_string())]))).await?;
         Ok(resp.ValueOrZero())
     }
 
     // GetCPUs - fetch CPU information for a remote node.
-    pub async fn GetCPUs(&self, ctx: &grid::Ctx) -> Result<madmin::CPUs> {
+    pub async fn GetCPUs(&self, ctx: &grid::Ctx) -> Result<admin_types::CPUs> {
         let conn = (self.gridConn)();
         let resp = getCPUsHandler.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
     }
 
     // GetNetInfo - fetch network information for a remote node.
-    pub async fn GetNetInfo(&self, ctx: &grid::Ctx) -> Result<madmin::NetInfo> {
+    pub async fn GetNetInfo(&self, ctx: &grid::Ctx) -> Result<admin_types::NetInfo> {
         let conn = (self.gridConn)();
         let resp = getNetInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
     }
 
     // GetPartitions - fetch disk partition information for a remote node.
-    pub async fn GetPartitions(&self, ctx: &grid::Ctx) -> Result<madmin::Partitions> {
+    pub async fn GetPartitions(&self, ctx: &grid::Ctx) -> Result<admin_types::Partitions> {
         let conn = (self.gridConn)();
         let resp = getPartitionsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
     }
 
     // GetOSInfo - fetch OS information for a remote node.
-    pub async fn GetOSInfo(&self, ctx: &grid::Ctx) -> Result<madmin::OSInfo> {
+    pub async fn GetOSInfo(&self, ctx: &grid::Ctx) -> Result<admin_types::OSInfo> {
         let conn = (self.gridConn)();
         let resp = getOSInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
     }
 
     // GetSELinuxInfo - fetch SELinux information for a remote node.
-    pub async fn GetSELinuxInfo(&self, ctx: &grid::Ctx) -> Result<madmin::SysServices> {
+    pub async fn GetSELinuxInfo(&self, ctx: &grid::Ctx) -> Result<admin_types::SysServices> {
         let conn = (self.gridConn)();
         let resp = getSysServicesRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
     }
 
     // GetSysConfig - fetch sys config for a remote node.
-    pub async fn GetSysConfig(&self, ctx: &grid::Ctx) -> Result<madmin::SysConfig> {
+    pub async fn GetSysConfig(&self, ctx: &grid::Ctx) -> Result<admin_types::SysConfig> {
         let sent = Timestamp::now();
         let conn = (self.gridConn)();
         let resp = getSysConfigRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await;
         let mut info = match &resp {
             Ok(r) => r.ValueOrZero(),
-            Err(_) => madmin::SysConfig::default(),
+            Err(_) => admin_types::SysConfig::default(),
         };
-        // if ti, ok := info.Config["time-info"].(madmin.TimeInfo); ok {
+        // if ti, ok := info.Config["time-info"].(admin_types.TimeInfo); ok {
         if let Some(v) = info.Config.get_mut("time-info")
-            && let Ok(mut ti) = serde_json::from_value::<madmin::TimeInfo>(v.clone()) {
+            && let Ok(mut ti) = serde_json::from_value::<admin_types::TimeInfo>(v.clone()) {
                 let rt = sent.elapsed().as_millis() as i32;
                 ti.RoundtripDuration = rt;
                 if let Ok(nv) = serde_json::to_value(&ti) {
@@ -140,14 +140,14 @@ impl peerRESTClient {
     }
 
     // GetSysErrors - fetch sys errors for a remote node.
-    pub async fn GetSysErrors(&self, ctx: &grid::Ctx) -> Result<madmin::SysErrors> {
+    pub async fn GetSysErrors(&self, ctx: &grid::Ctx) -> Result<admin_types::SysErrors> {
         let conn = (self.gridConn)();
         let resp = getSysErrorsRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
     }
 
     // GetMemInfo - fetch memory information for a remote node.
-    pub async fn GetMemInfo(&self, ctx: &grid::Ctx) -> Result<madmin::MemInfo> {
+    pub async fn GetMemInfo(&self, ctx: &grid::Ctx) -> Result<admin_types::MemInfo> {
         let conn = (self.gridConn)();
         let resp = getMemInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
@@ -155,7 +155,7 @@ impl peerRESTClient {
 
 
     // GetProcInfo - fetch s3.lite process information for a remote node.
-    pub async fn GetProcInfo(&self, ctx: &grid::Ctx) -> Result<madmin::ProcInfo> {
+    pub async fn GetProcInfo(&self, ctx: &grid::Ctx) -> Result<admin_types::ProcInfo> {
         let conn = (self.gridConn)();
         let resp = getProcInfoRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())
@@ -318,7 +318,7 @@ impl peerRESTClient {
     }
 
 
-    pub async fn BackgroundHealStatus(&self, ctx: &grid::Ctx) -> Result<madmin::BgHealState> {
+    pub async fn BackgroundHealStatus(&self, ctx: &grid::Ctx) -> Result<admin_types::BgHealState> {
         let conn = (self.gridConn)();
         let resp = getBackgroundHealStatusRPC.Call(ctx.clone(), asRequester(&conn), grid::NewMSS()).await?;
         Ok(resp.ValueOrZero())

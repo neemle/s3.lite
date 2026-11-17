@@ -5,7 +5,7 @@ use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use crate::internal::bucket::replication;
 use crate::internal::hash;
-use crate::madmin;
+use crate::admin_types;
 use crate::domain::kernel::units;
 use crate::vendor::net_http as http;
 use super::*;
@@ -14,15 +14,15 @@ use super::*;
 pub type BackendType = i32;
 
 // Enum for different backend types.
-pub const Unknown: BackendType = madmin::Unknown as BackendType;
+pub const Unknown: BackendType = admin_types::Unknown as BackendType;
 // Filesystem backend.
-pub const BackendFS: BackendType = madmin::FS as BackendType;
+pub const BackendFS: BackendType = admin_types::FS as BackendType;
 // Multi disk BackendErasure (single, distributed) backend.
-pub const BackendErasure: BackendType = madmin::Erasure as BackendType;
+pub const BackendErasure: BackendType = admin_types::Erasure as BackendType;
 // Add your own backend.
 
 // StorageInfo - represents total capacity of underlying storage.
-pub type StorageInfo = madmin::StorageInfo;
+pub type StorageInfo = admin_types::StorageInfo;
 
 // objectHistogramInterval is an interval that will be
 // used to report the histogram of objects data sizes

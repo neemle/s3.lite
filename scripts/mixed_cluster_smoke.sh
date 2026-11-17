@@ -163,7 +163,7 @@ phase_cross() {
   snap_logs cross
 }
 
-admin_cli() { # admin_cli <idx> [args...]  (madmin client built from go-src: .check/go_bin/oracle-admin)
+admin_cli() { # admin_cli <idx> [args...]  (admin_types client built from go-src: .check/go_bin/oracle-admin)
   local i="$1"; shift
   docker run --rm --network "$NET" -v "$GOBIN_DIR:/b:ro" alpine /b/oracle-admin "$SCHEME://node$i:9000" $ROOT_USER $ROOT_PASS "$@"
 }

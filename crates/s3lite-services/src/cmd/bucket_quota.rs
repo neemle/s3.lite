@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::cachevalue;
 use crate::internal::logger;
 
@@ -17,7 +17,7 @@ pub struct BucketQuotaSys {
 
 impl BucketQuotaSys {
     // Get - Get quota configuration.
-    pub async fn Get(&self, ctx: &Ctx, bucketName: &str) -> Result<Option<Arc<madmin::BucketQuota>>> {
+    pub async fn Get(&self, ctx: &Ctx, bucketName: &str) -> Result<Option<Arc<admin_types::BucketQuota>>> {
         let (cfg, _) = self.meta.GetQuotaConfig(ctx, bucketName).await?;
         Ok(cfg)
     }
@@ -29,8 +29,8 @@ pub fn NewBucketQuotaSysOver(meta: BucketMetaSlot, usage: Arc<cachevalue::Cache<
 }
 
 // getBucketQuotaSize returns the effective enforced hard-quota size.
-pub fn getBucketQuotaSize(quota: Option<&madmin::BucketQuota>) -> u64 {
-    let Some(quota) = quota.filter(|q| q.Type == madmin::HardQuota) else {
+pub fn getBucketQuotaSize(quota: Option<&admin_types::BucketQuota>) -> u64 {
+    let Some(quota) = quota.filter(|q| q.Type == admin_types::HardQuota) else {
         return 0;
     };
     if quota.Size > 0 {
@@ -94,8 +94,8 @@ impl BucketQuotaSys {
 
 // parseBucketQuota parses BucketQuota from json
 // TODO(port): Go returns (quotaCfg, err) with both populated; Rust returns Result<BucketQuota>.
-pub fn parseBucketQuota(bucket: &str, data: &[u8]) -> Result<madmin::BucketQuota> {
-    let quotaCfg: madmin::BucketQuota = serde_json::from_slice(data)?;
+pub fn parseBucketQuota(bucket: &str, data: &[u8]) -> Result<admin_types::BucketQuota> {
+    let quotaCfg: admin_types::BucketQuota = serde_json::from_slice(data)?;
     if !quotaCfg.IsValid() {
         if quotaCfg.Type == "fifo" {
             internalLogIf(&GlobalContext, anyhow!("Detected older 'fifo' quota config, 'fifo' feature is removed and not supported anymore. Please clear your quota configs using 'mc quota clear alias/bucket' and use 'mc ilm add' for expiration of objects"), &[logger::WarningKind]);

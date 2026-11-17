@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as RWMutex;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;

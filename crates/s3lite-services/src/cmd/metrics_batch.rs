@@ -3,15 +3,15 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 
-// Go embeds madmin.RealtimeMetrics; the outer `aggregated` / `by_host` shadow the embedded ones (encoding/json keeps
+// Go embeds admin_types.RealtimeMetrics; the outer `aggregated` / `by_host` shadow the embedded ones (encoding/json keeps
 // only the outermost field of a name), so the wire object is errors, hosts, by_disk, final (embedded, field order of
 // the struct), then the outer aggregated and by_host. serde `flatten` would write `aggregated` twice and refuse to
 // read it back.
 #[derive(Clone, Default)]
 pub struct realtimeMetrics {
-    pub RealtimeMetrics: madmin::RealtimeMetrics,
+    pub RealtimeMetrics: admin_types::RealtimeMetrics,
     pub Aggregated: realtimeMetricGroups,
     pub ByHost: HashMap<String, realtimeMetricGroups>,
 }
@@ -22,7 +22,7 @@ struct realtimeMetricsOut<'a> {
     errors: &'a Vec<String>,
     hosts: &'a Vec<String>,
     #[serde(rename = "by_disk", skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_ref")]
-    by_disk: &'a HashMap<String, madmin::DiskMetric>,
+    by_disk: &'a HashMap<String, admin_types::DiskMetric>,
     #[serde(rename = "final")]
     final_: bool,
     aggregated: &'a realtimeMetricGroups,
@@ -49,7 +49,7 @@ struct realtimeMetricsIn {
     #[serde(default)]
     hosts: Option<Vec<String>>,
     #[serde(default)]
-    by_disk: Option<HashMap<String, madmin::DiskMetric>>,
+    by_disk: Option<HashMap<String, admin_types::DiskMetric>>,
     #[serde(default, rename = "final")]
     final_: Option<bool>,
     #[serde(default)]
@@ -76,7 +76,7 @@ impl<'de> Deserialize<'de> for realtimeMetrics {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let w = realtimeMetricsIn::deserialize(d)?;
         Ok(realtimeMetrics {
-            RealtimeMetrics: madmin::RealtimeMetrics {
+            RealtimeMetrics: admin_types::RealtimeMetrics {
                 Errors: w.errors.unwrap_or_default(),
                 Hosts: w.hosts.unwrap_or_default(),
                 ByDisk: w.by_disk.unwrap_or_default(),
@@ -92,7 +92,7 @@ impl<'de> Deserialize<'de> for realtimeMetrics {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct realtimeMetricGroups {
     #[serde(flatten)]
-    pub Metrics: madmin::Metrics,
+    pub Metrics: admin_types::Metrics,
     #[serde(rename = "batchJobs", default, skip_serializing_if = "Option::is_none")]
     pub BatchJobs: Option<batchJobMetricsReport>,
 }
@@ -137,11 +137,11 @@ impl realtimeMetrics {
 }
 
 impl realtimeMetricGroups {
-    pub fn legacy(&self) -> madmin::Metrics {
+    pub fn legacy(&self) -> admin_types::Metrics {
         let metrics = self;
         let mut out = metrics.Metrics.clone();
         if let Some(bj) = &metrics.BatchJobs {
-            let mut b = madmin::BatchJobMetrics {
+            let mut b = admin_types::BatchJobMetrics {
                 CollectedAt: bj.CollectedAt,
                 Jobs: HashMap::with_capacity(bj.Jobs.len()),
                 ..Default::default()
@@ -156,7 +156,7 @@ impl realtimeMetricGroups {
 }
 
 impl realtimeMetrics {
-    pub fn legacy(&self) -> madmin::RealtimeMetrics {
+    pub fn legacy(&self) -> admin_types::RealtimeMetrics {
         let metrics = self;
         let mut out = metrics.RealtimeMetrics.clone();
         out.Aggregated = metrics.Aggregated.legacy();

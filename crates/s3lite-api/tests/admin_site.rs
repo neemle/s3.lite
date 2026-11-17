@@ -5,7 +5,7 @@ use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, RestReq};
 use s3lite_api::cmd::api_v1::{actionOf, statusOf};
 use s3lite_api::cmd::*;
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 use tower::ServiceExt;
 
 fn fresh() -> &'static AppState {
@@ -116,7 +116,7 @@ async fn failure<T>(r: Result<T, AdminErr>) -> (u16, String) {
 async fn a_body_that_is_not_the_expected_json_is_an_invalid_request() {
     for body in ["", "not json", "{\"name\":1}", "{}"] {
         let mut c = call(fresh(), body);
-        let (status, text) = failure(json_body::<Vec<madmin::PeerSite>>(&mut c).await).await;
+        let (status, text) = failure(json_body::<Vec<admin_types::PeerSite>>(&mut c).await).await;
         assert_eq!(status, 400, "{body:?}: {text}");
         assert!(text.contains("\"error\""), "{body:?}: {text}");
     }
@@ -125,10 +125,10 @@ async fn a_body_that_is_not_the_expected_json_is_an_invalid_request() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_json_of_the_operator_calls_is_plain() {
     let mut c = call(fresh(), r#"[{"name":"site1","endpoints":"http://a:9000","accessKey":"ak","secretKey":"sk"}]"#);
-    let sites: Vec<madmin::PeerSite> = json_body(&mut c).await.ok().expect("plain JSON of the sites");
+    let sites: Vec<admin_types::PeerSite> = json_body(&mut c).await.ok().expect("plain JSON of the sites");
     assert_eq!((sites[0].Name.as_str(), sites[0].Endpoint.as_str(), sites[0].AccessKey.as_str()), ("site1", "http://a:9000", "ak"));
     let mut c = call(fresh(), r#"{"requestingDepID":"","sites":null,"all":true}"#);
-    let req: madmin::SRRemoveReq = json_body(&mut c).await.ok().expect("plain JSON of the remove request");
+    let req: admin_types::SRRemoveReq = json_body(&mut c).await.ok().expect("plain JSON of the remove request");
     assert!(req.RemoveAll && req.SiteNames.is_empty());
 }
 

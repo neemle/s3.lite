@@ -177,13 +177,13 @@ async fn kes_connection_reports_version_keys_and_duplicate_creates() {
 async fn kes_status_marks_each_endpoint_online_or_offline() {
     let endpoint = start_mock().await;
     let single = connect_kes(&endpoint).await.Status().await.unwrap();
-    assert_eq!((single.Name.as_str(), single.Endpoints.get(&endpoint)), ("s3.lite KES", Some(&s3lite_madmin::ItemOnline)));
+    assert_eq!((single.Name.as_str(), single.Endpoints.get(&endpoint)), ("s3.lite KES", Some(&s3lite_admin_types::ItemOnline)));
     let dead = "http://127.0.0.1:1";
     let both = connect_kes(&format!("{endpoint},{dead}")).await.Status().await.unwrap();
-    assert_eq!(both.Endpoints.get(&endpoint), Some(&s3lite_madmin::ItemOnline));
-    assert_eq!(both.Endpoints.get(dead), Some(&s3lite_madmin::ItemOffline));
+    assert_eq!(both.Endpoints.get(&endpoint), Some(&s3lite_admin_types::ItemOnline));
+    assert_eq!(both.Endpoints.get(dead), Some(&s3lite_admin_types::ItemOffline));
     let only_dead = connect_kes(dead).await.Status().await.unwrap();
-    assert_eq!(only_dead.Endpoints.get(dead), Some(&s3lite_madmin::ItemOffline));
+    assert_eq!(only_dead.Endpoints.get(dead), Some(&s3lite_admin_types::ItemOffline));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

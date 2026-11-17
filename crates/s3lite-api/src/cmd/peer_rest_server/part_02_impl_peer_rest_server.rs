@@ -9,8 +9,8 @@ use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use crate::vendor::net_http::Request;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::bucket::bandwidth;
 use crate::internal::event;
 use crate::internal::grid;
@@ -239,81 +239,81 @@ impl peerRESTServer {
         (np, nerr)
     }
 
-    pub async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::StorageInfo>, Option<grid::RemoteErr>) {
+    pub async fn LocalStorageInfoHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::StorageInfo>, Option<grid::RemoteErr>) {
         let objLayer = newObjectLayerFn();
         if objLayer.is_none() {
-            return (madminStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+            return (adminTypesStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
         let objLayer = objLayer.unwrap();
 
         let metrics = match crate::domain::kernel::parse::parse_bool(&mss.Get(peerRESTMetrics)) {
             Ok(v) => v,
             Err(err) => {
-                return (madminStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
+                return (adminTypesStorageInfo.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
         let info = objLayer.LocalStorageInfo(&Ctx::background(), metrics).await;
-        (madminStorageInfo.NewJSONWith(Box::new(info)), None)
+        (adminTypesStorageInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // ServerInfoHandler - returns Server Info
-    pub async fn ServerInfoHandler(&self, params: &mut grid::MSS) -> (grid::JSON<madmin::ServerProperties>, Option<grid::RemoteErr>) {
+    pub async fn ServerInfoHandler(&self, params: &mut grid::MSS) -> (grid::JSON<admin_types::ServerProperties>, Option<grid::RemoteErr>) {
         let r = Request { Host: self.app.rt.local_node_name.read().clone(), ..Default::default() };
         let metrics = match crate::domain::kernel::parse::parse_bool(&params.Get(peerRESTMetrics)) {
             Ok(v) => v,
             Err(err) => {
-                return (madminServerProperties.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
+                return (adminTypesServerProperties.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::from(err))));
             }
         };
         let info = getLocalServerProperty(self.app, self.app.rt.endpoints.read().clone(), Some(&r), metrics).await;
-        (madminServerProperties.NewJSONWith(Box::new(info)), None)
+        (adminTypesServerProperties.NewJSONWith(Box::new(info)), None)
     }
 
     // GetCPUsHandler - returns CPU info.
-    pub async fn GetCPUsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::CPUs>, Option<grid::RemoteErr>) {
-        let info = madmin::GetCPUs(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminCPUs.NewJSONWith(Box::new(info)), None)
+    pub async fn GetCPUsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::CPUs>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetCPUs(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesCPUs.NewJSONWith(Box::new(info)), None)
     }
 
     // GetNetInfoHandler - returns network information.
-    pub async fn GetNetInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::NetInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetNetInfo(&self.app.rt.local_node_name.read(), &self.app.infra.internode_interface.read());
-        (madminNetInfo.NewJSONWith(Box::new(info)), None)
+    pub async fn GetNetInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::NetInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetNetInfo(&self.app.rt.local_node_name.read(), &self.app.infra.internode_interface.read());
+        (adminTypesNetInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetPartitionsHandler - returns disk partition information.
-    pub async fn GetPartitionsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::Partitions>, Option<grid::RemoteErr>) {
-        let info = madmin::GetPartitions(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminPartitions.NewJSONWith(Box::new(info)), None)
+    pub async fn GetPartitionsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::Partitions>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetPartitions(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesPartitions.NewJSONWith(Box::new(info)), None)
     }
 
     // GetOSInfoHandler - returns operating system's information.
-    pub async fn GetOSInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::OSInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetOSInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminOSInfo.NewJSONWith(Box::new(info)), None)
+    pub async fn GetOSInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::OSInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetOSInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesOSInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetProcInfoHandler - returns this s3.lite process information.
-    pub async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::ProcInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetProcInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminProcInfo.NewJSONWith(Box::new(info)), None)
+    pub async fn GetProcInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::ProcInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetProcInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesProcInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetMemInfoHandler - returns memory information.
-    pub async fn GetMemInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::MemInfo>, Option<grid::RemoteErr>) {
-        let info = madmin::GetMemInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminMemInfo.NewJSONWith(Box::new(info)), None)
+    pub async fn GetMemInfoHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::MemInfo>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetMemInfo(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesMemInfo.NewJSONWith(Box::new(info)), None)
     }
 
     // GetMetricsHandler - returns server metrics.
     pub async fn GetMetricsHandler(&self, v: &mut grid::URLValues) -> (grid::JSON<realtimeMetrics>, Option<grid::RemoteErr>) {
         let values = v.Values();
-        let types: madmin::MetricType;
+        let types: admin_types::MetricType;
         let t = values.Get(peerRESTMetricsTypes).parse::<u64>().unwrap_or(0);
         if t != 0 {
-            types = madmin::MetricType(t);
+            types = admin_types::MetricType(t);
         } else {
-            types = madmin::MetricsAll;
+            types = admin_types::MetricsAll;
         }
 
         let mut diskMap: HashSet<String> = HashSet::new();
@@ -332,7 +332,7 @@ impl peerRESTServer {
             jobID: values.Get(peerRESTJobID),
             depID: values.Get(peerRESTDepID),
         }).await;
-        (madminRealtimeMetrics.NewJSONWith(Box::new(info)), None)
+        (adminTypesRealtimeMetrics.NewJSONWith(Box::new(info)), None)
     }
 }
 

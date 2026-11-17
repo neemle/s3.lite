@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -27,7 +27,7 @@ pub fn newBgHealSequence(app: &'static AppState) -> Arc<healSequence> {
     let reqInfo = logger::ReqInfo { API: "BackgroundHeal".to_string(), ..Default::default() };
     let ctx = logger::SetReqInfo(&GlobalContext, reqInfo).child(); let cancelCtx = ctx.clone();
 
-    let hs = madmin::HealOpts {
+    let hs = admin_types::HealOpts {
         // Remove objects that do not have read-quorum
         Remove: healDeleteDangling,
         ..Default::default()
@@ -49,9 +49,9 @@ pub fn newBgHealSequence(app: &'static AppState) -> Arc<healSequence> {
                 ..Default::default()
             },
             lastSentResultIndex: 0,
-            scannedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
-            healedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
-            healFailedItemsMap: HashMap::<madmin::HealItemType, i64>::new(),
+            scannedItemsMap: HashMap::<admin_types::HealItemType, i64>::new(),
+            healedItemsMap: HashMap::<admin_types::HealItemType, i64>::new(),
+            healFailedItemsMap: HashMap::<admin_types::HealItemType, i64>::new(),
             lastHealActivity: None,
         }),
         startTime: UTCNow(),
@@ -67,12 +67,12 @@ pub fn newBgHealSequence(app: &'static AppState) -> Arc<healSequence> {
 }
 
 // getLocalBackgroundHealStatus will return the heal status of the local node
-pub async fn getLocalBackgroundHealStatus(heal: &HealState, drives: &LocalDrives, rt: &RuntimeState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, bool) {
+pub async fn getLocalBackgroundHealStatus(heal: &HealState, drives: &LocalDrives, rt: &RuntimeState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, bool) {
     let Some(bgSeq) = heal.background_heal_state.getHealSequenceByToken(bgHealingUUID).0 else {
-        return (madmin::BgHealState::default(), false);
+        return (admin_types::BgHealState::default(), false);
     };
 
-    let mut status = madmin::BgHealState {
+    let mut status = admin_types::BgHealState {
         ScannedItemsCount: bgSeq.getScannedItemsCount(),
         ..Default::default()
     };
@@ -94,14 +94,14 @@ pub async fn getLocalBackgroundHealStatus(heal: &HealState, drives: &LocalDrives
 
     let si = o.LocalStorageInfo(ctx, true).await;
 
-    let mut indexed: HashMap<String, Vec<madmin::Disk>> = HashMap::new();
+    let mut indexed: HashMap<String, Vec<admin_types::Disk>> = HashMap::new();
     for disk in &si.Disks {
         let setIdx = format!("{}-{}", disk.PoolIndex, disk.SetIndex);
         indexed.entry(setIdx).or_default().push(disk.clone());
     }
 
     for (id, disks) in &indexed {
-        let mut ss = madmin::SetStatus {
+        let mut ss = admin_types::SetStatus {
             ID: id.clone(),
             SetIndex: disks[0].SetIndex,
             PoolIndex: disks[0].PoolIndex,

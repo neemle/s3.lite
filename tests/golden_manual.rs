@@ -2,7 +2,7 @@
 //! WalkOptions, the bucket/site replication stats, the Prometheus metric types, TierConfigMgr and the
 //! scalar aliases. The expected bytes are DERIVED from the Go `*_gen.go` bodies (map sizes and key order as
 //! the generated MarshalMsg writes them, tinylib encodings of the values), they are not captured from a running
-//! Go server: no fixture of these types ships in go-src. The madmin types (TimedErrStats, RStat, LatencyStat,
+//! Go server: no fixture of these types ships in go-src. The admin_types types (TimedErrStats, RStat, LatencyStat,
 //! TierConfig) come from the madmin-go module, which is not in go-src: their wire names are UNVERIFIED.
 use s3lite_time::Timestamp;
 use s3lite_api::cmd::*;
@@ -282,11 +282,11 @@ fn metrics_v2_types() {
 #[test]
 fn tier_config_mgr_uses_the_go_key() {
     let mgr = NewTierConfigMgr(app());
-    let mut tc = s3lite_madmin::TierConfig::default();
+    let mut tc = s3lite_admin_types::TierConfig::default();
     tc.Version = "v1".into();
-    tc.Type = s3lite_madmin::TierType(1);
+    tc.Type = s3lite_admin_types::TierType(1);
     tc.Name = "WARM".into();
-    tc.S3 = Some(s3lite_madmin::TierS3 { Name: "WARM".into(), Endpoint: "https://s3.example".into(), Bucket: "b".into(), Prefix: "p".into(), ..Default::default() });
+    tc.S3 = Some(s3lite_admin_types::TierS3 { Name: "WARM".into(), Endpoint: "https://s3.example".into(), Bucket: "b".into(), Prefix: "p".into(), ..Default::default() });
     mgr.Tiers.write().insert("WARM".into(), tc);
     let b = mgr.MarshalMsg(Vec::new()).unwrap();
     // map of 1, key "Tiers" (the previous stand-in wrote the json spelling "tiers")

@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::cell::UnsafeCell;
 use parking_lot::lock_api::RawRwLock as _;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::config;
 use crate::internal::ioutil as xioutil;
 use crate::internal::kms;

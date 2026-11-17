@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use crate::internal::bucket::bandwidth;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
@@ -55,10 +55,10 @@ impl NotificationSys {
     }
 
     // GetReplicationMRF - Get replication MRF from all peers.
-    pub async fn GetReplicationMRF(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<madmin::ReplicationMRF>> {
+    pub async fn GetReplicationMRF(&self, ctx: &Ctx, bucket: &str, node: &str) -> Result<mpsc::Receiver<admin_types::ReplicationMRF>> {
         let sys = self;
         let g = errgroup::WithNErrs(sys.peerClients.len());
-        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<madmin::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let peerChannels: Arc<Mutex<Vec<Option<mpsc::Receiver<admin_types::ReplicationMRF>>>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         for (index, client) in sys.peerClients.iter().enumerate() {
             let Some(client) = client else {
                 continue;
@@ -74,7 +74,7 @@ impl NotificationSys {
                 Ok(())
             }, index);
         }
-        let (mrfCh, mrfChRx) = mpsc::channel::<madmin::ReplicationMRF>(4000);
+        let (mrfCh, mrfChRx) = mpsc::channel::<admin_types::ReplicationMRF>(4000);
         let mut wg = tokio::task::JoinSet::new();
 
         let mut peerChannels = std::mem::take(&mut *peerChannels.lock().unwrap());
@@ -118,7 +118,7 @@ impl NotificationSys {
         let (ctx2, bucket2, node2, mrfCh2) = (ctx.clone(), bucket.to_string(), node.to_string(), mrfCh.clone());
         let app = self.app;
         wg.spawn(async move {
-            // func(ch chan madmin.ReplicationMRF) error
+            // func(ch chan admin_types.ReplicationMRF) error
             let res: Result<()> = async {
                 if node2 != "all" && node2 != app.rt.local_node_name.read().as_str() {
                     return Ok(());

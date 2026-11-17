@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -73,7 +73,7 @@ impl IAMSys {
     // PolicyDBUpdateBuiltin - adds or removes policies from a user or a group
     // verified to be an internal IDP user.
     pub async fn PolicyDBUpdateBuiltin(&self, ctx: &Ctx, isAttach: bool,
-        r: madmin::PolicyAssociationReq,
+        r: admin_types::PolicyAssociationReq,
     ) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
@@ -128,9 +128,9 @@ impl IAMSys {
             }
         }
 
-        let e = self.auth.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
-            Type: madmin::SRIAMItemPolicyMapping.into(),
-            PolicyMapping: Some(madmin::SRPolicyMapping {
+        let e = self.auth.repl.site_replication_sys.IAMChangeHook(admin_types::SRIAMItem {
+            Type: admin_types::SRIAMItemPolicyMapping.into(),
+            PolicyMapping: Some(admin_types::SRPolicyMapping {
                 UserOrGroup: userOrGroup.clone(),
                 UserType: regUser as i32,
                 IsGroup: isGroup,
@@ -148,7 +148,7 @@ impl IAMSys {
     // PolicyDBUpdateLDAP - adds or removes policies from a user or a group verified
     // to be in the LDAP directory.
     pub async fn PolicyDBUpdateLDAP(&self, ctx: &Ctx, isAttach: bool,
-        r: madmin::PolicyAssociationReq,
+        r: admin_types::PolicyAssociationReq,
     ) -> Result<(Timestamp, Vec<String>, Vec<String>)> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
@@ -225,9 +225,9 @@ impl IAMSys {
             }
         }
 
-        let e = self.auth.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
-            Type: madmin::SRIAMItemPolicyMapping.into(),
-            PolicyMapping: Some(madmin::SRPolicyMapping {
+        let e = self.auth.repl.site_replication_sys.IAMChangeHook(admin_types::SRIAMItem {
+            Type: admin_types::SRIAMItemPolicyMapping.into(),
+            PolicyMapping: Some(admin_types::SRPolicyMapping {
                 UserOrGroup: dn.clone(),
                 UserType: userType as i32,
                 IsGroup: isGroup,

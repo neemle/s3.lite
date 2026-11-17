@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::LazyLock;
 use const_format::concatcp;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::config;
@@ -46,9 +46,9 @@ pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Cr
 
     // The caller did not ask to update status account, do nothing
     if opts.status.is_empty() {
-    } else if opts.status == madmin::AccountEnabled.to_string() {
+    } else if opts.status == admin_types::AccountEnabled.to_string() {
         cr.Status = auth::AccountOn.to_string();
-    } else if opts.status == madmin::AccountDisabled.to_string() {
+    } else if opts.status == admin_types::AccountDisabled.to_string() {
         cr.Status = auth::AccountOff.to_string();
     // Update account status
     } else if opts.status == auth::AccountOn || opts.status == auth::AccountOff {
@@ -184,7 +184,7 @@ impl IAMStoreSys {
     }
 
     // AddUser - adds/updates long term user account to storage.
-    pub async fn AddUser(&self, ctx: &Ctx, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<Timestamp> {
+    pub async fn AddUser(&self, ctx: &Ctx, accessKey: &str, ureq: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
         let mut cache = self.lock().await;
 
         cache.updatedAt = Timestamp::now();
@@ -202,7 +202,7 @@ impl IAMStoreSys {
             SecretKey: ureq.SecretKey.clone(),
             Status: (|| -> String {
                 let s = ureq.Status.to_string();
-                if s == madmin::AccountEnabled.to_string() || s == auth::AccountOn {
+                if s == admin_types::AccountEnabled.to_string() || s == auth::AccountOn {
                     return auth::AccountOn.to_string();
                 }
                 auth::AccountOff.to_string()

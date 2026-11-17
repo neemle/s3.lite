@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::internal::auth;
 use crate::internal::ioutil as xioutil;
-use crate::madmin;
+use crate::admin_types;
 
 pub const speedTest: &str = "speedtest";
 
@@ -29,9 +29,9 @@ pub struct speedTestOpts {
 }
 
 // Get the max throughput and iops numbers.
-pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<madmin::SpeedTestResult> {
+pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -> mpsc::Receiver<admin_types::SpeedTestResult> {
         let ctx: tokio_util::sync::CancellationToken = ctx.to_token();
-    let (ch, rx) = mpsc::channel::<madmin::SpeedTestResult>(1);
+    let (ch, rx) = mpsc::channel::<admin_types::SpeedTestResult>(1);
     tokio::spawn(async move {
         // defer xioutil.SafeClose(ch) -- sender dropped at end of task
 
@@ -77,7 +77,7 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
 
         macro_rules! sendResult {
             () => {{
-                let mut result = madmin::SpeedTestResult::default();
+                let mut result = admin_types::SpeedTestResult::default();
 
                 let durationSecs = opts.duration.as_secs_f64();
 
@@ -85,9 +85,9 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
                 result.GETStats.ObjectsPerSec = throughputHighestGet / (opts.objectSize as u64) / (durationSecs as u64);
                 result.PUTStats.ThroughputPerSec = throughputHighestPut / (durationSecs as u64);
                 result.PUTStats.ObjectsPerSec = throughputHighestPut / (opts.objectSize as u64) / (durationSecs as u64);
-                let mut totalUploadTimes = madmin::TimeDurations::default();
-                let mut totalDownloadTimes = madmin::TimeDurations::default();
-                let mut totalDownloadTTFB = madmin::TimeDurations::default();
+                let mut totalUploadTimes = admin_types::TimeDurations::default();
+                let mut totalDownloadTimes = admin_types::TimeDurations::default();
+                let mut totalDownloadTTFB = admin_types::TimeDurations::default();
                 for i in 0..throughputHighestResults.len() {
                     let mut errStr = String::new();
                     if throughputHighestResults[i].Error != "" {
@@ -110,7 +110,7 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
                         );
                     }
 
-                    result.PUTStats.Servers.push(madmin::SpeedTestStatServer {
+                    result.PUTStats.Servers.push(admin_types::SpeedTestStatServer {
                         Endpoint: throughputHighestResults[i].Endpoint.clone(),
                         ThroughputPerSec: throughputHighestResults[i].Uploads / (durationSecs as u64),
                         ObjectsPerSec: throughputHighestResults[i].Uploads / (opts.objectSize as u64) / (durationSecs as u64),
@@ -118,7 +118,7 @@ pub fn objectSpeedTest(app: &'static AppState, ctx: &Ctx, opts: speedTestOpts) -
                         ..Default::default()
                     });
 
-                    result.GETStats.Servers.push(madmin::SpeedTestStatServer {
+                    result.GETStats.Servers.push(admin_types::SpeedTestStatServer {
                         Endpoint: throughputHighestResults[i].Endpoint.clone(),
                         ThroughputPerSec: throughputHighestResults[i].Downloads / (durationSecs as u64),
                         ObjectsPerSec: throughputHighestResults[i].Downloads / (opts.objectSize as u64) / (durationSecs as u64),
@@ -258,11 +258,11 @@ fn drivePerfRead(file: &std::path::Path, block: usize, size: u64) -> std::io::Re
 }
 
 // drivePerfOne benchmarks one drive: a temporary file below `dir` is written, read back and removed.
-fn drivePerfOne(path: String, dir: String, block: usize, size: u64) -> madmin::DrivePerf {
+fn drivePerfOne(path: String, dir: String, block: usize, size: u64) -> admin_types::DrivePerf {
     let file = std::path::Path::new(&dir).join(format!("dperf-{}", uuid::Uuid::new_v4()));
     let outcome = drivePerfWrite(&file, block, size).and_then(|w| drivePerfRead(&file, block, size).map(|r| (w, r)));
     let _ = std::fs::remove_file(&file);
-    let mut res = madmin::DrivePerf { Path: path, ..Default::default() };
+    let mut res = admin_types::DrivePerf { Path: path, ..Default::default() };
     match outcome {
         Ok((w, r)) => {
             res.WriteThroughput = w;
@@ -275,7 +275,7 @@ fn drivePerfOne(path: String, dir: String, block: usize, size: u64) -> madmin::D
 
 // drivePerfRun benchmarks the (drive path, temp dir) pairs, one after the other when opts.Serial is set; the
 // results keep the input order. The string is the run error ("" when there is none).
-async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, opts: &madmin::DriveSpeedTestOpts) -> (Vec<madmin::DrivePerf>, String) {
+async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, opts: &admin_types::DriveSpeedTestOpts) -> (Vec<admin_types::DrivePerf>, String) {
     let block = (if opts.BlockSize == 0 { 4 << 20 } else { opts.BlockSize }) as usize;
     let size = if opts.FileSize == 0 { 1 << 30 } else { opts.FileSize };
     let mut results = Vec::with_capacity(drives.len());
@@ -303,7 +303,7 @@ async fn drivePerfRun(ctx: &CancellationToken, drives: Vec<(String, String)>, op
     (results, if ctx.is_cancelled() { "context canceled".to_string() } else { String::new() })
 }
 
-pub async fn driveSpeedTest(app: &AppState, ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> madmin::DriveSpeedTestResult {
+pub async fn driveSpeedTest(app: &AppState, ctx: &Ctx, opts: admin_types::DriveSpeedTestOpts) -> admin_types::DriveSpeedTestResult {
     let ctx: CancellationToken = ctx.to_token();
     let mut drives: Vec<(String, String)> = Vec::new();
     let mut ignoredPaths: Vec<String> = Vec::new();
@@ -323,7 +323,7 @@ pub async fn driveSpeedTest(app: &AppState, ctx: &Ctx, opts: madmin::DriveSpeedT
 
     let (mut results, err) = drivePerfRun(&ctx, drives, &opts).await;
     for inp in ignoredPaths {
-        results.push(madmin::DrivePerf { Path: inp, Error: StorageError::FaultyDisk.to_string(), ..Default::default() });
+        results.push(admin_types::DrivePerf { Path: inp, Error: StorageError::FaultyDisk.to_string(), ..Default::default() });
     }
-    madmin::DriveSpeedTestResult { Endpoint: endpoint, Version: Version.to_string(), DrivePerf: results, Error: err }
+    admin_types::DriveSpeedTestResult { Endpoint: endpoint, Version: Version.to_string(), DrivePerf: results, Error: err }
 }

@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
-use crate::madmin;
+use crate::admin_types;
 use super::*;
 
 impl siteResyncMetrics {

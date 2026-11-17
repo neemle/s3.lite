@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use super::*;
@@ -26,13 +26,13 @@ impl adminAPIHandlers {
         let accountName = if cred.IsTemp() || cred.IsServiceAccount() { cred.ParentUser.clone() } else { cred.AccessKey.clone() };
         let effectivePolicy = self.effectivePolicyOf(&c, &cred, &accountName).await?;
         let policyJSON = json_MarshalIndent(&effectivePolicy, "", " ").map_err(failWith(&c))?;
-        let mut acctInfo = madmin::AccountInfo { AccountName: accountName, Server: objectAPI.BackendInfo(), Policy: policyJSON, ..Default::default() };
+        let mut acctInfo = admin_types::AccountInfo { AccountName: accountName, Server: objectAPI.BackendInfo(), Policy: policyJSON, ..Default::default() };
         acctInfo.Buckets = self.accessibleBuckets(&c, &objectAPI, (&cred, owner), (&buckets, enablePrefixUsage)).await;
         c.ok_json(&acctInfo)
     }
 
     /// The usage and access of the buckets that the caller may list, read or write.
-    async fn accessibleBuckets(&self, c: &AdminCall, objectAPI: &Arc<dyn ObjectLayer>, caller: (&auth::Credentials, bool), buckets: (&[BucketInfo], bool)) -> Vec<madmin::BucketAccessInfo> {
+    async fn accessibleBuckets(&self, c: &AdminCall, objectAPI: &Arc<dyn ObjectLayer>, caller: (&auth::Credentials, bool), buckets: (&[BucketInfo], bool)) -> Vec<admin_types::BucketAccessInfo> {
         let (cred, owner) = caller;
         let condValues = accountCondValues(&self.app.iam, c, cred);
         let mut infos = Vec::new();
@@ -109,10 +109,10 @@ impl adminAPIHandlers {
     }
 
     /// The usage, configuration and access of one bucket of the account.
-    async fn bucketAccessInfo(&self, c: &AdminCall, bucket: &BucketInfo, access: (bool, bool), prefixUsage: HashMap<String, u64>) -> madmin::BucketAccessInfo {
+    async fn bucketAccessInfo(&self, c: &AdminCall, bucket: &BucketInfo, access: (bool, bool), prefixUsage: HashMap<String, u64>) -> admin_types::BucketAccessInfo {
         // Fetch the data usage of the current bucket
         let bui = self.app.buckets.bucket_quota_sys.GetBucketUsageInfo(&c.ctx, &bucket.Name).await;
-        madmin::BucketAccessInfo {
+        admin_types::BucketAccessInfo {
             Name: bucket.Name.clone(),
             Created: bucket.Created.clone(),
             Size: bui.Size,
@@ -121,19 +121,19 @@ impl adminAPIHandlers {
             ObjectVersionsHistogram: bui.ObjectVersionsHistogram.clone(),
             PrefixUsage: prefixUsage,
             Details: Some(self.bucketDetails(&c.ctx, &bucket.Name).await),
-            Access: madmin::AccountAccess { Read: access.0, Write: access.1, ..Default::default() },
+            Access: admin_types::AccountAccess { Read: access.0, Write: access.1, ..Default::default() },
             ..Default::default()
         }
     }
 
     /// The configuration of the bucket that the account information tells of: versioning, replication, locking, quota, tags.
-    async fn bucketDetails(&self, ctx: &Ctx, bucket: &str) -> madmin::BucketDetails {
+    async fn bucketDetails(&self, ctx: &Ctx, bucket: &str) -> admin_types::BucketDetails {
         let buckets = &self.app.buckets;
         let lcfg = buckets.bucket_object_lock_sys.Get(bucket).await.ok();
         let quota = buckets.bucket_quota_sys.Get(ctx, bucket).await.ok().flatten();
         let rcfg = buckets.bucket_metadata_sys.GetReplicationConfig(ctx, bucket).await.ok();
         let tcfg = buckets.bucket_metadata_sys.GetTaggingConfig(bucket).await.ok().map(|(cfg, _)| cfg);
-        madmin::BucketDetails {
+        admin_types::BucketDetails {
             Versioning: buckets.bucket_versioning_sys.Enabled(bucket).await,
             VersioningSuspended: buckets.bucket_versioning_sys.Suspended(bucket).await,
             Replication: rcfg.is_some(),

@@ -6,7 +6,7 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
 use crate::internal::mcontext;
@@ -84,14 +84,14 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
             h.ServeHTTP(&mut sw, r.clone()).await;
             let reqEndTime = Timestamp::now();
 
-            if tele.trace.NumSubscribers(madmin::TraceS3 | madmin::TraceInternal) == 0 {
+            if tele.trace.NumSubscribers(admin_types::TraceS3 | admin_types::TraceInternal) == 0 {
                 // no subscribers nothing to trace.
                 return;
             }
 
-            let mut tt = madmin::TraceInternal;
+            let mut tt = admin_types::TraceInternal;
             if tc.GetFuncName().starts_with("s3.") {
-                tt = madmin::TraceS3;
+                tt = admin_types::TraceS3;
             }
 
             // Calculate input body size with headers
@@ -134,7 +134,7 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
             // The header of the response as written (the recorder wraps this very writer).
             let respHeaders = w.Header().Clone();
 
-            let t = madmin::TraceInfo {
+            let t = admin_types::TraceInfo {
                 TraceType: tt,
                 FuncName: funcName,
                 NodeName: nodeName,
@@ -142,8 +142,8 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
                 Duration: (reqEndTime - respStats.StartTime).to_std().unwrap_or_default(),
                 Path: reqPath.clone(),
                 Bytes: (inputBytes + respStats.Size() as isize) as i64,
-                HTTP: Some(madmin::TraceHTTPStats {
-                    ReqInfo: madmin::TraceRequestInfo {
+                HTTP: Some(admin_types::TraceHTTPStats {
+                    ReqInfo: admin_types::TraceRequestInfo {
                         Time: reqStartTime,
                         Proto: r.Proto.clone(),
                         Method: r.Method.clone(),
@@ -153,13 +153,13 @@ pub fn httpTracerMiddleware(app: &'static AppState, h: http::Handler) -> http::H
                         Path: reqPath,
                         Body: reqStats.Data(),
                     },
-                    RespInfo: madmin::TraceResponseInfo {
+                    RespInfo: admin_types::TraceResponseInfo {
                         Time: reqEndTime,
                         Headers: respHeaders.clone(),
                         StatusCode: respStats.StatusCode() as i32,
                         Body: respStats.Body(&respHeaders),
                     },
-                    CallStats: madmin::TraceCallStats {
+                    CallStats: admin_types::TraceCallStats {
                         Latency: (reqEndTime - respStats.StartTime).to_std().unwrap_or_default(),
                         InputBytes: inputBytes,
                         OutputBytes: respStats.Size() as isize,

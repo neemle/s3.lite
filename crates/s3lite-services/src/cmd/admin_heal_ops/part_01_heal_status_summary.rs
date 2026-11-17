@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
@@ -62,11 +62,11 @@ pub struct healSequenceStatus {
 
     // settings for the heal sequence
     #[serde(rename = "Settings")]
-    pub HealSettings: madmin::HealOpts,
+    pub HealSettings: admin_types::HealOpts,
 
     // slice of available heal result records
     #[serde(rename = "Items")]
-    pub Items: Vec<madmin::HealResultItem>,
+    pub Items: Vec<admin_types::HealResultItem>,
 }
 
 // structure to hold state of all heal sequences in server memory
@@ -137,7 +137,7 @@ impl allHealState {
 }
 
 // Sort by zone, set and disk index
-pub fn sortDisks(disks: &mut Vec<madmin::Disk>) {
+pub fn sortDisks(disks: &mut Vec<admin_types::Disk>) {
     disks.sort_by(|a, b| {
         if a.PoolIndex != b.PoolIndex {
             return a.PoolIndex.cmp(&b.PoolIndex);

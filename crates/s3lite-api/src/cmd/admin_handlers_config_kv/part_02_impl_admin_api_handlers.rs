@@ -2,7 +2,7 @@
 use super::super::*;
 use super::super::rest_kit::{AdminCall, AdminResult};
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::config;
 use crate::internal::config::etcd;
 use crate::internal::config::identity::ldap as xldap;
@@ -15,8 +15,8 @@ use super::*;
 
 /// The subsystem and the target a `subsys[:target]` key names: `subsys:` is the default target, `subsys` all targets.
 pub fn splitSubSysKey(key: &str) -> (String, String) {
-    match key.split_once(madmin::SubSystemSeparator) {
-        Some((subSys, "")) => (subSys.to_string(), madmin::Default.to_string()),
+    match key.split_once(admin_types::SubSystemSeparator) {
+        Some((subSys, "")) => (subSys.to_string(), admin_types::Default.to_string()),
         Some((subSys, target)) => (subSys.to_string(), target.to_string()),
         None => (key.to_string(), String::new()),
     }

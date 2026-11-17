@@ -7,7 +7,7 @@ use base64::Engine as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_services::cmd::{bucketVersioningConfig, getReplicationConfig, replLogIf};
 use s3lite_services::internal::bucket::versioning::Versioning;
-use s3lite_services::madmin::{SRBucketMeta, SRBucketMetaTypeVersionConfig};
+use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeVersionConfig};
 use s3lite_types::reloc::api_errors::{APIError, ErrMalformedXML};
 use s3s::dto::{
     BucketVersioningStatus, GetBucketVersioningInput, GetBucketVersioningOutput, PutBucketVersioningInput,

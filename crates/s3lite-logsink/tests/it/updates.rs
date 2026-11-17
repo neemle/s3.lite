@@ -45,7 +45,7 @@ async fn enabled_webhooks_are_registered_initialized_and_other_sinks_are_kept() 
     let now = logger::SystemTargets();
     assert_eq!(names(&now), vec!["a", "kafka-ish"], "the disabled one is not created, the foreign one stays");
     let hook = now.iter().find(|t| t.Type() == TargetHTTP).unwrap().clone();
-    hook.Send(&ctx(), &s3lite_madmin::logger::log::Entry { Message: "m".into(), ..Default::default() }).unwrap();
+    hook.Send(&ctx(), &s3lite_admin_types::logger::log::Entry { Message: "m".into(), ..Default::default() }).unwrap();
     wait_for("delivery", || !srv.reqs.lock().is_empty());
     assert!(logger::AuditTargets().is_empty());
     stop_all(now).await;
@@ -76,7 +76,7 @@ async fn re_configuring_a_webhook_cancels_the_old_target_and_forwards_to_the_new
     // the old target is cancelled in the background and then hands entries on to the replacement
     wait_for("the old target to be closed", || {
         let before = new.Stats().TotalMessages;
-        let _ = old.Send(&ctx(), &s3lite_madmin::logger::log::Entry::default());
+        let _ = old.Send(&ctx(), &s3lite_admin_types::logger::log::Entry::default());
         new.Stats().TotalMessages > before
     });
     stop_all(vec![new]).await;

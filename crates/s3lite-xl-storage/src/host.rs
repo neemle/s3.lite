@@ -25,13 +25,13 @@ use crate::prelude::*;
 use s3lite_config::internal::config::{drive, storageclass};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::pubsub::{self, PubSub};
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
 use tokio::sync::mpsc;
 
 /// The trace bus type (`globalTrace`).
-pub type TraceBus = Arc<PubSub<madmin::TraceInfo, madmin::TraceType>>;
+pub type TraceBus = Arc<PubSub<admin_types::TraceInfo, admin_types::TraceType>>;
 
 /// One data-scanner run over a drive (what the root's scanner hook receives).
 pub struct NsScanRequest {
@@ -40,7 +40,7 @@ pub struct NsScanRequest {
     /// Receives the entries found while scanning (closed by the scanner when it returns).
     pub updates: Option<mpsc::Sender<dataUsageEntry>>,
     /// Normal or deep (bitrot) scan.
-    pub scanMode: madmin::HealScanMode,
+    pub scanMode: admin_types::HealScanMode,
     /// Whether the scanner should sleep between folders.
     pub weSleep: Arc<dyn Fn() -> bool + Send + Sync>,
 }
@@ -137,7 +137,7 @@ pub struct DefaultXlStorageHost {
 
 impl DefaultXlStorageHost {
     pub fn new() -> Self {
-        Self { trace: pubsub::New::<madmin::TraceInfo, madmin::TraceType>(8), os_metrics: osMetrics::default() }
+        Self { trace: pubsub::New::<admin_types::TraceInfo, admin_types::TraceType>(8), os_metrics: osMetrics::default() }
     }
 }
 

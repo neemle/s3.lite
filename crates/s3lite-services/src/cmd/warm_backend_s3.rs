@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::vendor::net_http as nethttp;
@@ -91,7 +91,7 @@ impl WarmBackend for warmBackendS3 {
     }
 }
 
-pub fn newWarmBackendS3(repl: &ReplState, conf: madmin::TierS3, tier: &str) -> Result<warmBackendS3> {
+pub fn newWarmBackendS3(repl: &ReplState, conf: admin_types::TierS3, tier: &str) -> Result<warmBackendS3> {
     let u = url::Url::parse(&conf.Endpoint)?;
 
     // Validation code

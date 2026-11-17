@@ -4,7 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use crate::madmin::logger::audit;
+use crate::admin_types::logger::audit;
 use crate::internal::logger::message::audit as internalAudit;
 use crate::vendor::net_http as http;
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -29,7 +29,7 @@ use super::*;
 impl SiteReplicationSys {
 
     /// PeerBucketMetadataUpdateHandler - merges the bucket metadata, save and ping other nodes
-    pub async fn PeerBucketMetadataUpdateHandler(&self, mut item: madmin::SRBucketMeta) -> Result<()> {
+    pub async fn PeerBucketMetadataUpdateHandler(&self, mut item: admin_types::SRBucketMeta) -> Result<()> {
         let Some(objectAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         if item.Bucket.is_empty() || timeIsZero(&item.UpdatedAt) {
@@ -170,9 +170,9 @@ impl SiteReplicationSys {
     }
 }
 
-pub fn newSRBucketObjectLockMeta(bucket: &str, config: Option<String>, updatedAt: Timestamp) -> madmin::SRBucketMeta {
-    madmin::SRBucketMeta {
-        Type: madmin::SRBucketMetaTypeObjectLockConfig.to_string(),
+pub fn newSRBucketObjectLockMeta(bucket: &str, config: Option<String>, updatedAt: Timestamp) -> admin_types::SRBucketMeta {
+    admin_types::SRBucketMeta {
+        Type: admin_types::SRBucketMetaTypeObjectLockConfig.to_string(),
         Bucket: bucket.to_string(),
         ObjectLockConfig: config,
         UpdatedAt: updatedAt,
@@ -180,7 +180,7 @@ pub fn newSRBucketObjectLockMeta(bucket: &str, config: Option<String>, updatedAt
     }
 }
 
-pub fn srObjectLockPayload(item: &madmin::SRBucketMeta) -> Option<String> {
+pub fn srObjectLockPayload(item: &admin_types::SRBucketMeta) -> Option<String> {
     if item.ObjectLockConfig.is_some() {
         return item.ObjectLockConfig.clone();
     }
@@ -188,7 +188,7 @@ pub fn srObjectLockPayload(item: &madmin::SRBucketMeta) -> Option<String> {
 }
 
 impl SiteReplicationSys {
-    pub async fn peerBucketObjectLockConfigItem(&self, item: &madmin::SRBucketMeta) -> Result<()> {
+    pub async fn peerBucketObjectLockConfigItem(&self, item: &admin_types::SRBucketMeta) -> Result<()> {
         self.PeerBucketObjectLockConfigHandler(&item.Bucket, srObjectLockPayload(item), item.UpdatedAt).await
     }
 
@@ -296,7 +296,7 @@ pub fn validateCORSReplicationPayload(payload: Option<&[u8]>) -> Result<()> {
     Ok(())
 }
 
-pub fn corsReplicationStateFromInfo(info: &madmin::SRBucketInfo) -> Result<corsReplicationState> {
+pub fn corsReplicationStateFromInfo(info: &admin_types::SRBucketInfo) -> Result<corsReplicationState> {
     let payload = decodeCORSReplicationPayload(info.CorsConfig.as_deref())?;
     validateCORSReplicationPayload(payload.as_deref())?;
     if info.CorsConfig.is_some() && timeIsZero(&info.CorsConfigUpdatedAt) {
@@ -333,13 +333,13 @@ impl corsReplicationState {
     }
 }
 
-pub fn newBucketCORSReplicationEvent(bucket: &str, meta: &BucketMetadata) -> (madmin::SRBucketMeta, bool) {
+pub fn newBucketCORSReplicationEvent(bucket: &str, meta: &BucketMetadata) -> (admin_types::SRBucketMeta, bool) {
     if timeIsZero(&meta.CorsConfigUpdatedAt) {
-        return (madmin::SRBucketMeta::default(), false);
+        return (admin_types::SRBucketMeta::default(), false);
     }
     (
-        madmin::SRBucketMeta {
-            Type: madmin::SRBucketMetaTypeCorsConfig.to_string(),
+        admin_types::SRBucketMeta {
+            Type: admin_types::SRBucketMetaTypeCorsConfig.to_string(),
             Bucket: bucket.to_string(),
             Cors: newCORSReplicationState(&meta.CorsConfigXML, meta.CorsConfigUpdatedAt).encodedPayload(),
             UpdatedAt: meta.CorsConfigUpdatedAt,

@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -27,7 +27,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// siteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn siteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<srStatusInfo> {
+    pub async fn siteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<srStatusInfo> {
         let deps = self.deps();
         let mut info = srStatusInfo::default();
         let (state, ok) = self.stateSnapshot();
@@ -38,7 +38,7 @@ impl SiteReplicationSys {
         // also leave topology changes free to proceed. Use one peer snapshot for
         // dispatch, result indexing and error reporting throughout this request.
 
-        let sris = parking_lot::Mutex::new(vec![madmin::SRInfo::default(); state.Peers.len()]);
+        let sris = parking_lot::Mutex::new(vec![admin_types::SRInfo::default(); state.Peers.len()]);
         let mut depIdx: HashMap<String, usize> = HashMap::with_capacity(state.Peers.len());
         let mut i = 0;
         for d in state.Peers.keys() {
@@ -57,7 +57,7 @@ impl SiteReplicationSys {
                     }
                     .boxed()
                 })),
-                Box::new(|deploymentID: String, p: madmin::PeerInfo| {
+                Box::new(|deploymentID: String, p: admin_types::PeerInfo| {
                     let (state, sris, depIdx, opts) = (&state, &sris, &depIdx, &opts);
                     async move {
                         let creds = state.getPeerCreds(deps.iam)?;
@@ -65,7 +65,7 @@ impl SiteReplicationSys {
                             Ok(c) => c,
                             Err(err) => {
                                 if s3lite_errkit::find::<_, RemoteTargetConnectionErr>(&err).is_some() {
-                                    sris.lock()[depIdx[&deploymentID]] = madmin::SRInfo::default();
+                                    sris.lock()[depIdx[&deploymentID]] = admin_types::SRInfo::default();
                                     return Ok(());
                                 }
                                 return Err(err);
@@ -144,7 +144,7 @@ impl SiteReplicationSys {
                 }
                 let si = match sri.Buckets.get(&b) {
                     Some(si) => si.clone(),
-                    None => madmin::SRBucketInfo { Bucket: b.clone(), ..Default::default() },
+                    None => admin_types::SRBucketInfo { Bucket: b.clone(), ..Default::default() },
                 };
                 bucketStats.get_mut(&b).unwrap()[i] = srBucketMetaInfo { SRBucketInfo: si, DeploymentID: sri.DeploymentID.clone() };
             }
@@ -203,12 +203,12 @@ impl SiteReplicationSys {
         info.GroupStats = HashMap::new();
         info.ILMExpiryRulesStats = HashMap::new();
         // collect user policy mapping replication status across sites
-        if opts.Users || opts.Entity == madmin::SRUserEntity {
+        if opts.Users || opts.Entity == admin_types::SRUserEntity {
             for (u, pslc) in userPolicyStats.iter() {
                 if info.UserStats.get(u).map_or(0, std::collections::HashMap::len) == 0 {
                     info.UserStats.insert(u.clone(), HashMap::new());
                 }
-                let mut policyMappings: Vec<madmin::SRPolicyMapping> = Vec::new();
+                let mut policyMappings: Vec<admin_types::SRPolicyMapping> = Vec::new();
                 let mut uPolicyCount = 0;
                 for ps in pslc.iter() {
                     policyMappings.push(ps.SRPolicyMapping.clone());
@@ -222,7 +222,7 @@ impl SiteReplicationSys {
                     info.UserStats.get_mut(u).unwrap().insert(
                         ps.DeploymentID.clone(),
                         srUserStatsSummary {
-                            SRUserStatsSummary: madmin::SRUserStatsSummary {
+                            SRUserStatsSummary: admin_types::SRUserStatsSummary {
                                 PolicyMismatch: userPolicyMismatch,
                                 HasUser: hasUser,
                                 HasPolicyMapping: !ps.Policy.is_empty(),
@@ -232,7 +232,7 @@ impl SiteReplicationSys {
                             ..Default::default()
                         },
                     );
-                    if !userPolicyMismatch || opts.Entity != madmin::SRUserEntity {
+                    if !userPolicyMismatch || opts.Entity != admin_types::SRUserEntity {
                         let sum = info.StatsSummary.entry(ps.DeploymentID.clone()).or_default();
                         if !ps.IsGroup {
                             sum.ReplicatedUserPolicyMappings += 1;
@@ -243,7 +243,7 @@ impl SiteReplicationSys {
 
             // collect user info replication status across sites
             for (u, pslc) in userInfoStats.iter() {
-                let mut uiSlc: Vec<madmin::UserInfo> = Vec::new();
+                let mut uiSlc: Vec<admin_types::UserInfo> = Vec::new();
                 let mut userCount = 0;
                 for ps in pslc.iter() {
                     uiSlc.push(ps.UserInfo.clone());
@@ -260,7 +260,7 @@ impl SiteReplicationSys {
                     let mut umis = match info.UserStats[u].get(&ps.DeploymentID) {
                         Some(x) => x.clone(),
                         None => srUserStatsSummary {
-                            SRUserStatsSummary: madmin::SRUserStatsSummary {
+                            SRUserStatsSummary: admin_types::SRUserStatsSummary {
                                 HasUser: hasUser,
                                 ..Default::default()
                             },
@@ -270,16 +270,16 @@ impl SiteReplicationSys {
                     umis.UserInfoMismatch = userInfoMismatch;
                     umis.userInfo = ps.clone();
                     info.UserStats.get_mut(u).unwrap().insert(ps.DeploymentID.clone(), umis);
-                    if !userInfoMismatch || opts.Entity != madmin::SRUserEntity {
+                    if !userInfoMismatch || opts.Entity != admin_types::SRUserEntity {
                         info.StatsSummary.entry(ps.DeploymentID.clone()).or_default().ReplicatedUsers += 1;
                     }
                 }
             }
         }
-        if opts.Groups || opts.Entity == madmin::SRGroupEntity {
+        if opts.Groups || opts.Entity == admin_types::SRGroupEntity {
             // collect group policy mapping replication status across sites
             for (g, pslc) in groupPolicyStats.iter() {
-                let mut policyMappings: Vec<madmin::SRPolicyMapping> = Vec::new();
+                let mut policyMappings: Vec<admin_types::SRPolicyMapping> = Vec::new();
                 let mut gPolicyCount = 0;
                 for ps in pslc.iter() {
                     policyMappings.push(ps.SRPolicyMapping.clone());
@@ -296,7 +296,7 @@ impl SiteReplicationSys {
                     info.GroupStats.get_mut(g).unwrap().insert(
                         ps.DeploymentID.clone(),
                         srGroupStatsSummary {
-                            SRGroupStatsSummary: madmin::SRGroupStatsSummary {
+                            SRGroupStatsSummary: admin_types::SRGroupStatsSummary {
                                 PolicyMismatch: groupPolicyMismatch,
                                 HasGroup: hasGroup,
                                 HasPolicyMapping: !ps.Policy.is_empty(),
@@ -307,7 +307,7 @@ impl SiteReplicationSys {
                             ..Default::default()
                         },
                     );
-                    if !groupPolicyMismatch && opts.Entity != madmin::SRGroupEntity {
+                    if !groupPolicyMismatch && opts.Entity != admin_types::SRGroupEntity {
                         info.StatsSummary.entry(ps.DeploymentID.clone()).or_default().ReplicatedGroupPolicyMappings += 1;
                     }
                 }
@@ -315,7 +315,7 @@ impl SiteReplicationSys {
 
             // collect group desc replication status across sites
             for (g, pslc) in groupDescStats.iter() {
-                let mut gds: Vec<madmin::GroupDesc> = Vec::new();
+                let mut gds: Vec<admin_types::GroupDesc> = Vec::new();
                 let mut groupCount = 0;
                 for ps in pslc.iter() {
                     groupCount += 1;
@@ -332,7 +332,7 @@ impl SiteReplicationSys {
                     let mut gmis = match info.GroupStats[g].get(&ps.DeploymentID) {
                         Some(x) => x.clone(),
                         None => srGroupStatsSummary {
-                            SRGroupStatsSummary: madmin::SRGroupStatsSummary {
+                            SRGroupStatsSummary: admin_types::SRGroupStatsSummary {
                                 HasGroup: hasGroup,
                                 ..Default::default()
                             },
@@ -342,13 +342,13 @@ impl SiteReplicationSys {
                     gmis.GroupDescMismatch = gdMismatch;
                     gmis.groupDesc = ps.clone();
                     info.GroupStats.get_mut(g).unwrap().insert(ps.DeploymentID.clone(), gmis);
-                    if !gdMismatch && opts.Entity != madmin::SRGroupEntity {
+                    if !gdMismatch && opts.Entity != admin_types::SRGroupEntity {
                         info.StatsSummary.entry(ps.DeploymentID.clone()).or_default().ReplicatedGroups += 1;
                     }
                 }
             }
         }
-        if opts.Policies || opts.Entity == madmin::SRPolicyEntity {
+        if opts.Policies || opts.Entity == admin_types::SRPolicyEntity {
             // collect IAM policy replication status across sites
             for (p, pslc) in policyStats.iter() {
                 let mut policies: Vec<policy::Policy> = Vec::new();
@@ -369,7 +369,7 @@ impl SiteReplicationSys {
                     info.PolicyStats.get_mut(p).unwrap().insert(
                         ps.DeploymentID.clone(),
                         srPolicyStatsSummary {
-                            SRPolicyStatsSummary: madmin::SRPolicyStatsSummary {
+                            SRPolicyStatsSummary: admin_types::SRPolicyStatsSummary {
                                 PolicyMismatch: policyMismatch,
                                 HasPolicy: hasPolicy,
                                 ..Default::default()
@@ -378,7 +378,7 @@ impl SiteReplicationSys {
                             ..Default::default()
                         },
                     );
-                    if policyMismatch || opts.Entity == madmin::SRPolicyEntity {
+                    if policyMismatch || opts.Entity == admin_types::SRPolicyEntity {
                     } else {
                         let sum = info.StatsSummary.entry(ps.DeploymentID.clone()).or_default();
                         if !policyMismatch {
@@ -388,14 +388,14 @@ impl SiteReplicationSys {
                 }
             }
         }
-        if opts.Buckets || opts.Entity == madmin::SRBucketEntity {
+        if opts.Buckets || opts.Entity == admin_types::SRBucketEntity {
             // collect bucket metadata replication stats across sites
             for (b, slc) in bucketStats.iter() {
                 let mut tagSet = set::NewStringSet();
                 let mut olockConfigSet = set::NewStringSet();
                 let mut policies: Vec<Option<policy::BucketPolicy>> = vec![None; numSites];
                 let mut replCfgs: Vec<Option<sreplication::Config>> = vec![None; numSites];
-                let mut quotaCfgs: Vec<Option<madmin::BucketQuota>> = vec![None; numSites];
+                let mut quotaCfgs: Vec<Option<admin_types::BucketQuota>> = vec![None; numSites];
                 let mut sseCfgSet = set::NewStringSet();
                 let mut versionCfgSet = set::NewStringSet();
                 let mut validReplCfg = vec![false; numSites];
@@ -443,7 +443,7 @@ impl SiteReplicationSys {
                         match base64::engine::general_purpose::STANDARD.decode(q) {
                             Ok(cfgBytes) => match parseBucketQuota(b, &cfgBytes) {
                                 Ok(cfg) => {
-                                    if cfg != madmin::BucketQuota::default() {
+                                    if cfg != admin_types::BucketQuota::default() {
                                         quotaCfgs[i] = Some(cfg);
                                         validQuotaCfg[i] = true;
                                         quotaCfgCount += 1;
@@ -559,8 +559,8 @@ impl SiteReplicationSys {
                         isBucketMarkedDeleted = !timeIsZero(&bi.DeletedAt) && (timeIsZero(&bi.CreatedAt) || bi.DeletedAt > bi.CreatedAt);
                         hasBucket = !timeIsZero(&bi.CreatedAt);
                     }
-                    let quotaCfgSet = hasBucket && quotaCfgs[i].as_ref().is_some_and(|q| *q != madmin::BucketQuota::default());
-                    let ss = madmin::SRBucketStatsSummary {
+                    let quotaCfgSet = hasBucket && quotaCfgs[i].as_ref().is_some_and(|q| *q != admin_types::BucketQuota::default());
+                    let ss = admin_types::SRBucketStatsSummary {
                         DeploymentID: s.DeploymentID.clone(),
                         HasBucket: hasBucket,
                         BucketMarkedDeleted: isBucketMarkedDeleted,
@@ -620,7 +620,7 @@ impl SiteReplicationSys {
                 }
             }
         }
-        if opts.ILMExpiryRules || opts.Entity == madmin::SRILMExpiryRuleEntity {
+        if opts.ILMExpiryRules || opts.Entity == admin_types::SRILMExpiryRuleEntity {
             // collect ILM expiry rules replication status across sites
             for (id, ilmExpRules) in ilmExpiryRuleStats.iter() {
                 let mut rules: Vec<lifecycle::Rule> = Vec::new();
@@ -644,7 +644,7 @@ impl SiteReplicationSys {
                     info.ILMExpiryRulesStats.get_mut(id).unwrap().insert(
                         rl.DeploymentID.clone(),
                         srILMExpiryRuleStatsSummary {
-                            SRILMExpiryStatsSummary: madmin::SRILMExpiryStatsSummary {
+                            SRILMExpiryStatsSummary: admin_types::SRILMExpiryStatsSummary {
                                 ILMExpiryRuleMismatch: ilmExpRuleMismatch,
                                 HasILMExpiryRules: hasILMExpRule,
                                 ..Default::default()
@@ -652,7 +652,7 @@ impl SiteReplicationSys {
                             ilmExpiryRule: rl.clone(),
                         },
                     );
-                    if ilmExpRuleMismatch || opts.Entity == madmin::SRILMExpiryRuleEntity {
+                    if ilmExpRuleMismatch || opts.Entity == admin_types::SRILMExpiryRuleEntity {
                     } else {
                         let sum = info.StatsSummary.entry(rl.DeploymentID.clone()).or_default();
                         if !ilmExpRuleMismatch {

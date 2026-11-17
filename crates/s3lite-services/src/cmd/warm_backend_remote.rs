@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 
@@ -100,7 +100,7 @@ impl WarmBackend for warmBackendRemote {
     }
 }
 
-pub fn newWarmBackendSrv(repl: &ReplState, conf: madmin::TierSrv, tier: &str) -> Result<warmBackendRemote> {
+pub fn newWarmBackendSrv(repl: &ReplState, conf: admin_types::TierSrv, tier: &str) -> Result<warmBackendRemote> {
     // Validation of credentials
     if conf.AccessKey.is_empty() || conf.SecretKey.is_empty() {
         return Err(anyhow::anyhow!("both access and secret keys are required"));

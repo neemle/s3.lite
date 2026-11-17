@@ -4,14 +4,14 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use super::*;
 
 // checkObjectWithAllParts sets partsMetadata and onlineDisks when xl.meta is inexistant/corrupted or outdated
 // it also checks if the status of each part (corrupted, missing, ok) in each drive
 pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc<dyn StorageAPI>>>, partsMetadata: &mut Vec<FileInfo>,
     errs: &[Option<Error>], latestMeta: &FileInfo, filterByETag: bool, bucket: &str, object: &str,
-    scanMode: madmin::HealScanMode,
+    scanMode: admin_types::HealScanMode,
 ) -> (HashMap<usize, Vec<i32>>, HashMap<usize, Vec<i32>>) {
     let mut dataErrsByDisk: HashMap<usize, Vec<i32>> = HashMap::with_capacity(onlineDisks.len());
     for i in 0..onlineDisks.len() {
@@ -134,7 +134,7 @@ pub async fn checkObjectWithAllParts(ctx: &Ctx, onlineDisks: &mut Vec<Option<Arc
         let mut verifyResp: Option<CheckPartsResp> = None;
 
         match scanMode {
-            madmin::HealDeepScan => {
+            admin_types::HealDeepScan => {
                 // disk has a valid xl.meta but may not have all the
                 // parts. This is considered an outdated disk, since
                 // it needs healing too.

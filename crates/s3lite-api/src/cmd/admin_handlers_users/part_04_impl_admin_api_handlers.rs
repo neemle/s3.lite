@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use super::super::*;
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use crate::prelude::*;
@@ -17,7 +17,7 @@ type Failable<T> = std::result::Result<T, AdminErr>;
 pub struct ServiceAccountCall {
     pub cred: auth::Credentials,
     pub opts: newServiceAccountOpts,
-    pub createReq: madmin::AddServiceAccountReq,
+    pub createReq: admin_types::AddServiceAccountReq,
     pub targetUser: String,
 }
 
@@ -44,8 +44,8 @@ impl adminAPIHandlers {
     }
 
     /// The decoded and checked request body.
-    async fn readCreateRequest(&self, c: &mut AdminCall) -> Failable<madmin::AddServiceAccountReq> {
-        let mut createReq: madmin::AddServiceAccountReq = c.json_body(maxEConfigJSONSize).await?;
+    async fn readCreateRequest(&self, c: &mut AdminCall) -> Failable<admin_types::AddServiceAccountReq> {
+        let mut createReq: admin_types::AddServiceAccountReq = c.json_body(maxEConfigJSONSize).await?;
         if let Some(exp) = createReq.Expiration
             && !time_IsZero(&exp)
         {
@@ -61,7 +61,7 @@ impl adminAPIHandlers {
     }
 
     /// Creating an access key for another user needs the action, for oneself only no explicit deny.
-    async fn authorizeCreate(&self, c: &AdminCall, caller: (&auth::Credentials, bool), target: (&madmin::AddServiceAccountReq, &str), ldap: bool) -> Failable<()> {
+    async fn authorizeCreate(&self, c: &AdminCall, caller: (&auth::Credentials, bool), target: (&admin_types::AddServiceAccountReq, &str), ldap: bool) -> Failable<()> {
         let (cred, owner) = caller;
         let (createReq, targetUser) = target;
         let mut args = c.args(cred, owner, policy::CreateServiceAccountAdminAction);
@@ -85,7 +85,7 @@ impl adminAPIHandlers {
 
     /// The session policy of the request, none when it is absent, null or empty (inheritance, also for expiring keys: the
     /// replication request is normalized as well as the local credential).
-    fn createSessionPolicy(&self, c: &AdminCall, createReq: &mut madmin::AddServiceAccountReq) -> Failable<Option<policy::Policy>> {
+    fn createSessionPolicy(&self, c: &AdminCall, createReq: &mut admin_types::AddServiceAccountReq) -> Failable<Option<policy::Policy>> {
         let trimmed = bytes_TrimSpace(&createReq.Policy);
         if trimmed.is_empty() || trimmed == b"null" {
             if !trimmed.is_empty() {
@@ -200,8 +200,8 @@ impl adminAPIHandlers {
     }
 
     /// The decoded and validated update request.
-    async fn readUpdateRequest(&self, c: &mut AdminCall) -> Failable<madmin::UpdateServiceAccountReq> {
-        let updateReq: madmin::UpdateServiceAccountReq = c.json_body(maxEConfigJSONSize).await?;
+    async fn readUpdateRequest(&self, c: &mut AdminCall) -> Failable<admin_types::UpdateServiceAccountReq> {
+        let updateReq: admin_types::UpdateServiceAccountReq = c.json_body(maxEConfigJSONSize).await?;
         // Since this validation would happen client side as well, only a generic error message is sent.
         updateReq.Validate().map_err(|_| c.fail(ErrAdminResourceInvalidArgument))?;
         Ok(updateReq)
@@ -210,7 +210,7 @@ impl adminAPIHandlers {
     /// Updating requires the update action. Under built-in IAM, session-limited callers cannot update credentials, and only
     /// unrestricted root credentials can manage root's service accounts. A user updating their own access keys is blocked
     /// pending a re-design (they can delete and re-create them).
-    async fn authorizeUpdate(&self, c: &AdminCall, caller: (&auth::Credentials, bool), svcAccount: &auth::Credentials, updateReq: &madmin::UpdateServiceAccountReq) -> Failable<()> {
+    async fn authorizeUpdate(&self, c: &AdminCall, caller: (&auth::Credentials, bool), svcAccount: &auth::Credentials, updateReq: &admin_types::UpdateServiceAccountReq) -> Failable<()> {
         let (cred, owner) = caller;
         let mut args = c.args(cred, owner, policy::UpdateServiceAccountAdminAction);
         c.or_fail(addExpirationToCondValues(&updateReq.NewExpiration, &mut args.ConditionValues))?;
@@ -226,7 +226,7 @@ impl adminAPIHandlers {
 
     /// A request without a policy, or with a JSON null for one, keeps the policy the account has. An empty policy document is
     /// passed on as such: it is the request to remove the embedded policy.
-    fn updateOptions(&self, c: &AdminCall, updateReq: &madmin::UpdateServiceAccountReq, svcAccount: &auth::Credentials) -> Failable<updateServiceAccountOpts> {
+    fn updateOptions(&self, c: &AdminCall, updateReq: &admin_types::UpdateServiceAccountReq, svcAccount: &auth::Credentials) -> Failable<updateServiceAccountOpts> {
         let trimmedPolicy = bytes_TrimSpace(&updateReq.NewPolicy);
         let sp = if trimmedPolicy.is_empty() || trimmedPolicy == b"null" { None } else { Some(c.or_fail(parseSessionPolicyStrictBytes(&trimmedPolicy))?) };
         Ok(updateServiceAccountOpts {
@@ -244,16 +244,16 @@ impl adminAPIHandlers {
 }
 
 /// The reply of a created service account: its credentials.
-pub fn addServiceAccountResp(newCred: &auth::Credentials) -> madmin::AddServiceAccountResp {
-    madmin::AddServiceAccountResp {
-        Credentials: madmin::Credentials { AccessKey: newCred.AccessKey.clone(), SecretKey: newCred.SecretKey.clone(), Expiration: newCred.Expiration, ..Default::default() },
+pub fn addServiceAccountResp(newCred: &auth::Credentials) -> admin_types::AddServiceAccountResp {
+    admin_types::AddServiceAccountResp {
+        Credentials: admin_types::Credentials { AccessKey: newCred.AccessKey.clone(), SecretKey: newCred.SecretKey.clone(), Expiration: newCred.Expiration, ..Default::default() },
         ..Default::default()
     }
 }
 
 /// The site replication item of a new service account.
-pub fn newServiceAccountItem(newCred: &auth::Credentials, opts: &newServiceAccountOpts, createReq: &madmin::AddServiceAccountReq, updatedAt: Timestamp) -> madmin::SRIAMItem {
-    let create = madmin::SRSvcAccCreate {
+pub fn newServiceAccountItem(newCred: &auth::Credentials, opts: &newServiceAccountOpts, createReq: &admin_types::AddServiceAccountReq, updatedAt: Timestamp) -> admin_types::SRIAMItem {
+    let create = admin_types::SRSvcAccCreate {
         Parent: newCred.ParentUser.clone(),
         AccessKey: newCred.AccessKey.clone(),
         SecretKey: newCred.SecretKey.clone(),
@@ -261,24 +261,24 @@ pub fn newServiceAccountItem(newCred: &auth::Credentials, opts: &newServiceAccou
         Name: newCred.Name.clone(),
         Description: newCred.Description.clone(),
         Claims: opts.claims.clone().into_iter().collect(),
-        SessionPolicy: madmin::SRSessionPolicy::from(createReq.Policy.clone()),
+        SessionPolicy: admin_types::SRSessionPolicy::from(createReq.Policy.clone()),
         Status: auth::AccountOn.to_string(),
         Expiration: createReq.Expiration,
         ..Default::default()
     };
-    madmin::SRIAMItem {
-        Type: madmin::SRIAMItemSvcAcc.to_string(),
-        SvcAccChange: Some(madmin::SRSvcAccChange { Create: Some(create), ..Default::default() }),
+    admin_types::SRIAMItem {
+        Type: admin_types::SRIAMItemSvcAcc.to_string(),
+        SvcAccChange: Some(admin_types::SRSvcAccChange { Create: Some(create), ..Default::default() }),
         UpdatedAt: updatedAt,
         ..Default::default()
     }
 }
 
 /// The site replication item of an updated service account.
-fn updatedServiceAccountItem(accessKey: &str, updatedAt: Timestamp) -> madmin::SRIAMItem {
-    madmin::SRIAMItem {
-        Type: madmin::SRIAMItemSvcAcc.to_string(),
-        SvcAccChange: Some(madmin::SRSvcAccChange { Update: Some(madmin::SRSvcAccUpdate { AccessKey: accessKey.to_string(), ..Default::default() }), ..Default::default() }),
+fn updatedServiceAccountItem(accessKey: &str, updatedAt: Timestamp) -> admin_types::SRIAMItem {
+    admin_types::SRIAMItem {
+        Type: admin_types::SRIAMItemSvcAcc.to_string(),
+        SvcAccChange: Some(admin_types::SRSvcAccChange { Update: Some(admin_types::SRSvcAccUpdate { AccessKey: accessKey.to_string(), ..Default::default() }), ..Default::default() }),
         UpdatedAt: updatedAt,
         ..Default::default()
     }

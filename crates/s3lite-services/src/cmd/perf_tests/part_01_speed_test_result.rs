@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use rand::Rng;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::internal::http as xhttp;
@@ -34,9 +34,9 @@ pub struct SpeedTestResult {
     pub Endpoint: String,
     pub Uploads: u64,
     pub Downloads: u64,
-    pub UploadTimes: madmin::TimeDurations,
-    pub DownloadTimes: madmin::TimeDurations,
-    pub DownloadTTFB: madmin::TimeDurations,
+    pub UploadTimes: admin_types::TimeDurations,
+    pub DownloadTimes: admin_types::TimeDurations,
+    pub DownloadTTFB: admin_types::TimeDurations,
     pub Error: String,
 }
 
@@ -115,7 +115,7 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
         )?);
     }
 
-    let uploadTimes: Arc<parking_lot::Mutex<madmin::TimeDurations>> = Arc::new(parking_lot::Mutex::new(madmin::TimeDurations::default()));
+    let uploadTimes: Arc<parking_lot::Mutex<admin_types::TimeDurations>> = Arc::new(parking_lot::Mutex::new(admin_types::TimeDurations::default()));
     let opts = Arc::new(opts);
     for i in 0..opts.concurrency as usize {
         let uploadsCtx = uploadsCtx.clone();
@@ -181,8 +181,8 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
     let mut gopts = s3c::GetObjectOptions::default();
     gopts.Set(globalObjectPerfUserMetadata, "true"); // Bypass S3 API freeze
 
-    let downloadTimes: Arc<parking_lot::Mutex<madmin::TimeDurations>> = Arc::new(parking_lot::Mutex::new(madmin::TimeDurations::default()));
-    let downloadTTFB: Arc<parking_lot::Mutex<madmin::TimeDurations>> = Arc::new(parking_lot::Mutex::new(madmin::TimeDurations::default()));
+    let downloadTimes: Arc<parking_lot::Mutex<admin_types::TimeDurations>> = Arc::new(parking_lot::Mutex::new(admin_types::TimeDurations::default()));
+    let downloadTTFB: Arc<parking_lot::Mutex<admin_types::TimeDurations>> = Arc::new(parking_lot::Mutex::new(admin_types::TimeDurations::default()));
 
     let c = Arc::new(s3c::Core { Client: (*clnt).clone() });
     for i in 0..opts.concurrency as usize {

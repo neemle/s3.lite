@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::logger;
 use crate::pkg::console;
@@ -342,21 +342,21 @@ else
 fi
 */
 
-pub fn formatsToDrivesInfo(endpoints: &Endpoints, formats: &[Option<formatErasureV3>], sErrs: &[Option<Error>]) -> Vec<madmin::HealDriveInfo> {
-    let mut beforeDrives: Vec<madmin::HealDriveInfo> = vec![madmin::HealDriveInfo::default(); endpoints.len()];
+pub fn formatsToDrivesInfo(endpoints: &Endpoints, formats: &[Option<formatErasureV3>], sErrs: &[Option<Error>]) -> Vec<admin_types::HealDriveInfo> {
+    let mut beforeDrives: Vec<admin_types::HealDriveInfo> = vec![admin_types::HealDriveInfo::default(); endpoints.len()];
     // Existing formats are available (i.e. ok), so save it in
     // result, also populate disks to be healed.
     for (i, format) in formats.iter().enumerate() {
         let drive = endpoints.GetString(i as i64);
-        let mut state = madmin::DriveStateCorrupt.to_string();
+        let mut state = admin_types::DriveStateCorrupt.to_string();
         if format.is_some() {
-            state = madmin::DriveStateOk.to_string();
+            state = admin_types::DriveStateOk.to_string();
         } else if sErrs[i].as_ref().is_some_and(|e| e.to_string() == StorageError::UnformattedDisk.to_string()) {
-            state = madmin::DriveStateMissing.to_string();
+            state = admin_types::DriveStateMissing.to_string();
         } else if sErrs[i].as_ref().is_some_and(|e| e.to_string() == StorageError::DiskNotFound.to_string()) {
-            state = madmin::DriveStateOffline.to_string();
+            state = admin_types::DriveStateOffline.to_string();
         }
-        beforeDrives[i] = madmin::HealDriveInfo {
+        beforeDrives[i] = admin_types::HealDriveInfo {
             UUID: (|| -> String {
                 if let Some(format) = format {
                     return format.Erasure.This.clone();

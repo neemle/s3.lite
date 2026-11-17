@@ -116,7 +116,7 @@ pub struct ManagerOptions {
     pub Outgoing: Option<Arc<dyn Fn(i64) + Send + Sync>>,       // Record outgoing bytes.
     pub BlockConnect: Option<tokio::sync::watch::Receiver<bool>>, // If set, incoming and outgoing connections will be blocked until closed (value true).
     pub RoutePath: String,
-    pub TraceTo: Option<Arc<pubsub::PubSub<crate::madmin::TraceInfo, crate::madmin::TraceType>>>,
+    pub TraceTo: Option<Arc<pubsub::PubSub<crate::admin_types::TraceInfo, crate::admin_types::TraceType>>>,
     pub Dialer: Option<ConnDialer>,
     // Sign a token for the given audience.
     pub AuthFn: Option<AuthFn>,

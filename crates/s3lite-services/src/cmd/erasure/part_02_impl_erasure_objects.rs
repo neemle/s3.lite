@@ -3,7 +3,7 @@ use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::sync::errgroup;
@@ -145,7 +145,7 @@ impl erasureObjects {
 
     // nsScanner will start scanning buckets and send updated totals as they are traversed.
     // Updates are sent on a regular basis and the caller *must* consume them.
-    pub async fn nsScanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, wantCycle: u32, updates: mpsc::Sender<dataUsageCache>, healScanMode: madmin::HealScanMode) -> Result<()> {
+    pub async fn nsScanner(&self, ctx: &Ctx, buckets: Vec<BucketInfo>, wantCycle: u32, updates: mpsc::Sender<dataUsageCache>, healScanMode: admin_types::HealScanMode) -> Result<()> {
         let er = self;
         if buckets.is_empty() {
             return Ok(());

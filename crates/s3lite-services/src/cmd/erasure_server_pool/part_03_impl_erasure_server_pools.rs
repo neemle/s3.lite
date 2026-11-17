@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::internal::bpool;
@@ -233,9 +233,9 @@ impl erasureServerPools {
         ok
     }
 
-    pub fn BackendInfo(&self) -> madmin::BackendInfo {
-        let mut b = madmin::BackendInfo::default();
-        b.Type = madmin::Erasure;
+    pub fn BackendInfo(&self) -> admin_types::BackendInfo {
+        let mut b = admin_types::BackendInfo::default();
+        b.Type = admin_types::Erasure;
 
         let mut scParity = self.deps.cfg.storage_class.read().GetParityForSC(storageclass::STANDARD);
         if scParity < 0 {

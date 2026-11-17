@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -43,13 +43,13 @@ impl SiteReplicationSys {
         Err(anyhow!("no deployment id found for endpoint {ep}"))
     }
 
-    pub async fn getSiteMetrics(&self) -> Result<madmin::SRMetricsSummary> {
+    pub async fn getSiteMetrics(&self) -> Result<admin_types::SRMetricsSummary> {
         if !self.isEnabled() {
             return Err(errSRNotEnabled.clone().into());
         }
         let peerSMetricsList = self.deps().notify.notification_sys.GetClusterSiteMetrics(&GlobalContext).await;
-        let mut sm = madmin::SRMetricsSummary::default();
-        sm.Metrics = crate::madmin::gomap::GoMap::make();
+        let mut sm = admin_types::SRMetricsSummary::default();
+        sm.Metrics = crate::admin_types::gomap::GoMap::make();
 
         for peer in peerSMetricsList.iter() {
             sm.ActiveWorkers.Avg += peer.ActiveWorkers.Avg;
@@ -67,12 +67,12 @@ impl SiteReplicationSys {
             }
             sm.ReplicaCount += peer.ReplicaCount;
             sm.ReplicaSize += peer.ReplicaSize;
-            sm.Proxied.Add(madmin::ReplProxyMetric::from(peer.Proxied.clone()));
+            sm.Proxied.Add(admin_types::ReplProxyMetric::from(peer.Proxied.clone()));
             for (dID, v) in peer.Metrics.iter() {
                 let mut v2 = match sm.Metrics.get(dID) {
                     Some(x) => x.clone(),
                     None => {
-                        let mut x = madmin::SRMetric::default();
+                        let mut x = admin_types::SRMetric::default();
                         x.Failed.ErrCounts = HashMap::new();
                         x
                     }
@@ -94,7 +94,7 @@ impl SiteReplicationSys {
                     *v2.Failed.ErrCounts.entry(k.clone()).or_default() += *v;
                 }
                 if v2.XferStats.is_nil() {
-                    v2.XferStats = crate::madmin::gomap::GoMap::make();
+                    v2.XferStats = crate::admin_types::gomap::GoMap::make();
                 }
                 for (rm, x) in v.XferStats.iter() {
                     let mut x2 = v2.XferStats.get(&replication::MetricName::from(rm.clone())).cloned().unwrap_or_default();
@@ -207,7 +207,7 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
     Ok(finalConfigData)
 }
 
-pub fn ilmExpiryReplicationEnabled(sites: &HashMap<String, madmin::PeerInfo>) -> bool {
+pub fn ilmExpiryReplicationEnabled(sites: &HashMap<String, admin_types::PeerInfo>) -> bool {
     let mut flag = true;
     for pi in sites.values() {
         flag = flag && pi.ReplicateILMExpiry;

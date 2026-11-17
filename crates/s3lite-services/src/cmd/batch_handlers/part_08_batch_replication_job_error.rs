@@ -7,7 +7,7 @@ use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::encrypt;
@@ -192,16 +192,16 @@ impl BatchJobReplicateV1 {
 
 impl BatchJobRequest {
     // Type returns type of batch job, currently only supports 'replicate'
-    pub fn Type(&self) -> madmin::BatchJobType {
+    pub fn Type(&self) -> admin_types::BatchJobType {
         let j = self;
         if j.Replicate.is_some() {
-            return madmin::BatchJobReplicate;
+            return admin_types::BatchJobReplicate;
         } else if j.KeyRotate.is_some() {
-            return madmin::BatchJobKeyRotate;
+            return admin_types::BatchJobKeyRotate;
         } else if j.Expire.is_some() {
-            return madmin::BatchJobExpire;
+            return admin_types::BatchJobExpire;
         }
-        madmin::BatchJobType::from("unknown".to_string())
+        admin_types::BatchJobType::from("unknown".to_string())
     }
 
     // Validate validates the current job, used by 'save()' before

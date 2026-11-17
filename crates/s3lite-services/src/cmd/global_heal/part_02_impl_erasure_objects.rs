@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::units;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -40,7 +40,7 @@ impl erasureObjects {
             ));
         };
 
-        let scanMode = madmin::HealNormalScan;
+        let scanMode = admin_types::HealNormalScan;
 
         // Make sure to copy since `buckets slice`
         // is modified in place by tracker.
@@ -49,7 +49,7 @@ impl erasureObjects {
         let Some(objAPI) = newObjectLayerFn() else {
             return Err(PeerError::ServerNotInitialized.into());
         };
-        let mut healInPool: Arc<dyn Fn(Ctx, String, String, String, madmin::HealOpts) -> BoxFuture<'static, Result<madmin::HealResultItem>> + Send + Sync> = {
+        let mut healInPool: Arc<dyn Fn(Ctx, String, String, String, admin_types::HealOpts) -> BoxFuture<'static, Result<admin_types::HealResultItem>> + Send + Sync> = {
             let er2 = er.clone();
             Arc::new(move |ctx, bucket, object, versionID, opts| {
                 let er2 = er2.clone();
@@ -335,7 +335,7 @@ impl erasureObjects {
                                     false
                                 }
                                 _ = results.send(result) => {
-                                    bgSeq.countScanned(madmin::HealItemObject);
+                                    bgSeq.countScanned(admin_types::HealItemObject);
                                     true
                                 }
                             }
@@ -399,7 +399,7 @@ impl erasureObjects {
                                     bucket.clone(),
                                     encodedEntryName.clone(),
                                     String::new(),
-                                    madmin::HealOpts {
+                                    admin_types::HealOpts {
                                         ScanMode: scanMode,
                                         Remove: healDeleteDangling,
                                         ..Default::default()
@@ -414,7 +414,7 @@ impl erasureObjects {
                                             return;
                                         }
                                         result = healEntryFailure(0);
-                                        bgSeq.countFailed(madmin::HealItemObject);
+                                        bgSeq.countFailed(admin_types::HealItemObject);
                                         healingLogIf(
                                             &ctx,
                                             &anyhow!("unable to heal object {}/{}: {}", bucket, entry.name, err),
@@ -422,7 +422,7 @@ impl erasureObjects {
                                         );
                                     }
                                     Ok(res) => {
-                                        bgSeq.countHealed(madmin::HealItemObject);
+                                        bgSeq.countHealed(admin_types::HealItemObject);
                                         result = healEntrySuccess(res.ObjectSize as u64);
                                     }
                                 }
@@ -447,7 +447,7 @@ impl erasureObjects {
 
                                 let mut err: Option<Error> = None;
                                 match healInPool(ctx.clone(), bucket.clone(), encodedEntryName.clone(),
-                                    version.VersionID.clone(), madmin::HealOpts {
+                                    version.VersionID.clone(), admin_types::HealOpts {
                                         ScanMode: scanMode,
                                         Remove: healDeleteDangling,
                                         ..Default::default()
@@ -464,18 +464,18 @@ impl erasureObjects {
                                     }
                                     Ok(res) => {
                                         // Look for the healing results
-                                        if res.After.Drives[tracker.DiskIndex() as usize].State != madmin::DriveStateOk {
+                                        if res.After.Drives[tracker.DiskIndex() as usize].State != admin_types::DriveStateOk {
                                             err = Some(anyhow!("unexpected after heal state: {}", res.After.Drives[tracker.DiskIndex() as usize].State));
                                         }
                                     }
                                 }
 
                                 if err.is_none() {
-                                    bgSeq.countHealed(madmin::HealItemObject);
+                                    bgSeq.countHealed(admin_types::HealItemObject);
                                     result = healEntrySuccess(version.Size as u64);
                                 } else {
                                     let err = err.unwrap();
-                                    bgSeq.countFailed(madmin::HealItemObject);
+                                    bgSeq.countFailed(admin_types::HealItemObject);
                                     result = healEntryFailure(version.Size as u64);
                                     if !version.VersionID.is_empty() {
                                         healingLogIf(&ctx, &anyhow!("unable to heal object {}/{} (version-id={}): {}",

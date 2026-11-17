@@ -3,7 +3,7 @@ use super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 use crate::domain::kernel::units;
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -18,12 +18,12 @@ fn jobIDOf(c: &AdminCall) -> std::result::Result<String, AdminErr> {
 pub fn batchRequestOfID(jobID: &str) -> Result<BatchJobRequest> {
     let mut req = BatchJobRequest { ID: jobID.to_string(), ..Default::default() };
     let Some(i) = jobID.find('-').filter(|&i| i > 0) else { return Ok(req) };
-    let t = madmin::BatchJobType::from(jobID[..i].to_string());
-    if t == madmin::BatchJobReplicate {
+    let t = admin_types::BatchJobType::from(jobID[..i].to_string());
+    if t == admin_types::BatchJobReplicate {
         req.Replicate = Some(BatchJobReplicateV1::default());
-    } else if t == madmin::BatchJobKeyRotate {
+    } else if t == admin_types::BatchJobKeyRotate {
         req.KeyRotate = Some(BatchJobKeyRotateV1::default());
-    } else if t == madmin::BatchJobExpire {
+    } else if t == admin_types::BatchJobExpire {
         req.Expire = Some(BatchJobExpire::default());
     } else {
         return Err(anyhow!("job ID format unrecognized"));
@@ -43,10 +43,10 @@ pub fn fillSnowballDefaults(rep: &mut BatchJobReplicateV1) {
 }
 
 /// The jobs on disk, of one type (all types for an empty one).
-async fn listBatchJobs(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, jobType: &str) -> Result<madmin::ListBatchJobsResult> {
+async fn listBatchJobs(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, jobType: &str) -> Result<admin_types::ListBatchJobsResult> {
     let (resultTx, mut resultCh) = tokio::sync::mpsc::channel::<itemOrErr<ObjectInfo>>(1);
     objectAPI.Walk(ctx, BucketPrefix::new(objectAPI.sys_dirs().meta(), batchJobPrefix), resultTx, WalkOptions::default()).await?;
-    let mut listResult = madmin::ListBatchJobsResult::default();
+    let mut listResult = admin_types::ListBatchJobsResult::default();
     while let Some(result) = resultCh.recv().await {
         if let Some(err) = result.Err {
             return Err(err);
@@ -62,7 +62,7 @@ async fn listBatchJobs(ctx: &Ctx, objectAPI: &Arc<dyn ObjectLayer>, jobType: &st
             continue;
         }
         if jobType.is_empty() || jobType == req.Type().to_string() {
-            listResult.Jobs.push(madmin::BatchJobResult { ID: req.ID.clone(), Type: req.Type(), Started: req.Started, User: req.User.clone(), Elapsed: batchTimeSince(req.Started), ..Default::default() });
+            listResult.Jobs.push(admin_types::BatchJobResult { ID: req.ID.clone(), Type: req.Type(), Started: req.Started, User: req.User.clone(), Elapsed: batchTimeSince(req.Started), ..Default::default() });
         }
     }
     Ok(listResult)
@@ -128,7 +128,7 @@ impl adminAPIHandlers {
         job.Started = Timestamp::now();
         job.save(self.app, &c.ctx, &objectAPI).await.map_err(|err| c.fail_s3(&err))?;
         self.queueBatchJob(&c, &objectAPI, &job).await?;
-        c.ok_json(&madmin::BatchJobResult { ID: job.ID.clone(), Type: job.Type(), Started: job.Started, User: job.User.clone(), ..Default::default() })
+        c.ok_json(&admin_types::BatchJobResult { ID: job.ID.clone(), Type: job.Type(), Started: job.Started, User: job.User.clone(), ..Default::default() })
     }
 
     // CancelBatchJob - DELETE /api/v1/batch/jobs/{jobId}: cancels a job in progress

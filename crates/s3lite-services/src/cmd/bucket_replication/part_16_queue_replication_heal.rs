@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;

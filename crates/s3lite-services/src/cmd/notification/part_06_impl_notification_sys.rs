@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use crate::internal::bucket::bandwidth;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
@@ -60,9 +60,9 @@ impl NotificationSys {
     }
 
     // ServerInfo - calls ServerInfo RPC call on all peers.
-    pub async fn ServerInfo(&self, ctx: &Ctx, metrics: bool) -> Vec<madmin::ServerProperties> {
+    pub async fn ServerInfo(&self, ctx: &Ctx, metrics: bool) -> Vec<admin_types::ServerProperties> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::ServerProperties>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::ServerProperties>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
         let mut wg = tokio::task::JoinSet::new();
         for (i, client) in sys.peerClients.iter().enumerate() {
             let Some(client) = client else {
@@ -78,9 +78,9 @@ impl NotificationSys {
                     let info = match client.ServerInfo(&ctx, metrics).await {
                         Ok(info) => info,
                         Err(_) => {
-                            let mut info = madmin::ServerProperties::default();
+                            let mut info = admin_types::ServerProperties::default();
                             info.Endpoint = client.host.String();
-                            info.State = madmin::ItemOffline.to_string();
+                            info.State = admin_types::ItemOffline.to_string();
                             info.Disks = getOfflineDisks(&info.Endpoint, &app.rt.endpoints.read());
                             info
                         }

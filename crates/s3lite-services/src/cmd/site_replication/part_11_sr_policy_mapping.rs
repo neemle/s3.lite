@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -24,15 +24,15 @@ use crate::pkg::policy;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
-use crate::madmin::gomap::GoMap;
+use crate::admin_types::gomap::GoMap;
 
 #[derive(Clone, Debug, Default)]
 pub struct srPolicyMapping {
-    pub SRPolicyMapping: madmin::SRPolicyMapping,
+    pub SRPolicyMapping: admin_types::SRPolicyMapping,
     pub DeploymentID: String,
 }
 impl std::ops::Deref for srPolicyMapping {
-    type Target = madmin::SRPolicyMapping;
+    type Target = admin_types::SRPolicyMapping;
     fn deref(&self) -> &Self::Target {
         &self.SRPolicyMapping
     }
@@ -40,11 +40,11 @@ impl std::ops::Deref for srPolicyMapping {
 
 #[derive(Clone, Debug, Default)]
 pub struct srUserInfo {
-    pub UserInfo: madmin::UserInfo,
+    pub UserInfo: admin_types::UserInfo,
     pub DeploymentID: String,
 }
 impl std::ops::Deref for srUserInfo {
-    type Target = madmin::UserInfo;
+    type Target = admin_types::UserInfo;
     fn deref(&self) -> &Self::Target {
         &self.UserInfo
     }
@@ -52,11 +52,11 @@ impl std::ops::Deref for srUserInfo {
 
 #[derive(Clone, Debug, Default)]
 pub struct srGroupDesc {
-    pub GroupDesc: madmin::GroupDesc,
+    pub GroupDesc: admin_types::GroupDesc,
     pub DeploymentID: String,
 }
 impl std::ops::Deref for srGroupDesc {
-    type Target = madmin::GroupDesc;
+    type Target = admin_types::GroupDesc;
     fn deref(&self) -> &Self::Target {
         &self.GroupDesc
     }
@@ -64,11 +64,11 @@ impl std::ops::Deref for srGroupDesc {
 
 #[derive(Clone, Debug, Default)]
 pub struct srILMExpiryRule {
-    pub ILMExpiryRule: madmin::ILMExpiryRule,
+    pub ILMExpiryRule: admin_types::ILMExpiryRule,
     pub DeploymentID: String,
 }
 impl std::ops::Deref for srILMExpiryRule {
-    type Target = madmin::ILMExpiryRule;
+    type Target = admin_types::ILMExpiryRule;
     fn deref(&self) -> &Self::Target {
         &self.ILMExpiryRule
     }
@@ -76,9 +76,9 @@ impl std::ops::Deref for srILMExpiryRule {
 
 impl SiteReplicationSys {
     /// SiteReplicationStatus returns the site replication status across clusters participating in site replication.
-    pub async fn SiteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<madmin::SRStatusInfo> {
+    pub async fn SiteReplicationStatus(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<admin_types::SRStatusInfo> {
         let sinfo = self.siteReplicationStatus(repl, objAPI, opts.clone()).await?;
-        let mut info = madmin::SRStatusInfo {
+        let mut info = admin_types::SRStatusInfo {
             Enabled: sinfo.Enabled,
             MaxBuckets: sinfo.MaxBuckets,
             MaxUsers: sinfo.MaxUsers,
@@ -107,7 +107,7 @@ impl SiteReplicationSys {
                     || st.PolicyMismatch
                     || st.ReplicationCfgMismatch
                     || st.QuotaCfgMismatch
-                    || opts.Entity == madmin::SRBucketEntity
+                    || opts.Entity == admin_types::SRBucketEntity
                 {
                     if !info.BucketStats.contains_key(b) {
                         info.BucketStats.insert(b.clone(), HashMap::with_capacity(numSites));
@@ -118,7 +118,7 @@ impl SiteReplicationSys {
         }
         for (u, stat) in sinfo.UserStats.iter() {
             for (dID, st) in stat.iter() {
-                if st.PolicyMismatch || st.UserInfoMismatch || opts.Entity == madmin::SRUserEntity {
+                if st.PolicyMismatch || st.UserInfoMismatch || opts.Entity == admin_types::SRUserEntity {
                     if !info.UserStats.contains_key(u) {
                         info.UserStats.insert(u.clone(), HashMap::with_capacity(numSites));
                     }
@@ -128,7 +128,7 @@ impl SiteReplicationSys {
         }
         for (g, stat) in sinfo.GroupStats.iter() {
             for (dID, st) in stat.iter() {
-                if st.PolicyMismatch || st.GroupDescMismatch || opts.Entity == madmin::SRGroupEntity {
+                if st.PolicyMismatch || st.GroupDescMismatch || opts.Entity == admin_types::SRGroupEntity {
                     if !info.GroupStats.contains_key(g) {
                         info.GroupStats.insert(g.clone(), HashMap::with_capacity(numSites));
                     }
@@ -138,7 +138,7 @@ impl SiteReplicationSys {
         }
         for (p, stat) in sinfo.PolicyStats.iter() {
             for (dID, st) in stat.iter() {
-                if st.PolicyMismatch || opts.Entity == madmin::SRPolicyEntity {
+                if st.PolicyMismatch || opts.Entity == admin_types::SRPolicyEntity {
                     if !info.PolicyStats.contains_key(p) {
                         info.PolicyStats.insert(p.clone(), HashMap::with_capacity(numSites));
                     }
@@ -148,7 +148,7 @@ impl SiteReplicationSys {
         }
         for (p, stat) in sinfo.ILMExpiryRulesStats.iter() {
             for (dID, st) in stat.iter() {
-                if st.ILMExpiryRuleMismatch || opts.Entity == madmin::SRILMExpiryRuleEntity {
+                if st.ILMExpiryRuleMismatch || opts.Entity == admin_types::SRILMExpiryRuleEntity {
                     if !info.ILMExpiryStats.contains_key(p) {
                         info.ILMExpiryStats.insert(p.clone(), HashMap::with_capacity(numSites));
                     }

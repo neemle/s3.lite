@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use crate::kms_go::kms as kmsgo;
 use super::super::conn::conn;
 use crate::vendor::net_http::StatusInternalServerError;
-use crate::internal::madmin;
+use crate::internal::admin_types;
 use super::*;
 
 #[async_trait::async_trait]
@@ -22,25 +22,25 @@ impl conn for kmsConn {
         Ok(resp[0].Version.clone())
     }
 
-    async fn APIs(&self) -> Result<Vec<madmin::KMSAPI>> {
+    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
         Err(ErrNotSupported.into())
     }
 
-    async fn Status(&self) -> Result<HashMap<String, madmin::ItemState>> {
+    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let c = self;
-        let mut stat: HashMap<String, madmin::ItemState> = HashMap::with_capacity(c.endpoints.len());
+        let mut stat: HashMap<String, admin_types::ItemState> = HashMap::with_capacity(c.endpoints.len());
         let (resp, err) = c.client.Version(&kmsgo::VersionRequest::default()).await;
 
         for r in resp.iter() {
-            stat.insert(r.Host.clone(), madmin::ItemOnline);
+            stat.insert(r.Host.clone(), admin_types::ItemOnline);
         }
         for e in kmsgo::UnwrapHostErrors(err.as_ref()) {
-            stat.insert(e.Host, madmin::ItemOffline);
+            stat.insert(e.Host, admin_types::ItemOffline);
         }
         Ok(stat)
     }
 
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<madmin::KMSKeyInfo>, String)> {
+    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let c = self;
         let resp = match c
             .client
@@ -56,7 +56,7 @@ impl conn for kmsConn {
             Err(err) => return Err(errListingKeysFailed(err).into()),
         };
 
-        let mut keyInfos: Vec<madmin::KMSKeyInfo> = (0..resp.Items.len()).map(|_| Default::default()).collect();
+        let mut keyInfos: Vec<admin_types::KMSKeyInfo> = (0..resp.Items.len()).map(|_| Default::default()).collect();
         for (i, v) in resp.Items.iter().enumerate() {
             keyInfos[i].Name = v.Name.clone();
             keyInfos[i].CreatedAt = v.CreatedAt;

@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use super::*;
@@ -18,7 +18,7 @@ impl adminAPIHandlers {
             _ => return Err(c.fail_err(&Error::new(RequestError::InvalidArgument))),
         };
         let updatedAt = c.or_fail(self.app.iam.iam_sys.SetGroupStatus(&c.ctx, &group, enabled).await)?;
-        let updateReq = madmin::GroupAddRemove { Group: group, Status: madmin::GroupStatus::from(status.as_str()), IsRemove: false, ..Default::default() };
+        let updateReq = admin_types::GroupAddRemove { Group: group, Status: admin_types::GroupStatus::from(status.as_str()), IsRemove: false, ..Default::default() };
         c.iam_hook(groupChangeItem(updateReq, updatedAt)).await;
         c.ok()
     }
@@ -26,7 +26,7 @@ impl adminAPIHandlers {
 
 // SetUserStatus - PUT /api/v1/users/{accessKey}/status?status=[enabled|disabled]
 pub fn setUserStatusAdminAction(status: &str) -> policy::AdminAction {
-    if madmin::AccountStatus::from(status) == madmin::AccountDisabled {
+    if admin_types::AccountStatus::from(status) == admin_types::AccountDisabled {
         return policy::DisableUserAdminAction;
     }
     policy::EnableUserAdminAction
@@ -40,9 +40,9 @@ impl adminAPIHandlers {
         if accessKey == creds.AccessKey {
             return Err(c.fail_err(&Error::new(RequestError::InvalidArgument)));
         }
-        let status = madmin::AccountStatus::from(status.as_str());
+        let status = admin_types::AccountStatus::from(status.as_str());
         let updatedAt = c.or_fail(self.app.iam.iam_sys.SetUserStatus(&c.ctx, &accessKey, status.clone()).await)?;
-        let userReq = madmin::AddOrUpdateUserReq { Status: status, ..Default::default() };
+        let userReq = admin_types::AddOrUpdateUserReq { Status: status, ..Default::default() };
         c.iam_hook(userChangeItem(&accessKey, Some(userReq), false, updatedAt)).await;
         c.ok()
     }
@@ -59,7 +59,7 @@ impl adminAPIHandlers {
         if !c.is_allowed(args).await {
             return Err(c.fail(ErrAccessDenied));
         }
-        let ureq: madmin::AddOrUpdateUserReq = c.json_body(maxEConfigJSONSize).await?;
+        let ureq: admin_types::AddOrUpdateUserReq = c.json_body(maxEConfigJSONSize).await?;
         // We don't allow internal user creation with LDAP enabled for now.
         if self.app.iam.iam_sys.LDAPConfig.read().Enabled() {
             return Err(c.not_allowed());
@@ -111,7 +111,7 @@ impl adminAPIHandlers {
             None => self.attachedOrClaimedPolicy(&c, &stsAccount, &args).await?,
         };
         let policyJSON = c.or_fail(json_MarshalIndent(&stsAccountPolicy, "", " "))?;
-        let infoResp = madmin::TemporaryAccountInfoResp {
+        let infoResp = admin_types::TemporaryAccountInfoResp {
             ParentUser: stsAccount.ParentUser.clone(),
             AccountStatus: stsAccount.Status.clone(),
             ImpliedPolicy: sessionPolicy.is_none(),

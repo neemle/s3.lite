@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use rand::RngExt;
 use tokio::io::AsyncReadExt;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -202,7 +202,7 @@ impl erasureServerPools {
         let decomBuckets = self.getBucketsToDecommission(ctx).await?;
 
         for bucket in &decomBuckets {
-            let _ = self.HealBucket(ctx, &bucket.Name, madmin::HealOpts::default()).await;
+            let _ = self.HealBucket(ctx, &bucket.Name, admin_types::HealOpts::default()).await;
         }
 
         // Create .minio.sys/config, .minio.sys/buckets paths if missing,

@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -86,14 +86,14 @@ pub struct updateRunV2 {
     pub updated: String,
     pub dryRun: bool,
     pub failed: HashSet<usize>,
-    pub peerResults: HashMap<String, madmin::ServerPeerUpdateStatus>,
+    pub peerResults: HashMap<String, admin_types::ServerPeerUpdateStatus>,
 }
 
 impl updateRunV2 {
     /// The status of one node: failed with `err`, or ready to run the new version.
-    fn peer(&self, host: &str, err: &str) -> madmin::ServerPeerUpdateStatus {
+    fn peer(&self, host: &str, err: &str) -> admin_types::ServerPeerUpdateStatus {
         let updated = if err.is_empty() { self.updated.clone() } else { String::new() };
-        madmin::ServerPeerUpdateStatus { Host: host.to_string(), Err: err.to_string(), CurrentVersion: Version.to_string(), UpdatedVersion: updated, ..Default::default() }
+        admin_types::ServerPeerUpdateStatus { Host: host.to_string(), Err: err.to_string(), CurrentVersion: Version.to_string(), UpdatedVersion: updated, ..Default::default() }
     }
 }
 
@@ -145,8 +145,8 @@ impl adminAPIHandlers {
     }
 
     /// The reply when the server runs the latest version: every node says so.
-    fn upToDateV2(&self, local: &str, dryRun: bool) -> madmin::ServerUpdateStatusV2 {
-        let latest = |host: &str| madmin::ServerPeerUpdateStatus {
+    fn upToDateV2(&self, local: &str, dryRun: bool) -> admin_types::ServerUpdateStatusV2 {
+        let latest = |host: &str| admin_types::ServerPeerUpdateStatus {
             Host: host.to_string(),
             Err: format!("server is running the latest version: {}", Version),
             CurrentVersion: Version.to_string(),
@@ -154,7 +154,7 @@ impl adminAPIHandlers {
         };
         let mut results = vec![latest(local)];
         results.extend(self.app.notify.notification_sys.peerClients.iter().map(|client| latest(&client.as_ref().map(|c| c.String()).unwrap_or_default())));
-        madmin::ServerUpdateStatusV2 { DryRun: dryRun, Results: results }
+        admin_types::ServerUpdateStatusV2 { DryRun: dryRun, Results: results }
     }
 
     // ServerUpdateV2Handler - POST /api/v1/update?updateURL={updateURL}
@@ -187,7 +187,7 @@ impl adminAPIHandlers {
         }
         // We restart only on success, not for any failures.
         let restart = !dryRun && run.peerResults.get(&run.local).is_some_and(|prs| prs.Err.is_empty());
-        let resp = c.ok_json(&madmin::ServerUpdateStatusV2 { DryRun: dryRun, Results: run.peerResults.values().cloned().collect() });
+        let resp = c.ok_json(&admin_types::ServerUpdateStatusV2 { DryRun: dryRun, Results: run.peerResults.values().cloned().collect() });
         if restart {
             signalAfterReply(self.app, serviceRestart);
         }
@@ -278,7 +278,7 @@ impl adminAPIHandlers {
             }, idx, host).await;
         }
         for nerr in ng.Wait().await {
-            let waiting = nerr.Err.as_ref().and_then(|err| serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&err.to_string()).ok());
+            let waiting = nerr.Err.as_ref().and_then(|err| serde_json::from_str::<HashMap<String, admin_types::DiskMetrics>>(&err.to_string()).ok());
             if let (Some(waitingDrives), Some(prs)) = (waiting, run.peerResults.get_mut(&nerr.Host.String())) {
                 prs.WaitingDrives = waitingDrives;
             }

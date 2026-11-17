@@ -5,8 +5,8 @@
 // key of that account); see the Rust crate `s3lite-sitepb`.
 //
 // Documents: the large open-ended values (IAM items, bucket metadata, replication state) are `bytes` fields that carry the
-// serde JSON encoding of the Rust struct of that name, exactly as the structs serialize today (madmin::SRBucketMeta,
-// madmin::SRIAMItem, madmin::SRInfo, the iamRevisionBatch of the IAM revision protocol). They are opaque to the RPC layer.
+// serde JSON encoding of the Rust struct of that name, exactly as the structs serialize today (admin_types::SRBucketMeta,
+// admin_types::SRIAMItem, admin_types::SRInfo, the iamRevisionBatch of the IAM revision protocol). They are opaque to the RPC layer.
 // The small values (ids, names, endpoints, credentials, flags, counters) are typed fields.
 syntax = "proto3";
 
@@ -23,17 +23,17 @@ service Site {
   rpc RemovePeer(RemoveRequest) returns (Empty);
   // Replaces the replication state (the peers) of the site.
   rpc EditState(StateRequest) returns (Empty);
-  // The metadata the site holds, for the status comparison. The reply document is a madmin::SRInfo.
+  // The metadata the site holds, for the status comparison. The reply document is a admin_types::SRInfo.
   rpc MetaInfo(MetaInfoRequest) returns (Document);
-  // Applies one IAM item (a madmin::SRIAMItem document).
+  // Applies one IAM item (a admin_types::SRIAMItem document).
   rpc ReplicateIamItem(Document) returns (Empty);
   // The IAM revision protocol: the status of the site's IAM revisions, and a batch of items to apply when one is given.
   rpc IamRevisions(IamRevisionsRequest) returns (IamRevisionsReply);
   // Makes, deletes or configures replication of a bucket.
   rpc BucketOp(BucketOpRequest) returns (Empty);
-  // Applies one bucket metadata change (a madmin::SRBucketMeta document).
+  // Applies one bucket metadata change (a admin_types::SRBucketMeta document).
   rpc ReplicateBucketMeta(Document) returns (Empty);
-  // The identity provider settings of the site, which all sites of a set must share. The reply document is a madmin::IDPSettings.
+  // The identity provider settings of the site, which all sites of a set must share. The reply document is a admin_types::IDPSettings.
   rpc IdpSettings(Empty) returns (Document);
   // Site speed test: the site streams data to every other site of the set for the duration and reports what it measured.
   rpc NetPerf(NetPerfRequest) returns (NetPerfReply);
@@ -68,7 +68,7 @@ message BucketBandwidth {
   Time updated_at = 3;
 }
 
-// madmin::PeerInfo
+// admin_types::PeerInfo
 message PeerInfo {
   string endpoint = 1;
   string name = 2;
@@ -79,7 +79,7 @@ message PeerInfo {
   bool replicate_ilm_expiry = 6;
 }
 
-// madmin::SRPeerJoinReq; the peers are keyed by deployment id.
+// admin_types::SRPeerJoinReq; the peers are keyed by deployment id.
 message JoinRequest {
   string svc_acct_access_key = 1;
   string svc_acct_secret_key = 2;
@@ -88,20 +88,20 @@ message JoinRequest {
   Time updated_at = 5;
 }
 
-// madmin::SRRemoveReq
+// admin_types::SRRemoveReq
 message RemoveRequest {
   string requesting_deployment_id = 1;
   repeated string site_names = 2;
   bool remove_all = 3;
 }
 
-// madmin::SRStateEditReq
+// admin_types::SRStateEditReq
 message StateRequest {
   map<string, PeerInfo> peers = 1;
   Time updated_at = 2;
 }
 
-// madmin::SRStatusOptions
+// admin_types::SRStatusOptions
 message MetaInfoRequest {
   bool buckets = 1;
   bool policies = 2;
@@ -131,7 +131,7 @@ message IamRevisionsReply {
 
 message BucketOpRequest {
   string bucket = 1;
-  // madmin::BktOp: "make-with-versioning", "configure-replication", "delete-bucket", "force-delete-bucket",
+  // admin_types::BktOp: "make-with-versioning", "configure-replication", "delete-bucket", "force-delete-bucket",
   // "purge-deleted-bucket".
   string operation = 2;
   // make-with-versioning only.
@@ -145,7 +145,7 @@ message NetPerfRequest {
   int64 duration_nanos = 1;
 }
 
-// madmin::SiteNetPerfNodeResult
+// admin_types::SiteNetPerfNodeResult
 message NetPerfReply {
   uint64 tx = 1;
   int64 tx_total_duration_nanos = 2;

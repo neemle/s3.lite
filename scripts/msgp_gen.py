@@ -401,7 +401,7 @@ class Gen:
             u = self.underlying(go, rs)
             if u:
                 return self.enc(u, rs, e, ind)
-            if go.startswith('madmin.') or go.startswith('xtime.'):
+            if go.startswith('admin_types.') or go.startswith('xtime.'):
                 raise Manual('external type %s (codec lives in a library not present in go-src)' % go)
             return '%so = msgp::Wrap(%s.MarshalMsg(o), &[])?;\n' % (pad, e)
         raise Manual('cannot encode Go type %s' % go)
@@ -533,7 +533,7 @@ class Gen:
             u = self.underlying(go, rs)
             if u:
                 return self.dec(u, rs, t, ctx, ind)
-            if go.startswith('madmin.') or go.startswith('xtime.'):
+            if go.startswith('admin_types.') or go.startswith('xtime.'):
                 raise Manual('external type %s (codec lives in a library not present in go-src)' % go)
             return '%sbts = msgp::Wrap(%s.UnmarshalMsg(bts), &[%s])?;\n' % (pad, t, c)
         raise Manual('cannot decode Go type %s' % go)

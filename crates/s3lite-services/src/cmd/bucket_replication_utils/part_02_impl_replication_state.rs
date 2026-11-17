@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use regex::Regex;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;

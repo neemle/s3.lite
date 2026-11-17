@@ -26,7 +26,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::env;
 
 // healTask represents what to heal along with options
@@ -39,14 +39,14 @@ pub struct healTask {
     pub bucket: String,
     pub object: String,
     pub versionID: String,
-    pub opts: madmin::HealOpts,
+    pub opts: admin_types::HealOpts,
     // Healing response will be sent here
     pub respCh: Option<tokio::sync::mpsc::Sender<healResult>>,
 }
 
 // healResult represents a healing result with a possible error
 pub struct healResult {
-    pub result: madmin::HealResultItem,
+    pub result: admin_types::HealResultItem,
     pub err: Option<Error>,
 }
 
@@ -134,7 +134,7 @@ impl healRoutine {
                 }
             };
 
-            let mut res = madmin::HealResultItem::default();
+            let mut res = admin_types::HealResultItem::default();
             let mut err: Option<Error> = None;
             if task.bucket == nopHeal {
                 err = Some(StorageError::SkipFile.into());
@@ -201,7 +201,7 @@ pub fn newHealRoutine() -> healRoutine {
 
 // healDiskFormat - heals format.json, return value indicates if a
 // failure error occurred.
-pub async fn healDiskFormat(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+pub async fn healDiskFormat(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
     let res = objAPI.HealFormat(ctx, opts.DryRun).await;
 
     // return any error, ignore error returned when disks have
@@ -211,7 +211,7 @@ pub async fn healDiskFormat(ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>, opts: madmi
             if err.to_string() != ErasureError::NoHealRequired.to_string() {
                 return Err(err);
             }
-            Ok(madmin::HealResultItem::default())
+            Ok(admin_types::HealResultItem::default())
         }
         Ok(res) => Ok(res),
     }

@@ -1,7 +1,7 @@
 //! s3lite-idp (rank R4): the identity providers and policy plugins of the server configuration. It depends on
 //! `s3lite-gostd` (without default features), `s3lite-kernel`, `s3lite-s3client` (the `set::StringSet` of the
 //! public API), `s3lite-config` (KV/KVS model), `s3lite-auth` (credentials, JWT), `s3lite-ldap` (LDAP client),
-//! `s3lite-policy` (policy `Args`), `s3lite-madmin` (admin DTOs) and `s3lite-logger`. It does not know the HTTP
+//! `s3lite-policy` (policy `Args`), `s3lite-admin-types` (admin DTOs) and `s3lite-logger`. It does not know the HTTP
 //! crate, the crypto crate, the event system or any application code.
 //!
 //! # Public contract

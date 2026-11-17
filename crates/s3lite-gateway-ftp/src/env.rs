@@ -15,7 +15,7 @@ use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
 use s3lite_gostd::vendor::net_http::RoundTripper;
 use s3lite_ldap::pkg::ldap::DNSearchResult;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 
 /// What the gateways need from the running server. Every method has the pre-start default documented in the module.
 #[async_trait]
@@ -53,7 +53,7 @@ pub trait GatewayEnv: Send + Sync + 'static {
         s3lite_http::internal::http::ConnSettings::default().NewRemoteTargetHTTPTransport(true)()
     }
     /// `globalTrace.Publish`: hands a finished FTP / SFTP call to the trace pipe.
-    fn publish_trace(&self, info: madmin::TraceInfo) {}
+    fn publish_trace(&self, info: admin_types::TraceInfo) {}
     /// `globalIAMSys.LDAPConfig.Enabled()`.
     fn ldap_enabled(&self) -> bool {
         false

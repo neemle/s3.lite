@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use std::sync::atomic::Ordering;
 use super::*;
 
@@ -77,7 +77,7 @@ pub struct BucketReplicationStats {
     pub ReplicaSize: i64,
     // Total failed operations including metadata updates for various time frames
     #[serde(rename = "failed")]
-    pub Failed: madmin::TimedErrStats,
+    pub Failed: admin_types::TimedErrStats,
 
     // Total number of completed operations
     #[serde(rename = "replicationCount")]
@@ -184,7 +184,7 @@ pub struct BucketReplicationStat {
 
     // Total number of failed operations including metadata updates in the last minute
     #[serde(rename = "failed")]
-    pub Failed: madmin::TimedErrStats,
+    pub Failed: admin_types::TimedErrStats,
     // Total number of completed operations
     #[serde(rename = "replicationCount")]
     pub ReplicatedCount: i64,

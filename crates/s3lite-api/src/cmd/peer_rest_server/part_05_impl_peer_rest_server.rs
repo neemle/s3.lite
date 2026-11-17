@@ -11,8 +11,8 @@ use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use crate::domain::kernel::units;
 use s3lite_rt::io;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::bucket::bandwidth;
 use crate::internal::event;
 use crate::internal::grid;
@@ -48,10 +48,10 @@ impl peerRESTServer {
     pub async fn ConsoleLogHandler(&self, ctx: grid::Ctx, params: grid::MSS, out: mpsc::Sender<grid::Bytes>) -> Option<grid::RemoteErr> {
         let mask = match params.Get(peerRESTLogMask).parse::<isize>() {
             Ok(v) => v,
-            Err(_) => madmin::LogMaskAll.0 as i64 as isize,
+            Err(_) => admin_types::LogMaskAll.0 as i64 as isize,
         };
         let (chTx, mut ch) = mpsc::channel::<log::Info>(1000);
-        let err = self.app.tele.console_sys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, madmin::LogMask(mask as _), None).await;
+        let err = self.app.tele.console_sys.as_ref().unwrap().Subscribe(chTx, ctx.to_token().clone(), "", 0, admin_types::LogMask(mask as _), None).await;
         if let Err(err) = err {
             return grid::NewRemoteErr(Some(&err));
         }
@@ -63,7 +63,7 @@ impl peerRESTServer {
                         Some(e) => e,
                         None => return grid::NewRemoteErrString("console log channel closed"),
                     };
-                    if !entry.SendLog("", madmin::LogMask(mask as _)) {
+                    if !entry.SendLog("", admin_types::LogMask(mask as _)) {
                         continue;
                     }
                     buf.clear();
@@ -136,8 +136,8 @@ impl peerRESTServer {
         (result, None)
     }
 
-    pub async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<madmin::HealResultItem>, Option<grid::RemoteErr>) {
-        let np = madminHealResultItem.NewJSON();
+    pub async fn HealBucketHandler(&self, mss: &mut grid::MSS) -> (grid::JSON<admin_types::HealResultItem>, Option<grid::RemoteErr>) {
+        let np = adminTypesHealResultItem.NewJSON();
         let bucket = mss.Get(peerS3Bucket);
         if isSysMetaBucket(&self.app.rt.sys_dirs(), &bucket) {
             return (np, grid::NewRemoteErr(Some(&anyhow::Error::new(RequestError::InvalidArgument))));
@@ -145,7 +145,7 @@ impl peerRESTServer {
 
         let bucketDeleted = mss.Get(peerS3BucketDeleted) == "true";
         let dryRun = mss.Get(peerS3BucketDryRun) == "true";
-        let res = match healBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, madmin::HealOpts {
+        let res = match healBucketLocal(&self.app.infra.drives, &Ctx::background(), &bucket, admin_types::HealOpts {
             Remove: bucketDeleted,
             DryRun: dryRun,
             ..Default::default()
@@ -156,7 +156,7 @@ impl peerRESTServer {
             }
         };
 
-        (madminHealResultItem.NewJSONWith(Box::new(res)), None)
+        (adminTypesHealResultItem.NewJSONWith(Box::new(res)), None)
     }
 
     pub async fn ListBucketsHandler(&self, opts: &mut BucketOptions) -> (grid::Array<BucketInfo>, Option<grid::RemoteErr>) {

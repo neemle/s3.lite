@@ -1,7 +1,7 @@
 //! The liveness probe of the bucket replication targets: an anonymous GET of the health endpoint of each target (any S3
 //! server serves one), all targets at once.
 use super::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::prelude::*;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 pub struct TargetHealth {
     pub Endpoint: ::url::Url,
     pub Online: bool,
-    pub Latency: madmin::LatencyStat,
+    pub Latency: admin_types::LatencyStat,
     pub Error: Option<Error>,
 }
 
@@ -26,7 +26,7 @@ impl HealthClient {
     }
 
     /// Probes the liveness endpoint of every server concurrently; the outcomes arrive on the channel as they are known.
-    pub fn alive(&self, ctx: &CancellationToken, servers: Vec<madmin::ServerProperties>) -> mpsc::Receiver<TargetHealth> {
+    pub fn alive(&self, ctx: &CancellationToken, servers: Vec<admin_types::ServerProperties>) -> mpsc::Receiver<TargetHealth> {
         let (tx, rx) = mpsc::channel(servers.len().max(1));
         for server in servers {
             let (tx, http, ctx) = (tx.clone(), self.http.clone(), ctx.clone());
@@ -38,7 +38,7 @@ impl HealthClient {
     }
 }
 
-async fn probe(http: &reqwest::Client, ctx: &CancellationToken, server: &madmin::ServerProperties) -> TargetHealth {
+async fn probe(http: &reqwest::Client, ctx: &CancellationToken, server: &admin_types::ServerProperties) -> TargetHealth {
     let scheme = if server.Scheme.is_empty() { "http" } else { server.Scheme.as_str() };
     let url = match ::url::Url::parse(&format!("{scheme}://{}/minio/health/live", server.Endpoint)) {
         Ok(url) => url,
@@ -51,7 +51,7 @@ async fn probe(http: &reqwest::Client, ctx: &CancellationToken, server: &madmin:
     };
     let elapsed = start.elapsed();
     match sent {
-        Ok(resp) => TargetHealth { Endpoint: url, Online: resp.status().as_u16() == 200, Latency: madmin::LatencyStat { Curr: elapsed, Avg: elapsed, Max: elapsed }, Error: None },
+        Ok(resp) => TargetHealth { Endpoint: url, Online: resp.status().as_u16() == 200, Latency: admin_types::LatencyStat { Curr: elapsed, Avg: elapsed, Max: elapsed }, Error: None },
         Err(err) => TargetHealth { Endpoint: url, Online: false, Latency: Default::default(), Error: Some(err) },
     }
 }
@@ -81,8 +81,8 @@ mod tests {
         let _ = conn.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
     }
 
-    fn server(addr: &std::net::SocketAddr, scheme: &str) -> madmin::ServerProperties {
-        madmin::ServerProperties { Endpoint: addr.to_string(), Scheme: scheme.to_string(), ..Default::default() }
+    fn server(addr: &std::net::SocketAddr, scheme: &str) -> admin_types::ServerProperties {
+        admin_types::ServerProperties { Endpoint: addr.to_string(), Scheme: scheme.to_string(), ..Default::default() }
     }
 
     #[tokio::test]
@@ -108,7 +108,7 @@ mod tests {
         let client = HealthClient::new().unwrap();
         let r = client.alive(&CancellationToken::new(), vec![server(&free, "http")]).recv().await.unwrap();
         assert!(!r.Online && r.Error.is_some());
-        let bad = madmin::ServerProperties { Endpoint: "bad host:1".into(), ..Default::default() };
+        let bad = admin_types::ServerProperties { Endpoint: "bad host:1".into(), ..Default::default() };
         let r = client.alive(&CancellationToken::new(), vec![bad]).recv().await.unwrap();
         assert!(!r.Online && r.Error.is_some());
     }

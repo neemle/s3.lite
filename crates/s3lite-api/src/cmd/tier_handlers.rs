@@ -16,7 +16,7 @@ use std::sync::LazyLock;
 // "internal/config/storageclass"
 // "pkg/policy"
 use crate::internal::config::storageclass;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 
 // error returned when reserved internal names are used.
@@ -31,7 +31,7 @@ impl adminAPIHandlers {
     pub async fn AddTierHandler(&self, mut c: AdminCall) -> AdminResult {
         let (objAPI, _) = c.auth(policy::SetTierAction).await?;
         let reqBytes = c.body(maxEConfigJSONSize).await?;
-        let cfg: madmin::TierConfig = serde_json::from_slice(&reqBytes).map_err(|err| c.fail_err(&Error::from(err)))?;
+        let cfg: admin_types::TierConfig = serde_json::from_slice(&reqBytes).map_err(|err| c.fail_err(&Error::from(err)))?;
         let ignoreInUse = c.form("force").parse::<bool>().unwrap_or(false); // strconv.ParseBool
         // Disallow remote tiers with internal storage class names
         if cfg.Name == storageclass::STANDARD || cfg.Name == storageclass::RRS {
@@ -59,7 +59,7 @@ impl adminAPIHandlers {
         let (objAPI, _) = c.auth(policy::SetTierAction).await?;
         let scName = c.var("tier");
         let reqBytes = c.body(maxEConfigJSONSize).await?;
-        let creds: madmin::TierCreds = serde_json::from_slice(&reqBytes).map_err(|err| c.fail_err(&Error::from(err)))?;
+        let creds: admin_types::TierCreds = serde_json::from_slice(&reqBytes).map_err(|err| c.fail_err(&Error::from(err)))?;
         let tiers = &self.app.tiers.tier_config_mgr;
         // Refresh from the disk in case we had missed notifications about edits from peers.
         tiers.Reload(&c.ctx, &*objAPI).await.map_err(|err| c.fail_err(&err))?;

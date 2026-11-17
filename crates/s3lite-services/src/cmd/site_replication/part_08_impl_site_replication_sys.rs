@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -38,7 +38,7 @@ impl SiteReplicationSys {
 
     /// syncToAllPeers is used for syncing local data to all remote peers, it is
     /// called once during initial "AddPeerClusters" request.
-    pub async fn syncToAllPeers(&self, repl: &ReplState, addOpts: madmin::SRAddOptions) -> Result<()> {
+    pub async fn syncToAllPeers(&self, repl: &ReplState, addOpts: admin_types::SRAddOptions) -> Result<()> {
         let Some(objAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
@@ -111,8 +111,8 @@ impl SiteReplicationSys {
                 if !ilmConfigData.is_empty() {
                     let configStr = base64::engine::general_purpose::STANDARD.encode(&ilmConfigData);
                     if let Err(err) = self
-                        .BucketMetaHook(madmin::SRBucketMeta {
-                            Type: madmin::SRBucketMetaLCConfig.to_string(),
+                        .BucketMetaHook(admin_types::SRBucketMeta {
+                            Type: admin_types::SRBucketMetaLCConfig.to_string(),
                             Bucket: bucket.clone(),
                             ExpiryLCConfig: Some(configStr),
                             UpdatedAt: Timestamp::now(),
@@ -143,8 +143,8 @@ impl SiteReplicationSys {
                     Err(err) => return Err(wrapSRErr(err).into()),
                 };
                 if let Err(err) = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemPolicy.to_string(),
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemPolicy.to_string(),
                         Name: pname.clone(),
                         Policy: policyJSON,
                         UpdatedAt: pdoc.UpdateDate,
@@ -167,12 +167,12 @@ impl SiteReplicationSys {
 
             for acc in userAccounts.values() {
                 if let Err(err) = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemIAMUser.to_string(),
-                        IAMUser: Some(madmin::SRIAMUser {
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemIAMUser.to_string(),
+                        IAMUser: Some(admin_types::SRIAMUser {
                             AccessKey: acc.Credentials.AccessKey.clone(),
                             IsDeleteReq: false,
-                            UserReq: Some(madmin::AddOrUpdateUserReq {
+                            UserReq: Some(admin_types::AddOrUpdateUserReq {
                                 SecretKey: acc.Credentials.SecretKey.clone(),
                                 Status: acc.Credentials.Status.clone().into(),
                                 ..Default::default()
@@ -198,10 +198,10 @@ impl SiteReplicationSys {
 
             for (gname, group) in groups.iter() {
                 if let Err(err) = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemGroupInfo.to_string(),
-                        GroupInfo: Some(madmin::SRGroupInfo {
-                            UpdateReq: madmin::GroupAddRemove {
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemGroupInfo.to_string(),
+                        GroupInfo: Some(admin_types::SRGroupInfo {
+                            UpdateReq: admin_types::GroupAddRemove {
                                 Group: gname.clone(),
                                 Members: group.Members.clone(),
                                 Status: group.Status.clone().into(),
@@ -230,9 +230,9 @@ impl SiteReplicationSys {
             let mut err: Result<()> = Ok(());
             for (k, mp) in entries {
                 err = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemPolicyMapping.to_string(),
-                        PolicyMapping: Some(madmin::SRPolicyMapping {
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemPolicyMapping.to_string(),
+                        PolicyMapping: Some(admin_types::SRPolicyMapping {
                             UserOrGroup: k,
                             UserType: unknownIAMUserType as i32,
                             IsGroup: true,
@@ -268,10 +268,10 @@ impl SiteReplicationSys {
 
                 // The hook sends the account as it is stored (see replicationItem).
                 if let Err(err) = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemSvcAcc.to_string(),
-                        SvcAccChange: Some(madmin::SRSvcAccChange {
-                            Create: Some(madmin::SRSvcAccCreate { AccessKey: user.clone(), ..Default::default() }),
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemSvcAcc.to_string(),
+                        SvcAccChange: Some(admin_types::SRSvcAccChange {
+                            Create: Some(admin_types::SRSvcAccCreate { AccessKey: user.clone(), ..Default::default() }),
                             ..Default::default()
                         }),
                         UpdatedAt: acc.UpdatedAt,
@@ -295,9 +295,9 @@ impl SiteReplicationSys {
             let mut err: Result<()> = Ok(());
             for (user, mp) in entries {
                 err = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemPolicyMapping.to_string(),
-                        PolicyMapping: Some(madmin::SRPolicyMapping {
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemPolicyMapping.to_string(),
+                        PolicyMapping: Some(admin_types::SRPolicyMapping {
                             UserOrGroup: user,
                             UserType: regUser as i32,
                             IsGroup: false,
@@ -328,9 +328,9 @@ impl SiteReplicationSys {
             let mut err: Result<()> = Ok(());
             for (user, mp) in entries {
                 err = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemPolicyMapping.to_string(),
-                        PolicyMapping: Some(madmin::SRPolicyMapping {
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemPolicyMapping.to_string(),
+                        PolicyMapping: Some(admin_types::SRPolicyMapping {
                             UserOrGroup: user,
                             UserType: stsUser as i32,
                             IsGroup: false,

@@ -148,7 +148,7 @@ impl_RoundTripper_msgp!(
 
 // Types whose msgp codec is not ported yet: rmp-serde named maps. LockArgs / LockResp are plain map(5) / map(2)
 // structs of primitives, which rmp-serde writes and reads under the same keys as the Go codec (readable by Go: the
-// decoder ignores order and missing keys); realtimeMetrics and BucketBandwidthReport embed madmin / bandwidth types
+// decoder ignores order and missing keys); realtimeMetrics and BucketBandwidthReport embed admin_types / bandwidth types
 // that still use serde and are not Go compatible (fine between Rust nodes).
 impl_RoundTripper_serde!(
     crate::internal::dsync::LockArgs,

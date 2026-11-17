@@ -11,7 +11,7 @@ use chrono::DateTime;
 use chrono::NaiveDateTime;
 use chrono::TimeZone;
 use chrono::Utc;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client as s3client;
 use crate::sio;
@@ -56,7 +56,7 @@ use crate::internal::config::identity::ldap as idldap;
 use crate::internal::config::identity::openid;
 use crate::internal::hash::sha256;
 use crate::kms_go::kes;
-use crate::madmin::logger::log;
+use crate::admin_types::logger::log;
 use crate::pkg::certs;
 use crate::pkg::console;
 use crate::pkg::env;
@@ -177,8 +177,8 @@ impl<'a> From<&AuthCtx<'a>> for BootTrace<'a> {
 
 pub fn bootstrapTraceMsg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
     let app = bt.into();
-    let info = madmin::TraceInfo {
-        TraceType: madmin::TraceBootstrap,
+    let info = admin_types::TraceInfo {
+        TraceType: admin_types::TraceBootstrap,
         Time: UTCNow(),
         NodeName: app.rt.local_node_name.read().clone(),
         FuncName: "BOOTSTRAP".to_string(),
@@ -191,7 +191,7 @@ pub fn bootstrapTraceMsg<'a>(bt: impl Into<BootTrace<'a>>, msg: &str) {
         println!("{}  bootstrap:  {}", chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), msg);
     }
 
-    let noSubs = app.tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0;
+    let noSubs = app.tele.trace.NumSubscribers(admin_types::TraceBootstrap) == 0;
     if noSubs {
         return;
     }
@@ -209,8 +209,8 @@ pub async fn bootstrapTrace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, work
     let ret = worker.await;
     let dur = now.elapsed();
 
-    let info = madmin::TraceInfo {
-        TraceType: madmin::TraceBootstrap,
+    let info = admin_types::TraceInfo {
+        TraceType: admin_types::TraceBootstrap,
         Time: UTCNow(),
         NodeName: app.rt.local_node_name.read().clone(),
         FuncName: "BOOTSTRAP".to_string(),
@@ -219,7 +219,7 @@ pub async fn bootstrapTrace<'a, T>(bt: impl Into<BootTrace<'a>>, msg: &str, work
     };
     app.tele.bootstrap_tracer.Record(info.clone());
 
-    if app.tele.trace.NumSubscribers(madmin::TraceBootstrap) == 0 {
+    if app.tele.trace.NumSubscribers(admin_types::TraceBootstrap) == 0 {
         return ret;
     }
 
@@ -838,7 +838,7 @@ pub async fn listBucketsLocal(drives: &LocalDrives, ctx: &Ctx, opts: BucketOptio
     Ok(buckets)
 }
 
-pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts, sys: &SysDirs) -> Result<madmin::HealResultItem> {
+pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts, sys: &SysDirs) -> Result<admin_types::HealResultItem> {
     let localDrives = drives.snapshot();
 
     // Initialize sync waitgroup.
@@ -857,13 +857,13 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
         let afterState = afterState.clone();
         g.Go(async move {
             let Some(localDrive) = localDrive else {
-                beforeState.lock()[index] = madmin::DriveStateOffline.to_string();
-                afterState.lock()[index] = madmin::DriveStateOffline.to_string();
+                beforeState.lock()[index] = admin_types::DriveStateOffline.to_string();
+                afterState.lock()[index] = admin_types::DriveStateOffline.to_string();
                 return Err(StorageError::DiskNotFound.into());
             };
 
-            beforeState.lock()[index] = madmin::DriveStateOk.to_string();
-            afterState.lock()[index] = madmin::DriveStateOk.to_string();
+            beforeState.lock()[index] = admin_types::DriveStateOk.to_string();
+            afterState.lock()[index] = admin_types::DriveStateOk.to_string();
 
             if bucket == sysReservedBucket {
                 return Ok(());
@@ -872,18 +872,18 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
             let serr = localDrive.StatVol(&ctx, bucket.clone()).await;
             if let Err(serr) = serr {
                 if s3lite_errkit::has(&serr, &StorageError::DiskNotFound) {
-                    beforeState.lock()[index] = madmin::DriveStateOffline.to_string();
-                    afterState.lock()[index] = madmin::DriveStateOffline.to_string();
+                    beforeState.lock()[index] = admin_types::DriveStateOffline.to_string();
+                    afterState.lock()[index] = admin_types::DriveStateOffline.to_string();
                     return Err(serr);
                 }
                 if !s3lite_errkit::has(&serr, &StorageError::VolumeNotFound) {
-                    beforeState.lock()[index] = madmin::DriveStateCorrupt.to_string();
-                    afterState.lock()[index] = madmin::DriveStateCorrupt.to_string();
+                    beforeState.lock()[index] = admin_types::DriveStateCorrupt.to_string();
+                    afterState.lock()[index] = admin_types::DriveStateCorrupt.to_string();
                     return Err(serr);
                 }
 
-                beforeState.lock()[index] = madmin::DriveStateMissing.to_string();
-                afterState.lock()[index] = madmin::DriveStateMissing.to_string();
+                beforeState.lock()[index] = admin_types::DriveStateMissing.to_string();
+                afterState.lock()[index] = admin_types::DriveStateMissing.to_string();
 
                 return Err(serr);
             }
@@ -894,8 +894,8 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
     let mut errs = g.Wait().await;
 
     // Initialize heal result info
-    let mut res = madmin::HealResultItem {
-        Type: madmin::HealItemBucket,
+    let mut res = admin_types::HealResultItem {
+        Type: admin_types::HealItemBucket,
         Bucket: bucket.to_string(),
         DiskCount: localDrives.len(),
         SetCount: -1, // explicitly set an invalid value -1, for bucket heal scenario
@@ -909,7 +909,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
 
     let beforeStateV = beforeState.lock().clone();
     for i in 0..beforeStateV.len() {
-        res.Before.Drives.push(madmin::HealDriveInfo {
+        res.Before.Drives.push(admin_types::HealDriveInfo {
             UUID: String::new(),
             Endpoint: localDrives[i].as_ref().unwrap().Endpoint().String(),
             State: beforeStateV[i].clone(),
@@ -947,10 +947,10 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
             let afterState = afterState.clone();
             let errIndex = s3lite_errkit::share_slot(&mut errs[index]);
             g.Go(async move {
-                if beforeState.lock()[index] == madmin::DriveStateMissing {
+                if beforeState.lock()[index] == admin_types::DriveStateMissing {
                     let err = localDrive.unwrap().MakeVol(&ctx, bucket.clone()).await;
                     if err.is_ok() {
-                        afterState.lock()[index] = madmin::DriveStateOk.to_string();
+                        afterState.lock()[index] = admin_types::DriveStateOk.to_string();
                     }
                     return err;
                 }
@@ -963,7 +963,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
 
     let afterStateV = afterState.lock().clone();
     for i in 0..afterStateV.len() {
-        res.After.Drives.push(madmin::HealDriveInfo {
+        res.After.Drives.push(admin_types::HealDriveInfo {
             UUID: String::new(),
             Endpoint: localDrives[i].as_ref().unwrap().Endpoint().String(),
             State: afterStateV[i].clone(),
@@ -1149,14 +1149,14 @@ pub async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
     let ctx = ctx.with_timeout(Duration::from_secs(10)); let cancel = ctx.clone();
     let _cancel = scopeguard::guard((), |_| { cancel.cancel(); });
 
-    let (resultTx, mut resultCh) = mpsc::channel::<madmin::ClusterRegistrationInfo>(1); // TODO(port): unbuffered Go channel
+    let (resultTx, mut resultCh) = mpsc::channel::<admin_types::ClusterRegistrationInfo>(1); // TODO(port): unbuffered Go channel
 
     {
         let ctx = ctx.clone();
         tokio::spawn(async move {
             // defer xioutil.SafeClose(resultCh) -- closed when resultTx drops
 
-            let mut ci = madmin::ClusterRegistrationInfo::default();
+            let mut ci = admin_types::ClusterRegistrationInfo::default();
             let rt = &app.rt;
             ci.Info.NoOfServerPools = rt.endpoints.read().len() as i64;
             ci.Info.NoOfServers = totalNodeCount(rt);
@@ -1264,7 +1264,7 @@ pub static amzDateHeaders: [&str; 2] = [
 
 pub static etagRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
-pub const adminAPIVersion: &str = madmin::AdminAPIVersion;
+pub const adminAPIVersion: &str = admin_types::AdminAPIVersion;
 
 pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
     let proxied = false;
@@ -1393,7 +1393,7 @@ pub fn IsPCFTile() -> bool {
 
 pub static getLocksRPC: LazyLock<grid::SingleHandler<grid::MSS, localLockMap>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, localLockMap>(grid::HandlerGetLocks, Arc::new(grid::NewMSS), Arc::new(localLockMap::default)));
 
-pub static getMetricsRPC: LazyLock<grid::SingleHandler<grid::URLValues, grid::JSON<realtimeMetrics>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::URLValues, grid::JSON<realtimeMetrics>>(grid::HandlerGetMetrics, Arc::new(grid::NewURLValues), Arc::new(|| madminRealtimeMetrics.NewJSON())));
+pub static getMetricsRPC: LazyLock<grid::SingleHandler<grid::URLValues, grid::JSON<realtimeMetrics>>> = LazyLock::new(|| grid::NewSingleHandler::<grid::URLValues, grid::JSON<realtimeMetrics>>(grid::HandlerGetMetrics, Arc::new(grid::NewURLValues), Arc::new(|| adminTypesRealtimeMetrics.NewJSON())));
 
 pub static getSRMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, SRMetricsSummary>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, SRMetricsSummary>(grid::HandlerGetSRMetrics, Arc::new(grid::NewMSS), Arc::new(SRMetricsSummary::default)));
 
@@ -1410,9 +1410,9 @@ pub static getPeerBucketMetricsRPC: LazyLock<grid::SingleHandler<grid::MSS, grid
 // Request -> Response RPC calls
 pub static getLastDayTierStatsRPC: LazyLock<grid::SingleHandler<grid::MSS, DailyAllTierStats>> = LazyLock::new(|| grid::NewSingleHandler::<grid::MSS, DailyAllTierStats>(grid::HandlerGetLastDayTierStats, Arc::new(grid::NewMSS), Arc::new(DailyAllTierStats::default)));
 
-pub static madminRealtimeMetrics: LazyLock<Arc<grid::JSONPool<realtimeMetrics>>> = LazyLock::new(grid::NewJSONPool::<realtimeMetrics>);
+pub static adminTypesRealtimeMetrics: LazyLock<Arc<grid::JSONPool<realtimeMetrics>>> = LazyLock::new(grid::NewJSONPool::<realtimeMetrics>);
 
-// The typed handler definitions whose payload types live in s3lite-types / s3lite-madmin moved to s3lite-rpc-client
+// The typed handler definitions whose payload types live in s3lite-types / s3lite-admin-types moved to s3lite-rpc-client
 // (cmd::peer_rest_client::part_00_handlers, re-exported through the cmd namespace); the ones below name root-only types.
 // Types & Wrappers
 pub static aoMetricsGroup: LazyLock<Arc<grid::ArrayOf<MetricV2>>> = LazyLock::new(|| grid::NewArrayOf(MetricV2::default));

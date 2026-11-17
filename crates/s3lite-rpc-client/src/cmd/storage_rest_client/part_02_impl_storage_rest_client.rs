@@ -18,7 +18,7 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::rest;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use super::*;
 
@@ -107,7 +107,7 @@ impl storageRESTClient {
         ctx: &Ctx,
         cache: dataUsageCache,
         updates: Option<mpsc::Sender<dataUsageEntry>>,
-        scanMode: madmin::HealScanMode,
+        scanMode: admin_types::HealScanMode,
         _: Box<dyn Fn() -> bool + Send + Sync>,
     ) -> Result<dataUsageCache> {
         // defer xioutil.SafeClose(updates) -- sender dropped on return

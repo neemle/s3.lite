@@ -2,7 +2,7 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::sync::errgroup;
@@ -124,37 +124,37 @@ pub fn diskErrToDriveState(err: Option<&Error>) -> String {
     let state: String;
     match err {
         Some(e) if s3lite_errkit::has(e, &StorageError::DiskNotFound) || s3lite_ctx::is_deadline_exceeded(e) => {
-            state = madmin::DriveStateOffline.to_string();
+            state = admin_types::DriveStateOffline.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::CorruptedFormat) || s3lite_errkit::has(e, &StorageError::CorruptedBackend) => {
-            state = madmin::DriveStateCorrupt.to_string();
+            state = admin_types::DriveStateCorrupt.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::UnformattedDisk) => {
-            state = madmin::DriveStateUnformatted.to_string();
+            state = admin_types::DriveStateUnformatted.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::DiskAccessDenied) => {
-            state = madmin::DriveStatePermission.to_string();
+            state = admin_types::DriveStatePermission.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::FaultyDisk) => {
-            state = madmin::DriveStateFaulty.to_string();
+            state = admin_types::DriveStateFaulty.to_string();
         }
         Some(e) if s3lite_errkit::has(e, &StorageError::DriveIsRoot) => {
-            state = madmin::DriveStateRootMount.to_string();
+            state = admin_types::DriveStateRootMount.to_string();
         }
         None => {
-            state = madmin::DriveStateOk.to_string();
+            state = admin_types::DriveStateOk.to_string();
         }
         Some(e) => {
-            state = format!("{} (cause: {})", madmin::DriveStateUnknown, e);
+            state = format!("{} (cause: {})", admin_types::DriveStateUnknown, e);
         }
     }
 
     state
 }
 
-pub fn getOnlineOfflineDisksStats(disksInfo: &[madmin::Disk]) -> (madmin::BackendDisks, madmin::BackendDisks) {
-    let mut onlineDisks: madmin::BackendDisks = madmin::BackendDisks::default();
-    let mut offlineDisks: madmin::BackendDisks = madmin::BackendDisks::default();
+pub fn getOnlineOfflineDisksStats(disksInfo: &[admin_types::Disk]) -> (admin_types::BackendDisks, admin_types::BackendDisks) {
+    let mut onlineDisks: admin_types::BackendDisks = admin_types::BackendDisks::default();
+    let mut offlineDisks: admin_types::BackendDisks = admin_types::BackendDisks::default();
 
     for disk in disksInfo {
         let ep = disk.Endpoint.clone();
@@ -170,7 +170,7 @@ pub fn getOnlineOfflineDisksStats(disksInfo: &[madmin::Disk]) -> (madmin::Backen
     for disk in disksInfo {
         let ep = disk.Endpoint.clone();
         let state = &disk.State;
-        if state != madmin::DriveStateOk && state != madmin::DriveStateUnformatted {
+        if state != admin_types::DriveStateOk && state != admin_types::DriveStateUnformatted {
             *offlineDisks.get_mut(&ep).unwrap() += 1;
             continue;
         }
@@ -204,15 +204,15 @@ pub fn getOnlineOfflineDisksStats(disksInfo: &[madmin::Disk]) -> (madmin::Backen
 }
 
 // getDisksInfo - fetch disks info across all other storage API.
-pub async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<madmin::Disk> {
-    let mut disksInfo: Vec<madmin::Disk> = vec![madmin::Disk::default(); disks.len()];
+pub async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[Endpoint], metrics: bool) -> Vec<admin_types::Disk> {
+    let mut disksInfo: Vec<admin_types::Disk> = vec![admin_types::Disk::default(); disks.len()];
 
     // TODO(port): errgroup.WithNErrs + g.Go emulated with join_all
     let futs = (0..disks.len()).map(|index| {
         let disk = disks[index].clone();
         let endpoint = endpoints[index].clone();
         async move {
-            let mut di = madmin::Disk {
+            let mut di = admin_types::Disk {
                 Endpoint: endpoint.String(),
                 PoolIndex: endpoint.PoolIdx,
                 SetIndex: endpoint.SetIdx,
@@ -246,7 +246,7 @@ pub async fn getDisksInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[En
                 let hd = hi.toHealingDisk();
                 di.HealInfo = Some(hd);
             }
-            di.Metrics = Some(madmin::DiskMetrics {
+            di.Metrics = Some(admin_types::DiskMetrics {
                 LastMinute: HashMap::with_capacity(info.Metrics.LastMinute.len()),
                 APICalls: HashMap::with_capacity(info.Metrics.APICalls.len()),
                 TotalErrorsAvailability: info.Metrics.TotalErrorsAvailability,
@@ -286,6 +286,6 @@ pub async fn getStorageInfo(disks: &[Option<Arc<dyn StorageAPI>>], endpoints: &[
         ..Default::default()
     };
 
-    storageInfo.Backend.Type = madmin::Erasure;
+    storageInfo.Backend.Type = admin_types::Erasure;
     storageInfo
 }

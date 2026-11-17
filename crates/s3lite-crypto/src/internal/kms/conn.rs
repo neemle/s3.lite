@@ -21,7 +21,7 @@ use crate::prelude::*;
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 use std::collections::HashMap;
-use crate::internal::madmin;
+use crate::internal::admin_types;
 use super::Error; // kms::Error (shadows prelude::Error)
 
 // conn represents a connection to a KMS implementation.
@@ -40,15 +40,15 @@ pub trait conn: Send + Sync {
     // APIs returns a list of APIs supported by the KMS server.
     //
     // TODO(aead): remove this API call. It's hardly useful.
-    async fn APIs(&self) -> Result<Vec<madmin::KMSAPI>>;
+    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>>;
 
     // Stat returns the current KMS status.
-    async fn Status(&self) -> Result<HashMap<String, madmin::ItemState>>;
+    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>>;
 
     // CreateKey creates a new key at the KMS with the given key ID.
     async fn CreateKey(&self, req: &CreateKeyRequest) -> Result<()>;
 
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<madmin::KMSKeyInfo>, String)>;
+    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)>;
 
     // GenerateKey generates a new data encryption key using the
     // key referenced by the key ID.

@@ -58,7 +58,7 @@ KNOWN BLIND SPOTS (first version - read before trusting a zero)
      name has a unique definer; otherwise it is counted as `unattributed`, not as an edge.)
   2. `crate::prelude::*` is a shim seam that re-exports vendor/crypto/store/logger/hash items into
      every file; what a file takes from the prelude is not attributed to the real definer.
-  3. Paths written as bare names after an earlier `use` (`use crate::madmin; ... madmin::Foo`) count
+  3. Paths written as bare names after an earlier `use` (`use crate::admin_types; ... admin_types::Foo`) count
      once (the `use`), not per use site; weights are reference counts of `crate::`/`super::` paths,
      not call sites.  Macro-generated paths, `$crate::`, and inline `mod x { use super::*; }` blocks
      (their `super` is taken as the file module) are not modelled.

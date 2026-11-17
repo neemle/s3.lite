@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as RWMutex;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;
@@ -99,7 +99,7 @@ impl BucketMetadataSys {
                 let r: u64 = rand::rng().random_range(0..Duration::from_millis(100).as_nanos() as u64);
                 tokio::time::sleep(Duration::from_millis(25) + Duration::from_nanos(r)).await;
 
-                let _ = objAPI.HealBucket(ctx, &buckets[index], madmin::HealOpts { Recreate: true, ..Default::default() }).await;
+                let _ = objAPI.HealBucket(ctx, &buckets[index], admin_types::HealOpts { Recreate: true, ..Default::default() }).await;
                 let meta = loadBucketMetadata(self.app, ctx, &objAPI, &buckets[index]).await?;
                 Ok(meta)
             }

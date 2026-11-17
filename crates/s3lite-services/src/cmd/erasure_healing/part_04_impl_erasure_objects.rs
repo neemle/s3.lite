@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -13,7 +13,7 @@ use super::*;
 
 impl erasureObjects {
     // HealObject - heal the given object, automatically deletes the object if stale/corrupted if `remove` is true.
-    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let mut opts = opts;
         let mut versionID = versionID.to_string();
         // Create context that also contains information about the object and bucket.
@@ -61,10 +61,10 @@ impl erasureObjects {
 
         // Heal the object.
         let (mut hr, mut err) = self.healObject(&healCtx, bucket, object, &versionID, opts.clone()).await;
-        if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.ScanMode != madmin::HealDeepScan {
+        if err.as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FileCorrupt)) && opts.ScanMode != admin_types::HealDeepScan {
             // Instead of returning an error when a bitrot error is detected
             // during a normal heal scan, heal again with bitrot flag enabled.
-            opts.ScanMode = madmin::HealDeepScan;
+            opts.ScanMode = admin_types::HealDeepScan;
             let r = self.healObject(&healCtx, bucket, object, &versionID, opts.clone()).await;
             hr = r.0;
             err = r.1;
@@ -74,9 +74,9 @@ impl erasureObjects {
 }
 
 // healTrace sends healing results to trace output.
-pub fn healTrace(deps: &ObjectLayerDeps, funcName: healingMetric, startTime: Timestamp, bucket: &str, object: &str, opts: Option<&madmin::HealOpts>, err: Option<&Error>, result: Option<&madmin::HealResultItem>) {
-    let mut tr = madmin::TraceInfo {
-        TraceType: madmin::TraceHealing,
+pub fn healTrace(deps: &ObjectLayerDeps, funcName: healingMetric, startTime: Timestamp, bucket: &str, object: &str, opts: Option<&admin_types::HealOpts>, err: Option<&Error>, result: Option<&admin_types::HealResultItem>) {
+    let mut tr = admin_types::TraceInfo {
+        TraceType: admin_types::TraceHealing,
         Time: startTime,
         NodeName: deps.rt.local_node_name.read().clone(),
         FuncName: format!("heal.{}", healingMetric_String(funcName)),

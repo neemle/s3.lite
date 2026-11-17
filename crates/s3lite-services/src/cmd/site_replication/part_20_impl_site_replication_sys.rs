@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -68,10 +68,10 @@ impl SiteReplicationSys {
             }
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             if let Err(err) = self
-                .IAMChangeHook(madmin::SRIAMItem {
-                    Type: madmin::SRIAMItemGroupInfo.to_string(),
-                    GroupInfo: Some(madmin::SRGroupInfo {
-                        UpdateReq: madmin::GroupAddRemove {
+                .IAMChangeHook(admin_types::SRIAMItem {
+                    Type: admin_types::SRIAMItemGroupInfo.to_string(),
+                    GroupInfo: Some(admin_types::SRGroupInfo {
+                        UpdateReq: admin_types::GroupAddRemove {
                             Group: group.to_string(),
                             Status: latestGroupStat.groupDesc.Status.clone().into(),
                             Members: latestGroupStat.groupDesc.Members.clone(),
@@ -93,7 +93,7 @@ impl SiteReplicationSys {
     }
 }
 
-pub fn isGroupDescEqual(g1: &madmin::GroupDesc, g2: &madmin::GroupDesc) -> bool {
+pub fn isGroupDescEqual(g1: &admin_types::GroupDesc, g2: &admin_types::GroupDesc) -> bool {
     if g1.Name != g2.Name || g1.Status != g2.Status || g1.Policy != g2.Policy {
         return false;
     }
@@ -112,7 +112,7 @@ pub fn isGroupDescEqual(g1: &madmin::GroupDesc, g2: &madmin::GroupDesc) -> bool 
     true
 }
 
-pub fn isUserInfoEqual(u1: &madmin::UserInfo, u2: &madmin::UserInfo) -> bool {
+pub fn isUserInfoEqual(u1: &admin_types::UserInfo, u2: &admin_types::UserInfo) -> bool {
     // Full-site summaries omit secrets and claims. Equal status alone cannot
     // distinguish a recreated identity or an edited service-account policy.
     if u1.UpdatedAt != u2.UpdatedAt || u1.PolicyName != u2.PolicyName || u1.Status != u2.Status || u1.SecretKey != u2.SecretKey {
@@ -139,11 +139,11 @@ pub fn isPolicyMappingEqual(p1: &srPolicyMapping, p2: &srPolicyMapping) -> bool 
 
 #[derive(Clone, Debug, Default)]
 pub struct srPeerInfo {
-    pub PeerInfo: madmin::PeerInfo,
+    pub PeerInfo: admin_types::PeerInfo,
     pub EndpointURL: Option<url::Url>,
 }
 impl std::ops::Deref for srPeerInfo {
-    type Target = madmin::PeerInfo;
+    type Target = admin_types::PeerInfo;
     fn deref(&self) -> &Self::Target {
         &self.PeerInfo
     }

@@ -3,7 +3,7 @@
 //! tests/fixtures/go_oracle/gob_vectors.json was written by Go's encoding/gob (generator: gob_gen/main.go).
 use serde_json::Value;
 use s3lite_api::cmd::SpeedTestResult;
-use s3lite_madmin::{DriveSpeedTestResult, NetperfNodeResult, ReplicationMRF, SiteNetPerfNodeResult};
+use s3lite_admin_types::{DriveSpeedTestResult, NetperfNodeResult, ReplicationMRF, SiteNetPerfNodeResult};
 use s3lite_rpc_client::gob;
 use std::collections::HashMap;
 

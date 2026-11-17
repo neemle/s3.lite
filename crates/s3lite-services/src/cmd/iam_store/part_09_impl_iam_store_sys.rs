@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::LazyLock;
 use const_format::concatcp;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::config;
@@ -22,7 +22,7 @@ impl IAMStoreSys {
     // Assumes store is locked by caller. If policies is empty, returns all policy mappings.
     pub async fn listPolicyMappings(&self, cache: &iamCache, queryPolSet: set::StringSet,
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
-    ) -> Vec<madmin::PolicyEntities> {
+    ) -> Vec<admin_types::PolicyEntities> {
         let mut policyToUsersMap: HashMap<String, set::StringSet> = HashMap::new();
         for (user, mappedPolicy) in snapshot(&cache.iamUserPolicyMap) {
             if let Some(p) = userPredicate
@@ -145,11 +145,11 @@ impl IAMStoreSys {
             }
         }
 
-        let mut m: HashMap<String, madmin::PolicyEntities> = HashMap::with_capacity(policyToGroupsMap.len());
+        let mut m: HashMap<String, admin_types::PolicyEntities> = HashMap::with_capacity(policyToGroupsMap.len());
         for (policy, groups) in &policyToGroupsMap {
             let mut s = groups.ToSlice();
             s.sort();
-            m.insert(policy.clone(), madmin::PolicyEntities {
+            m.insert(policy.clone(), admin_types::PolicyEntities {
                 Policy: policy.clone(),
                 Groups: s,
                 ..Default::default()
@@ -166,7 +166,7 @@ impl IAMStoreSys {
             m.insert(policy.clone(), pe);
         }
 
-        let mut policyEntities: Vec<madmin::PolicyEntities> = Vec::with_capacity(m.len());
+        let mut policyEntities: Vec<admin_types::PolicyEntities> = Vec::with_capacity(m.len());
         for (_, v) in &m {
             policyEntities.push(v.clone());
         }
@@ -179,10 +179,10 @@ impl IAMStoreSys {
     // ListPolicyMappings - return users/groups mapped to policies.
     pub async fn ListPolicyMappings(&self, q: cleanEntitiesQuery,
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
-    ) -> madmin::PolicyEntitiesResult {
+    ) -> admin_types::PolicyEntitiesResult {
         let cache = self.rlock();
 
-        let mut result = madmin::PolicyEntitiesResult::default();
+        let mut result = admin_types::PolicyEntitiesResult::default();
 
         let isAllPoliciesQuery = q.Users.is_empty() && q.Groups.is_empty() && q.Policies.is_empty();
 
@@ -199,8 +199,8 @@ impl IAMStoreSys {
     }
 
     // SetUserStatus - sets current user status.
-    pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: madmin::AccountStatus) -> Result<Timestamp> {
-        if !accessKey.is_empty() && status != madmin::AccountEnabled && status != madmin::AccountDisabled {
+    pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: admin_types::AccountStatus) -> Result<Timestamp> {
+        if !accessKey.is_empty() && status != admin_types::AccountEnabled && status != admin_types::AccountDisabled {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
@@ -215,7 +215,7 @@ impl IAMStoreSys {
                 return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
             }
             stored.Credentials.Status = auth::AccountOff.to_string();
-            if status == madmin::AccountEnabled {
+            if status == admin_types::AccountEnabled {
                 stored.Credentials.Status = auth::AccountOn.to_string();
             }
             Ok(())

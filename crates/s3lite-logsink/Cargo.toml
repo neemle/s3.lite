@@ -15,7 +15,7 @@ s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-config = { path = "../s3lite-config" }
-s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-kafka = { path = "../s3lite-kafka" }
 

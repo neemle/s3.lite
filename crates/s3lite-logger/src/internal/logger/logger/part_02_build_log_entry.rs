@@ -6,15 +6,15 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use highway::HighwayHash;
 use std::sync::LazyLock;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::color;
 use super::*;
 
 pub fn buildLogEntry(ctx: &Ctx, subsystem: &str, message: &str, trace: Option<Vec<String>>, errKind: &[&str]) -> log::Entry {
-    let mut logKind: &str = madmin::LogKindError;
+    let mut logKind: &str = admin_types::LogKindError;
     if !errKind.is_empty() {
-        // if ek, ok := errKind[0].(madmin.LogKind); ok
+        // if ek, ok := errKind[0].(admin_types.LogKind); ok
         logKind = errKind[0];
     }
 

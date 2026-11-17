@@ -3,7 +3,7 @@
 use crate::call::Call;
 use crate::stats::Ended;
 use http::HeaderMap;
-use s3lite_services::madmin;
+use s3lite_services::admin_types;
 use s3lite_services::internal::logger;
 use s3lite_services::vendor::net_http::Header;
 use std::sync::atomic::Ordering;
@@ -11,7 +11,7 @@ use std::time::Duration;
 
 /// Is anybody tracing S3 calls?
 pub(crate) fn wanted(call: &Call) -> bool {
-    call.state.tele.trace.NumSubscribers(madmin::TraceS3) > 0
+    call.state.tele.trace.NumSubscribers(admin_types::TraceS3) > 0
 }
 
 /// Publishes the event of the request.
@@ -21,20 +21,20 @@ pub(crate) fn publish(call: &Call, resp_headers: &HeaderMap, ended: &Ended) {
     }
 }
 
-fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> madmin::TraceInfo {
+fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> admin_types::TraceInfo {
     let shim = &call.shim;
     let mut req_headers = shim.Header.Clone();
     req_headers.Set("Host", &shim.Host);
     let in_bytes = header_bytes(&req_headers) + ended.in_bytes as isize;
     let latency = call.clock.elapsed();
     let path = if shim.URL.RawPath.is_empty() { shim.URL.Path.clone() } else { shim.URL.RawPath.clone() };
-    let http = madmin::TraceHTTPStats {
+    let http = admin_types::TraceHTTPStats {
         ReqInfo: request_info(call, req_headers, &path),
         RespInfo: response_info(resp_headers, ended),
         CallStats: call_stats(in_bytes, ended, latency),
     };
-    madmin::TraceInfo {
-        TraceType: madmin::TraceS3,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceS3,
         FuncName: format!("s3.{}", call.api()),
         NodeName: node_name(call),
         Time: call.started,
@@ -46,9 +46,9 @@ fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> madmin::TraceIn
     }
 }
 
-fn request_info(call: &Call, headers: Header, path: &str) -> madmin::TraceRequestInfo {
+fn request_info(call: &Call, headers: Header, path: &str) -> admin_types::TraceRequestInfo {
     let shim = &call.shim;
-    madmin::TraceRequestInfo {
+    admin_types::TraceRequestInfo {
         Time: call.started,
         Proto: "HTTP/1.1".to_string(),
         Method: shim.Method.clone(),
@@ -60,8 +60,8 @@ fn request_info(call: &Call, headers: Header, path: &str) -> madmin::TraceReques
     }
 }
 
-fn response_info(headers: &HeaderMap, ended: &Ended) -> madmin::TraceResponseInfo {
-    madmin::TraceResponseInfo {
+fn response_info(headers: &HeaderMap, ended: &Ended) -> admin_types::TraceResponseInfo {
+    admin_types::TraceResponseInfo {
         Time: s3lite_time::Timestamp::now(),
         Headers: shim_headers(headers),
         StatusCode: i32::from(ended.status),
@@ -69,8 +69,8 @@ fn response_info(headers: &HeaderMap, ended: &Ended) -> madmin::TraceResponseInf
     }
 }
 
-fn call_stats(in_bytes: isize, ended: &Ended, latency: Duration) -> madmin::TraceCallStats {
-    madmin::TraceCallStats {
+fn call_stats(in_bytes: isize, ended: &Ended, latency: Duration) -> admin_types::TraceCallStats {
+    admin_types::TraceCallStats {
         Latency: latency,
         InputBytes: in_bytes,
         OutputBytes: ended.out_bytes as isize,

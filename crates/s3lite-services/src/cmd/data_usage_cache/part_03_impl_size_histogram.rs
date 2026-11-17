@@ -20,7 +20,7 @@ pub trait DataUsageCacheUsage {
 }
 
 impl DataUsageCacheUsage for dataUsageCache {
-    // dui converts the flattened version of the path to madmin.DataUsageInfo.
+    // dui converts the flattened version of the path to admin_types.DataUsageInfo.
     // As a side effect d will be flattened, use a clone if this is not ok.
     fn dui(&self, path: &str, buckets: &[BucketInfo]) -> DataUsageInfo {
         let e = self.find(path);

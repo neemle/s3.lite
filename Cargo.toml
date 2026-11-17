@@ -166,7 +166,7 @@ s3lite-kernel = { path = "crates/s3lite-kernel" }
 s3lite-s3client = { path = "crates/s3lite-s3client" }
 s3lite-ldap = { path = "crates/s3lite-ldap" }
 s3lite-auth = { path = "crates/s3lite-auth" }
-s3lite-madmin = { path = "crates/s3lite-madmin" }
+s3lite-admin-types = { path = "crates/s3lite-admin-types" }
 s3lite-etcd = { path = "crates/s3lite-etcd" }
 s3lite-hash = { path = "crates/s3lite-hash" }
 s3lite-http = { path = "crates/s3lite-http" }

@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::kms_go::kes;
 use crate::internal::bucket::lifecycle;
 use crate::internal::cachevalue;

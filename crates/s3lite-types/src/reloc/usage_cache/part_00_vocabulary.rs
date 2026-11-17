@@ -90,7 +90,7 @@ pub const dataScannerForceCompactAtFolders: usize = 250_000; // Compact when thi
 #[derive(Debug, Clone, Default)]
 pub struct replicationConfig {
     pub Config: Option<replication::Config>,
-    pub remotes: Option<madmin::BucketTargets>,
+    pub remotes: Option<admin_types::BucketTargets>,
 }
 
 pub const dataUsageRoot: &str = s3lite_kernel::domain::kernel::objnames::SlashSeparator;

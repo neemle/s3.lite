@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -29,7 +29,7 @@ use super::*;
 impl SiteReplicationSys {
 
     /// EditPeerCluster - edits replication configuration and updates peer endpoint.
-    pub async fn EditPeerCluster(&self, repl: &ReplState, peer: madmin::PeerInfo, opts: madmin::SREditOptions) -> Result<madmin::ReplicateEditStatus> {
+    pub async fn EditPeerCluster(&self, repl: &ReplState, peer: admin_types::PeerInfo, opts: admin_types::SREditOptions) -> Result<admin_types::ReplicateEditStatus> {
         let deps = self.deps();
         let sites = match self.GetClusterInfo().await {
             Ok(s) => s,
@@ -84,8 +84,8 @@ impl SiteReplicationSys {
 
         // in case of --disable-ilm-expiry-replication and --enable-ilm-expiry-replication
         // --deployment-id is not passed
-        let mut prevPeerInfo = madmin::PeerInfo::default();
-        let mut pi = madmin::PeerInfo::default();
+        let mut prevPeerInfo = admin_types::PeerInfo::default();
+        let mut pi = admin_types::PeerInfo::default();
         if !peer.DeploymentID.is_empty() {
             pi = state.Peers.get(&peer.DeploymentID).cloned().unwrap_or_default();
             prevPeerInfo = pi.clone();
@@ -119,8 +119,8 @@ impl SiteReplicationSys {
         if opts.DisableILMExpiryReplication {
             for pi in state.Peers.values_mut() {
                 if !pi.ReplicateILMExpiry {
-                    return Ok(madmin::ReplicateEditStatus {
-                        Status: madmin::ReplicateAddStatusPartial.to_string(),
+                    return Ok(admin_types::ReplicateEditStatus {
+                        Status: admin_types::ReplicateAddStatusPartial.to_string(),
                         ErrDetail: "ILM expiry already set to false".to_string(),
                         ..Default::default()
                     });
@@ -132,8 +132,8 @@ impl SiteReplicationSys {
         if opts.EnableILMExpiryReplication {
             for pi in state.Peers.values_mut() {
                 if pi.ReplicateILMExpiry {
-                    return Ok(madmin::ReplicateEditStatus {
-                        Status: madmin::ReplicateAddStatusPartial.to_string(),
+                    return Ok(admin_types::ReplicateEditStatus {
+                        Status: admin_types::ReplicateAddStatusPartial.to_string(),
                         ErrDetail: "ILM expiry already set to true".to_string(),
                         ..Default::default()
                     });
@@ -154,7 +154,7 @@ impl SiteReplicationSys {
             // if individual deployment change like mode, endpoint, default bandwidth
             // send it to all sites. Else send the current node details to all sites
             // for ILM expiry flag update
-            let p: madmin::PeerInfo = if !peer.DeploymentID.is_empty() {
+            let p: admin_types::PeerInfo = if !peer.DeploymentID.is_empty() {
                 pi.clone()
             } else {
                 v.clone()
@@ -190,8 +190,8 @@ impl SiteReplicationSys {
 
         // we can now save the cluster replication configuration state.
         if let Err(err) = self.saveToDisk(state).await {
-            return Ok(madmin::ReplicateEditStatus {
-                Status: madmin::ReplicateAddStatusPartial.to_string(),
+            return Ok(admin_types::ReplicateEditStatus {
+                Status: admin_types::ReplicateAddStatusPartial.to_string(),
                 ErrDetail: format!("unable to save cluster-replication state on local: {err}"),
                 ..Default::default()
             });
@@ -199,8 +199,8 @@ impl SiteReplicationSys {
 
         if !peer.DeploymentID.is_empty()
             && let Err(err) = self.updateTargetEndpoints(repl, &prevPeerInfo, &pi).await {
-                return Ok(madmin::ReplicateEditStatus {
-                    Status: madmin::ReplicateAddStatusPartial.to_string(),
+                return Ok(admin_types::ReplicateEditStatus {
+                    Status: admin_types::ReplicateAddStatusPartial.to_string(),
                     ErrDetail: format!("unable to update peer targets on local: {err}"),
                     ..Default::default()
                 });
@@ -210,7 +210,7 @@ impl SiteReplicationSys {
         if !errs.is_empty() {
             successMsg = format!("{successMsg}\n- partially failed for few remote sites as they could be down/unreachable at the moment");
         }
-        let result = madmin::ReplicateEditStatus {
+        let result = admin_types::ReplicateEditStatus {
             Success: true,
             Status: successMsg,
             ..Default::default()
@@ -218,7 +218,7 @@ impl SiteReplicationSys {
         Ok(result)
     }
 
-    pub async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &madmin::PeerInfo, peer: &madmin::PeerInfo) -> Result<()> {
+    pub async fn updateTargetEndpoints(&self, repl: &ReplState, prevInfo: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
         let Some(objAPI) = newObjectLayerFn() else { return Err(errSRObjectLayerNotReady.clone().into()) };
 
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
@@ -233,7 +233,7 @@ impl SiteReplicationSys {
                     && target.TargetBucket == bucket
                     && target.Endpoint == urlHost(&prevEp)
                     && target.Secure == (prevEp.scheme() == "https")
-                    && target.Type == madmin::ReplicationService
+                    && target.Type == admin_types::ReplicationService
                 {
                     let mut bucketTarget = target.clone();
                     bucketTarget.Secure = ep.scheme() == "https";
@@ -242,7 +242,7 @@ impl SiteReplicationSys {
                         bucketTarget.BandwidthLimit = peer.DefaultBandwidth.Limit as i64;
                     }
                     if !peer.SyncState.Empty() {
-                        bucketTarget.ReplicationSync = peer.SyncState == madmin::SyncEnabled;
+                        bucketTarget.ReplicationSync = peer.SyncState == admin_types::SyncEnabled;
                     }
                     if let Err(err) = repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &bucketTarget, true).await {
                         if let Err(e) = self.annotatePeerErr(&peer.Name, "Bucket target creation error", Err(err)) {
@@ -276,7 +276,7 @@ impl SiteReplicationSys {
 
     /// PeerEditReq - internal API handler to respond to a peer cluster's request
     /// to edit endpoint.
-    pub async fn PeerEditReq(&self, arg: madmin::PeerInfo) -> Result<()> {
+    pub async fn PeerEditReq(&self, arg: admin_types::PeerInfo) -> Result<()> {
         let mut state = self.cloneState();
         let mut ourName = String::new();
 
@@ -312,7 +312,7 @@ impl SiteReplicationSys {
 
     /// PeerStateEditReq - internal API handler to respond to a peer cluster's request
     /// to edit state.
-    pub async fn PeerStateEditReq(&self, arg: madmin::SRStateEditReq) -> Result<()> {
+    pub async fn PeerStateEditReq(&self, arg: admin_types::SRStateEditReq) -> Result<()> {
         let mut state = self.cloneState();
         if arg.UpdatedAt > state.UpdatedAt {
             // update only the ReplicateILMExpiry flag for the peers from incoming request

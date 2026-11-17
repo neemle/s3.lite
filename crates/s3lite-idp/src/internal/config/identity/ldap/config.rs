@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 use crate::internal::config;
 use crate::internal::pkg::ldap;
-use crate::internal::madmin;
+use crate::internal::admin_types;
 
 pub const defaultLDAPExpiry: Duration = Duration::from_secs(3600);
 
@@ -240,15 +240,15 @@ pub fn Lookup(s: &mut config::Config, rootCAs: Option<Arc<rustls::RootCertStore>
 
 impl Config {
     /// GetConfigList - returns a list of LDAP configurations.
-    pub fn GetConfigList(&self, s: &config::Config) -> Result<Vec<madmin::IDPListItem>> {
+    pub fn GetConfigList(&self, s: &config::Config) -> Result<Vec<admin_types::IDPListItem>> {
         let ldapConfigs = s.GetAvailableTargets(config::IdentityLDAPSubSys)?;
 
         // For now, ldapConfigs will only have a single entry for the default
         // configuration.
 
-        let mut res: Vec<madmin::IDPListItem> = Vec::new();
+        let mut res: Vec<admin_types::IDPListItem> = Vec::new();
         for cfg in ldapConfigs {
-            res.push(madmin::IDPListItem {
+            res.push(admin_types::IDPListItem {
                 Type: "ldap".to_string(),
                 Name: cfg,
                 Enabled: self.Enabled(),
@@ -267,20 +267,20 @@ pub fn ErrProviderConfigNotFound() -> Error {
 
 impl Config {
     /// GetConfigInfo - returns config details for an LDAP configuration.
-    pub fn GetConfigInfo(&self, s: &config::Config, cfgName: &str) -> Result<Vec<madmin::IDPCfgInfo>> {
+    pub fn GetConfigInfo(&self, s: &config::Config, cfgName: &str) -> Result<Vec<admin_types::IDPCfgInfo>> {
         // For now only a single LDAP config is supported.
-        if cfgName != madmin::Default {
+        if cfgName != admin_types::Default {
             return Err(ErrProviderConfigNotFound());
         }
         let kvsrcs = s.GetResolvedConfigParams(config::IdentityLDAPSubSys, cfgName, true)?;
 
-        let mut res: Vec<madmin::IDPCfgInfo> = Vec::with_capacity(kvsrcs.len());
+        let mut res: Vec<admin_types::IDPCfgInfo> = Vec::with_capacity(kvsrcs.len());
         for kvsrc in kvsrcs {
             // skip default values.
             if kvsrc.Src == config::ValueSourceDef {
                 continue;
             }
-            res.push(madmin::IDPCfgInfo {
+            res.push(admin_types::IDPCfgInfo {
                 Key: kvsrc.Key.clone(),
                 Value: kvsrc.Value.clone(),
                 IsCfg: true,

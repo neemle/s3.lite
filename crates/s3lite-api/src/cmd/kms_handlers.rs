@@ -5,7 +5,7 @@ use super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 use crate::internal::auth;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use subtle::ConstantTimeEq;
@@ -104,14 +104,14 @@ impl kmsAPIHandlers {
         if !self.checkKMSActionAllowed(&c.shim(), (owner, &cred), policy::KMSKeyStatusAction, &keyID).await {
             return Err(c.fail(ErrAccessDenied));
         }
-        let mut response = madmin::KMSKeyStatus { KeyID: keyID.clone(), ..Default::default() };
+        let mut response = admin_types::KMSKeyStatus { KeyID: keyID.clone(), ..Default::default() };
         probeKMSKey(&gkms, &keyID, &mut response).await;
         c.ok_json(&response)
     }
 }
 
 /// Generates a data key with the KMS, decrypts it again and compares: what failed is reported in the status.
-pub async fn probeKMSKey(gkms: &kms::KMS, keyID: &str, response: &mut madmin::KMSKeyStatus) {
+pub async fn probeKMSKey(gkms: &kms::KMS, keyID: &str, response: &mut admin_types::KMSKeyStatus) {
     let kmsContext: kms::Context = kms::Context::from([("s3.lite admin API".to_string(), "KMSKeyStatusHandler".to_string())]); // Context for a test key operation
     // 1. Generate a new key using the KMS.
     let key = match gkms.GenerateKey(&mut kms::GenerateKeyRequest { Name: keyID.to_string(), AssociatedData: kmsContext.clone() }).await {

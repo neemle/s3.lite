@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use super::super::*;
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use super::*;
@@ -13,17 +13,17 @@ type Failable<T> = std::result::Result<T, AdminErr>;
 /// list type that does not exist.
 pub fn accessKeyListKinds(listType: &str) -> Option<(bool, bool)> {
     match listType {
-        madmin::AccessKeyListUsersOnly => Some((false, false)),
-        madmin::AccessKeyListSTSOnly => Some((true, false)),
-        madmin::AccessKeyListSvcaccOnly => Some((false, true)),
-        madmin::AccessKeyListAll => Some((true, true)),
+        admin_types::AccessKeyListUsersOnly => Some((false, false)),
+        admin_types::AccessKeyListSTSOnly => Some((true, false)),
+        admin_types::AccessKeyListSvcaccOnly => Some((false, true)),
+        admin_types::AccessKeyListAll => Some((true, true)),
         _ => None,
     }
 }
 
 /// An entry of the access key list.
-pub fn accessKeyInfo(cred: &auth::Credentials) -> madmin::ServiceAccountInfo {
-    madmin::ServiceAccountInfo { AccessKey: cred.AccessKey.clone(), Expiration: Some(cred.Expiration), ..Default::default() }
+pub fn accessKeyInfo(cred: &auth::Credentials) -> admin_types::ServiceAccountInfo {
+    admin_types::ServiceAccountInfo { AccessKey: cred.AccessKey.clone(), Expiration: Some(cred.Expiration), ..Default::default() }
 }
 
 impl adminAPIHandlers {
@@ -33,7 +33,7 @@ impl adminAPIHandlers {
         let (isAll, users) = self.bulkRequestedUsers(&c, &cred, owner).await?;
         let kinds = accessKeyListKinds(&c.form("listType")).ok_or_else(|| c.fail_api(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid list type")))))?;
         let checkedUserList = self.checkedUsers(&c, isAll, users).await?;
-        let mut accessKeyMap: HashMap<String, madmin::ListAccessKeysResp> = HashMap::new();
+        let mut accessKeyMap: HashMap<String, admin_types::ListAccessKeysResp> = HashMap::new();
         for user in checkedUserList {
             if let Some(accessKeys) = self.userAccessKeys(&c, &user, kinds).await? {
                 accessKeyMap.insert(user, accessKeys);
@@ -89,10 +89,10 @@ impl adminAPIHandlers {
     }
 
     /// The access keys of the kinds of one user; none when the list is for one kind only and the user has no key of it.
-    async fn userAccessKeys(&self, c: &AdminCall, user: &str, kinds: (bool, bool)) -> Failable<Option<madmin::ListAccessKeysResp>> {
+    async fn userAccessKeys(&self, c: &AdminCall, user: &str, kinds: (bool, bool)) -> Failable<Option<admin_types::ListAccessKeysResp>> {
         let (listSTSKeys, listServiceAccounts) = kinds;
         let iam = &self.app.iam.iam_sys;
-        let mut accessKeys = madmin::ListAccessKeysResp::default();
+        let mut accessKeys = admin_types::ListAccessKeysResp::default();
         if listSTSKeys {
             let stsKeys = c.or_fail(iam.ListSTSAccounts(&c.ctx, user).await)?;
             accessKeys.STSKeys.extend(stsKeys.iter().map(accessKeyInfo));

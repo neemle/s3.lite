@@ -9,8 +9,8 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use s3lite_urlkit as url;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -69,7 +69,7 @@ pub fn extractHealInitParams(vars: &HashMap<String, String>, r: &RestReq, body: 
     }
     // ignore body if clientToken is provided
     if hip.clientToken.is_empty() {
-        hip.hs = serde_json::from_slice::<madmin::HealOpts>(body).map_err(|jerr| {
+        hip.hs = serde_json::from_slice::<admin_types::HealOpts>(body).map_err(|jerr| {
             adminLogIf(&GlobalContext, &anyhow::Error::from(jerr), &[logger::ErrorKind]);
             ErrRequestBodyParse
         })?;
@@ -147,7 +147,7 @@ impl adminAPIHandlers {
             clientToken = format!("{}{}{}", nh.clientToken, getKeySeparator(), GetProxyEndpointLocalIndex(&self.app.rt.proxy_endpoints.read()));
         }
         // Client token not specified but a heal sequence exists on a path, send the token back to client.
-        Some(c.ok_json(&madmin::HealStartSuccess { ClientToken: clientToken, ClientAddress: nh.clientAddress.clone(), StartTime: nh.startTime, ..Default::default() }))
+        Some(c.ok_json(&admin_types::HealStartSuccess { ClientToken: clientToken, ClientAddress: nh.clientAddress.clone(), StartTime: nh.startTime, ..Default::default() }))
     }
 
     /// The reply to a heal call with a client token: the status records of the running heal.
@@ -244,7 +244,7 @@ impl adminAPIHandlers {
 
 // getAggregatedBackgroundHealState returns the heal state of disks.
 // If no ObjectLayer is provided no set status is returned.
-pub async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (madmin::BgHealState, Result<()>) {
+pub async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx, o: Option<Arc<dyn ObjectLayer>>) -> (admin_types::BgHealState, Result<()>) {
     // Get local heal status first
     let (mut bgHealStates, ok) = getLocalBackgroundHealStatus(&app.heal, &app.infra.drives, &app.rt, ctx, o).await;
     if !ok {
@@ -262,7 +262,7 @@ pub async fn getAggregatedBackgroundHealState(app: &'static AppState, ctx: &Ctx,
             }
         }
         if errCount == nerrs.len() {
-            return (madmin::BgHealState::default(), Err(anyhow!("all remote servers failed to report heal status, cluster is unhealthy")));
+            return (admin_types::BgHealState::default(), Err(anyhow!("all remote servers failed to report heal status, cluster is unhealthy")));
         }
         bgHealStates.Merge(&peersHealStates);
     }

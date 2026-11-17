@@ -8,7 +8,7 @@ use super::super::rest_kit::{AdminCall, AdminErr};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;

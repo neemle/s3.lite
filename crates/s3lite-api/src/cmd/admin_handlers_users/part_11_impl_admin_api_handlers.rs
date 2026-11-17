@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use super::*;
@@ -19,10 +19,10 @@ const maxIAMImportSize: usize = 1 << 30;
 /// What an import did, per kind of entity.
 #[derive(Default)]
 struct IamImport {
-    skipped: madmin::IAMEntities,
-    removed: madmin::IAMEntities,
-    added: madmin::IAMEntities,
-    failed: madmin::IAMErrEntities,
+    skipped: admin_types::IAMEntities,
+    removed: admin_types::IAMEntities,
+    added: admin_types::IAMEntities,
+    failed: admin_types::IAMErrEntities,
 }
 
 /// The policy mapping files of an import: of the users, of the groups and of the STS users.
@@ -78,7 +78,7 @@ impl IamImport {
         }
     }
 
-    fn failedMappings(&mut self, m: Mapping) -> &mut Vec<madmin::IAMErrPolicyEntity> {
+    fn failedMappings(&mut self, m: Mapping) -> &mut Vec<admin_types::IAMErrPolicyEntity> {
         match m {
             Mapping::User => &mut self.failed.UserPolicies,
             Mapping::Group => &mut self.failed.GroupPolicies,
@@ -131,7 +131,7 @@ impl adminAPIHandlers {
             self.importMappings(&c, &mut zr, mapping, &mut res).await?;
         }
 
-        let iamr = madmin::ImportIAMResult { Skipped: res.skipped, Removed: res.removed, Added: res.added, Failed: res.failed, ..Default::default() };
+        let iamr = admin_types::ImportIAMResult { Skipped: res.skipped, Removed: res.removed, Added: res.added, Failed: res.failed, ..Default::default() };
         c.ok_json(&iamr)
     }
 
@@ -164,13 +164,13 @@ impl adminAPIHandlers {
     /// Imports the built-in users; the failures of single users are reported in the result.
     async fn importUsers(&self, c: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
         let file = allUsersFile;
-        let Some(userAccts) = zipEntryJSON::<HashMap<String, madmin::AddOrUpdateUserReq>>(c, zr, file)? else {
+        let Some(userAccts) = zipEntryJSON::<HashMap<String, admin_types::AddOrUpdateUserReq>>(c, zr, file)? else {
             return Ok(());
         };
         for (accessKey, ureq) in userAccts.iter() {
             self.checkImportedUser(c, accessKey).await?;
             match self.app.iam.iam_sys.CreateUser(&c.ctx, accessKey, ureq.clone()).await {
-                Err(err) => res.failed.Users.push(madmin::IAMErrEntity { Name: accessKey.clone(), Error: err.into(), ..Default::default() }),
+                Err(err) => res.failed.Users.push(admin_types::IAMErrEntity { Name: accessKey.clone(), Error: err.into(), ..Default::default() }),
                 Ok(_) => res.added.Users.push(accessKey.clone()),
             }
         }
@@ -214,7 +214,7 @@ impl adminAPIHandlers {
                 return Err(importFail(c, ErrAdminResourceInvalidArgument, &gerr, file, group));
             }
             match self.importGroup(&c.ctx, group, grpInfo).await {
-                Err(gerr) => res.failed.Groups.push(madmin::IAMErrEntity { Name: group.clone(), Error: gerr.into(), ..Default::default() }),
+                Err(gerr) => res.failed.Groups.push(admin_types::IAMErrEntity { Name: group.clone(), Error: gerr.into(), ..Default::default() }),
                 Ok(()) => res.added.Groups.push(group.clone()),
             }
         }
@@ -234,7 +234,7 @@ impl adminAPIHandlers {
     /// Imports the service accounts: an existing one is removed first for a clean import.
     async fn importServiceAccounts(&self, c: &AdminCall, zr: &mut ZipIn, res: &mut IamImport) -> std::result::Result<(), AdminErr> {
         let file = allSvcAcctsFile;
-        let Some(mut serviceAcctReqs) = zipEntryJSON::<HashMap<String, madmin::SRSvcAccCreate>>(c, zr, file)? else {
+        let Some(mut serviceAcctReqs) = zipEntryJSON::<HashMap<String, admin_types::SRSvcAccCreate>>(c, zr, file)? else {
             return Ok(());
         };
         // Validations for LDAP enabled deployments.
@@ -255,7 +255,7 @@ impl adminAPIHandlers {
             self.removeExistingServiceAccount(c, svcAcctReq, user).await?;
             let opts = importedServiceAccountOpts(user, svcAcctReq, sp);
             match self.app.iam.iam_sys.NewServiceAccount(&c.ctx, &svcAcctReq.Parent, svcAcctReq.Groups.clone(), opts).await {
-                Err(err) => res.failed.ServiceAccounts.push(madmin::IAMErrEntity { Name: user.clone(), Error: err.into(), ..Default::default() }),
+                Err(err) => res.failed.ServiceAccounts.push(admin_types::IAMErrEntity { Name: user.clone(), Error: err.into(), ..Default::default() }),
                 Ok(_) => res.added.ServiceAccounts.push(user.clone()),
             }
         }
@@ -263,7 +263,7 @@ impl adminAPIHandlers {
     }
 
     /// If the service account exists, it is removed to ensure a clean import.
-    async fn removeExistingServiceAccount(&self, c: &AdminCall, svcAcctReq: &madmin::SRSvcAccCreate, user: &str) -> std::result::Result<(), AdminErr> {
+    async fn removeExistingServiceAccount(&self, c: &AdminCall, svcAcctReq: &admin_types::SRSvcAccCreate, user: &str) -> std::result::Result<(), AdminErr> {
         let iam = &self.app.iam.iam_sys;
         match iam.GetServiceAccount(&c.ctx, &svcAcctReq.AccessKey).await {
             Err(err) if err_eq!(err, IamError::NoSuchServiceAccount) => return Ok(()),
@@ -296,7 +296,7 @@ impl adminAPIHandlers {
             }
             let names = mappedPolicyNames(&pm.Policies);
             match self.app.iam.iam_sys.PolicyDBSet(&c.ctx, name, &pm.Policies, kind.userType(), kind.isGroup()).await {
-                Err(err) => res.failedMappings(kind).push(madmin::IAMErrPolicyEntity { Name: name.clone(), Policies: names, Error: err.into(), ..Default::default() }),
+                Err(err) => res.failedMappings(kind).push(admin_types::IAMErrPolicyEntity { Name: name.clone(), Policies: names, Error: err.into(), ..Default::default() }),
                 Ok(_) => res.addedMappings(kind).push(HashMap::from([(name.clone(), names)])),
             }
         }
@@ -318,7 +318,7 @@ impl adminAPIHandlers {
 }
 
 /// The session policy of an imported service account (none when empty or `null`).
-fn importedSessionPolicy(c: &AdminCall, svcAcctReq: &madmin::SRSvcAccCreate, user: &str) -> std::result::Result<Option<policy::Policy>, AdminErr> {
+fn importedSessionPolicy(c: &AdminCall, svcAcctReq: &admin_types::SRSvcAccCreate, user: &str) -> std::result::Result<Option<policy::Policy>, AdminErr> {
     let trimmedSP = bytes_TrimSpace(&svcAcctReq.SessionPolicy);
     if trimmedSP.is_empty() || trimmedSP == b"null" {
         return Ok(None);
@@ -327,7 +327,7 @@ fn importedSessionPolicy(c: &AdminCall, svcAcctReq: &madmin::SRSvcAccCreate, use
 }
 
 /// The options to create the imported service account with.
-fn importedServiceAccountOpts(user: &str, svcAcctReq: &madmin::SRSvcAccCreate, sessionPolicy: Option<policy::Policy>) -> newServiceAccountOpts {
+fn importedServiceAccountOpts(user: &str, svcAcctReq: &admin_types::SRSvcAccCreate, sessionPolicy: Option<policy::Policy>) -> newServiceAccountOpts {
     let svcAcctClaims: serde_json::Map<String, serde_json::Value> = svcAcctReq.Claims.clone().into_iter().collect();
     newServiceAccountOpts {
         accessKey: user.to_string(),

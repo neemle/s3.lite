@@ -3,7 +3,7 @@
 use super::super::*;
 use super::admin::{AdminCall, AdminErr};
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 
@@ -68,7 +68,7 @@ impl AdminCall {
     }
 
     /// Tells the site replication of an IAM change (a failure is logged, not an error of the request).
-    pub async fn iam_hook(&self, item: madmin::SRIAMItem) {
+    pub async fn iam_hook(&self, item: admin_types::SRIAMItem) {
         replLogIf(&self.ctx, self.app.repl.site_replication_sys.IAMChangeHook(item).await, &[]);
     }
 }

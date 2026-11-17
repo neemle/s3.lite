@@ -113,8 +113,8 @@ impl Manager {
     }
 
     // ConnStats returns the connection statistics for all connections.
-    pub fn ConnStats(&self) -> crate::madmin::RPCMetrics {
-        let mut res = crate::madmin::RPCMetrics::default();
+    pub fn ConnStats(&self) -> crate::admin_types::RPCMetrics {
+        let mut res = crate::admin_types::RPCMetrics::default();
         for c in self.targets.values() {
             let t = c.Stats();
             res.Merge(&t);

@@ -212,7 +212,7 @@ impl ReplicationQueueStats {
     }
 }
 
-// MANUAL(msgp_gen): BucketReplicationStat: external type madmin.TimedErrStats (codec lives in a library not present in go-src)
+// MANUAL(msgp_gen): BucketReplicationStat: external type admin_types.TimedErrStats (codec lives in a library not present in go-src)
 // MANUAL(msgp_gen): BucketReplicationStats: pointer field with non-Option Rust type BucketReplicationStat
 // MANUAL(msgp_gen): RMetricName: Rust alias of String: fields are encoded inline
 // MANUAL(msgp_gen): BucketStats: embeds manual type BucketReplicationStats

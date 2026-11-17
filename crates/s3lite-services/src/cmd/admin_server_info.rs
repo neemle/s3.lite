@@ -2,7 +2,7 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::config;
 use crate::internal::kms;
 use s3lite_kernel::pkg::envname;
@@ -16,9 +16,9 @@ fn residentSetBytes() -> u64 {
     pages.map_or(0, |p| p * 4096)
 }
 
-// getLocalServerProperty - returns madmin.ServerProperties for only the
+// getLocalServerProperty - returns admin_types.ServerProperties for only the
 // local endpoints from given list of endpoints
-pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: EndpointServerPools, r: Option<&http::Request>, metrics: bool) -> madmin::ServerProperties {
+pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: EndpointServerPools, r: Option<&http::Request>, metrics: bool) -> admin_types::ServerProperties {
     let mut addr = app.rt.local_node_name.read().clone();
     if let Some(r) = r {
         addr = r.Host.clone();
@@ -39,18 +39,18 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
             }
             if endpoint.IsLocal {
                 // Only proceed for local endpoints
-                network.insert(nodeName.clone(), madmin::ItemOnline.to_string());
+                network.insert(nodeName.clone(), admin_types::ItemOnline.to_string());
                 continue;
             }
             let present = network.contains_key(&nodeName);
             if !present {
                 match isServerResolvable(&app.infra, endpoint, Duration::from_secs(5)).await {
                     Ok(()) => {
-                        network.insert(nodeName.clone(), madmin::ItemOnline.to_string());
+                        network.insert(nodeName.clone(), admin_types::ItemOnline.to_string());
                     }
                     Err(err) => {
                         if xnet::IsNetworkOrHostDown(&err, false) {
-                            network.insert(nodeName.clone(), madmin::ItemOffline.to_string());
+                            network.insert(nodeName.clone(), admin_types::ItemOffline.to_string());
                         } else if xnet::IsNetworkOrHostDown(&err, true) {
                             network.insert(nodeName.clone(), "connection attempt timedout".to_string());
                         }
@@ -64,13 +64,13 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
     let resident = residentSetBytes();
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get() as isize);
 
-    let mut props = madmin::ServerProperties {
+    let mut props = admin_types::ServerProperties {
         Endpoint: addr.clone(),
         Uptime: UTCNow().timestamp() - chrono::DateTime::<chrono::Utc>::from(*app.life.boot_time).timestamp(),
         Version: Version.to_string(),
         CommitID: CommitID.to_string(),
         Network: network,
-        MemStats: madmin::MemStats {
+        MemStats: admin_types::MemStats {
             Alloc: resident,
             TotalAlloc: 0,
             Mallocs: 0,
@@ -81,7 +81,7 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
         NumCPU: cpus,
         RuntimeVersion: format!("rustc/{}", option_env!("CARGO_PKG_RUST_VERSION").unwrap_or("unknown")),
         // Rust has no garbage collector: report an empty GC history.
-        GCStats: Some(madmin::GCStats::default()),
+        GCStats: Some(admin_types::GCStats::default()),
         SrvEnvVars: HashMap::with_capacity(10),
         ..Default::default()
     };
@@ -128,10 +128,10 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
     let objLayer = newObjectLayerFn();
     if let Some(objLayer) = objLayer {
         let storageInfo = objLayer.LocalStorageInfo(&GlobalContext, metrics).await;
-        props.State = madmin::ItemOnline.to_string();
+        props.State = admin_types::ItemOnline.to_string();
         props.Disks = storageInfo.Disks;
     } else {
-        props.State = madmin::ItemInitializing.to_string();
+        props.State = admin_types::ItemInitializing.to_string();
         props.Disks = getOfflineDisks("", &app.rt.endpoints.read());
     }
 

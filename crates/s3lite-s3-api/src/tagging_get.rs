@@ -59,7 +59,7 @@ impl Target {
         Err(self.unreadable(policy::GetObjectTaggingAction, err).await)
     }
 
-    async fn proxy_get(&self, targets: &s3lite_services::madmin::BucketTargets) -> S3Result<Tags> {
+    async fn proxy_get(&self, targets: &s3lite_services::admin_types::BucketTargets) -> S3Result<Tags> {
         let (cx, action) = (&self.cx, policy::GetObjectTaggingAction);
         let allowed = authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, action, &self.opts.VersionID).await;
         if allowed != ErrNone {

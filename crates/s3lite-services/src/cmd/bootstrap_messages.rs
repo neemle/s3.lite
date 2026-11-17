@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::pubsub;
 
@@ -12,12 +12,12 @@ pub const bootstrapTraceLimit: usize = 4 << 10;
 #[derive(Default)]
 pub struct bootstrapTracer {
     pub mu: parking_lot::RwLock<()>,
-    pub info: parking_lot::RwLock<Vec<madmin::TraceInfo>>,
+    pub info: parking_lot::RwLock<Vec<admin_types::TraceInfo>>,
 }
 
 
 impl bootstrapTracer {
-    pub fn Record(&self, info: madmin::TraceInfo) {
+    pub fn Record(&self, info: admin_types::TraceInfo) {
         let _g = self.mu.write();
         let mut bsInfo = self.info.write();
 
@@ -27,8 +27,8 @@ impl bootstrapTracer {
         bsInfo.push(info);
     }
 
-    pub fn Events(&self) -> Vec<madmin::TraceInfo> {
-        let mut traceInfo: Vec<madmin::TraceInfo> = Vec::with_capacity(bootstrapTraceLimit);
+    pub fn Events(&self) -> Vec<admin_types::TraceInfo> {
+        let mut traceInfo: Vec<admin_types::TraceInfo> = Vec::with_capacity(bootstrapTraceLimit);
 
         let _g = self.mu.read();
         traceInfo.extend(self.info.read().iter().cloned());
@@ -36,7 +36,7 @@ impl bootstrapTracer {
         traceInfo
     }
 
-    pub fn Publish(&self, ctx: &Ctx, trace: &pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>) {
+    pub fn Publish(&self, ctx: &Ctx, trace: &pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>) {
         for bsEvent in self.Events() {
             if !bsEvent.Message.is_empty() {
                 // select { case <-ctx.Done(): default: trace.Publish(bsEvent) }

@@ -2,7 +2,7 @@
 //! object lock, CORS, default encryption) and the rules half of the event vocabulary (names, ARNs, target IDs, rules,
 //! rules maps and the bucket notification configuration). It knows nothing about the object layer, IAM or `cmd`; the
 //! callers pass plain values (`ObjectOpts`, `now`, header maps) and get decisions back.
-//! It depends on `s3lite-gostd`, `s3lite-kernel` (time, wildcard, `amztime`, `GlobalContext`), `s3lite-madmin` (the
+//! It depends on `s3lite-gostd`, `s3lite-kernel` (time, wildcard, `amztime`, `GlobalContext`), `s3lite-admin-types` (the
 //! trace type carried by `event::Event`), `s3lite-s3client` (tag parsing), `s3lite-http` (header names),
 //! `s3lite-logger` and `s3lite-crypto` (`Requested`, `ARNPrefix` for the default-encryption headers).
 //!

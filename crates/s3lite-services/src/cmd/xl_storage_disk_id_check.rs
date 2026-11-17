@@ -5,11 +5,11 @@ pub use s3lite_xl_storage::cmd::xl_storage_disk_id_check::*;
 // stays in the root crate; the drive crate only builds the storage and OS traces.
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 
-pub fn scannerTrace(s: scannerMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, custom: HashMap<String, String>) -> madmin::TraceInfo {
-    madmin::TraceInfo {
-        TraceType: madmin::TraceScanner,
+pub fn scannerTrace(s: scannerMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, custom: HashMap<String, String>) -> admin_types::TraceInfo {
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceScanner,
         Time: startTime.into(),
         NodeName: String::new(),
         FuncName: "scanner.".to_string() + &s.String(),

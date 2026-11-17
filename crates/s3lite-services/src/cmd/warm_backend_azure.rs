@@ -2,7 +2,7 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use async_trait::async_trait;
 use object_store::azure::MicrosoftAzureBuilder;
 use std::collections::HashMap;
@@ -56,7 +56,7 @@ impl WarmBackend for warmBackendAzure {
 
 #[derive(Clone, Default)]
 pub struct azureConf {
-    pub TierAzure: madmin::TierAzure,
+    pub TierAzure: admin_types::TierAzure,
 }
 
 impl azureConf {
@@ -100,7 +100,7 @@ impl azureConf {
     }
 }
 
-pub fn newWarmBackendAzure(conf: madmin::TierAzure, _: &str) -> Result<warmBackendAzure> {
+pub fn newWarmBackendAzure(conf: admin_types::TierAzure, _: &str) -> Result<warmBackendAzure> {
     let store = azureConf { TierAzure: conf.clone() }.NewStore()?;
 
     Ok(warmBackendAzure {

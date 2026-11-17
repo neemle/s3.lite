@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -13,7 +13,7 @@ use super::*;
 
 impl erasureObjects {
     // Heals an object by re-writing corrupt/missing erasure blocks.
-    pub async fn healObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn healObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let mut opts = opts;
         let dryRun = opts.DryRun;
         let scanMode = opts.ScanMode;
@@ -22,15 +22,15 @@ impl erasureObjects {
         let storageEndpoints = (self.getEndpoints)();
 
         // defer er.auditHealObject(...) and healTrace(...) run after the body (see below)
-        let traceStart: Option<Timestamp> = if self.deps.tele.trace.NumSubscribers(madmin::TraceHealing) > 0 {
+        let traceStart: Option<Timestamp> = if self.deps.tele.trace.NumSubscribers(admin_types::TraceHealing) > 0 {
             Some(Timestamp::now())
         } else {
             None
         };
 
         // Initialize heal result object
-        let result = madmin::HealResultItem {
-            Type: madmin::HealItemObject,
+        let result = admin_types::HealResultItem {
+            Type: admin_types::HealItemObject,
             Bucket: bucket.to_string(),
             Object: object.to_string(),
             VersionID: versionID.to_string(),
@@ -57,7 +57,7 @@ impl erasureObjects {
             }
         }
 
-        let (result, err): (madmin::HealResultItem, Option<Error>) = if let Some(err) = lockFailed {
+        let (result, err): (admin_types::HealResultItem, Option<Error>) = if let Some(err) = lockFailed {
             (result, Some(err))
         } else {
             let ctx = &lockedCtx;
@@ -165,12 +165,12 @@ impl erasureObjects {
 
                     let driveState = objectErrToDriveState(reason.as_ref().or(errs[i].as_ref()));
 
-                    result.Before.Drives.push(madmin::HealDriveInfo {
+                    result.Before.Drives.push(admin_types::HealDriveInfo {
                         UUID: String::new(),
                         Endpoint: storageEndpoints[i].String(),
                         State: driveState.clone(),
                     });
-                    result.After.Drives.push(madmin::HealDriveInfo {
+                    result.After.Drives.push(admin_types::HealDriveInfo {
                         UUID: String::new(),
                         Endpoint: storageEndpoints[i].String(),
                         State: driveState,
@@ -446,7 +446,7 @@ impl erasureObjects {
 
                     for (j, v) in result.Before.Drives.clone().iter().enumerate() {
                         if v.Endpoint == disk.Endpoint().String() {
-                            result.After.Drives[j].State = madmin::DriveStateOk.to_string();
+                            result.After.Drives[j].State = admin_types::DriveStateOk.to_string();
                         }
                     }
                 }

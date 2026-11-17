@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -68,8 +68,8 @@ impl SiteReplicationSys {
             }
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             let err = self
-                .IAMChangeHook(madmin::SRIAMItem {
-                    Type: madmin::SRIAMItemPolicy.to_string(),
+                .IAMChangeHook(admin_types::SRIAMItem {
+                    Type: admin_types::SRIAMItemPolicy.to_string(),
                     Name: policy.to_string(),
                     Policy: latestPolicyStat.policy.Policy.clone(),
                     UpdatedAt: lastUpdate,
@@ -128,9 +128,9 @@ impl SiteReplicationSys {
             }
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             let err = self
-                .IAMChangeHook(madmin::SRIAMItem {
-                    Type: madmin::SRIAMItemPolicyMapping.to_string(),
-                    PolicyMapping: Some(madmin::SRPolicyMapping {
+                .IAMChangeHook(admin_types::SRIAMItem {
+                    Type: admin_types::SRIAMItemPolicyMapping.to_string(),
+                    PolicyMapping: Some(admin_types::SRPolicyMapping {
                         UserOrGroup: user.to_string(),
                         IsGroup: false,
                         UserType: latestUserStat.userPolicy.UserType,
@@ -195,9 +195,9 @@ impl SiteReplicationSys {
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
 
             let err = self
-                .IAMChangeHook(madmin::SRIAMItem {
-                    Type: madmin::SRIAMItemPolicyMapping.to_string(),
-                    PolicyMapping: Some(madmin::SRPolicyMapping {
+                .IAMChangeHook(admin_types::SRIAMItem {
+                    Type: admin_types::SRIAMItemPolicyMapping.to_string(),
+                    PolicyMapping: Some(admin_types::SRPolicyMapping {
                         UserOrGroup: group.to_string(),
                         IsGroup: true,
                         UserType: unknownIAMUserType as i32,
@@ -273,10 +273,10 @@ impl SiteReplicationSys {
                 // The hook sends the account as it is stored (see
                 // replicationItem), not as this server has it cached.
                 if let Err(err) = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemSvcAcc.to_string(),
-                        SvcAccChange: Some(madmin::SRSvcAccChange {
-                            Create: Some(madmin::SRSvcAccCreate { AccessKey: creds.AccessKey.clone(), ..Default::default() }),
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemSvcAcc.to_string(),
+                        SvcAccChange: Some(admin_types::SRSvcAccChange {
+                            Create: Some(admin_types::SRSvcAccCreate { AccessKey: creds.AccessKey.clone(), ..Default::default() }),
                             ..Default::default()
                         }),
                         UpdatedAt: lastUpdate,
@@ -313,9 +313,9 @@ impl SiteReplicationSys {
                 }
                 // Call hook for site replication.
                 if let Err(err) = self
-                    .IAMChangeHook(madmin::SRIAMItem {
-                        Type: madmin::SRIAMItemSTSAcc.to_string(),
-                        STSCredential: Some(madmin::SRSTSCredential {
+                    .IAMChangeHook(admin_types::SRIAMItem {
+                        Type: admin_types::SRIAMItemSTSAcc.to_string(),
+                        STSCredential: Some(admin_types::SRSTSCredential {
                             AccessKey: creds.AccessKey.clone(),
                             SecretKey: creds.SecretKey.clone(),
                             SessionToken: creds.SessionToken.clone(),
@@ -335,12 +335,12 @@ impl SiteReplicationSys {
                 continue;
             }
             if let Err(err) = self
-                .IAMChangeHook(madmin::SRIAMItem {
-                    Type: madmin::SRIAMItemIAMUser.to_string(),
-                    IAMUser: Some(madmin::SRIAMUser {
+                .IAMChangeHook(admin_types::SRIAMItem {
+                    Type: admin_types::SRIAMItemIAMUser.to_string(),
+                    IAMUser: Some(admin_types::SRIAMUser {
                         AccessKey: user.to_string(),
                         IsDeleteReq: false,
-                        UserReq: Some(madmin::AddOrUpdateUserReq {
+                        UserReq: Some(admin_types::AddOrUpdateUserReq {
                             SecretKey: creds.SecretKey.clone(),
                             Status: latestUserStat.userInfo.Status.clone(),
                             ..Default::default()

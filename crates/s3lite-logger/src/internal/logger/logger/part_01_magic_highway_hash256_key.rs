@@ -5,8 +5,8 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use highway::HighwayHash;
 use std::sync::LazyLock;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::color;
 use super::*;
 
@@ -18,11 +18,11 @@ pub const magicHighwayHash256Key: [u8; 32] = [
 
 // Enumerated level types
 // Log types errors
-pub const FatalKind: &str = madmin::LogKindFatal;
-pub const WarningKind: &str = madmin::LogKindWarning;
-pub const ErrorKind: &str = madmin::LogKindError;
-pub const EventKind: &str = madmin::LogKindEvent;
-pub const InfoKind: &str = madmin::LogKindInfo;
+pub const FatalKind: &str = admin_types::LogKindFatal;
+pub const WarningKind: &str = admin_types::LogKindWarning;
+pub const ErrorKind: &str = admin_types::LogKindError;
+pub const EventKind: &str = admin_types::LogKindEvent;
+pub const InfoKind: &str = admin_types::LogKindInfo;
 
 // DisableLog avoids printing error/event/info kind of logs
 pub static DisableLog: AtomicBool = AtomicBool::new(false);

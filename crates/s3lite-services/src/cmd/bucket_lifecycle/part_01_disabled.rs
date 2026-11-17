@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use xxhash_rust::xxh3::xxh3_64;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
 use crate::internal::bucket::encryption as sse;
@@ -68,12 +68,12 @@ pub fn NewLifecycleSysOver(meta: BucketMetaSlot, tele: &'static TeleState, rt: &
     Box::new(LifecycleSys { meta, tele, rt })
 }
 
-pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> madmin::TraceInfo {
+pub fn ilmTrace(startTime: Timestamp, duration: std::time::Duration, oi: &ObjectInfo, event: &str, metadata: Option<HashMap<String, String>>, err: &str) -> admin_types::TraceInfo {
     let sz = oi.GetActualSize().unwrap_or_default();
     let mut metadata = metadata.unwrap_or_default();
     metadata.insert("version-id".to_string(), oi.VersionID.clone());
-    madmin::TraceInfo {
-        TraceType: madmin::TraceILM,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceILM,
         Time: startTime,
         NodeName: String::new(),
         FuncName: event.to_string(),
@@ -93,7 +93,7 @@ impl LifecycleSys {
         let (tele, rt) = (self.tele, self.rt);
         Box::new(move |event: &str, metadata: Option<HashMap<String, String>>, err: Option<&Error>| {
             let duration = startTime.elapsed();
-            if tele.trace.NumSubscribers(madmin::TraceILM) > 0 {
+            if tele.trace.NumSubscribers(admin_types::TraceILM) > 0 {
                 let mut e = String::new();
                 if let Some(err) = err {
                     e = err.to_string();

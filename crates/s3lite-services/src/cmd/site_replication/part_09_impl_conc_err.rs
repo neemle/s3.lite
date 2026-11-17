@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -39,7 +39,7 @@ impl concErr {
 }
 
 pub type SelfActionFn<'a> = Box<dyn Fn() -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
-pub type PeerActionFn<'a> = Box<dyn Fn(String, madmin::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
+pub type PeerActionFn<'a> = Box<dyn Fn(String, admin_types::PeerInfo) -> BoxFuture<'a, Result<()>> + Send + Sync + 'a>;
 
 impl srState {
     pub fn toErrorFromErrMap(&self, errMap: &HashMap<String, Result<()>>, actionName: &str) -> Result<()> {

@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
-use crate::madmin;
+use crate::admin_types;
 use super::*;
 
 // time.Time.IsZero() (only year 1; the unix epoch is timeSentinel, a real time)

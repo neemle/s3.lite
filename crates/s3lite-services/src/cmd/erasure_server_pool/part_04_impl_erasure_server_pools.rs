@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::domain::kernel::bucketname;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -24,7 +24,7 @@ use super::*;
 
 impl erasureServerPools {
 
-    pub async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, healScanMode: madmin::HealScanMode) -> Result<()> {
+    pub async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, healScanMode: admin_types::HealScanMode) -> Result<()> {
         // Updates must be closed before we return.
         // defer xioutil.SafeClose(updates) -- dropped on return
 

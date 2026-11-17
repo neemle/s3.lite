@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use super::super::*;
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use s3lite_time::Timestamp;
@@ -31,7 +31,7 @@ impl adminAPIHandlers {
             _ => self.attachedPolicy(&c, &svcAccount).await?,
         };
         let policyJSON = c.or_fail(json_MarshalIndent(&svcAccountPolicy, "", " "))?;
-        let infoResp = madmin::InfoServiceAccountResp {
+        let infoResp = admin_types::InfoServiceAccountResp {
             ParentUser: svcAccount.ParentUser.clone(),
             Name: svcAccount.Name.clone(),
             Description: svcAccount.Description.clone(),
@@ -65,7 +65,7 @@ impl adminAPIHandlers {
         let targetAccount = if selfOnly { selfUser } else { user };
         let serviceAccounts = c.or_fail(self.app.iam.iam_sys.ListServiceAccounts(&c.ctx, &targetAccount).await)?;
         let accounts = serviceAccounts.iter().map(serviceAccountInfo).collect();
-        c.ok_json(&madmin::ListServiceAccountsResp { Accounts: accounts, ..Default::default() })
+        c.ok_json(&admin_types::ListServiceAccountsResp { Accounts: accounts, ..Default::default() })
     }
 
     // DeleteServiceAccount - DELETE /api/v1/service-accounts/{accessKey}
@@ -116,8 +116,8 @@ impl adminAPIHandlers {
 }
 
 /// An entry of the service account list.
-pub fn serviceAccountInfo(svc: &auth::Credentials) -> madmin::ServiceAccountInfo {
-    madmin::ServiceAccountInfo {
+pub fn serviceAccountInfo(svc: &auth::Credentials) -> admin_types::ServiceAccountInfo {
+    admin_types::ServiceAccountInfo {
         Description: svc.Description.clone(),
         ParentUser: svc.ParentUser.clone(),
         Name: svc.Name.clone(),
@@ -130,10 +130,10 @@ pub fn serviceAccountInfo(svc: &auth::Credentials) -> madmin::ServiceAccountInfo
 }
 
 /// The site replication item of a deleted service account.
-fn deletedServiceAccountItem(accessKey: &str) -> madmin::SRIAMItem {
-    madmin::SRIAMItem {
-        Type: madmin::SRIAMItemSvcAcc.to_string(),
-        SvcAccChange: Some(madmin::SRSvcAccChange { Delete: Some(madmin::SRSvcAccDelete { AccessKey: accessKey.to_string(), ..Default::default() }), ..Default::default() }),
+fn deletedServiceAccountItem(accessKey: &str) -> admin_types::SRIAMItem {
+    admin_types::SRIAMItem {
+        Type: admin_types::SRIAMItemSvcAcc.to_string(),
+        SvcAccChange: Some(admin_types::SRSvcAccChange { Delete: Some(admin_types::SRSvcAccDelete { AccessKey: accessKey.to_string(), ..Default::default() }), ..Default::default() }),
         UpdatedAt: UTCNow(),
         ..Default::default()
     }

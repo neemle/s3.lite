@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use super::*;
@@ -54,24 +54,24 @@ impl adminAPIHandlers {
     }
 
     /// The built-in users with their secret keys and the status the credential has now.
-    async fn exportedUsers(&self, ctx: &Ctx) -> Result<HashMap<String, madmin::AddOrUpdateUserReq>> {
+    async fn exportedUsers(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::AddOrUpdateUserReq>> {
         let mut userIdentities: HashMap<String, UserIdentity> = HashMap::new();
         self.app.iam.iam_sys.store().loadUsers(ctx, regUser, &mut userIdentities).await?;
         Ok(userIdentities
             .iter()
             .map(|(u, uid)| {
                 // Export current credential status
-                let status = if uid.Credentials.Status == auth::AccountOff { madmin::AccountDisabled } else { madmin::AccountEnabled };
-                (u.clone(), madmin::AddOrUpdateUserReq { SecretKey: uid.Credentials.SecretKey.clone(), Status: status, ..Default::default() })
+                let status = if uid.Credentials.Status == auth::AccountOff { admin_types::AccountDisabled } else { admin_types::AccountEnabled };
+                (u.clone(), admin_types::AddOrUpdateUserReq { SecretKey: uid.Credentials.SecretKey.clone(), Status: status, ..Default::default() })
             })
             .collect())
     }
 
     /// The service accounts as the site replication creation requests, without the account of the replication itself.
-    async fn exportedServiceAccounts(&self, ctx: &Ctx) -> Result<HashMap<String, madmin::SRSvcAccCreate>> {
+    async fn exportedServiceAccounts(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::SRSvcAccCreate>> {
         let mut serviceAccounts: HashMap<String, UserIdentity> = HashMap::new();
         self.app.iam.iam_sys.store().loadUsers(ctx, svcUser, &mut serviceAccounts).await?;
-        let mut svcAccts: HashMap<String, madmin::SRSvcAccCreate> = HashMap::new();
+        let mut svcAccts: HashMap<String, admin_types::SRSvcAccCreate> = HashMap::new();
         for (user, acc) in serviceAccounts.iter().filter(|(user, _)| **user != siteReplicatorSvcAcc) {
             // The stored record only: this server's cache may not have
             // heard of an edit made through another server.

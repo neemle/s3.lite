@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use super::*;

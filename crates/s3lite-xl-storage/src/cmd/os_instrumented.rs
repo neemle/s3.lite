@@ -5,7 +5,7 @@ use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use s3lite_sysio::fsops::{self, oflag};
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::disk;
 use crate::internal::ioutil as ioutilx;
 use crate::host::XlStorageHost;
@@ -83,13 +83,13 @@ impl osMetrics {
     }
 }
 
-pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> madmin::TraceInfo {
+pub fn osTrace(s: osMetric, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    madmin::TraceInfo {
-        TraceType: madmin::TraceOS,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceOS,
         Time: startTime,
         NodeName: String::new(),
         FuncName: "os.".to_string() + &s.String(),
@@ -106,7 +106,7 @@ pub type OsCallDone<'a> = Box<dyn FnOnce(Option<&Error>) + Send + 'a>;
 /// Starts timing an OS call of the drive of `host`; call the result when the call is done. With nobody listening on the
 /// OS trace only the counters are updated, otherwise a trace event is published as well.
 pub fn updateOSMetrics<'a>(host: &'a dyn XlStorageHost, s: osMetric, paths: &[&str]) -> OsCallDone<'a> {
-    if host.trace().NumSubscribers(madmin::TraceOS) == 0 {
+    if host.trace().NumSubscribers(admin_types::TraceOS) == 0 {
         let osAction = host.os_metrics().time(s);
         return Box::new(move |err: Option<&Error>| osAction());
     }
@@ -211,8 +211,8 @@ pub fn Fdatasync(host: &dyn XlStorageHost, f: &std::fs::File, name: &str) -> Res
 
 impl osMetrics {
     // report returns all os metrics.
-    pub fn report(&self) -> madmin::OSMetrics {
-        let mut m = madmin::OSMetrics::default();
+    pub fn report(&self) -> admin_types::OSMetrics {
+        let mut m = admin_types::OSMetrics::default();
         m.CollectedAt = Timestamp::now();
         m.LifeTimeOps = Some(HashMap::with_capacity(osMetricLast.0 as usize));
         for i in 0..osMetricLast.0 {

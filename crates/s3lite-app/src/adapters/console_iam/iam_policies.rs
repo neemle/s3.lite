@@ -4,7 +4,7 @@ use super::iam_authz::policy_json;
 use s3lite_api::cmd::{hasSpaceBE, parsePolicyStrictBytes};
 use s3lite_console::console::backend::{BackendError, BackendResult};
 use s3lite_console::console::iam_port::PolicyEntry;
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 
 fn missing(items: &[String], have: &[String]) -> Vec<String> {
     items.iter().filter(|i| !have.contains(i)).cloned().collect()
@@ -57,7 +57,7 @@ impl IamSysBackend {
     /// policy_entities lists the users and the groups a policy is attached to.
     pub(super) async fn policy_entities(&self, name: &str) -> BackendResult<(Vec<String>, Vec<String>)> {
         self.policy_get(name)?;
-        let q = madmin::PolicyEntitiesQuery { Policy: vec![name.to_string()], ..Default::default() };
+        let q = admin_types::PolicyEntitiesQuery { Policy: vec![name.to_string()], ..Default::default() };
         let res = self.iam.iam_sys.QueryPolicyEntities(&self.ctx, q).await.map_err(|e| self.err(&e))?;
         let found = res.PolicyMappings.iter().find(|m| m.Policy == name);
         let (mut users, mut groups) = found.map(|m| (m.Users.clone(), m.Groups.clone())).unwrap_or_default();
@@ -67,7 +67,7 @@ impl IamSysBackend {
     }
 
     async fn attach(&self, entity: &str, is_group: bool, attach: bool, policies: Vec<String>) -> BackendResult<()> {
-        let mut req = madmin::PolicyAssociationReq { Policies: policies, ..Default::default() };
+        let mut req = admin_types::PolicyAssociationReq { Policies: policies, ..Default::default() };
         if is_group {
             req.Group = entity.to_string();
         } else {

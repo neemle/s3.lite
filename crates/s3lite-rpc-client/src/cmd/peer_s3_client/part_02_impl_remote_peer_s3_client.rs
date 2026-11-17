@@ -4,7 +4,7 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
@@ -40,11 +40,11 @@ impl remotePeerS3Client {
         Ok(buckets)
     }
 
-    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let client = self;
         let conn = (client.gridConn)();
         if conn.is_none() {
-            return Ok(madmin::HealResultItem::default());
+            return Ok(admin_types::HealResultItem::default());
         }
 
         let mss = healBucketPeerMSS(bucket, &opts);
@@ -182,7 +182,7 @@ impl peerS3Client for remotePeerS3Client {
     async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         remotePeerS3Client::ListBuckets(self, ctx, opts).await
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         remotePeerS3Client::HealBucket(self, ctx, bucket, opts).await
     }
     async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
@@ -207,7 +207,7 @@ impl peerS3Client for remotePeerS3Client {
 
 // healBucketPeerMSS encodes the bucket heal options a peer applies to its
 // local drives. Peers that predate the dry-run key ignore it.
-pub fn healBucketPeerMSS(bucket: &str, opts: &madmin::HealOpts) -> grid::MSS {
+pub fn healBucketPeerMSS(bucket: &str, opts: &admin_types::HealOpts) -> grid::MSS {
     grid::NewMSSWith(HashMap::from([
         (peerS3Bucket.to_string(), bucket.to_string()),
         (peerS3BucketDeleted.to_string(), opts.Remove.to_string()),

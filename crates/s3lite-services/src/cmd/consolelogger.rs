@@ -5,8 +5,8 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use std::sync::atomic::{AtomicI64, Ordering};
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::logger;
 use crate::internal::logger::target::console;
 use crate::internal::logger::target::loggertypes as types;
@@ -52,7 +52,7 @@ pub struct HTTPConsoleLoggerSys {
     pub failedMessages: AtomicI64,
 
     pub RWMutex: parking_lot::RwLock<()>,
-    pub pubsub: Arc<pubsub::PubSub<log::Info, madmin::LogMask>>,
+    pub pubsub: Arc<pubsub::PubSub<log::Info, admin_types::LogMask>>,
     pub console: Box<console::Target>,
     pub nodeName: parking_lot::Mutex<String>,
     pub logBuf: parking_lot::Mutex<ring_Ring>,
@@ -65,7 +65,7 @@ pub fn NewConsoleLogger(ctx: &Ctx, w: Box<dyn std::io::Write + Send + Sync>) -> 
         totalMessages: AtomicI64::new(0),
         failedMessages: AtomicI64::new(0),
         RWMutex: parking_lot::RwLock::new(()),
-        pubsub: pubsub::New::<log::Info, madmin::LogMask>(8),
+        pubsub: pubsub::New::<log::Info, admin_types::LogMask>(8),
         console: console::New(w),
         nodeName: parking_lot::Mutex::new(String::new()),
         logBuf: parking_lot::Mutex::new(ring_Ring::New(defaultLogBufferCount)),
@@ -105,7 +105,7 @@ impl HTTPConsoleLoggerSys {
     }
 
     /// Subscribe starts console logging for this node.
-    pub async fn Subscribe(self: &Arc<Self>, subCh: tokio::sync::mpsc::Sender<log::Info>, doneCh: CancellationToken, node: &str, last: i32, logKind: madmin::LogMask, filter: Option<Box<dyn Fn(&log::Info) -> bool + Send + Sync>>) -> Result<()> {
+    pub async fn Subscribe(self: &Arc<Self>, subCh: tokio::sync::mpsc::Sender<log::Info>, doneCh: CancellationToken, node: &str, last: i32, logKind: admin_types::LogMask, filter: Option<Box<dyn Fn(&log::Info) -> bool + Send + Sync>>) -> Result<()> {
         let sys = self;
         let mut last = last;
         // Enable console logging for remote client.
@@ -147,7 +147,7 @@ impl HTTPConsoleLoggerSys {
                 }
             }
         }
-        sys.pubsub.Subscribe(madmin::LogMaskAll, subCh, doneCh, filter.map(|f| -> Arc<dyn Fn(&log::Info) -> bool + Send + Sync> { Arc::from(f) }))
+        sys.pubsub.Subscribe(admin_types::LogMaskAll, subCh, doneCh, filter.map(|f| -> Arc<dyn Fn(&log::Info) -> bool + Send + Sync> { Arc::from(f) }))
     }
 
     /// Init if HTTPConsoleLoggerSys is valid, always returns nil right now

@@ -103,14 +103,14 @@ impl SRStatus {
     }
 }
 
-// MANUAL(msgp_gen): SRMetric: external type madmin.LatencyStat (codec lives in a library not present in go-src)
+// MANUAL(msgp_gen): SRMetric: external type admin_types.LatencyStat (codec lives in a library not present in go-src)
 // MANUAL(msgp_gen): SRStats: map with Rust type Arc<PLRwLock<HashMap<String, SRStatus>>>
 // MANUAL(msgp_gen): SRMetricsSummary: embeds manual type SRMetric
 
 // ===== HAND-PORTED (kept by scripts/msgp_gen.py when it regenerates this file; bodies are 1:1 from the Go *_gen.go) =====
 
 // PORTED(msgp): SRMetric (Go: map of 9; the generator does not write XferStats). Latency and Failed are
-// madmin types: see the UNVERIFIED note on madmin::LatencyStat / madmin::TimedErrStats in bucket_stats_gen.rs.
+// admin_types types: see the UNVERIFIED note on admin_types::LatencyStat / admin_types::TimedErrStats in bucket_stats_gen.rs.
 impl SRMetric {
     pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
         let z = self;

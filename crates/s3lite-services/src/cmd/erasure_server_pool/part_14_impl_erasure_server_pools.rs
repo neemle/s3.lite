@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::internal::bpool;
@@ -53,7 +53,7 @@ impl erasureServerPools {
             }
 
             if disk.PoolIndex > -1 && disk.SetIndex > -1
-                && disk.State == madmin::DriveStateOk {
+                && disk.State == admin_types::DriveStateOk {
                     let mut si = erasureSetUpCount[disk.PoolIndex as usize][disk.SetIndex as usize].clone();
                     si.online += 1;
                     if disk.Healing {
@@ -286,7 +286,7 @@ impl erasureServerPools {
         res
     }
 
-    pub async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: madmin::HealOpts) -> Result<()> {
+    pub async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         let object = encodeDirObject(object);

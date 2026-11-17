@@ -6,4 +6,4 @@ pub use s3lite_kernel::internal::ioutil;
 pub use s3lite_http::internal::http;
 pub use s3lite_logger::internal::logger;
 pub use s3lite_crypto::internal::crypto;
-pub use s3lite_madmin as madmin;
+pub use s3lite_admin_types as admin_types;

@@ -5,7 +5,7 @@ use crate::cfg_digest;
 use crate::ctx::Cx;
 use s3lite_services::cmd::{ConfigError, SrDeps, maxBucketCorsSize, updateLocalBucketCORSMetadata};
 use s3lite_services::internal::bucket::cors;
-use s3lite_services::madmin::{SRBucketMeta, SRBucketMetaTypeCorsConfig};
+use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeCorsConfig};
 use s3lite_types::reloc::api_errors::{
     ErrEntityTooLarge, ErrMalformedXML, ErrMissingContentLength, ErrNoSuchCORSConfiguration,
 };

@@ -115,7 +115,7 @@ wave = "W1"
 status = "extracted"
 paths = []
 
-[crates.s3lite-madmin]
+[crates.s3lite-admin-types]
 wave = "W1"
 status = "extracted"
 paths = []

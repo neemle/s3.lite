@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::time::UNIX_EPOCH;
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::pubsub;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use crate::internal::config::drive;
@@ -32,7 +32,7 @@ s3lite_state::state_struct! {
         /// global Trace system to send HTTP request/response
         /// and Storage/OS calls info to registered listeners.
         /// Was `static globalTrace`.
-        pub trace: LazyLock<Arc<pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>>> = LazyLock::new(|| pubsub::New::<madmin::TraceInfo, madmin::TraceType>(8));
+        pub trace: LazyLock<Arc<pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>>> = LazyLock::new(|| pubsub::New::<admin_types::TraceInfo, admin_types::TraceType>(8));
         /// The counters of the OS calls of every local drive; the drives reach them through `RootXlStorageHost`.
         /// Was `static globalOSMetrics` (of the drive crate).
         pub os_metrics: LazyLock<Arc<osMetrics>> = LazyLock::new(|| Arc::new(osMetrics::default()));
@@ -41,7 +41,7 @@ s3lite_state::state_struct! {
         /// initial values for drives (at the time  of server startup)
         /// used for calculating avg values for drive metrics
         /// Was `static latestDriveStats`.
-        pub latest_drive_stats: LazyLock<PLRwLock<HashMap<String, madmin::DiskIOStats>>> = LazyLock::new(|| PLRwLock::new(HashMap::new()));
+        pub latest_drive_stats: LazyLock<PLRwLock<HashMap<String, admin_types::DiskIOStats>>> = LazyLock::new(|| PLRwLock::new(HashMap::new()));
         /// Was `static latestDriveStatsMu`.
         pub latest_drive_stats_mu: PLRwLock<()> = PLRwLock::new(());
         /// Was `static resourceCollector`.

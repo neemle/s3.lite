@@ -13,12 +13,12 @@ use s3lite_ctx::Ctx;
 // "madmin-go/v3"
 // "internal/auth"
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 
 // getUserWithProvider - returns the appropriate internal username based on the user provider.
 // if validate is true, an error is returned if the user does not exist.
 pub async fn getUserWithProviderWith(auth: &AuthCtx<'_>, ctx: &Ctx, userProvider: &str, user: &str, validate: bool) -> Result<String> {
-    if userProvider == madmin::BuiltinProvider {
+    if userProvider == admin_types::BuiltinProvider {
         if validate {
             let (_, ok) = auth.iam.iam_sys.GetUser(ctx, user).await;
             if !ok {
@@ -26,7 +26,7 @@ pub async fn getUserWithProviderWith(auth: &AuthCtx<'_>, ctx: &Ctx, userProvider
             }
         }
         Ok(user.to_string())
-    } else if userProvider == madmin::LDAPProvider {
+    } else if userProvider == admin_types::LDAPProvider {
         if auth.iam.iam_sys.GetUsersSysType() != LDAPUsersSysType {
             return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
         }
@@ -54,12 +54,12 @@ pub async fn getUserWithProviderWith(auth: &AuthCtx<'_>, ctx: &Ctx, userProvider
 // guessUserProvider - guesses the user provider based on the access key and claims.
 pub fn guessUserProvider(credentials: &auth::Credentials) -> String {
     if !credentials.IsServiceAccount() && !credentials.IsTemp() {
-        return madmin::BuiltinProvider.to_string(); // regular users are always internal
+        return admin_types::BuiltinProvider.to_string(); // regular users are always internal
     }
 
     let claims = &credentials.Claims;
     if claims.contains_key(ldapUser) {
-        return madmin::LDAPProvider.to_string(); // ldap users
+        return admin_types::LDAPProvider.to_string(); // ldap users
     }
 
     if claims.contains_key(subClaim) {
@@ -67,18 +67,18 @@ pub fn guessUserProvider(credentials: &auth::Credentials) -> String {
         if let Some((providerPrefix, _)) = credentials.ParentUser.split_once(getKeySeparator().as_str()) {
             return providerPrefix.to_string(); // this is true for certificate and custom providers
         }
-        return madmin::OpenIDProvider.to_string(); // openid users are already hashed, so no separator
+        return admin_types::OpenIDProvider.to_string(); // openid users are already hashed, so no separator
     }
 
-    madmin::BuiltinProvider.to_string() // default to internal
+    admin_types::BuiltinProvider.to_string() // default to internal
 }
 
 // getProviderInfoFromClaims - returns the provider info from the claims.
-pub fn populateProviderInfoFromClaims(claims: &HashMap<String, serde_json::Value>, provider: &str, resp: &mut madmin::InfoAccessKeyResp) {
+pub fn populateProviderInfoFromClaims(claims: &HashMap<String, serde_json::Value>, provider: &str, resp: &mut admin_types::InfoAccessKeyResp) {
     resp.UserProvider = provider.to_string();
-    if provider == madmin::LDAPProvider {
+    if provider == admin_types::LDAPProvider {
         resp.LDAPSpecificInfo = getLDAPInfoFromClaims(claims);
-    } else if provider == madmin::OpenIDProvider {
+    } else if provider == admin_types::OpenIDProvider {
         resp.OpenIDSpecificInfo = getOpenIDInfoFromClaims(claims);
     }
 }
@@ -99,8 +99,8 @@ pub fn getOpenIDCfgNameFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<Strin
     (String::new(), false)
 }
 
-pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> madmin::OpenIDSpecificAccessKeyInfo {
-    let mut info = madmin::OpenIDSpecificAccessKeyInfo::default();
+pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
+    let mut info = admin_types::OpenIDSpecificAccessKeyInfo::default();
 
     let (cfgName, ok) = getOpenIDCfgNameFromClaimsWith(auth, claims);
     if !ok {
@@ -124,12 +124,12 @@ pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, 
     info
 }
 
-pub fn getOpenIDInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> madmin::OpenIDSpecificAccessKeyInfo {
+pub fn getOpenIDInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
     getOpenIDInfoFromClaimsWith(&AuthCtx::global(), claims)
 }
 
-pub fn getLDAPInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> madmin::LDAPSpecificAccessKeyInfo {
-    let mut info = madmin::LDAPSpecificAccessKeyInfo::default();
+pub fn getLDAPInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
+    let mut info = admin_types::LDAPSpecificAccessKeyInfo::default();
 
     if let Some(name) = claims.get(ldapUser).and_then(|v| v.as_str()) {
         info.Username = name.to_string();

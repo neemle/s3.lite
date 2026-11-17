@@ -38,7 +38,7 @@ use s3lite_types::reloc::xl_consts::ReadOptions;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncWrite};
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_etcd::cmd::options;
 use std::any::Any;
 use s3lite_s3client::pkg::tags;
@@ -295,9 +295,9 @@ impl ObjectLayer for FakeObjectLayer {
         self.record("Shutdown");
         Ok(())
     }
-    fn BackendInfo(&self) -> madmin::BackendInfo {
+    fn BackendInfo(&self) -> admin_types::BackendInfo {
         self.record("BackendInfo");
-        madmin::BackendInfo::default()
+        admin_types::BackendInfo::default()
     }
     fn Legacy(&self) -> bool {
         self.record("Legacy");
@@ -377,9 +377,9 @@ impl ObjectLayer for FakeObjectLayer {
         self.record(format!("LocalStorageInfo metrics={metrics}"));
         StorageInfo::default()
     }
-    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<anyhow::Error>) {
+    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<anyhow::Error>) {
         self.record(format!("HealObject {}/{} {versionID}", obj.bucket, obj.object));
-        (madmin::HealResultItem { Bucket: obj.bucket.to_string(), Object: obj.object.to_string(), ..Default::default() }, Some(anyhow!("heal failed")))
+        (admin_types::HealResultItem { Bucket: obj.bucket.to_string(), Object: obj.object.to_string(), ..Default::default() }, Some(anyhow!("heal failed")))
     }
     async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
         self.record("Health");
@@ -391,7 +391,7 @@ impl ObjectLayer for FakeObjectLayer {
     async fn prepareCopyObject(&self, ctx: &Ctx, spec: CopySpec<'_>) -> Result<copyObjectPlan> {
         unsupported("prepareCopyObject")
     }
-    async fn NSScanner(     &self,     ctx: &Ctx,     updates: tokio::sync::mpsc::Sender<DataUsageInfo>,     wantCycle: u32,     scanMode: madmin::HealScanMode,   ) -> Result<()> {
+    async fn NSScanner(     &self,     ctx: &Ctx,     updates: tokio::sync::mpsc::Sender<DataUsageInfo>,     wantCycle: u32,     scanMode: admin_types::HealScanMode,   ) -> Result<()> {
         unsupported("NSScanner")
     }
     async fn ListObjects(&self, ctx: &Ctx, args: ListObjectsArgs<'_>) -> Result<ListObjectsInfo> {
@@ -445,16 +445,16 @@ impl ObjectLayer for FakeObjectLayer {
     async fn CompleteMultipartUpload(     &self,     ctx: &Ctx,     upload: UploadRef<'_>,     uploadedParts: Vec<CompletePart>,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {
         unsupported("CompleteMultipartUpload")
     }
-    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem> {
+    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
         unsupported("HealFormat")
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         unsupported("HealBucket")
     }
-    async fn HealObjects(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     opts: madmin::HealOpts,     f: HealObjectFn,   ) -> Result<()> {
+    async fn HealObjects(     &self,     ctx: &Ctx,     scope: BucketPrefix<'_>,     opts: admin_types::HealOpts,     f: HealObjectFn,   ) -> Result<()> {
         unsupported("HealObjects")
     }
-    async fn CheckAbandonedParts(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: madmin::HealOpts,   ) -> Result<()> {
+    async fn CheckAbandonedParts(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: admin_types::HealOpts,   ) -> Result<()> {
         unsupported("CheckAbandonedParts")
     }
     async fn PutObjectMetadata(     &self,     ctx: &Ctx,     bucket: &str,     object: &str,     opts: ObjectOptions,   ) -> Result<ObjectInfo> {

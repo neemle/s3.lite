@@ -12,7 +12,7 @@ use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Timelike, Utc};
 
 // "time"
 // "madmin-go/v3"
-use crate::madmin;
+use crate::admin_types;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
 fn time_IsZero(t: &Timestamp) -> bool {
@@ -132,11 +132,11 @@ impl DailyAllTierStats {
         }
     }
 
-    pub fn addToTierInfo(&self, mut tierInfos: Vec<madmin::TierInfo>) -> Vec<madmin::TierInfo> {
+    pub fn addToTierInfo(&self, mut tierInfos: Vec<admin_types::TierInfo>) -> Vec<admin_types::TierInfo> {
         for i in 0..tierInfos.len() {
             let Some(lst) = self.0.get(&tierInfos[i].Name) else { continue };
             for (hr, st) in lst.Bins.iter().enumerate() {
-                tierInfos[i].DailyStats.Bins[hr] = madmin::TierStats {
+                tierInfos[i].DailyStats.Bins[hr] = admin_types::TierStats {
                     TotalSize: st.TotalSize,
                     NumVersions: st.NumVersions,
                     NumObjects: st.NumObjects,

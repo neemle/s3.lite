@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -34,7 +34,7 @@ impl IAMSys {
     // NormalizeLDAPAccessKeypairs - normalize the access key pairs (service
     // accounts) for LDAP users. This normalizes the parent user and the group names
     // whenever the parent user parses validly as a DN.
-    pub async fn NormalizeLDAPAccessKeypairs(&self, ctx: &Ctx, accessKeyMap: &mut HashMap<String, madmin::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
+    pub async fn NormalizeLDAPAccessKeypairs(&self, ctx: &Ctx, accessKeyMap: &mut HashMap<String, admin_types::SRSvcAccCreate>) -> (Vec<String>, Option<Error>) {
         let mut skippedAccessKeys: Vec<String> = Vec::new();
         let ldapCfg = self.LDAPConfig.read();
         let mut conn = match ldapCfg.LDAP.Connect() {
@@ -49,7 +49,7 @@ impl IAMSys {
         }
 
         let mut collectedErrors: Vec<Error> = Vec::new();
-        let mut updatedKeysMap: HashMap<String, madmin::SRSvcAccCreate> = HashMap::new();
+        let mut updatedKeysMap: HashMap<String, admin_types::SRSvcAccCreate> = HashMap::new();
         for (ak, createReq) in accessKeyMap.iter() {
             let parent = createReq.Parent.clone();
             let groups = createReq.Groups.clone();
@@ -380,7 +380,7 @@ impl IAMSys {
     }
 
     // GetGroupDescription - builds up group description
-    pub async fn GetGroupDescription(&self, group: &str) -> Result<madmin::GroupDesc> {
+    pub async fn GetGroupDescription(&self, group: &str) -> Result<admin_types::GroupDesc> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }

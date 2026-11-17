@@ -6,7 +6,7 @@ use super::*;
 use s3lite_time::Timestamp;
 use crate::prelude::*;
 use async_trait::async_trait;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;
@@ -45,7 +45,7 @@ impl localPeerS3Client {
         listBucketsLocal(&l.drives, ctx, opts, &l.sys).await
     }
 
-    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let l = self;
         healBucketLocal(&l.drives, ctx, bucket, opts, &l.sys).await
     }
@@ -71,7 +71,7 @@ impl peerS3Client for localPeerS3Client {
     async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>> {
         localPeerS3Client::ListBuckets(self, ctx, opts).await
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         localPeerS3Client::HealBucket(self, ctx, bucket, opts).await
     }
     async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo> {
@@ -113,7 +113,7 @@ pub fn NewS3PeerSys(endpoints: &EndpointServerPools, deps: &ObjectLayerDeps) -> 
 
 impl S3PeerSys {
     // HealBucket - heals buckets at node level
-    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, mut opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, mut opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let sys = self;
         let ignored: Vec<&dyn s3lite_errkit::ErrMatch> = bucketOpIgnoredErrs.iter().map(|e| e as &dyn s3lite_errkit::ErrMatch).collect();
         let g = errgroup::WithNErrs(sys.peerClients.len());
@@ -151,8 +151,8 @@ impl S3PeerSys {
         }
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
-        let healBucketResults: Arc<parking_lot::Mutex<Vec<madmin::HealResultItem>>> =
-            Arc::new(parking_lot::Mutex::new(vec![madmin::HealResultItem::default(); sys.peerClients.len()]));
+        let healBucketResults: Arc<parking_lot::Mutex<Vec<admin_types::HealResultItem>>> =
+            Arc::new(parking_lot::Mutex::new(vec![admin_types::HealResultItem::default(); sys.peerClients.len()]));
         for (idx, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();
             let ctx = ctx.clone();
@@ -188,8 +188,8 @@ impl S3PeerSys {
             return Err(toObjectErr(healBucketErr, &[bucket]));
         }
 
-        let mut res = madmin::HealResultItem {
-            Type: madmin::HealItemBucket,
+        let mut res = admin_types::HealResultItem {
+            Type: admin_types::HealItemBucket,
             Bucket: bucket.to_string(),
             SetCount: -1, // explicitly set an invalid value -1, for bucket heal scenario
             ..Default::default()

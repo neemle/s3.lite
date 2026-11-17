@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::kms_go::kes;
 use crate::internal::bucket::lifecycle;
 use crate::internal::cachevalue;
@@ -304,10 +304,10 @@ pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Ar
     mg.RegisterRead(app, move |ctx: Ctx| async move {
         let mut metrics: Vec<MetricV2> = Vec::new();
         let mut m = realtimeMetrics::default();
-        let mLocal = collectLocalMetrics(app, madmin::MetricsBatchJobs, &collectMetricsOpts::default()).await;
+        let mLocal = collectLocalMetrics(app, admin_types::MetricsBatchJobs, &collectMetricsOpts::default()).await;
         m.Merge(Some(&mLocal));
 
-        let mRemote = collectRemoteMetrics(app, &ctx, madmin::MetricsBatchJobs, &collectMetricsOpts::default()).await;
+        let mRemote = collectRemoteMetrics(app, &ctx, admin_types::MetricsBatchJobs, &collectMetricsOpts::default()).await;
         m.Merge(Some(&mRemote));
 
         if m.Aggregated.BatchJobs.is_none() {
@@ -319,22 +319,22 @@ pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Ar
             let mut objects: f64 = 0.0;
             let mut objectsFailed: f64 = 0.0;
             let mut bucket = String::new();
-            match madmin::BatchJobType::from(mj.JobMetric.JobType.as_str()) {
-                madmin::BatchJobReplicate => {
+            match admin_types::BatchJobType::from(mj.JobMetric.JobType.as_str()) {
+                admin_types::BatchJobReplicate => {
                     if let Some(info) = &mj.JobMetric.Replicate {
                         objects = info.Objects as f64;
                         objectsFailed = info.ObjectsFailed as f64;
                         bucket = info.Bucket.clone();
                     }
                 }
-                madmin::BatchJobKeyRotate => {
+                admin_types::BatchJobKeyRotate => {
                     if let Some(info) = &mj.JobMetric.KeyRotate {
                         objects = info.Objects as f64;
                         objectsFailed = info.ObjectsFailed as f64;
                         bucket = info.Bucket.clone();
                     }
                 }
-                madmin::BatchJobExpire => {
+                admin_types::BatchJobExpire => {
                     if let Some(info) = &mj.JobMetric.Expired {
                         objects = info.Objects as f64;
                         objectsFailed = info.ObjectsFailed as f64;

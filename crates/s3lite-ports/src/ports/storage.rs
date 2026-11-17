@@ -8,7 +8,7 @@ use s3lite_types::cmd::{
 use s3lite_types::reloc::erasure::{BitrotVerifier, WalkDirOptions};
 use s3lite_types::reloc::usage_cache::{dataUsageCache, dataUsageEntry};
 use s3lite_types::reloc::xl_consts::ReadOptions;
-use crate::madmin;
+use crate::admin_types;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use async_trait::async_trait;
@@ -69,7 +69,7 @@ pub struct FileSource<'a> {
 // NSScannerOpts - the progress channel, scan mode and pacing function of a namespace scan.
 pub struct NSScannerOpts {
     pub updates: Option<mpsc::Sender<dataUsageEntry>>,
-    pub scanMode: madmin::HealScanMode,
+    pub scanMode: admin_types::HealScanMode,
     pub shouldSleep: Box<dyn Fn() -> bool + Send + Sync>,
 }
 

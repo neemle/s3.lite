@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use super::super::*;
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use super::*;
@@ -10,8 +10,8 @@ use super::*;
 type Failable<T> = std::result::Result<T, AdminErr>;
 
 /// An entry of the service account list of an LDAP user.
-fn serviceKeyInfo(svc: &auth::Credentials) -> madmin::ServiceAccountInfo {
-    madmin::ServiceAccountInfo { AccessKey: svc.AccessKey.clone(), Expiration: Some(svc.Expiration), Name: svc.Name.clone(), Description: svc.Description.clone(), ..Default::default() }
+fn serviceKeyInfo(svc: &auth::Credentials) -> admin_types::ServiceAccountInfo {
+    admin_types::ServiceAccountInfo { AccessKey: svc.AccessKey.clone(), Expiration: Some(svc.Expiration), Name: svc.Name.clone(), Description: svc.Description.clone(), ..Default::default() }
 }
 
 /// Which access keys the list of one user asks for, as (STS keys, service accounts): `sts-only`, `svcacc-only`, else both.
@@ -50,7 +50,7 @@ impl adminAPIHandlers {
         let (isAll, dnList) = self.ldapBulkRequested(&c, &cred, owner).await?;
         let users = self.ldapBulkUsers(&c, isAll, dnList).await?;
         let kinds = accessKeyListKinds(&c.form("listType")).ok_or_else(|| c.fail_api(errorCodes.ToAPIErrWithErr(ErrInvalidRequest, Some(&anyhow!("invalid list type")))))?;
-        let mut accessKeyMap: HashMap<String, madmin::ListAccessKeysLDAPResp> = HashMap::new();
+        let mut accessKeyMap: HashMap<String, admin_types::ListAccessKeysLDAPResp> = HashMap::new();
         for internalDN in users {
             let keys = self.ldapAccessKeys(&c, &internalDN, kinds).await?;
             // for one kind only, a user without a key of it is left out
@@ -108,10 +108,10 @@ impl adminAPIHandlers {
     }
 
     /// The STS keys and the service accounts of one LDAP user (by its normalized DN) of the kinds asked.
-    async fn ldapAccessKeys(&self, c: &AdminCall, dn: &str, kinds: (bool, bool)) -> Failable<madmin::ListAccessKeysLDAPResp> {
+    async fn ldapAccessKeys(&self, c: &AdminCall, dn: &str, kinds: (bool, bool)) -> Failable<admin_types::ListAccessKeysLDAPResp> {
         let (listSTSKeys, listServiceAccounts) = kinds;
         let iam = &self.app.iam.iam_sys;
-        let mut keys = madmin::ListAccessKeysLDAPResp::default();
+        let mut keys = admin_types::ListAccessKeysLDAPResp::default();
         if listSTSKeys {
             keys.STSKeys = c.or_fail(iam.ListSTSAccounts(&c.ctx, dn).await)?.iter().map(accessKeyInfo).collect();
         }

@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use crate::internal::bucket::bandwidth;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
@@ -170,10 +170,10 @@ impl NotificationSys {
     }
 
     // BackgroundHealStatus - returns background heal status of all peers
-    pub async fn BackgroundHealStatus(&self, ctx: &Ctx) -> (Vec<madmin::BgHealState>, Vec<NotificationPeerErr>) {
+    pub async fn BackgroundHealStatus(&self, ctx: &Ctx) -> (Vec<admin_types::BgHealState>, Vec<NotificationPeerErr>) {
         let sys = self;
         let ng = WithNPeers(sys.peerClients.len());
-        let states = Arc::new(Mutex::new(vec![madmin::BgHealState::default(); sys.peerClients.len()]));
+        let states = Arc::new(Mutex::new(vec![admin_types::BgHealState::default(); sys.peerClients.len()]));
         for (idx, client) in sys.peerClients.iter().enumerate() {
             let client = client.clone();
             let (c, ctx2, states2) = (client.clone(), ctx.clone(), states.clone());

@@ -5,7 +5,7 @@ use s3lite_rt::supervisor::spawn_supervised;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
@@ -21,14 +21,14 @@ impl BucketTargetSys {
             return Err(BucketRemoteArnInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
         }
 
-        let arn = match madmin::ParseARN(arnStr) {
+        let arn = match admin_types::ParseARN(arnStr) {
             Ok(a) => a,
             Err(_err) => {
                 return Err(BucketRemoteArnInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
         };
 
-        if arn.Type == madmin::ReplicationService {
+        if arn.Type == admin_types::ReplicationService {
             // reject removal of remote target if replication configuration is present
             let rcfg = getReplicationConfig(self.buckets, ctx, bucket).await;
             if let Ok(Some(rcfg)) = rcfg {
@@ -57,7 +57,7 @@ impl BucketTargetSys {
                 return Err(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
         };
-        let mut targets: Vec<madmin::BucketTarget> = Vec::with_capacity(tgts.len());
+        let mut targets: Vec<admin_types::BucketTarget> = Vec::with_capacity(tgts.len());
         for tgt in tgts.iter() {
             if tgt.Arn != arnStr {
                 targets.push(tgt.clone());
@@ -161,10 +161,10 @@ impl BucketTargetSys {
     }
 
     /// GetRemoteBucketTargetByArn returns BucketTarget for a ARN
-    pub fn GetRemoteBucketTargetByArn(&self, ctx: &Ctx, bucket: &str, arn: &str) -> madmin::BucketTarget {
+    pub fn GetRemoteBucketTargetByArn(&self, ctx: &Ctx, bucket: &str, arn: &str) -> admin_types::BucketTarget {
         let sys = self;
         let _g = sys.RLock();
-        let mut tgt = madmin::BucketTarget::default();
+        let mut tgt = admin_types::BucketTarget::default();
         if let Some(v) = sys.targetsMap.lock().get(bucket) {
             for t in v.iter() {
                 if t.Arn == arn {
@@ -229,7 +229,7 @@ fn spawnHealthRoutines(sys: &Arc<BucketTargetSys>, ctx: &Ctx) {
 
 impl BucketTargetSys {
     /// UpdateAllTargets updates target to reflect metadata updates
-    pub fn UpdateAllTargets(&self, bucket: &str, tgts: Option<&madmin::BucketTargets>) {
+    pub fn UpdateAllTargets(&self, bucket: &str, tgts: Option<&admin_types::BucketTargets>) {
         let sys = self;
         // TODO(port): `if sys == nil { return }` -- receiver can't be nil in Rust
         let _g = sys.Lock();
@@ -286,7 +286,7 @@ impl BucketTargetSys {
     }
 
     /// Returns a S3 client Client configured to access remote host described in replication target config.
-    pub fn getRemoteTargetClient(&self, tcfg: &madmin::BucketTarget) -> Result<TargetClient> {
+    pub fn getRemoteTargetClient(&self, tcfg: &admin_types::BucketTarget) -> Result<TargetClient> {
         let config = tcfg.Credentials.clone();
         let creds = credentials::NewStaticV4(&config.AccessKey, &config.SecretKey, "");
 
@@ -323,7 +323,7 @@ impl BucketTargetSys {
     }
 
     /// getRemoteARN gets existing ARN for an endpoint or generates a new one.
-    pub fn getRemoteARN(&self, bucket: &str, target: Option<&madmin::BucketTarget>, deplID: &str) -> (String, bool) {
+    pub fn getRemoteARN(&self, bucket: &str, target: Option<&admin_types::BucketTarget>, deplID: &str) -> (String, bool) {
         let sys = self;
         let arn = String::new();
         let exists = false;
@@ -346,7 +346,7 @@ impl BucketTargetSys {
     }
 
     /// getRemoteARNForPeer returns the remote target for a peer site in site replication
-    pub fn getRemoteARNForPeer(&self, bucket: &str, peer: &madmin::PeerInfo) -> String {
+    pub fn getRemoteARNForPeer(&self, bucket: &str, peer: &admin_types::PeerInfo) -> String {
         let sys = self;
         let _g = sys.RLock();
         let tgts = sys.targetsMap.lock().get(bucket).cloned().unwrap_or_default();
@@ -360,7 +360,7 @@ impl BucketTargetSys {
                 && target.TargetBucket == bucket
                 && target.Endpoint == ephost
                 && target.Secure == (epscheme == "https")
-                && target.Type == madmin::ReplicationService
+                && target.Type == admin_types::ReplicationService
             {
                 return target.Arn.clone();
             }
@@ -370,12 +370,12 @@ impl BucketTargetSys {
 }
 
 /// generate ARN that is unique to this target type
-pub fn generateARN(t: &madmin::BucketTarget, deplID: &str) -> String {
+pub fn generateARN(t: &admin_types::BucketTarget, deplID: &str) -> String {
     let mut uuid = deplID.to_string();
     if uuid.is_empty() {
         uuid = mustGetUUID();
     }
-    let arn = madmin::ARN {
+    let arn = admin_types::ARN {
         Type: t.Type.clone(),
         ID: uuid,
         Region: t.Region.clone(),

@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::config;
 use crate::pkg::env;

@@ -393,10 +393,10 @@ fn entryToValue(entry: &dyn std::any::Any) -> Result<Value> {
     if let Some(v) = entry.downcast_ref::<Value>() {
         return Ok(v.clone());
     }
-    if let Some(e) = entry.downcast_ref::<crate::madmin::logger::log::Entry>() {
+    if let Some(e) = entry.downcast_ref::<crate::admin_types::logger::log::Entry>() {
         return Ok(serde_json::to_value(e)?);
     }
-    if let Some(e) = entry.downcast_ref::<crate::madmin::logger::audit::Entry>() {
+    if let Some(e) = entry.downcast_ref::<crate::admin_types::logger::audit::Entry>() {
         return Ok(serde_json::to_value(e)?);
     }
     Err(anyhow!("unexpected log entry structure"))

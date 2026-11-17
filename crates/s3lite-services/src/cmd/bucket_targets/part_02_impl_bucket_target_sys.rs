@@ -5,7 +5,7 @@ use crate::prelude::*;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
@@ -21,13 +21,13 @@ impl BucketTargetSys {
         loop {
             tokio::select! {
                 _ = &mut hcTimer => {
-                    let eps: Vec<madmin::ServerProperties>;
+                    let eps: Vec<admin_types::ServerProperties>;
                     {
                         let _g = sys.hMutex.read();
                         let hc = sys.hc.lock();
                         let mut v = Vec::with_capacity(hc.len());
                         for (_, ep) in hc.iter() {
-                            v.push(madmin::ServerProperties { Endpoint: ep.Endpoint.clone(), Scheme: ep.Scheme.clone(), ..Default::default() });
+                            v.push(admin_types::ServerProperties { Endpoint: ep.Endpoint.clone(), Scheme: ep.Scheme.clone(), ..Default::default() });
                         }
                         eps = v;
                     }
@@ -145,9 +145,9 @@ impl BucketTargetSys {
 
     /// ListTargets lists bucket targets across tenant or for individual bucket, and returns
     /// results filtered by arnType
-    pub fn ListTargets(&self, ctx: &Ctx, bucket: &str, arnType: &str) -> Vec<madmin::BucketTarget> {
+    pub fn ListTargets(&self, ctx: &Ctx, bucket: &str, arnType: &str) -> Vec<admin_types::BucketTarget> {
         let sys = self;
-        let mut targets: Vec<madmin::BucketTarget> = Vec::new();
+        let mut targets: Vec<admin_types::BucketTarget> = Vec::new();
         let h = sys.healthStats();
 
         if !bucket.is_empty() {
@@ -159,7 +159,7 @@ impl BucketTargetSys {
                             t.TotalDowntime = hs.offlineDuration;
                             t.Online = hs.Online;
                             t.LastOnline = hs.lastOnline;
-                            t.Latency = madmin::LatencyStat {
+                            t.Latency = admin_types::LatencyStat {
                                 Curr: hs.latency.curr,
                                 Avg: hs.latency.avg,
                                 Max: hs.latency.peak,
@@ -180,7 +180,7 @@ impl BucketTargetSys {
                         t.TotalDowntime = hs.offlineDuration;
                         t.Online = hs.Online;
                         t.LastOnline = hs.lastOnline;
-                        t.Latency = madmin::LatencyStat {
+                        t.Latency = admin_types::LatencyStat {
                             Curr: hs.latency.curr,
                             Avg: hs.latency.avg,
                             Max: hs.latency.peak,
@@ -194,13 +194,13 @@ impl BucketTargetSys {
     }
 
     /// ListBucketTargets - gets list of bucket targets for this bucket.
-    pub fn ListBucketTargets(&self, ctx: &Ctx, bucket: &str) -> Result<madmin::BucketTargets> {
+    pub fn ListBucketTargets(&self, ctx: &Ctx, bucket: &str) -> Result<admin_types::BucketTargets> {
         let sys = self;
         let _g = sys.RLock();
 
         let tgts = sys.targetsMap.lock().get(bucket).cloned();
         if let Some(tgts) = tgts {
-            return Ok(madmin::BucketTargets { Targets: tgts });
+            return Ok(admin_types::BucketTargets { Targets: tgts });
         }
         Err(BucketRemoteTargetNotFound { Bucket: bucket.to_string(), ..Default::default() }.into())
     }
@@ -221,7 +221,7 @@ impl BucketTargetSys {
     }
 
     /// SetTarget - sets a new S3 client target for this bucket.
-    pub async fn SetTarget(&self, ctx: &Ctx, bucket: &str, tgt: &madmin::BucketTarget, update: bool) -> Result<()> {
+    pub async fn SetTarget(&self, ctx: &Ctx, bucket: &str, tgt: &admin_types::BucketTarget, update: bool) -> Result<()> {
         let sys = self;
         if !tgt.Type.IsValid() && !update {
             return Err(BucketRemoteArnTypeInvalid { Bucket: bucket.to_string(), ..Default::default() }.into());
@@ -251,7 +251,7 @@ impl BucketTargetSys {
         if !exists {
             return Err(BucketRemoteTargetNotFound { Bucket: tgt.TargetBucket.clone(), ..Default::default() }.into());
         }
-        if tgt.Type == madmin::ReplicationService {
+        if tgt.Type == admin_types::ReplicationService {
             if !self.buckets.bucket_versioning_sys.Enabled(bucket).await {
                 return Err(BucketReplicationSourceNotVersioned { Bucket: bucket.to_string(), ..Default::default() }.into());
             }
@@ -284,7 +284,7 @@ impl BucketTargetSys {
             .unwrap()
             .alive(
                 &hcCtx,
-                vec![madmin::ServerProperties {
+                vec![admin_types::ServerProperties {
                     Endpoint: tgt.Endpoint.clone(),
                     Scheme: scheme.to_string(),
                     ..Default::default()
@@ -309,7 +309,7 @@ impl BucketTargetSys {
 
         let mut targetsMap = sys.targetsMap.lock();
         let tgts = targetsMap.get(bucket).cloned().unwrap_or_default();
-        let mut newtgts: Vec<madmin::BucketTarget> = vec![madmin::BucketTarget::default(); tgts.len()];
+        let mut newtgts: Vec<admin_types::BucketTarget> = vec![admin_types::BucketTarget::default(); tgts.len()];
         let mut found = false;
         for (idx, t) in tgts.iter().enumerate() {
             if t.Type == tgt.Type {

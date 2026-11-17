@@ -137,7 +137,7 @@ async fn key_management_is_limited_to_the_single_key() {
 async fn list_keys_filters_by_prefix_and_resolves_the_wildcard() {
     let k = builtin();
     let list = |p: &str, c: &str| ListRequest { Prefix: p.into(), ContinueAt: c.into(), Limit: 0 };
-    let names = |r: (Vec<s3lite_madmin::KMSKeyInfo>, String)| r.0.into_iter().map(|i| i.Name).collect::<Vec<_>>();
+    let names = |r: (Vec<s3lite_admin_types::KMSKeyInfo>, String)| r.0.into_iter().map(|i| i.Name).collect::<Vec<_>>();
     assert_eq!(names(k.ListKeys(&mut list("*", "")).await.unwrap()), vec!["my-key"]);
     assert_eq!(names(k.ListKeys(&mut list("my", "")).await.unwrap()), vec!["my-key"]);
     assert!(names(k.ListKeys(&mut list("zzz", "")).await.unwrap()).is_empty());
@@ -148,7 +148,7 @@ async fn list_keys_filters_by_prefix_and_resolves_the_wildcard() {
 async fn status_reports_the_builtin_endpoint_online() {
     let st = builtin().Status().await.unwrap();
     assert_eq!((st.Name.as_str(), st.DefaultKeyID.as_str()), ("s3.lite builtin", "my-key"));
-    assert_eq!(st.Endpoints.get("127.0.0.1"), Some(&s3lite_madmin::ItemOnline));
+    assert_eq!(st.Endpoints.get("127.0.0.1"), Some(&s3lite_admin_types::ItemOnline));
 }
 
 #[tokio::test]

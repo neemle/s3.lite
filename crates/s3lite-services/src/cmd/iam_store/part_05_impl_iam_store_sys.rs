@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::LazyLock;
 use const_format::concatcp;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::config;

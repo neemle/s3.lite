@@ -7,7 +7,7 @@ use rand::RngExt as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
 use crate::domain::kernel::units;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::encrypt;
@@ -25,22 +25,22 @@ use crate::pkg::policy;
 use crate::pkg::workers;
 use super::*;
 
-pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemTime, duration: Duration, info: &dyn objTraceInfoer, attempts: i64, err: Option<&Error>) -> madmin::TraceInfo {
+pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemTime, duration: Duration, info: &dyn objTraceInfoer, attempts: i64, err: Option<&Error>) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    let mut traceType = madmin::TraceBatchReplication;
+    let mut traceType = admin_types::TraceBatchReplication;
     if d == batchJobMetricKeyRotation {
-        traceType = madmin::TraceBatchKeyRotation;
+        traceType = admin_types::TraceBatchKeyRotation;
     } else if d == batchJobMetricExpire {
-        traceType = madmin::TraceBatchExpire;
+        traceType = admin_types::TraceBatchExpire;
     }
     let mut funcName = format!("{}() (job-name={})", d.String(), job);
     if attempts > 0 {
         funcName = format!("{}() (job-name={},attempts={})", d.String(), job, units::ordinal(attempts));
     }
-    madmin::TraceInfo {
+    admin_types::TraceInfo {
         TraceType: traceType,
         Time: startTime.into(),
         NodeName: String::new(),
@@ -53,9 +53,9 @@ pub fn batchJobTrace(d: batchJobMetric, job: &str, startTime: std::time::SystemT
 }
 
 impl batchJobInfo {
-    pub fn metric(&self) -> madmin::JobMetric {
+    pub fn metric(&self) -> admin_types::JobMetric {
         let ri = self;
-        let mut m = madmin::JobMetric {
+        let mut m = admin_types::JobMetric {
             JobID: ri.JobID.clone(),
             JobType: ri.JobType.clone(),
             StartTime: ri.StartTime,
@@ -66,8 +66,8 @@ impl batchJobInfo {
             ..Default::default()
         };
 
-        if ri.JobType == madmin::BatchJobReplicate.to_string() {
-            m.Replicate = Some(madmin::ReplicateInfo {
+        if ri.JobType == admin_types::BatchJobReplicate.to_string() {
+            m.Replicate = Some(admin_types::ReplicateInfo {
                 Bucket: ri.Bucket.clone(),
                 Object: ri.Object.clone(),
                 Objects: ri.Objects,
@@ -78,16 +78,16 @@ impl batchJobInfo {
                 BytesFailed: ri.BytesFailed,
                 ..Default::default()
             });
-        } else if ri.JobType == madmin::BatchJobKeyRotate.to_string() {
-            m.KeyRotate = Some(madmin::KeyRotationInfo {
+        } else if ri.JobType == admin_types::BatchJobKeyRotate.to_string() {
+            m.KeyRotate = Some(admin_types::KeyRotationInfo {
                 Bucket: ri.Bucket.clone(),
                 Object: ri.Object.clone(),
                 Objects: ri.Objects,
                 ObjectsFailed: ri.ObjectsFailed,
                 ..Default::default()
             });
-        } else if ri.JobType == madmin::BatchJobExpire.to_string() {
-            m.Expired = Some(madmin::ExpirationInfo {
+        } else if ri.JobType == admin_types::BatchJobExpire.to_string() {
+            m.Expired = Some(admin_types::ExpirationInfo {
                 Bucket: ri.Bucket.clone(),
                 Object: ri.Object.clone(),
                 Objects: ri.Objects,
@@ -195,15 +195,15 @@ impl batchJobMetrics {
         let startTime = std::time::SystemTime::now();
         let job = job.to_string();
         let specific = match d {
-            d if d == batchJobMetricReplication => Some(madmin::TraceBatchReplication),
-            d if d == batchJobMetricKeyRotation => Some(madmin::TraceBatchKeyRotation),
-            d if d == batchJobMetricExpire => Some(madmin::TraceBatchExpire),
+            d if d == batchJobMetricReplication => Some(admin_types::TraceBatchReplication),
+            d if d == batchJobMetricKeyRotation => Some(admin_types::TraceBatchKeyRotation),
+            d if d == batchJobMetricExpire => Some(admin_types::TraceBatchExpire),
             _ => None,
         };
         Box::new(move |info: &dyn objTraceInfoer, err: Option<&Error>| {
             let duration = startTime.elapsed().unwrap_or_default();
             let bus = &app.tele.trace;
-            if bus.NumSubscribers(madmin::TraceBatch) > 0 || specific.is_some_and(|t| bus.NumSubscribers(t) > 0) {
+            if bus.NumSubscribers(admin_types::TraceBatch) > 0 || specific.is_some_and(|t| bus.NumSubscribers(t) > 0) {
                 let mut ti = batchJobTrace(d, &job, startTime, duration, info, attempts, err);
                 ti.NodeName = app.rt.local_node_name.read().to_string();
                 bus.Publish(ti);

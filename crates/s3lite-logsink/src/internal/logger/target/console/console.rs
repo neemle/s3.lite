@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 use std::io::Write;
 
-use crate::madmin::logger::log;
+use crate::admin_types::logger::log;
 use crate::internal::color;
 use crate::internal::logger;
 

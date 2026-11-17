@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use super::*;
@@ -28,8 +28,8 @@ impl adminAPIHandlers {
         replLogIf(
             &c.ctx,
             self.app.repl.site_replication_sys.IAMChangeHook(
-                madmin::SRIAMItem {
-                    Type: madmin::SRIAMItemPolicy.to_string(),
+                admin_types::SRIAMItem {
+                    Type: admin_types::SRIAMItemPolicy.to_string(),
                     Name: policyName.clone(),
                     UpdatedAt: UTCNow(),
                     ..Default::default()
@@ -65,8 +65,8 @@ impl adminAPIHandlers {
         replLogIf(
             &c.ctx,
             self.app.repl.site_replication_sys.IAMChangeHook(
-                madmin::SRIAMItem {
-                    Type: madmin::SRIAMItemPolicy.to_string(),
+                admin_types::SRIAMItem {
+                    Type: admin_types::SRIAMItemPolicy.to_string(),
                     Name: policyName.clone(),
                     Policy: iamPolicyBytes.clone(),
                     UpdatedAt: updatedAt,
@@ -149,7 +149,7 @@ impl adminAPIHandlers {
         // Check authorization.
         c.auth([policy::ListGroupsAdminAction, policy::ListUsersAdminAction, policy::ListUserPoliciesAdminAction]).await?;
         // Validate API arguments.
-        let q = madmin::PolicyEntitiesQuery {
+        let q = admin_types::PolicyEntitiesQuery {
             Users: c.r.form_values("user"),
             Groups: c.r.form_values("group"),
             Policy: c.r.form_values("policy"),
@@ -176,10 +176,10 @@ async fn readPolicyBody(c: &mut AdminCall) -> std::result::Result<Vec<u8>, Admin
 }
 
 /// The site replication item of a policy set on a user or a group.
-fn policyMappingItem(entity: (&str, bool), policy: (&str, IAMUserType), updatedAt: Timestamp) -> madmin::SRIAMItem {
-    madmin::SRIAMItem {
-        Type: madmin::SRIAMItemPolicyMapping.to_string(),
-        PolicyMapping: Some(madmin::SRPolicyMapping {
+fn policyMappingItem(entity: (&str, bool), policy: (&str, IAMUserType), updatedAt: Timestamp) -> admin_types::SRIAMItem {
+    admin_types::SRIAMItem {
+        Type: admin_types::SRIAMItemPolicyMapping.to_string(),
+        PolicyMapping: Some(admin_types::SRPolicyMapping {
             UserOrGroup: entity.0.to_string(),
             UserType: policy.1 as i32,
             IsGroup: entity.1,

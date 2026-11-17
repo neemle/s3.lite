@@ -5,7 +5,7 @@ use crate::prelude::*;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
@@ -45,7 +45,7 @@ pub struct arnErrs {
 pub struct BucketTargetSys {
     pub RWMutex: parking_lot::RwLock<()>,
     pub arnRemotesMap: parking_lot::Mutex<HashMap<String, arnTarget>>,
-    pub targetsMap: parking_lot::Mutex<HashMap<String, Vec<madmin::BucketTarget>>>,
+    pub targetsMap: parking_lot::Mutex<HashMap<String, Vec<admin_types::BucketTarget>>>,
     pub hMutex: parking_lot::RwLock<()>,
     pub hc: parking_lot::Mutex<HashMap<String, epHealth>>,
     pub hcClient: Option<HealthClient>,

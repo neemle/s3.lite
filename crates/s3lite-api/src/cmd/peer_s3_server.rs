@@ -2,7 +2,7 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use parking_lot::RwLock as PLRwLock;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;

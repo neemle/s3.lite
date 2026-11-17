@@ -6,7 +6,7 @@ use crate::cmd::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
 use crate::prelude::*;
 use async_trait::async_trait;
 use s3lite_ctx::Ctx;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_types::cmd::BucketInfo;
 
 /// One node's side of the bucket operations. `SetPools` / `GetPools` record which pools (by index) the node serves, so
@@ -14,7 +14,7 @@ use s3lite_types::cmd::BucketInfo;
 #[async_trait]
 pub trait peerS3Client: Send + Sync {
     async fn ListBuckets(&self, ctx: &Ctx, opts: BucketOptions) -> Result<Vec<BucketInfo>>;
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
     async fn GetBucketInfo(&self, ctx: &Ctx, bucket: &str, opts: BucketOptions) -> Result<BucketInfo>;
     async fn MakeBucket(&self, ctx: &Ctx, bucket: &str, opts: MakeBucketOptions) -> Result<()>;
     async fn DeleteBucket(&self, ctx: &Ctx, bucket: &str, opts: DeleteBucketOptions) -> Result<()>;

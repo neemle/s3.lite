@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -259,7 +259,7 @@ impl IAMSys {
     }
 
     // InfoPolicy - returns the policy definition with some metadata.
-    pub fn InfoPolicy(&self, policyName: &str) -> Result<madmin::PolicyInfo> {
+    pub fn InfoPolicy(&self, policyName: &str) -> Result<admin_types::PolicyInfo> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -268,7 +268,7 @@ impl IAMSys {
 
         let pdata = serde_json::to_vec(&d.Policy)?;
 
-        Ok(madmin::PolicyInfo {
+        Ok(admin_types::PolicyInfo {
             PolicyName: policyName.to_string(),
             Policy: pdata,
             CreateDate: d.CreateDate,
@@ -330,7 +330,7 @@ impl IAMSys {
         for key in keys.iter() {
             self.notifyForUser(ctx, key, true).await;
             // Offline peers recover this same record through IAM deletion healing.
-            let e = self.auth.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
+            let e = self.auth.repl.site_replication_sys.IAMChangeHook(admin_types::SRIAMItem { Type: iamSTSDeleteType.to_string(), Name: key.to_string(), ..Default::default() }).await;
             iamLogIf(ctx, e.err().as_ref(), &[]);
         }
         err.map_or(Ok(()), Err)

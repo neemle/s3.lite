@@ -8,7 +8,7 @@ use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
@@ -67,7 +67,7 @@ pub async fn scanDataFolder(
     drive: Arc<xlStorage>,
     cache: dataUsageCache,
     getSize: getSizeFn,
-    scanMode: madmin::HealScanMode,
+    scanMode: admin_types::HealScanMode,
     weSleep: Arc<dyn Fn() -> bool + Send + Sync>,
 ) -> (dataUsageCache, Result<()>) {
     // Go returns (dataUsageCache, error); here the cache is always returned alongside the result.

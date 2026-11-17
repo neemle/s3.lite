@@ -240,7 +240,7 @@ impl Connection {
     }
 
     // Stats returns the current connection stats.
-    pub fn Stats(&self) -> crate::madmin::RPCMetrics {
+    pub fn Stats(&self) -> crate::admin_types::RPCMetrics {
         let mut conn = 0;
         if self.State() == StateConnected {
             conn += 1;
@@ -251,7 +251,7 @@ impl Connection {
         }
         let pingMS = self.lastPingDur.load(Ordering::SeqCst) as f64 / 1_000_000f64;
         let lastPong = self.LastPong.load(Ordering::SeqCst);
-        let mut m = crate::madmin::RPCMetrics {
+        let mut m = crate::admin_types::RPCMetrics {
             CollectedAt: SystemTime::now(),
             Connected: conn,
             Disconnected: 1 - conn,

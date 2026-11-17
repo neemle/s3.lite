@@ -8,7 +8,7 @@ use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
@@ -67,24 +67,24 @@ pub fn initDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn ObjectLaye
     });
 }
 
-pub fn getCycleScanMode(heal: &HealState, currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> madmin::HealScanMode {
+pub fn getCycleScanMode(heal: &HealState, currentCycle: u64, bitrotStartCycle: u64, bitrotStartTime: Timestamp) -> admin_types::HealScanMode {
     // time.Duration as i64 nanoseconds so -1 / 0 sentinels are preserved
     let bitrotCycle: i64 = heal.heal_config.read().BitrotScanCycle();
     match bitrotCycle {
-        -1 => return madmin::HealNormalScan,
-        0 => return madmin::HealDeepScan,
+        -1 => return admin_types::HealNormalScan,
+        0 => return admin_types::HealDeepScan,
         _ => {}
     }
 
     if currentCycle.wrapping_sub(bitrotStartCycle) < healObjectSelectProb as u64 {
-        return madmin::HealDeepScan;
+        return admin_types::HealDeepScan;
     }
 
     if (Timestamp::now() - bitrotStartTime).num_nanoseconds().unwrap_or(i64::MAX) > bitrotCycle {
-        return madmin::HealDeepScan;
+        return admin_types::HealDeepScan;
     }
 
-    madmin::HealNormalScan
+    admin_types::HealNormalScan
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -94,7 +94,7 @@ pub struct backgroundHealInfo {
     #[serde(rename = "bitrotStartCycle", default)]
     pub BitrotStartCycle: u64,
     #[serde(rename = "currentScanMode", default)]
-    pub CurrentScanMode: madmin::HealScanMode,
+    pub CurrentScanMode: admin_types::HealScanMode,
 }
 
 pub async fn readBackgroundHealInfo(rt: &RuntimeState, ctx: &Ctx, objAPI: Arc<dyn ObjectLayer>) -> backgroundHealInfo {
@@ -191,7 +191,7 @@ pub async fn runDataScanner(svc: ScannerService, ctx: Ctx, objAPI: Arc<dyn Objec
                 if bgHealInfo.CurrentScanMode != scanMode {
                     let mut newHealInfo = bgHealInfo.clone();
                     newHealInfo.CurrentScanMode = scanMode;
-                    if scanMode == madmin::HealDeepScan {
+                    if scanMode == admin_types::HealDeepScan {
                         newHealInfo.BitrotStartTime = Timestamp::now();
                         newHealInfo.BitrotStartCycle = cycleInfo.current;
                     }
@@ -259,7 +259,7 @@ pub struct folderScanner {
 
     pub dataUsageScannerDebug: bool,
     pub healObjectSelect: u32, // Do a heal check on an object once every n cycles. Must divide into healFolderInclude
-    pub scanMode: madmin::HealScanMode,
+    pub scanMode: admin_types::HealScanMode,
 
     pub weSleep: Arc<dyn Fn() -> bool + Send + Sync>,
     pub shouldHeal: Arc<dyn Fn() -> bool + Send + Sync>,

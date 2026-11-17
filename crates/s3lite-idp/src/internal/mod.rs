@@ -8,5 +8,5 @@ pub(crate) use s3lite_auth::auth;
 pub(crate) use s3lite_auth::jwt_v4;
 pub(crate) use s3lite_kernel::domain::kernel::arn;
 pub(crate) use s3lite_logger::internal::logger;
-pub(crate) use s3lite_madmin as madmin;
+pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) use crate::pkg;

@@ -2,7 +2,7 @@
 //! `/api/v1/buckets/{bucket}/replication-targets`.
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use super::*;
@@ -16,20 +16,20 @@ pub fn queryValues(c: &AdminCall) -> s3lite_urlkit::Values {
 }
 
 /// Overlays the operation `op` of an update of a remote target on the stored target `stored`.
-pub fn applyTargetUpdate(stored: &mut madmin::BucketTarget, update: &madmin::BucketTarget, op: madmin::TargetUpdateType, siteReplication: bool) {
+pub fn applyTargetUpdate(stored: &mut admin_types::BucketTarget, update: &admin_types::BucketTarget, op: admin_types::TargetUpdateType, siteReplication: bool) {
     match op {
         // credentials are updated in bucket replication only: the site replicator credentials are never shown
-        madmin::CredentialsUpdateType if !siteReplication => {
+        admin_types::CredentialsUpdateType if !siteReplication => {
             stored.Credentials = update.Credentials.clone();
             stored.TargetBucket = update.TargetBucket.clone();
             stored.Secure = update.Secure;
             stored.Endpoint = update.Endpoint.clone();
         }
-        madmin::SyncUpdateType => stored.ReplicationSync = update.ReplicationSync,
-        madmin::ProxyUpdateType => stored.DisableProxy = update.DisableProxy,
-        madmin::PathUpdateType => stored.Path = update.Path.clone(),
-        madmin::BandwidthLimitUpdateType => stored.BandwidthLimit = update.BandwidthLimit,
-        madmin::HealthCheckDurationUpdateType => stored.HealthCheckDuration = update.HealthCheckDuration,
+        admin_types::SyncUpdateType => stored.ReplicationSync = update.ReplicationSync,
+        admin_types::ProxyUpdateType => stored.DisableProxy = update.DisableProxy,
+        admin_types::PathUpdateType => stored.Path = update.Path.clone(),
+        admin_types::BandwidthLimitUpdateType => stored.BandwidthLimit = update.BandwidthLimit,
+        admin_types::HealthCheckDurationUpdateType => stored.HealthCheckDuration = update.HealthCheckDuration,
         _ => {}
     }
 }
@@ -52,7 +52,7 @@ impl adminAPIHandlers {
         let data = c.body(maxTargetBodySize).await?.to_vec();
         parseBucketQuota(&bucket, &data).map_err(|err| c.fail_api(toAPIError(&c.ctx, err)))?;
         let updatedAt = self.app.buckets.bucket_metadata_sys.Update(&c.ctx, &bucket, bucketQuotaConfigFile, data.clone()).await.map_err(|err| c.fail_api(toAPIError(&c.ctx, err)))?;
-        let bucketMeta = madmin::SRBucketMeta { Type: madmin::SRBucketMetaTypeQuotaConfig.into(), Bucket: bucket, Quota: data, UpdatedAt: updatedAt, ..Default::default() };
+        let bucketMeta = admin_types::SRBucketMeta { Type: admin_types::SRBucketMetaTypeQuotaConfig.into(), Bucket: bucket, Quota: data, UpdatedAt: updatedAt, ..Default::default() };
         replLogIf(&c.ctx, self.app.repl.site_replication_sys.BucketMetaHook(bucketMeta).await.err(), &[]);
         c.ok()
     }
@@ -94,9 +94,9 @@ impl adminAPIHandlers {
     }
 
     /// The remote target of the request body, for the bucket.
-    async fn parseRemoteTarget(&self, c: &mut AdminCall, bucket: &str) -> std::result::Result<madmin::BucketTarget, AdminErr> {
+    async fn parseRemoteTarget(&self, c: &mut AdminCall, bucket: &str) -> std::result::Result<admin_types::BucketTarget, AdminErr> {
         let body = c.body(maxTargetBodySize).await?;
-        let mut target: madmin::BucketTarget = serde_json::from_slice(&body).map_err(|err| c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&Error::from(err)))))?;
+        let mut target: admin_types::BucketTarget = serde_json::from_slice(&body).map_err(|err| c.fail_api(errorCodes.ToAPIErrWithErr(ErrAdminConfigBadJSON, Some(&Error::from(err)))))?;
         let sameTarget = isLocalHost(&target.URL().Hostname(), &target.URL().Port(), &self.app.rt.srv_port.read()).unwrap_or(false);
         if sameTarget && bucket == target.TargetBucket {
             return Err(c.fail(ErrBucketRemoteIdenticalToSource));
@@ -106,20 +106,20 @@ impl adminAPIHandlers {
     }
 
     /// The stored remote target with the updates of the request (the operations named in the query) overlaid.
-    fn updatedRemoteTarget(&self, c: &AdminCall, bucket: &str, update: &madmin::BucketTarget) -> std::result::Result<madmin::BucketTarget, AdminErr> {
+    fn updatedRemoteTarget(&self, c: &AdminCall, bucket: &str, update: &admin_types::BucketTarget) -> std::result::Result<admin_types::BucketTarget, AdminErr> {
         let mut stored = self.app.repl.bucket_target_sys.GetRemoteBucketTargetByArn(&c.ctx, bucket, &update.Arn);
         if stored.Empty() {
             return Err(c.fail(ErrRemoteTargetNotFoundError));
         }
         let siteReplication = self.app.repl.site_replication_sys.isEnabled();
-        for op in madmin::GetTargetUpdateOps(&queryValues(c)) {
+        for op in admin_types::GetTargetUpdateOps(&queryValues(c)) {
             applyTargetUpdate(&mut stored, update, op, siteReplication);
         }
         Ok(stored)
     }
 
     /// Sets the target, saves the targets of the bucket and answers the ARN.
-    async fn storeRemoteTarget(&self, c: &AdminCall, bucket: &str, update: bool, target: madmin::BucketTarget) -> AdminResult {
+    async fn storeRemoteTarget(&self, c: &AdminCall, bucket: &str, update: bool, target: admin_types::BucketTarget) -> AdminResult {
         // enforce minimum bandwidth limit as 100MBps
         if target.BandwidthLimit > 0 && target.BandwidthLimit < 100 * 1000 * 1000 {
             return Err(c.fail(ErrReplicationBandwidthLimitError));

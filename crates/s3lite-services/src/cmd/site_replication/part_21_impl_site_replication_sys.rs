@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -49,9 +49,9 @@ impl SiteReplicationSys {
     /// startResync initiates resync of data to peerSite specified. The overall site resync status
     /// is maintained in .minio.sys/buckets/site-replication/resync/<deployment-id.meta>, while collecting
     /// individual bucket resync status in .minio.sys/buckets/<bucket-name>/replication/resync.bin
-    pub async fn startResync(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, peer: madmin::PeerInfo) -> Result<madmin::SRResyncOpStatus> {
+    pub async fn startResync(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, peer: admin_types::PeerInfo) -> Result<admin_types::SRResyncOpStatus> {
         let _resyncGuard = self.resyncMu.lock();
-        let mut res = madmin::SRResyncOpStatus::default();
+        let mut res = admin_types::SRResyncOpStatus::default();
         let (state, ok) = self.stateSnapshot();
         if !ok {
             return Err(errSRNotEnabled.clone().into());
@@ -71,13 +71,13 @@ impl SiteReplicationSys {
         let buckets = objAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await?;
         rs = newSiteResyncStatus(&peer.DeploymentID, &buckets);
 
-        let result: Result<madmin::SRResyncOpStatus> = async {
+        let result: Result<admin_types::SRResyncOpStatus> = async {
             repl.site_resync_metrics.updateState(&rs)?;
 
             for bi in buckets.iter() {
                 let bucket = bi.Name.clone();
                 if let Err(err) = self.deps().buckets.bucket_metadata_sys.GetReplicationConfig(&GlobalContext, &bucket).await {
-                    res.Buckets.push(madmin::ResyncBucketStatus {
+                    res.Buckets.push(admin_types::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
                         Status: ResyncFailed.String(),
@@ -88,7 +88,7 @@ impl SiteReplicationSys {
                 // mark remote target for this deployment with the new reset id
                 let tgtArn = repl.bucket_target_sys.getRemoteARNForPeer(&bucket, &peer);
                 if tgtArn.is_empty() {
-                    res.Buckets.push(madmin::ResyncBucketStatus {
+                    res.Buckets.push(admin_types::ResyncBucketStatus {
                         ErrDetail: format!("no valid remote target found for this peer {} ({})", peer.Name, peer.DeploymentID),
                         Bucket: bucket.clone(),
                         ..Default::default()
@@ -99,7 +99,7 @@ impl SiteReplicationSys {
                 target.ResetBeforeDate = UTCNow();
                 target.ResetID = rs.ResyncID.clone();
                 if let Err(err) = repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &target, true).await {
-                    res.Buckets.push(madmin::ResyncBucketStatus {
+                    res.Buckets.push(admin_types::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
                         ..Default::default()
@@ -109,7 +109,7 @@ impl SiteReplicationSys {
                 let targets = match repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                     Ok(t) => t,
                     Err(err) => {
-                        res.Buckets.push(madmin::ResyncBucketStatus {
+                        res.Buckets.push(admin_types::ResyncBucketStatus {
                             ErrDetail: err.to_string(),
                             Bucket: bucket.clone(),
                             ..Default::default()
@@ -120,7 +120,7 @@ impl SiteReplicationSys {
                 let tgtBytes = match serde_json::to_vec(&targets) {
                     Ok(t) => t,
                     Err(err) => {
-                        res.Buckets.push(madmin::ResyncBucketStatus {
+                        res.Buckets.push(admin_types::ResyncBucketStatus {
                             ErrDetail: err.to_string(),
                             Bucket: bucket.clone(),
                             ..Default::default()
@@ -129,7 +129,7 @@ impl SiteReplicationSys {
                     }
                 };
                 if let Err(err) = self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
-                    res.Buckets.push(madmin::ResyncBucketStatus {
+                    res.Buckets.push(admin_types::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
                         ..Default::default()
@@ -152,7 +152,7 @@ impl SiteReplicationSys {
                     )
                     .await
                 {
-                    res.Buckets.push(madmin::ResyncBucketStatus {
+                    res.Buckets.push(admin_types::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
                         ..Default::default()
@@ -160,7 +160,7 @@ impl SiteReplicationSys {
                     continue;
                 }
             }
-            res = madmin::SRResyncOpStatus {
+            res = admin_types::SRResyncOpStatus {
                 Status: ResyncStarted.String(),
                 OpType: "start".to_string(),
                 ResyncID: rs.ResyncID.clone(),
@@ -187,9 +187,9 @@ impl SiteReplicationSys {
     }
 
     /// cancelResync stops an ongoing site level resync for the peer specified.
-    pub async fn cancelResync(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, peer: madmin::PeerInfo) -> Result<madmin::SRResyncOpStatus> {
+    pub async fn cancelResync(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, peer: admin_types::PeerInfo) -> Result<admin_types::SRResyncOpStatus> {
         let _resyncGuard = self.resyncMu.lock();
-        let mut res = madmin::SRResyncOpStatus::default();
+        let mut res = admin_types::SRResyncOpStatus::default();
         let (state, ok) = self.stateSnapshot();
         if !ok {
             return Err(errSRNotEnabled.clone().into());
@@ -202,7 +202,7 @@ impl SiteReplicationSys {
             return Err(errSRPeerNotFound.clone().into());
         }
         let mut rs = repl.site_resync_metrics.siteStatus(repl, objAPI, &peer.DeploymentID).await?;
-        res = madmin::SRResyncOpStatus {
+        res = admin_types::SRResyncOpStatus {
             Status: rs.Status.String(),
             OpType: "cancel".to_string(),
             ResyncID: rs.ResyncID.clone(),
@@ -213,7 +213,7 @@ impl SiteReplicationSys {
         } else if rs.Status == ResyncCompleted || rs.Status == NoResync {
             return Err(errSRNoResync.clone().into());
         }
-        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", madmin::ReplicationService.as_ref());
+        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", admin_types::ReplicationService.as_ref());
         // clear the remote target resetID set while initiating resync to stop replication
         for t in targets.iter() {
             if t.ResetID == rs.ResyncID {
@@ -222,7 +222,7 @@ impl SiteReplicationSys {
                 tgt.ResetID = String::new();
                 let bucket = t.SourceBucket.clone();
                 if let Err(err) = repl.bucket_target_sys.SetTarget(&GlobalContext, &bucket, &tgt, true).await {
-                    res.Buckets.push(madmin::ResyncBucketStatus {
+                    res.Buckets.push(admin_types::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
                         ..Default::default()
@@ -232,7 +232,7 @@ impl SiteReplicationSys {
                 let targets = match repl.bucket_target_sys.ListBucketTargets(&GlobalContext, &bucket) {
                     Ok(t) => t,
                     Err(err) => {
-                        res.Buckets.push(madmin::ResyncBucketStatus {
+                        res.Buckets.push(admin_types::ResyncBucketStatus {
                             ErrDetail: err.to_string(),
                             Bucket: bucket.clone(),
                             ..Default::default()
@@ -243,7 +243,7 @@ impl SiteReplicationSys {
                 let tgtBytes = match serde_json::to_vec(&targets) {
                     Ok(t) => t,
                     Err(err) => {
-                        res.Buckets.push(madmin::ResyncBucketStatus {
+                        res.Buckets.push(admin_types::ResyncBucketStatus {
                             ErrDetail: err.to_string(),
                             Bucket: bucket.clone(),
                             ..Default::default()
@@ -252,7 +252,7 @@ impl SiteReplicationSys {
                     }
                 };
                 if let Err(err) = self.deps().buckets.bucket_metadata_sys.Update(&GlobalContext, &bucket, bucketTargetsFile, tgtBytes).await {
-                    res.Buckets.push(madmin::ResyncBucketStatus {
+                    res.Buckets.push(admin_types::ResyncBucketStatus {
                         ErrDetail: err.to_string(),
                         Bucket: bucket.clone(),
                         ..Default::default()

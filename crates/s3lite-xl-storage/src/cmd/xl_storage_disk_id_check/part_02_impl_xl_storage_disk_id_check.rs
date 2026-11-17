@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use rand::{RngExt, SeedableRng};
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::cachevalue;
 use crate::internal::ioutil as xioutil;
@@ -51,7 +51,7 @@ impl xlStorageDiskIDCheck {
         p.storage.Healing()
     }
 
-    pub async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, updates: Option<tokio::sync::mpsc::Sender<dataUsageEntry>>, scanMode: madmin::HealScanMode, _: Box<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
+    pub async fn NSScanner(&self, ctx: &Ctx, cache: dataUsageCache, updates: Option<tokio::sync::mpsc::Sender<dataUsageEntry>>, scanMode: admin_types::HealScanMode, _: Box<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
         let p = self;
         if contextCanceled(ctx) {
             xioutil::SafeClose(updates);

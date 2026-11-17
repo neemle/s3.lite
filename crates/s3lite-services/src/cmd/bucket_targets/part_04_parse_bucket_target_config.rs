@@ -4,16 +4,16 @@ use crate::prelude::*;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::credentials;
 use tokio_util::sync::CancellationToken;
 use super::*;
 
 /// Returns parsed target config. If KMS is configured, remote target is decrypted
-pub async fn parseBucketTargetConfig(cfg: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<madmin::BucketTargets>> {
+pub async fn parseBucketTargetConfig(cfg: &ConfigState, bucket: &str, cdata: &[u8], cmetadata: &[u8]) -> Result<Option<admin_types::BucketTargets>> {
     let mut data: Vec<u8>;
-    let t: madmin::BucketTargets;
+    let t: admin_types::BucketTargets;
     let mut meta: HashMap<String, String> = HashMap::new();
     if cdata.is_empty() {
         return Ok(None);

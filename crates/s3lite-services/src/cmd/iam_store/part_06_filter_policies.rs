@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::LazyLock;
 use const_format::concatcp;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::config;
@@ -115,14 +115,14 @@ impl IAMStoreSys {
     // GetBucketUsers - returns users (not STS or service accounts) that have access
     // to the bucket. User is included even if a group policy that grants access to
     // the bucket is disabled.
-    pub fn GetBucketUsers(&self, bucket: &str) -> Result<HashMap<String, madmin::UserInfo>> {
+    pub fn GetBucketUsers(&self, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
         if bucket.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
 
         let cache = self.rlock();
 
-        let mut result: HashMap<String, madmin::UserInfo> = HashMap::new();
+        let mut result: HashMap<String, admin_types::UserInfo> = HashMap::new();
         for (k, v) in &cache.iamUsersMap {
             let c = &v.Credentials;
             if c.IsTemp() || c.IsServiceAccount() {
@@ -141,13 +141,13 @@ impl IAMStoreSys {
             }
             let (matchedPolicies, _) = filterPolicies(&cache, &policies.join(","), bucket);
             if !matchedPolicies.is_empty() {
-                result.insert(k.clone(), madmin::UserInfo {
+                result.insert(k.clone(), admin_types::UserInfo {
                     PolicyName: matchedPolicies,
-                    Status: (|| -> madmin::AccountStatus {
+                    Status: (|| -> admin_types::AccountStatus {
                         if c.IsValid() {
-                            return madmin::AccountEnabled;
+                            return admin_types::AccountEnabled;
                         }
-                        madmin::AccountDisabled
+                        admin_types::AccountDisabled
                     })(),
                     MemberOf: cache.effectiveUserGroups(k),
                     ..Default::default()
@@ -159,10 +159,10 @@ impl IAMStoreSys {
     }
 
     // GetUsers - returns all users (not STS or service accounts).
-    pub fn GetUsers(&self) -> HashMap<String, madmin::UserInfo> {
+    pub fn GetUsers(&self) -> HashMap<String, admin_types::UserInfo> {
         let cache = self.rlock();
 
-        let mut result: HashMap<String, madmin::UserInfo> = HashMap::new();
+        let mut result: HashMap<String, admin_types::UserInfo> = HashMap::new();
         for (k, u) in &cache.iamUsersMap {
             let v = &u.Credentials;
 
@@ -170,13 +170,13 @@ impl IAMStoreSys {
                 continue;
             }
             let (pl, _) = cache.cachedMappedPolicy(k, regUser, false);
-            result.insert(k.clone(), madmin::UserInfo {
+            result.insert(k.clone(), admin_types::UserInfo {
                 PolicyName: pl.Policies.clone(),
-                Status: (|| -> madmin::AccountStatus {
+                Status: (|| -> admin_types::AccountStatus {
                     if v.IsValid() {
-                        return madmin::AccountEnabled;
+                        return admin_types::AccountEnabled;
                     }
-                    madmin::AccountDisabled
+                    admin_types::AccountDisabled
                 })(),
                 MemberOf: cache.effectiveUserGroups(k),
                 UpdatedAt: pl.UpdatedAt.clone(),
@@ -202,7 +202,7 @@ impl IAMStoreSys {
     }
 
     // GetUserInfo - get info on a user.
-    pub async fn GetUserInfo(&self, name: &str) -> Result<madmin::UserInfo> {
+    pub async fn GetUserInfo(&self, name: &str) -> Result<admin_types::UserInfo> {
         if name.is_empty() {
             return Err(anyhow::Error::new(RequestError::InvalidArgument));
         }
@@ -238,7 +238,7 @@ impl IAMStoreSys {
                 }
             }
 
-            return Ok(madmin::UserInfo {
+            return Ok(admin_types::UserInfo {
                 PolicyName: mappedPolicy.Policies.clone(),
                 MemberOf: groups,
                 UpdatedAt: mappedPolicy.UpdatedAt.clone(),
@@ -254,13 +254,13 @@ impl IAMStoreSys {
             return Err(anyhow::Error::new(IamError::IAMActionNotAllowed));
         }
         let (pl, _) = cache.cachedMappedPolicy(name, regUser, false);
-        Ok(madmin::UserInfo {
+        Ok(admin_types::UserInfo {
             PolicyName: pl.Policies,
-            Status: (|| -> madmin::AccountStatus {
+            Status: (|| -> admin_types::AccountStatus {
                 if cred.IsValid() {
-                    return madmin::AccountEnabled;
+                    return admin_types::AccountEnabled;
                 }
-                madmin::AccountDisabled
+                admin_types::AccountDisabled
             })(),
             MemberOf: cache.effectiveUserGroups(name),
             UpdatedAt: ui.UpdatedAt.clone(),

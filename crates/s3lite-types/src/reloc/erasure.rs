@@ -23,7 +23,7 @@ use base64::Engine as _;
 use chrono::{TimeZone, Utc};
 use std::sync::LazyLock;
 use s3lite_msgp as msgp;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -123,7 +123,7 @@ impl HealthResult {
 }
 
 // HealObjectFn closure function heals the object.
-pub type HealObjectFn = Arc<dyn Fn(String, String, String, madmin::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+pub type HealObjectFn = Arc<dyn Fn(String, String, String, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
 // copyObjectPlan fixes placement before a caller prepares encrypted or compressed
 // bytes. A reference can only be made in the pool holding the source version.

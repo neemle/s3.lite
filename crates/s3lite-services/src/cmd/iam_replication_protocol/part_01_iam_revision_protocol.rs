@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64};
 use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
@@ -45,7 +45,7 @@ pub struct iamGroupBoundary {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct iamReplicationItem {
     #[serde(flatten)]
-    pub SRIAMItem: madmin::SRIAMItem, // embedded
+    pub SRIAMItem: admin_types::SRIAMItem, // embedded
     #[serde(rename = "stsExpiresAt", default)]
     pub STSExpiresAt: Timestamp,
     #[serde(rename = "groupGrants", default, skip_serializing_if = "HashMap::is_empty")]
@@ -62,7 +62,7 @@ pub struct iamReplicationItem {
 
 // Go embedded-struct field promotion (item.Type, item.Name, ...)
 impl std::ops::Deref for iamReplicationItem {
-    type Target = madmin::SRIAMItem;
+    type Target = admin_types::SRIAMItem;
     fn deref(&self) -> &Self::Target { &self.SRIAMItem }
 }
 impl std::ops::DerefMut for iamReplicationItem {
@@ -167,7 +167,7 @@ pub async fn executeIAMRevisionRequest(client: &SiteClient, batch: Option<&iamRe
 pub struct iamGroupSnapshot;
 
 impl SiteReplicationSys {
-    pub async fn replicationItem(&self, ctx: &Ctx, item: madmin::SRIAMItem) -> (iamReplicationItem, Result<()>) {
+    pub async fn replicationItem(&self, ctx: &Ctx, item: admin_types::SRIAMItem) -> (iamReplicationItem, Result<()>) {
         let c = self;
         let mut out = iamReplicationItem { SRIAMItem: item.clone(), ..Default::default() };
         let store = self.deps().iam.iam_sys.read().as_ref().unwrap().store();
@@ -178,7 +178,7 @@ impl SiteReplicationSys {
             };
             out.STSExpiresAt = r.ExpiresAt.clone();
         }
-        if item.Type == madmin::SRIAMItemSvcAcc
+        if item.Type == admin_types::SRIAMItemSvcAcc
             && let Some(svc) = item.SvcAccChange.as_ref()
         {
             let mut key = String::new();
@@ -223,12 +223,12 @@ impl SiteReplicationSys {
                     Ok(s) => s,
                     Err(err) => return (out, Err(err)),
                 };
-                out.SvcAccChange = Some(madmin::SRSvcAccChange { Create: Some(snapshot), ..Default::default() });
+                out.SvcAccChange = Some(admin_types::SRSvcAccChange { Create: Some(snapshot), ..Default::default() });
                 out.UpdatedAt = u.UpdatedAt.clone();
                 out.RevokedBefore = u.RevokedBefore.clone();
             }
         }
-        if item.Type == madmin::SRIAMItemGroupInfo
+        if item.Type == admin_types::SRIAMItemGroupInfo
             && let Some(ginfo) = item.GroupInfo.as_ref()
             && !ginfo.UpdateReq.IsRemove
         {
@@ -244,7 +244,7 @@ impl SiteReplicationSys {
             }
             out.UpdatedAt = gi.UpdatedAt.clone();
             out.RevokedBefore = gi.RevokedBefore.clone();
-            out.GroupInfo = Some(madmin::SRGroupInfo { UpdateReq: madmin::GroupAddRemove { Group: ginfo.UpdateReq.Group.clone(), Status: madmin::GroupStatus::from(gi.Status.clone()), ..Default::default() }, ..Default::default() });
+            out.GroupInfo = Some(admin_types::SRGroupInfo { UpdateReq: admin_types::GroupAddRemove { Group: ginfo.UpdateReq.Group.clone(), Status: admin_types::GroupStatus::from(gi.Status.clone()), ..Default::default() }, ..Default::default() });
             let cache = store.rlock();
             out.GroupInfo.as_mut().unwrap().UpdateReq.Members = cache.effectiveGroupMembers(&gi);
             drop(cache);
@@ -253,7 +253,7 @@ impl SiteReplicationSys {
                 out.GroupGrants.insert(member.clone(), gi.MemberGrants.get(member).cloned().unwrap_or_default());
             }
         }
-        if item.Type == madmin::SRIAMItemGroupInfo
+        if item.Type == admin_types::SRIAMItemGroupInfo
             && let Some(ginfo) = item.GroupInfo.as_ref()
             && ginfo.UpdateReq.IsRemove
             && ginfo.UpdateReq.Members.is_empty()
@@ -269,7 +269,7 @@ impl SiteReplicationSys {
                 out.UpdatedAt = r.RevokedBefore.clone();
             }
         }
-        if item.Type == madmin::SRIAMItemIAMUser
+        if item.Type == admin_types::SRIAMItemIAMUser
             && let Some(iamUser) = item.IAMUser.as_ref()
         {
             let r = match loadIAMRevision(ctx, store.IAMStorageAPI.as_ref(), &getUserIdentityPath(&iamUser.AccessKey, regUser)).await {
@@ -338,7 +338,7 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
             Ok(_) => Ok(()),
             Err(err) => iamReplicationError(err).map_or(Ok(()), Err),
         };
-    } else if ty == madmin::SRIAMItemPolicy {
+    } else if ty == admin_types::SRIAMItemPolicy {
         if item.Policy.is_empty() {
             return auth.repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, None, item.UpdatedAt.clone()).await;
         }
@@ -347,15 +347,15 @@ pub async fn applyIAMReplicationItem(auth: &AuthCtx<'_>, ctx: &Ctx, item: iamRep
             p = None;
         }
         return auth.repl.site_replication_sys.PeerAddPolicyHandler(&item.Name, p, item.UpdatedAt.clone()).await;
-    } else if ty == madmin::SRIAMItemSvcAcc {
+    } else if ty == admin_types::SRIAMItemSvcAcc {
         return auth.repl.site_replication_sys.PeerSvcAccChangeHandler(item.SvcAccChange.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == madmin::SRIAMItemPolicyMapping {
+    } else if ty == admin_types::SRIAMItemPolicyMapping {
         return auth.repl.site_replication_sys.PeerPolicyMappingHandler(item.PolicyMapping.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == madmin::SRIAMItemSTSAcc {
+    } else if ty == admin_types::SRIAMItemSTSAcc {
         return auth.repl.site_replication_sys.PeerSTSAccHandler(item.STSCredential.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == madmin::SRIAMItemIAMUser {
+    } else if ty == admin_types::SRIAMItemIAMUser {
         return auth.repl.site_replication_sys.PeerIAMUserChangeHandler(item.IAMUser.clone(), item.UpdatedAt.clone()).await;
-    } else if ty == madmin::SRIAMItemGroupInfo {
+    } else if ty == admin_types::SRIAMItemGroupInfo {
         return auth.repl.site_replication_sys.PeerGroupInfoChangeHandler(item.GroupInfo.clone(), item.UpdatedAt.clone()).await;
     } else {
         Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)))

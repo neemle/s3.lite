@@ -8,8 +8,8 @@ use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -32,7 +32,7 @@ pub struct metricsParams {
     pub interval: Duration,
     /// The number of reports to send.
     pub n: i64,
-    pub types: madmin::MetricType,
+    pub types: admin_types::MetricType,
     pub byDisk: bool,
     pub byHost: bool,
     pub opts: collectMetricsOpts,
@@ -52,8 +52,8 @@ pub fn parseMetricsParams(form: impl Fn(&str) -> String) -> metricsParams {
     let interval = s3lite_time::parse_duration(&form("interval")).ok().filter(|i| *i >= Duration::from_secs(1)).unwrap_or(defaultMetricsInterval);
     let n = form("n").parse::<i64>().ok().filter(|n| *n > 0).unwrap_or(i64::from(i32::MAX));
     let types = match form("types").parse::<u64>().unwrap_or(0) {
-        0 => madmin::MetricsAll,
-        t => madmin::MetricType(t),
+        0 => admin_types::MetricsAll,
+        t => admin_types::MetricType(t),
     };
     let opts = collectMetricsOpts { hosts: commaSet(&form("hosts")), disks: commaSet(&form("disks")), jobID: form("by-jobID"), depID: form("by-depID") };
     metricsParams {
@@ -167,9 +167,9 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn lriToLockEntry(l: &lockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> madmin::LockEntry {
+pub fn lriToLockEntry(l: &lockRequesterInfo, now: Timestamp, resource: &str, server: &str) -> admin_types::LockEntry {
     let t = DateTime::<Utc>::from_timestamp_nanos(l.Timestamp);
-    let mut entry = madmin::LockEntry {
+    let mut entry = admin_types::LockEntry {
         Timestamp: Timestamp(t),
         Elapsed: (now - t).to_std().unwrap_or_default(),
         Resource: resource.to_string(),
@@ -188,9 +188,9 @@ pub fn lriToLockEntry(l: &lockRequesterInfo, now: Timestamp, resource: &str, ser
     entry
 }
 
-pub fn topLockEntries(peerLocks: &[Option<PeerLocks>], stale: bool) -> madmin::LockEntries {
+pub fn topLockEntries(peerLocks: &[Option<PeerLocks>], stale: bool) -> admin_types::LockEntries {
     let now = Timestamp::now();
-    let mut entryMap: HashMap<String, madmin::LockEntry> = HashMap::new();
+    let mut entryMap: HashMap<String, admin_types::LockEntry> = HashMap::new();
     let toEntry = |lri: &lockRequesterInfo| -> String {
         format!("{}/{}", lri.Name, lri.UID)
     };
@@ -209,7 +209,7 @@ pub fn topLockEntries(peerLocks: &[Option<PeerLocks>], stale: bool) -> madmin::L
             }
         }
     }
-    let mut lockEntries: madmin::LockEntries = Default::default();
+    let mut lockEntries: admin_types::LockEntries = Default::default();
     for (_, v) in entryMap.iter() {
         if stale {
             lockEntries.push(v.clone());

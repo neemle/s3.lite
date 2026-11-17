@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -111,7 +111,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerBucketQuotaConfigHandler - copies/deletes policy to local cluster.
-    pub async fn PeerBucketQuotaConfigHandler(&self, bucket: &str, quota: Option<madmin::BucketQuota>, updatedAt: Timestamp) -> Result<()> {
+    pub async fn PeerBucketQuotaConfigHandler(&self, bucket: &str, quota: Option<admin_types::BucketQuota>, updatedAt: Timestamp) -> Result<()> {
         let mut data: Vec<u8> = Vec::new();
         if let Some(quota) = &quota {
             data = match serde_json::to_vec(quota) {

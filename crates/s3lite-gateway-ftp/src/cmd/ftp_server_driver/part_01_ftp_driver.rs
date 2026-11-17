@@ -2,7 +2,7 @@
 use s3lite_time::Timestamp;
 use super::super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use async_trait::async_trait;
 use std::sync::LazyLock;
@@ -172,13 +172,13 @@ pub struct ftpMetrics {
     pub gw: Arc<GatewayCtx>,
 }
 
-pub fn ftpTrace(nodeName: String, user: &str, cmd: &str, param: &str, startTime: Instant, source: &str, objPath: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn ftpTrace(nodeName: String, user: &str, cmd: &str, param: &str, startTime: Instant, source: &str, objPath: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    madmin::TraceInfo {
-        TraceType: madmin::TraceFTP,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
         NodeName: nodeName,
         FuncName: cmd.to_string(),

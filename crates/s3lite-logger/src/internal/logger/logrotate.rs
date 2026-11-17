@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 
 use std::sync::LazyLock;
 
-use crate::madmin::logger::log;
+use crate::admin_types::logger::log;
 use crate::internal::ioutil as xioutil;
 
 pub fn defaultFilenameFunc() -> String {

@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -61,8 +61,8 @@ impl SiteReplicationSys {
             };
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             let err = siteClient
-                .replicate_bucket_meta(madmin::SRBucketMeta {
-                    Type: madmin::SRBucketMetaTypeCorsConfig.to_string(),
+                .replicate_bucket_meta(admin_types::SRBucketMeta {
+                    Type: admin_types::SRBucketMetaTypeCorsConfig.to_string(),
                     Bucket: bucket.to_string(),
                     Cors: latestCorsConfig.clone(),
                     UpdatedAt: latestState.updatedAt,
@@ -181,10 +181,10 @@ impl SiteReplicationSys {
                         Ok(c) => c,
                         Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use site client for {dID}: {err}"))),
                     };
-                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::MakeWithVersioningBktOp, Some(&optsMap)).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, admin_types::MakeWithVersioningBktOp, Some(&optsMap)).await {
                         return state.annotatePeerErr(&peerName, makeBucketWithVersion, Err(err));
                     }
-                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::ConfigureReplBktOp, None).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, admin_types::ConfigureReplBktOp, None).await {
                         return state.annotatePeerErr(&peerName, configureReplication, Err(err));
                     }
                 }
@@ -209,7 +209,7 @@ impl SiteReplicationSys {
                         Ok(c) => c,
                         Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use site client for {dID}: {err}"))),
                     };
-                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::PurgeDeletedBucketOp, None).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, admin_types::PurgeDeletedBucketOp, None).await {
                         return state.annotatePeerErr(&peerName, deleteBucket, Err(err));
                     }
                 }
@@ -228,7 +228,7 @@ impl SiteReplicationSys {
                         Ok(c) => c,
                         Err(err) => return state.annotateErr(configureReplication, Err(anyhow!("unable to use site client for {dID}: {err}"))),
                     };
-                    if let Err(err) = siteClient.bucket_ops(bucket, madmin::ForceDeleteBucketBktOp, None).await {
+                    if let Err(err) = siteClient.bucket_ops(bucket, admin_types::ForceDeleteBucketBktOp, None).await {
                         return state.annotatePeerErr(&peerName, deleteBucket, Err(err));
                     }
                 }
@@ -268,7 +268,7 @@ impl SiteReplicationSys {
         };
 
         let mut epDeplIDMap: HashMap<String, String> = HashMap::new();
-        let mut arnTgtMap: HashMap<String, madmin::BucketTarget> = HashMap::new();
+        let mut arnTgtMap: HashMap<String, admin_types::BucketTarget> = HashMap::new();
         if let Ok(targetsPtr) = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
             for t in targetsPtr.Targets.iter() {
                 arnTgtMap.insert(t.Arn.clone(), t.clone());
@@ -316,7 +316,7 @@ impl SiteReplicationSys {
         let info = match self
             .siteReplicationStatus(repl,
                 objAPI,
-                madmin::SRStatusOptions {
+                admin_types::SRStatusOptions {
                     Users: true,
                     Policies: true,
                     Groups: true,

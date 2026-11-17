@@ -13,7 +13,7 @@ use regex::Regex;
 use s3lite_msgp as msgp;
 use s3lite_kernel::domain::kernel::{units};
 use s3lite_bucket_rules::domain::bucket_rules::replication;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_s3client as s3c;
 use crate::reloc::reserved::ReservedMetadataPrefixLower;
 

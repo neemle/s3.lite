@@ -136,14 +136,14 @@ description = "migration shims; usable by anyone, always flagged; own outgoing e
 
 # Everyone may use shims (flagged); that rule is implicit and handled by archlint, not listed per zone.
 
-# Cross-crate order inside Z0 (spec 1.1): policy < types < bucket-rules/auth/config; madmin and kernel at the bottom.
+# Cross-crate order inside Z0 (spec 1.1): policy < types < bucket-rules/auth/config; admin_types and kernel at the bottom.
 # Crates not listed here are governed by the zone rule only.
 [crate_edges]
 # Real workspace dependencies between the domain-zone crates (crates/*/Cargo.toml; `archlint --cargo` checks the rank
 # order of the real graph).  Exceptions that keep the planned (wider) lists: s3lite-types is not extracted yet, and
 # s3lite-auth / s3lite-config still own cmd stems (signature_*, jwt, config*) in the root package that use the types,
-# policy, madmin and hash modules.
-s3lite-madmin = [
+# policy, admin_types and hash modules.
+s3lite-admin-types = [
   "s3lite-kernel", "s3lite-dare",
 ]
 s3lite-policy = [
@@ -153,16 +153,16 @@ s3lite-hash = [
   "s3lite-kernel",
 ]
 s3lite-types = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-hash",
+  "s3lite-kernel", "s3lite-admin-types", "s3lite-policy", "s3lite-hash",
 ]
 s3lite-bucket-rules = [
-  "s3lite-kernel", "s3lite-madmin",
+  "s3lite-kernel", "s3lite-admin-types",
 ]
 s3lite-auth = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types", "s3lite-hash",
+  "s3lite-kernel", "s3lite-admin-types", "s3lite-policy", "s3lite-types", "s3lite-hash",
 ]
 s3lite-config = [
-  "s3lite-kernel", "s3lite-madmin", "s3lite-policy", "s3lite-types", "s3lite-hash",
+  "s3lite-kernel", "s3lite-admin-types", "s3lite-policy", "s3lite-types", "s3lite-hash",
 ]
 s3lite-s3select = [
   "s3lite-kernel", "s3lite-config",
@@ -197,12 +197,12 @@ modules = [
   "domain::kernel::wildcard", "domain::kernel::words", "domain::kernel::workers", "domain::kernel::xtime",
 ]
 
-[crates.s3lite-madmin]
+[crates.s3lite-admin-types]
 zone = "domain"
-cargo = "s3lite-madmin"
+cargo = "s3lite-admin-types"
 description = "peer-wire and admin DTOs of the management API plus the legacy site-replication admin client (to be pruned and renamed, spec c1768e2b)"
 modules = [
-  "madmin",
+  "admin_types",
 ]
 
 [crates.s3lite-policy]
@@ -1127,7 +1127,7 @@ persistence = [
 [single_module]
 s3lite-kernel = "single module; no cross-module edges"
 s3lite-policy = "single module; no cross-module edges"
-s3lite-madmin = "single module; DTOs only"
+s3lite-admin-types = "single module; DTOs only"
 s3lite-types = "single module; vocabulary"
 s3lite-bucket-rules = "single module; rule engines"
 s3lite-auth = "single module; no cross-module edges"
@@ -1425,7 +1425,7 @@ dev_only = ["s3lite-testkit"]
 [cargo.ranks]
 R0 = ["s3lite-sysio", "s3lite-sio", "s3lite-kafka", "s3lite-rt", "s3lite-errkit", "s3lite-ctx", "s3lite-time", "s3lite-msgp", "s3lite-s2", "s3lite-xmlio", "s3lite-promkit", "s3lite-urlkit", "s3lite-tlskit", "s3lite-sitepb", "s3lite-gostd"]
 R1 = ["s3lite-kernel", "s3lite-s3client"]
-R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-madmin"]
+R2 = ["s3lite-policy", "s3lite-ldap", "s3lite-auth", "s3lite-config", "s3lite-dsync", "s3lite-admin-types"]
 R3 = ["s3lite-http", "s3lite-logger", "s3lite-hash", "s3lite-s3select"]
 R4 = ["s3lite-logsink", "s3lite-crypto", "s3lite-bucket-rules", "s3lite-etcd", "s3lite-idp", "s3lite-notify"]
 R5 = ["s3lite-types", "s3lite-ports", "s3lite-rpc-proto", "s3lite-state"]
@@ -1533,8 +1533,8 @@ s3lite-logger = [
 s3lite-logsink = [
   "internal::logger::target",
 ]
-s3lite-madmin = [
-  "madmin",
+s3lite-admin-types = [
+  "admin_types",
 ]
 s3lite-msgp = [
   "msgp",

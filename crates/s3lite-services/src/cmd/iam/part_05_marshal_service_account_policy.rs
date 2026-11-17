@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -143,8 +143,8 @@ impl IAMSys {
         cred.ParentUser = parentUser.to_string();
         cred.Groups = groups;
         cred.Status = auth::AccountOn.to_string();
-        if opts.status.is_empty() || opts.status == auth::AccountOn || opts.status == madmin::AccountEnabled.to_string() {
-        } else if opts.status == auth::AccountOff || opts.status == madmin::AccountDisabled.to_string() {
+        if opts.status.is_empty() || opts.status == auth::AccountOn || opts.status == admin_types::AccountEnabled.to_string() {
+        } else if opts.status == auth::AccountOff || opts.status == admin_types::AccountDisabled.to_string() {
             cred.Status = auth::AccountOff.to_string();
         } else {
             return Err(RequestError::InvalidArgument.into());
@@ -302,7 +302,7 @@ pub fn embeddedServiceAccountPolicy(jwtClaims: &jwt::MapClaims) -> Result<Option
 // record, so that every part of the snapshot is of one revision: a server's
 // cache may hold the account as it was before an edit made through another
 // server.
-pub fn serviceAccountSnapshot(auth: &AuthCtx, u: UserIdentity) -> Result<madmin::SRSvcAccCreate> {
+pub fn serviceAccountSnapshot(auth: &AuthCtx, u: UserIdentity) -> Result<admin_types::SRSvcAccCreate> {
     let mut jwtClaims = extractJWTClaims(auth, &u)?;
     // Extraction adds a decoded policy for local authorization. Transport only
     // the token's claims, so peers and imports do not sign this derived value.
@@ -313,7 +313,7 @@ pub fn serviceAccountSnapshot(auth: &AuthCtx, u: UserIdentity) -> Result<madmin:
         policyJSON = serde_json::to_vec(embeddedPolicy)?;
     }
     let cr = u.Credentials;
-    Ok(madmin::SRSvcAccCreate {
+    Ok(admin_types::SRSvcAccCreate {
         Parent: cr.ParentUser.clone(),
         AccessKey: cr.AccessKey.clone(),
         SecretKey: cr.SecretKey.clone(),

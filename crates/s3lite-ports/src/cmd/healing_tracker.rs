@@ -6,7 +6,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
@@ -283,11 +283,11 @@ impl healingTracker {
         let _ = writer.write_all(&b); // Go ignores the returned error
     }
 
-    // toHealingDisk converts the information to madmin.HealingDisk
-    pub fn toHealingDisk(&self) -> madmin::HealingDisk {
+    // toHealingDisk converts the information to admin_types.HealingDisk
+    pub fn toHealingDisk(&self) -> admin_types::HealingDisk {
         let _g = self.mu.read();
 
-        madmin::HealingDisk {
+        admin_types::HealingDisk {
             ID: self.ID.clone(),
             HealID: self.HealID.clone(),
             Endpoint: self.Endpoint.clone(),

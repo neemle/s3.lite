@@ -261,7 +261,7 @@
    "regions": [43, 43],
    "branches": [0, 0]
   },
-  "crates/s3lite-config/src/madmin.rs": {
+  "crates/s3lite-config/src/admin_types.rs": {
    "lines": [53, 53],
    "functions": [4, 4],
    "regions": [5, 5],

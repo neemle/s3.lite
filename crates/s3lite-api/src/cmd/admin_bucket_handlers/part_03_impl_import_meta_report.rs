@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use base64::Engine as _;
 use tokio::sync::mpsc;
 use crate::kms_go::kes;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
@@ -25,31 +25,31 @@ impl importMetaReport {
         }
         match fname {
             bucketPolicyConfig => {
-                st.Policy = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.Policy = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             bucketNotificationConfig => {
-                st.Notification = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.Notification = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             bucketLifecycleConfig => {
-                st.Lifecycle = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.Lifecycle = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             bucketSSEConfig => {
-                st.SSEConfig = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.SSEConfig = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             bucketTaggingConfig => {
-                st.Tagging = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.Tagging = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             bucketQuotaConfigFile => {
-                st.Quota = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.Quota = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             bucketCorsConfig => {
-                st.Cors = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.Cors = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             objectLockConfig => {
-                st.ObjectLock = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.ObjectLock = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             bucketVersioningConfig => {
-                st.Versioning = madmin::MetaStatus { IsSet: true, Err: errMsg };
+                st.Versioning = admin_types::MetaStatus { IsSet: true, Err: errMsg };
             }
             _ => {
                 st.Err = errMsg;

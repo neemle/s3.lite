@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use crate::kms_go::kms as kmsgo;
 use super::super::conn::conn;
 use crate::vendor::net_http::StatusInternalServerError;
-use crate::internal::madmin;
+use crate::internal::admin_types;
 use super::*;
 
 // Copyright (c) 2015-2021 MinIO, Inc.
@@ -195,7 +195,7 @@ impl KMS {
     // APIs returns a list of KMS server APIs.
     //
     // TODO(aead): remove this API since it's hardly useful.
-    pub async fn APIs(&self) -> Result<Vec<madmin::KMSAPI>> {
+    pub async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
         let k = self;
         k.conn.APIs().await
     }
@@ -220,11 +220,11 @@ impl KMS {
     //
     // TODO(aead): refactor this API call since it does not account
     // for multiple KMS/KES servers.
-    pub async fn Status(&self) -> Result<Box<madmin::KMSStatus>> {
+    pub async fn Status(&self) -> Result<Box<admin_types::KMSStatus>> {
         let k = self;
         let endpoints = k.conn.Status().await?;
 
-        Ok(Box::new(madmin::KMSStatus {
+        Ok(Box::new(admin_types::KMSStatus {
             Name: k.Type.String(),
             DefaultKeyID: k.DefaultKey.clone(),
             Endpoints: endpoints,
@@ -245,7 +245,7 @@ impl KMS {
 
     // ListKeys returns a list of keys with metadata and a potential
     // next name from where to continue a subsequent listing.
-    pub async fn ListKeys(&self, req: &mut ListRequest) -> Result<(Vec<madmin::KMSKeyInfo>, String)> {
+    pub async fn ListKeys(&self, req: &mut ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let k = self;
         if req.Prefix == "*" {
             req.Prefix = String::new();

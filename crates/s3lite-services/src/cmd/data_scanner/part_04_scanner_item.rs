@@ -7,7 +7,7 @@ use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
@@ -69,11 +69,11 @@ impl scannerItem {
                 console::Debugf(&format!("{} heal checking: {}/{}\n", *applyActionsLogPrefix, i.bucket, i.objectPath()));
             }
         }
-        let mut scanMode = madmin::HealNormalScan;
+        let mut scanMode = admin_types::HealNormalScan;
         if i.heal.bitrot {
-            scanMode = madmin::HealDeepScan;
+            scanMode = admin_types::HealDeepScan;
         }
-        let healOpts = madmin::HealOpts {
+        let healOpts = admin_types::HealOpts {
             Remove: healDeleteDangling,
             ScanMode: scanMode,
             ..Default::default()
@@ -175,7 +175,7 @@ impl scannerItem {
 
                 if healDeleteDangling {
                     let done = svc.scanner.scanner_metrics.time(scannerMetricCleanAbandoned);
-                    let err = objAPI.CheckAbandonedParts(ctx, &i.bucket, &i.objectPath(), madmin::HealOpts { Remove: healDeleteDangling, ..Default::default() }).await;
+                    let err = objAPI.CheckAbandonedParts(ctx, &i.bucket, &i.objectPath(), admin_types::HealOpts { Remove: healDeleteDangling, ..Default::default() }).await;
                     done();
                     if let Err(err) = err {
                         healingLogIf(ctx, anyhow!("unable to check object {}/{} for abandoned data: {}", i.bucket, i.objectPath(), err), &[&i.objectPath()]);

@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use crate::vendor::net_textproto as textproto;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;

@@ -4,7 +4,7 @@ use super::*;
 use s3lite_api::prelude::*;
 
 use s3lite_api::internal::logger;
-use s3lite_api::madmin::kernel;
+use s3lite_api::admin_types::kernel;
 use s3lite_api::pkg::sys;
 use s3lite_api::domain::kernel::units;
 

@@ -5,7 +5,7 @@ use super::*;
 use crate::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 
 // go:generate stringer -type=scannerMetric -trimprefix=scannerMetric $GOFILE
@@ -92,7 +92,7 @@ impl scannerMetrics {
                 p.latency[s as usize].add(duration);
             }
 
-            if s > scannerMetricStartTrace && app.tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
+            if s > scannerMetricStartTrace && app.tele.trace.NumSubscribers(admin_types::TraceScanner) > 0 {
                 let mut info = scannerTrace(s, startTime.into(), duration, &paths.join(" "), custom);
                 info.NodeName = app.rt.local_node_name.read().to_string();
                 app.tele.trace.Publish(info);
@@ -280,9 +280,9 @@ impl scannerMetrics {
         (*p.cycleInfo.lock()).as_ref().map(|ci| ci.clone())
     }
 
-    pub fn report(&self, rt: &RuntimeState) -> madmin::ScannerMetrics {
+    pub fn report(&self, rt: &RuntimeState) -> admin_types::ScannerMetrics {
         let p = self;
-        let mut m = madmin::ScannerMetrics::default();
+        let mut m = admin_types::ScannerMetrics::default();
         let cycle = p.getCycle();
         if let Some(cycle) = &cycle {
             m.CurrentCycle = cycle.current;
@@ -335,7 +335,7 @@ impl scannerMetrics {
             while i < lifecycle::ActionCount {
                 let lm = p.lastMinuteActions(i);
                 if lm.N > 0 {
-                    m.LastMinute.ILM.insert(i.String(), madmin::TimedAction { Count: lm.N as u64, AccTime: lm.Total as u64, ..Default::default() });
+                    m.LastMinute.ILM.insert(i.String(), admin_types::TimedAction { Count: lm.N as u64, AccTime: lm.Total as u64, ..Default::default() });
                 }
                 i = lifecycle::Action(i.0 + 1);
             }

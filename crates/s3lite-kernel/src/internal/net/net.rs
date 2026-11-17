@@ -4,7 +4,7 @@ use super::*;
 use crate::prelude::*;
 
 // GetInterfaceNetStats - get procfs.NetDevLine by interfaceName
-// (madmin::NetDevLine mirrors procfs.NetDevLine)
+// (admin_types::NetDevLine mirrors procfs.NetDevLine)
 pub fn GetInterfaceNetStats(interf: &str) -> Result<NetDevLine> {
     netStatsOf(procfs::process::Process::myself().and_then(|p| p.dev_status()), interf)
 }

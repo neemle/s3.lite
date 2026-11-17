@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -61,12 +61,12 @@ pub fn isIAMPolicyReplicated(cntReplicated: i32, total: i32, policies: &[policy:
 
 /// isPolicyMappingReplicated returns true if count of replicated IAM policy mappings matches total
 /// number of sites and IAM policy mappings are identical.
-pub fn isPolicyMappingReplicated(cntReplicated: i32, total: i32, policies: &[madmin::SRPolicyMapping]) -> bool {
+pub fn isPolicyMappingReplicated(cntReplicated: i32, total: i32, policies: &[admin_types::SRPolicyMapping]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
     // check if policies match between sites
-    let mut prev = madmin::SRPolicyMapping::default();
+    let mut prev = admin_types::SRPolicyMapping::default();
     for (i, p) in policies.iter().enumerate() {
         if i == 0 {
             prev = p.clone();
@@ -79,12 +79,12 @@ pub fn isPolicyMappingReplicated(cntReplicated: i32, total: i32, policies: &[mad
     true
 }
 
-pub fn isUserInfoReplicated(cntReplicated: i32, total: i32, uis: &[madmin::UserInfo]) -> bool {
+pub fn isUserInfoReplicated(cntReplicated: i32, total: i32, uis: &[admin_types::UserInfo]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
     // check if policies match between sites
-    let mut prev = madmin::UserInfo::default();
+    let mut prev = admin_types::UserInfo::default();
     for (i, ui) in uis.iter().enumerate() {
         if i == 0 {
             prev = ui.clone();
@@ -97,12 +97,12 @@ pub fn isUserInfoReplicated(cntReplicated: i32, total: i32, uis: &[madmin::UserI
     true
 }
 
-pub fn isGroupDescReplicated(cntReplicated: i32, total: i32, gds: &[madmin::GroupDesc]) -> bool {
+pub fn isGroupDescReplicated(cntReplicated: i32, total: i32, gds: &[admin_types::GroupDesc]) -> bool {
     if cntReplicated > 0 && cntReplicated != total {
         return false;
     }
     // check if policies match between sites
-    let mut prev = madmin::GroupDesc::default();
+    let mut prev = admin_types::GroupDesc::default();
     for (i, gd) in gds.iter().enumerate() {
         if i == 0 {
             prev = gd.clone();
@@ -115,7 +115,7 @@ pub fn isGroupDescReplicated(cntReplicated: i32, total: i32, gds: &[madmin::Grou
     true
 }
 
-pub fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<madmin::BucketQuota>]) -> bool {
+pub fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<admin_types::BucketQuota>]) -> bool {
     let mut numquotaCfgs = 0;
     for q in quotaCfgs.iter() {
         if q.is_none() {
@@ -129,7 +129,7 @@ pub fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<madmin::BucketQuo
     if numquotaCfgs > 0 && numquotaCfgs != total {
         return false;
     }
-    let mut prev: Option<&madmin::BucketQuota> = None;
+    let mut prev: Option<&admin_types::BucketQuota> = None;
     for (i, q) in quotaCfgs.iter().enumerate() {
         let Some(q) = q else { return false };
         if i == 0 {
@@ -140,7 +140,7 @@ pub fn isBktQuotaCfgReplicated(total: i32, quotaCfgs: &[Option<madmin::BucketQuo
         if prevq.Type != q.Type {
             return false;
         }
-        if prevq.Type == madmin::HardQuota {
+        if prevq.Type == admin_types::HardQuota {
             if getBucketQuotaSize(Some(prevq)) != getBucketQuotaSize(Some(q)) {
                 return false;
             }
@@ -255,22 +255,22 @@ pub fn isILMExpRuleReplicated(cntReplicated: i32, total: i32, rules: &[lifecycle
 #[derive(Clone, Debug, Default)]
 pub struct srIAMCache {
     pub lastUpdate: Timestamp,
-    pub srIAMInfo: madmin::SRInfo, // caches IAM info
+    pub srIAMInfo: admin_types::SRInfo, // caches IAM info
 }
 
 impl SiteReplicationSys {
-    pub fn getSRCachedIAMInfo(&self) -> (madmin::SRInfo, bool) {
+    pub fn getSRCachedIAMInfo(&self) -> (admin_types::SRInfo, bool) {
         let cache = self.iamMetaCache.read();
         if timeIsZero(&cache.lastUpdate) {
-            return (madmin::SRInfo::default(), false);
+            return (admin_types::SRInfo::default(), false);
         }
         if (Timestamp::now() - cache.lastUpdate).to_std().unwrap_or_default() < siteHealTimeInterval {
             return (cache.srIAMInfo.clone(), true);
         }
-        (madmin::SRInfo::default(), false)
+        (admin_types::SRInfo::default(), false)
     }
 
-    pub fn srCacheIAMInfo(&self, info: madmin::SRInfo) {
+    pub fn srCacheIAMInfo(&self, info: admin_types::SRInfo) {
         let mut cache = self.iamMetaCache.write();
         cache.srIAMInfo = info;
         cache.lastUpdate = Timestamp::now();

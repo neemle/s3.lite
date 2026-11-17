@@ -8,7 +8,7 @@ use crate::domain::kernel::net;
 use super::super::sftp_session;
 use crate::pkg::ssh_server::{SessionInfo, SessionStream, SshConfig};
 use russh::keys::{PublicKey};
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::ldap as xldap;

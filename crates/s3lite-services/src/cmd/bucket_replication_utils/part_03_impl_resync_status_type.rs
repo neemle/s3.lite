@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use regex::Regex;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
@@ -125,8 +125,8 @@ pub fn parseSizeFromContentRange(h: &http::Header) -> Result<i64> {
     Ok(usz as i64)
 }
 
-pub fn extractReplicateDiffOpts(q: &url::Values) -> madmin::ReplDiffOpts {
-    let mut opts = madmin::ReplDiffOpts::default();
+pub fn extractReplicateDiffOpts(q: &url::Values) -> admin_types::ReplDiffOpts {
+    let mut opts = admin_types::ReplDiffOpts::default();
     opts.Verbose = q.Get("verbose") == "true";
     opts.ARN = q.Get("arn");
     opts.Prefix = q.Get("prefix");

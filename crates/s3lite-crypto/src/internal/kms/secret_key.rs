@@ -31,7 +31,7 @@ use rand::Rng;
 use sha2::Sha256; // TODO(port): Go uses internal/hash/sha256 (SIMD wrapper); plain sha2 here
 use super::conn::conn;
 use crate::kms_go::kms as kmsgo; // TODO(port): kms-go/kms
-use crate::internal::madmin;
+use crate::internal::admin_types;
 
 // sioutil.Random(n)
 fn sioutil_Random(n: usize) -> Result<Vec<u8>> {
@@ -91,24 +91,24 @@ impl conn for secretKey {
     }
 
     // APIs returns an error since the builtin KMS does not provide a list of APIs.
-    async fn APIs(&self) -> Result<Vec<madmin::KMSAPI>> {
+    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
         Err(ErrNotSupported.into())
     }
 
     // Status returns a set of endpoints and their KMS status. Since, the builtin KMS is not
     // external it returns "127.0.0.1: online".
-    async fn Status(&self) -> Result<HashMap<String, madmin::ItemState>> {
+    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let mut m = HashMap::new();
-        m.insert("127.0.0.1".to_string(), madmin::ItemOnline);
+        m.insert("127.0.0.1".to_string(), admin_types::ItemOnline);
         Ok(m)
     }
 
     // ListKeys returns a list of keys with metadata. The builtin KMS consists of just a single key.
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<madmin::KMSKeyInfo>, String)> {
+    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let s = self;
         if s.keyID.starts_with(&req.Prefix) && s.keyID.starts_with(&req.ContinueAt) {
             return Ok((
-                vec![madmin::KMSKeyInfo { Name: s.keyID.clone(), ..Default::default() }],
+                vec![admin_types::KMSKeyInfo { Name: s.keyID.clone(), ..Default::default() }],
                 String::new(),
             ));
         }

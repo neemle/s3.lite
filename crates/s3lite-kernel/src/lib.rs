@@ -46,7 +46,7 @@
 //!   reader, and the `BucketBandwidthReport` / `Details` report types (moved here from the root crate so grid,
 //!   replication and the cluster stems share one leaf).
 //! * [`net`](internal::net): `GetInterfaceNetStats` and the `NetDevLine` counter type (moved here from
-//!   `madmin`; the wire names are frozen, `madmin` re-exports it).
+//!   `admin_types`; the wire names are frozen, `admin_types` re-exports it).
 //!
 //! ## `panics`
 //! The single `catch_unwind` of the code base: `guarded`, `join_result`, `spawn_isolated`, `supervise`,

@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -28,7 +28,7 @@ use super::*;
 
 impl SiteReplicationSys {
     /// getSiteStatuses gathers more info on the sites being added
-    pub async fn getSiteStatuses(&self, repl: &ReplState, sites: &[madmin::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
+    pub async fn getSiteStatuses(&self, repl: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
         let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
         for v in sites {
@@ -64,7 +64,7 @@ impl SiteReplicationSys {
     }
 
     /// AddPeerClusters - add cluster sites for replication configuration.
-    pub async fn AddPeerClusters(&self, repl: &ReplState, psites: Vec<madmin::PeerSite>, opts: madmin::SRAddOptions) -> Result<madmin::ReplicateAddStatus> {
+    pub async fn AddPeerClusters(&self, repl: &ReplState, psites: Vec<admin_types::PeerSite>, opts: admin_types::SRAddOptions) -> Result<admin_types::ReplicateAddStatus> {
         let deps = self.deps();
         let (sites, serr) = self.getSiteStatuses(repl, &psites).await;
         serr?;
@@ -172,7 +172,7 @@ impl SiteReplicationSys {
         }
 
         let currTime = Timestamp::now();
-        let mut joinReq = madmin::SRPeerJoinReq {
+        let mut joinReq = admin_types::SRPeerJoinReq {
             SvcAcctAccessKey: svcCred.AccessKey.clone(),
             SvcAcctSecretKey: secretKey.clone(),
             Peers: HashMap::new(),
@@ -199,7 +199,7 @@ impl SiteReplicationSys {
             };
             joinReq.Peers.insert(
                 v.DeploymentID.clone(),
-                madmin::PeerInfo {
+                admin_types::PeerInfo {
                     Endpoint: v.Endpoint.clone(),
                     Name: v.Name.clone(),
                     DeploymentID: v.DeploymentID.clone(),
@@ -244,8 +244,8 @@ impl SiteReplicationSys {
             // successfully, we need to send a response to the client with
             // some details - FIXME: the disks on this cluster would need to
             // be cleaned to recover.
-            let partial = madmin::ReplicateAddStatus {
-                Status: madmin::ReplicateAddStatusPartial.to_string(),
+            let partial = admin_types::ReplicateAddStatus {
+                Status: admin_types::ReplicateAddStatusPartial.to_string(),
                 ErrDetail: peerAddErr.to_string(),
                 ..Default::default()
             };
@@ -263,8 +263,8 @@ impl SiteReplicationSys {
         };
 
         if let Err(err) = self.saveToDisk(state).await {
-            return Ok(madmin::ReplicateAddStatus {
-                Status: madmin::ReplicateAddStatusPartial.to_string(),
+            return Ok(admin_types::ReplicateAddStatus {
+                Status: admin_types::ReplicateAddStatusPartial.to_string(),
                 ErrDetail: format!("unable to save cluster-replication state on local: {err}"),
                 ..Default::default()
             });
@@ -273,9 +273,9 @@ impl SiteReplicationSys {
         if !repl.site_replicator_cred.IsValid() {
             repl.site_replicator_cred.Set(&svcCred.SecretKey);
         }
-        let mut result = madmin::ReplicateAddStatus {
+        let mut result = admin_types::ReplicateAddStatus {
             Success: true,
-            Status: madmin::ReplicateAddStatusSuccess.to_string(),
+            Status: admin_types::ReplicateAddStatusSuccess.to_string(),
             ..Default::default()
         };
 
@@ -287,7 +287,7 @@ impl SiteReplicationSys {
     }
 
     /// PeerJoinReq - internal API handler to respond to a peer cluster's request to join.
-    pub async fn PeerJoinReq(&self, repl: &ReplState, arg: madmin::SRPeerJoinReq) -> Result<()> {
+    pub async fn PeerJoinReq(&self, repl: &ReplState, arg: admin_types::SRPeerJoinReq) -> Result<()> {
         let mut ourName = String::new();
         for (d, p) in arg.Peers.iter() {
             if *d == globalDeploymentID() {
@@ -323,7 +323,7 @@ impl SiteReplicationSys {
         };
 
         let prevPeers = self.cloneState().Peers;
-        let mut peers: HashMap<String, madmin::PeerInfo> = HashMap::with_capacity(arg.Peers.len());
+        let mut peers: HashMap<String, admin_types::PeerInfo> = HashMap::with_capacity(arg.Peers.len());
         for (dID, pi) in arg.Peers.iter() {
             let mut pi = pi.clone();
             if let Some(existingPeer) = prevPeers.get(dID) {
@@ -353,9 +353,9 @@ impl SiteReplicationSys {
 
     /// GetIDPSettings returns info about the configured identity provider. It is
     /// used to validate that all peers have the same IDP.
-    pub async fn GetIDPSettings(&self) -> madmin::IDPSettings {
-        let mut s = madmin::IDPSettings::default();
-        s.LDAP = madmin::LDAPSettings {
+    pub async fn GetIDPSettings(&self) -> admin_types::IDPSettings {
+        let mut s = admin_types::IDPSettings::default();
+        s.LDAP = admin_types::LDAPSettings {
             IsLDAPEnabled: self.deps().iam.iam_sys.LDAPConfig.read().Enabled(),
             LDAPUserDNSearchBase: self.deps().iam.iam_sys.LDAPConfig.read().LDAP.UserDNSearchBaseDistName.clone(),
             LDAPUserDNSearchFilter: self.deps().iam.iam_sys.LDAPConfig.read().LDAP.UserDNSearchFilter.clone(),

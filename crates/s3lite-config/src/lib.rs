@@ -55,7 +55,7 @@
 //!   [`SetLogOnceHook`](internal::config::storageclass::SetLogOnceHook) is the injection point: the root installs the
 //!   logger's `LogOnceIf` in `bootstrap::init_all`; without a hook the message goes to stderr.
 //! * The sub-system name constants, `SanitizeValue` and `HasSpace` are defined here (`consts.rs`, re-exported by
-//!   `s3lite-madmin`); the two default credential constants (from `s3lite-auth`) are a private copy in
+//!   `s3lite-admin-types`); the two default credential constants (from `s3lite-auth`) are a private copy in
 //!   `internal/auth.rs`, pinned by the root test `tests/config_auth_defaults.rs`. The public names are
 //!   `config::Default`, `config::SubSystems`, ... as before.
 //!

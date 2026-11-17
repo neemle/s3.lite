@@ -10,7 +10,7 @@ use futures::future::BoxFuture;
 use crate::internal::bucket::replication;
 use crate::internal::hash;
 use crate::internal::ioutil as xioutil;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
 use s3lite_ctx::Ctx;
@@ -364,10 +364,10 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
         (**self).Shutdown(ctx).await
     }
-    async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, scanMode: madmin::HealScanMode) -> Result<()> {
+    async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, scanMode: admin_types::HealScanMode) -> Result<()> {
         (**self).NSScanner(ctx, updates, wantCycle, scanMode).await
     }
-    fn BackendInfo(&self) -> madmin::BackendInfo {
+    fn BackendInfo(&self) -> admin_types::BackendInfo {
         (**self).BackendInfo()
     }
     fn Legacy(&self) -> bool {
@@ -460,19 +460,19 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for Arc<T> {
     fn SetDriveCounts(&self) -> Vec<i32> {
         (**self).SetDriveCounts()
     }
-    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem> {
+    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
         (**self).HealFormat(ctx, dryRun).await
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         (**self).HealBucket(ctx, bucket, opts).await
     }
-    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         (**self).HealObject(ctx, obj, versionID, opts).await
     }
-    async fn HealObjects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: madmin::HealOpts, f: HealObjectFn) -> Result<()> {
+    async fn HealObjects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
         (**self).HealObjects(ctx, scope, opts, f).await
     }
-    async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: madmin::HealOpts) -> Result<()> {
+    async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
         (**self).CheckAbandonedParts(ctx, bucket, object, opts).await
     }
     async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {
@@ -518,10 +518,10 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     async fn Shutdown(&self, ctx: &Ctx) -> Result<()> {
         (**self).Shutdown(ctx).await
     }
-    async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, scanMode: madmin::HealScanMode) -> Result<()> {
+    async fn NSScanner(&self, ctx: &Ctx, updates: tokio::sync::mpsc::Sender<DataUsageInfo>, wantCycle: u32, scanMode: admin_types::HealScanMode) -> Result<()> {
         (**self).NSScanner(ctx, updates, wantCycle, scanMode).await
     }
-    fn BackendInfo(&self) -> madmin::BackendInfo {
+    fn BackendInfo(&self) -> admin_types::BackendInfo {
         (**self).BackendInfo()
     }
     fn Legacy(&self) -> bool {
@@ -614,19 +614,19 @@ impl<T: ObjectLayer + ?Sized> ObjectLayer for &T {
     fn SetDriveCounts(&self) -> Vec<i32> {
         (**self).SetDriveCounts()
     }
-    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem> {
+    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
         (**self).HealFormat(ctx, dryRun).await
     }
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         (**self).HealBucket(ctx, bucket, opts).await
     }
-    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    async fn HealObject(&self, ctx: &Ctx, obj: ObjectRef<'_>, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         (**self).HealObject(ctx, obj, versionID, opts).await
     }
-    async fn HealObjects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: madmin::HealOpts, f: HealObjectFn) -> Result<()> {
+    async fn HealObjects(&self, ctx: &Ctx, scope: BucketPrefix<'_>, opts: admin_types::HealOpts, f: HealObjectFn) -> Result<()> {
         (**self).HealObjects(ctx, scope, opts, f).await
     }
-    async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: madmin::HealOpts) -> Result<()> {
+    async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
         (**self).CheckAbandonedParts(ctx, bucket, object, opts).await
     }
     async fn Health(&self, ctx: &Ctx, opts: HealthOptions) -> HealthResult {

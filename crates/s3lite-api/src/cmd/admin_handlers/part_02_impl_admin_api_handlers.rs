@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -26,15 +26,15 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::*;
 
 /// The signal of a service action and the admin action that allows it; `None` for an action nobody knows.
-pub fn serviceActionSignal(action: &str) -> Option<(madmin::ServiceAction, serviceSignal, policy::AdminAction)> {
-    let act = madmin::ServiceAction::from(action);
-    let (sig, allowed) = if act == madmin::ServiceActionRestart {
+pub fn serviceActionSignal(action: &str) -> Option<(admin_types::ServiceAction, serviceSignal, policy::AdminAction)> {
+    let act = admin_types::ServiceAction::from(action);
+    let (sig, allowed) = if act == admin_types::ServiceActionRestart {
         (serviceRestart, policy::ServiceRestartAdminAction)
-    } else if act == madmin::ServiceActionStop {
+    } else if act == admin_types::ServiceActionStop {
         (serviceStop, policy::ServiceStopAdminAction)
-    } else if act == madmin::ServiceActionFreeze {
+    } else if act == admin_types::ServiceActionFreeze {
         (serviceFreeze, policy::ServiceFreezeAdminAction)
-    } else if act == madmin::ServiceActionUnfreeze {
+    } else if act == admin_types::ServiceActionUnfreeze {
         (serviceUnFreeze, policy::ServiceFreezeAdminAction)
     } else {
         return None;
@@ -44,7 +44,7 @@ pub fn serviceActionSignal(action: &str) -> Option<(madmin::ServiceAction, servi
 
 impl adminAPIHandlers {
     /// The action of the request (`action` variable) with its signal; an unknown action is a malformed request.
-    fn serviceRequest(&self, c: &AdminCall) -> std::result::Result<(madmin::ServiceAction, serviceSignal, policy::AdminAction), AdminErr> {
+    fn serviceRequest(&self, c: &AdminCall) -> std::result::Result<(admin_types::ServiceAction, serviceSignal, policy::AdminAction), AdminErr> {
         let action = c.form("action");
         serviceActionSignal(&action).ok_or_else(|| {
             adminLogIf(&c.ctx, &anyhow!("Unrecognized service action {} requested", action), &[logger::ErrorKind]);
@@ -72,13 +72,13 @@ pub struct servicePeerResult {
     #[serde(rename = "err", default, skip_serializing_if = "String::is_empty")]
     pub Err: String,
     #[serde(rename = "waitingDrives", default, skip_serializing_if = "HashMap::is_empty")]
-    pub WaitingDrives: HashMap<String, madmin::DiskMetrics>,
+    pub WaitingDrives: HashMap<String, admin_types::DiskMetrics>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct serviceResult {
     #[serde(rename = "action")]
-    pub Action: madmin::ServiceAction,
+    pub Action: admin_types::ServiceAction,
     #[serde(rename = "dryRun")]
     pub DryRun: bool,
     #[serde(rename = "results", default, skip_serializing_if = "Vec::is_empty")]
@@ -88,7 +88,7 @@ pub struct serviceResult {
 /// The result of a peer for a restart or stop: the drives it waits for when it says so, its error otherwise.
 pub fn peerServiceResult(nerr: &NotificationPeerErr, process: bool) -> servicePeerResult {
     let host = nerr.Host.String();
-    let waiting = nerr.Err.as_ref().filter(|_| process).and_then(|err| serde_json::from_str::<HashMap<String, madmin::DiskMetrics>>(&err.to_string()).ok());
+    let waiting = nerr.Err.as_ref().filter(|_| process).and_then(|err| serde_json::from_str::<HashMap<String, admin_types::DiskMetrics>>(&err.to_string()).ok());
     match waiting {
         Some(waitingDrives) => servicePeerResult { Host: host, WaitingDrives: waitingDrives, ..Default::default() },
         None => servicePeerResult { Host: host, Err: nerr.Err.as_ref().map(|err| err.to_string()).unwrap_or_default(), ..Default::default() },

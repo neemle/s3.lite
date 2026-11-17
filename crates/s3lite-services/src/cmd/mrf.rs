@@ -5,7 +5,7 @@ use s3lite_ctx::Ctx;
 use super::*;
 use crate::prelude::*;
 
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::wildcard;
 use chrono::{DateTime, Utc};
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
@@ -251,9 +251,9 @@ impl mrfState {
             // wait on timer per heal
             let wait = healSleeper.Timer(&Ctx::background());
 
-            let mut scan = madmin::HealNormalScan;
+            let mut scan = admin_types::HealNormalScan;
             if u.BitrotScan {
-                scan = madmin::HealDeepScan;
+                scan = admin_types::HealDeepScan;
             }
 
             if u.Object.is_empty() {

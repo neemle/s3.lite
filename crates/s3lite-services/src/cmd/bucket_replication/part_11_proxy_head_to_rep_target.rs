@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -27,7 +27,7 @@ use crate::internal::logger;
 use crate::internal::once;
 use super::*;
 
-pub async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
+pub async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<Arc<TargetClient>>, ObjectInfo, proxyResult) {
     let mut oi = ObjectInfo::default();
     let mut proxy = proxyResult::default();
     // this option is set when active-active replication is in place between site A -> B,
@@ -128,7 +128,7 @@ pub async fn proxyHeadToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, obj
 
 /// get object info from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyHeadToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (ObjectInfo, proxyResult) {
+pub async fn proxyHeadToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (ObjectInfo, proxyResult) {
     let (_, oi, proxy) = proxyHeadToRepTarget(repl, ctx, bucket, object, rs, opts, proxyTargets).await;
     (oi, proxy)
 }
@@ -198,7 +198,7 @@ async fn authorizeTaggingProxy(ctx: &Ctx, r: &http::Request, action: crate::pkg:
 /// readTaggingProxyTargets authorizes all present replicas before returning any
 /// tags or allowing any mutation. Missing replicas may simply lag replication;
 /// unreadable replicas must still fail closed.
-pub async fn readTaggingProxyTargets(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
+pub async fn readTaggingProxyTargets(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
     let mut targets: Vec<taggingProxyTarget> = Vec::new();
     for target in proxyTargets.Targets.iter() {
         let tgt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, &target.Arn);
@@ -286,7 +286,7 @@ pub async fn readTaggingProxyTargets(repl: &ReplState, ctx: &Ctx, bucket: &str, 
 
 /// proxyTaggingToRepTarget proxies tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyTaggingToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
+pub async fn proxyTaggingToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (proxyResult::default(), ErrNone);
     }
@@ -326,7 +326,7 @@ pub async fn proxyTaggingToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, 
 
 /// proxyGetTaggingToRepTarget proxies get tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyGetTaggingToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &madmin::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
+pub async fn proxyGetTaggingToRepTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (None, proxyResult::default(), ErrNone);
     }

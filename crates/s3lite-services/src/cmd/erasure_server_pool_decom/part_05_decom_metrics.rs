@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use rand::RngExt;
 use tokio::io::AsyncReadExt;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
@@ -32,13 +32,13 @@ pub const decomMetricDecommissionBucket: decomMetric = decomMetric(0);
 pub const decomMetricDecommissionObject: decomMetric = decomMetric(1);
 pub const decomMetricDecommissionRemoveObject: decomMetric = decomMetric(2);
 
-pub fn decomTrace(rt: &RuntimeState, d: decomMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn decomTrace(rt: &RuntimeState, d: decomMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, path: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    madmin::TraceInfo {
-        TraceType: madmin::TraceDecommission,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceDecommission,
         Time: startTime,
         NodeName: rt.local_node_name.read().clone(),
         FuncName: format!("decommission.{} (pool-id={})", d.String(), poolIdx),
@@ -57,7 +57,7 @@ impl decomMetrics {
         let (rt, tele) = (deps.rt, deps.tele);
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - startTime).to_std().unwrap_or_default();
-            if tele.trace.NumSubscribers(madmin::TraceDecommission) > 0 {
+            if tele.trace.NumSubscribers(admin_types::TraceDecommission) > 0 {
                 tele.trace.Publish(decomTrace(rt, d, poolIdx, startTime, duration, &paths.join(" "), err, sz));
             }
         })

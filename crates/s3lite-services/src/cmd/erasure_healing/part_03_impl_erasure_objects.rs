@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -16,13 +16,13 @@ impl erasureObjects {
     // checkAbandonedParts will check if an object has abandoned parts,
     // meaning data-dirs or inlined data that are no longer referenced by the xl.meta
     // Errors are generally ignored by this function.
-    pub async fn checkAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &madmin::HealOpts) -> Result<()> {
+    pub async fn checkAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: &admin_types::HealOpts) -> Result<()> {
         if !opts.Remove || opts.DryRun {
             return Ok(());
         }
 
         let startTime = Timestamp::now();
-        let tracing = self.deps.tele.trace.NumSubscribers(madmin::TraceHealing) > 0;
+        let tracing = self.deps.tele.trace.NumSubscribers(admin_types::TraceHealing) > 0;
         let res: Result<()> = async {
             let mut ctx = ctx.clone();
             let mut locked: Option<(Arc<dyn RWLocker>, LockContext)> = None;
@@ -53,13 +53,13 @@ impl erasureObjects {
 
     // healObjectDir - heals object directory specifically, this special call
     // is needed since we do not have a special backend format for directories.
-    pub async fn healObjectDir(&self, ctx: &Ctx, bucket: &str, object: &str, dryRun: bool, remove: bool) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn healObjectDir(&self, ctx: &Ctx, bucket: &str, object: &str, dryRun: bool, remove: bool) -> (admin_types::HealResultItem, Option<Error>) {
         let storageDisks = (self.getDisks)();
         let storageEndpoints = (self.getEndpoints)();
 
         // Initialize heal result object
-        let mut hr = madmin::HealResultItem {
-            Type: madmin::HealItemObject,
+        let mut hr = admin_types::HealResultItem {
+            Type: admin_types::HealItemObject,
             Bucket: bucket.to_string(),
             Object: object.to_string(),
             DiskCount: storageDisks.len(),
@@ -69,8 +69,8 @@ impl erasureObjects {
             ..Default::default()
         };
 
-        hr.Before.Drives = vec![madmin::HealDriveInfo::default(); storageDisks.len()];
-        hr.After.Drives = vec![madmin::HealDriveInfo::default(); storageDisks.len()];
+        hr.Before.Drives = vec![admin_types::HealDriveInfo::default(); storageDisks.len()];
+        hr.After.Drives = vec![admin_types::HealDriveInfo::default(); storageDisks.len()];
 
         let errs = statAllDirs(ctx, &storageDisks, bucket, object).await;
         let danglingObject = isObjectDirDangling(&errs);
@@ -98,18 +98,18 @@ impl erasureObjects {
         for (i, err) in errs.iter().enumerate() {
             let drive = storageEndpoints[i].String();
             if err.is_none() {
-                hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateOk.to_string(), ..Default::default() };
-                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive, State: madmin::DriveStateOk.to_string(), ..Default::default() };
+                hr.Before.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive.clone(), State: admin_types::DriveStateOk.to_string(), ..Default::default() };
+                hr.After.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive, State: admin_types::DriveStateOk.to_string(), ..Default::default() };
             } else if errEq(err, &StorageError::DiskNotFound) {
-                hr.Before.Drives[i] = madmin::HealDriveInfo { State: madmin::DriveStateOffline.to_string(), ..Default::default() };
-                hr.After.Drives[i] = madmin::HealDriveInfo { State: madmin::DriveStateOffline.to_string(), ..Default::default() };
+                hr.Before.Drives[i] = admin_types::HealDriveInfo { State: admin_types::DriveStateOffline.to_string(), ..Default::default() };
+                hr.After.Drives[i] = admin_types::HealDriveInfo { State: admin_types::DriveStateOffline.to_string(), ..Default::default() };
             } else if errEq(err, &StorageError::VolumeNotFound) || errEq(err, &StorageError::FileNotFound) {
                 // Bucket or prefix/directory not found
-                hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateMissing.to_string(), ..Default::default() };
-                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive, State: madmin::DriveStateMissing.to_string(), ..Default::default() };
+                hr.Before.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive.clone(), State: admin_types::DriveStateMissing.to_string(), ..Default::default() };
+                hr.After.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive, State: admin_types::DriveStateMissing.to_string(), ..Default::default() };
             } else {
-                hr.Before.Drives[i] = madmin::HealDriveInfo { Endpoint: drive.clone(), State: madmin::DriveStateCorrupt.to_string(), ..Default::default() };
-                hr.After.Drives[i] = madmin::HealDriveInfo { Endpoint: drive, State: madmin::DriveStateCorrupt.to_string(), ..Default::default() };
+                hr.Before.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive.clone(), State: admin_types::DriveStateCorrupt.to_string(), ..Default::default() };
+                hr.After.Drives[i] = admin_types::HealDriveInfo { Endpoint: drive, State: admin_types::DriveStateCorrupt.to_string(), ..Default::default() };
             }
         }
         if danglingObject || isAllNotFound(&errs) {
@@ -128,11 +128,11 @@ impl erasureObjects {
                 let merr = storageDisks[i].as_ref().unwrap().MakeVol(ctx, (pathJoin(&[bucket, object])).to_string()).await;
                 let merr: Option<Error> = merr.err();
                 if merr.is_none() || errEq(&merr, &StorageError::VolumeExists) {
-                    hr.After.Drives[i].State = madmin::DriveStateOk.to_string();
+                    hr.After.Drives[i].State = admin_types::DriveStateOk.to_string();
                 } else if errEq(&merr, &StorageError::DiskNotFound) {
-                    hr.After.Drives[i].State = madmin::DriveStateOffline.to_string();
+                    hr.After.Drives[i].State = admin_types::DriveStateOffline.to_string();
                 } else {
-                    hr.After.Drives[i].State = madmin::DriveStateCorrupt.to_string();
+                    hr.After.Drives[i].State = admin_types::DriveStateCorrupt.to_string();
                 }
             }
         }
@@ -141,10 +141,10 @@ impl erasureObjects {
 
     // Populates default heal result item entries with possible values when we are returning prematurely.
     // This is to ensure that in any circumstance we are not returning empty arrays with wrong values.
-    pub fn defaultHealResult(&self, lfi: &FileInfo, storageDisks: &[Option<Arc<dyn StorageAPI>>], storageEndpoints: &[Endpoint], errs: &[Option<Error>], bucket: &str, object: &str, versionID: &str) -> madmin::HealResultItem {
+    pub fn defaultHealResult(&self, lfi: &FileInfo, storageDisks: &[Option<Arc<dyn StorageAPI>>], storageEndpoints: &[Endpoint], errs: &[Option<Error>], bucket: &str, object: &str, versionID: &str) -> admin_types::HealResultItem {
         // Initialize heal result object
-        let mut result = madmin::HealResultItem {
-            Type: madmin::HealItemObject,
+        let mut result = admin_types::HealResultItem {
+            Type: admin_types::HealItemObject,
             Bucket: bucket.to_string(),
             Object: object.to_string(),
             ObjectSize: lfi.Size,
@@ -163,25 +163,25 @@ impl erasureObjects {
 
         for (index, disk) in storageDisks.iter().enumerate() {
             if disk.is_none() {
-                result.Before.Drives.push(madmin::HealDriveInfo {
+                result.Before.Drives.push(admin_types::HealDriveInfo {
                     UUID: String::new(),
                     Endpoint: storageEndpoints[index].String(),
-                    State: madmin::DriveStateOffline.to_string(),
+                    State: admin_types::DriveStateOffline.to_string(),
                 });
-                result.After.Drives.push(madmin::HealDriveInfo {
+                result.After.Drives.push(admin_types::HealDriveInfo {
                     UUID: String::new(),
                     Endpoint: storageEndpoints[index].String(),
-                    State: madmin::DriveStateOffline.to_string(),
+                    State: admin_types::DriveStateOffline.to_string(),
                 });
                 continue;
             }
             let driveState = objectErrToDriveState(errs[index].as_ref());
-            result.Before.Drives.push(madmin::HealDriveInfo {
+            result.Before.Drives.push(admin_types::HealDriveInfo {
                 UUID: String::new(),
                 Endpoint: storageEndpoints[index].String(),
                 State: driveState.clone(),
             });
-            result.After.Drives.push(madmin::HealDriveInfo {
+            result.After.Drives.push(admin_types::HealDriveInfo {
                 UUID: String::new(),
                 Endpoint: storageEndpoints[index].String(),
                 State: driveState,

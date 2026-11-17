@@ -80,16 +80,16 @@ impl kms::Kms for Fixed {
     async fn Version(&self) -> anyhow::Result<String> {
         Ok("fixed".into())
     }
-    async fn APIs(&self) -> anyhow::Result<Vec<s3lite_madmin::KMSAPI>> {
+    async fn APIs(&self) -> anyhow::Result<Vec<s3lite_admin_types::KMSAPI>> {
         Ok(Vec::new())
     }
-    async fn Status(&self) -> anyhow::Result<std::collections::HashMap<String, s3lite_madmin::ItemState>> {
+    async fn Status(&self) -> anyhow::Result<std::collections::HashMap<String, s3lite_admin_types::ItemState>> {
         Ok(Default::default())
     }
     async fn CreateKey(&self, _: &CreateKeyRequest) -> anyhow::Result<()> {
         Ok(())
     }
-    async fn ListKeys(&self, _: &ListRequest) -> anyhow::Result<(Vec<s3lite_madmin::KMSKeyInfo>, String)> {
+    async fn ListKeys(&self, _: &ListRequest) -> anyhow::Result<(Vec<s3lite_admin_types::KMSKeyInfo>, String)> {
         Ok((Vec::new(), String::new()))
     }
     async fn GenerateKey(&self, r: &GenerateKeyRequest) -> anyhow::Result<kms::DEK> {

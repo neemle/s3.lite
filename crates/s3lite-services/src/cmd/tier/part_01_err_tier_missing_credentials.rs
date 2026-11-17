@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_promkit as prom;
 use base64::Engine;
 use super::*;
@@ -54,7 +54,7 @@ pub struct TierConfigMgr {
     pub RWMutex: PLRwLock<()>, // `msg:"-"`
     pub drivercache: PLRwLock<HashMap<String, Arc<dyn WarmBackend>>>, // `msg:"-"`
 
-    pub Tiers: PLRwLock<HashMap<String, madmin::TierConfig>>, // `json:"tiers"`
+    pub Tiers: PLRwLock<HashMap<String, admin_types::TierConfig>>, // `json:"tiers"`
     pub lastRefreshedAt: PLRwLock<Timestamp>, // `msg:"-"`
     /// The process state the manager reads: the replication transport of the remote tiers, the KMS and the mode flags.
     pub app: &'static AppState,

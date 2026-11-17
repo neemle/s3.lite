@@ -4,17 +4,17 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 
 pub use s3lite_types::cmd::data_usage_utils::*;
 
 pub trait DataUsageInfoTiers {
-    fn tierStats(&self, tiers: &TiersState) -> Vec<madmin::TierInfo>;
+    fn tierStats(&self, tiers: &TiersState) -> Vec<admin_types::TierInfo>;
     fn tierMetrics(&self) -> Vec<MetricV2>;
 }
 
 impl DataUsageInfoTiers for DataUsageInfo {
-    fn tierStats(&self, tiers: &TiersState) -> Vec<madmin::TierInfo> {
+    fn tierStats(&self, tiers: &TiersState) -> Vec<admin_types::TierInfo> {
         if self.TierStats.is_none() {
             return Vec::new(); // nil
         }
@@ -23,12 +23,12 @@ impl DataUsageInfoTiers for DataUsageInfo {
             return Vec::new(); // nil
         }
 
-        let mut ts: HashMap<String, madmin::TierStats> = HashMap::new();
+        let mut ts: HashMap<String, admin_types::TierStats> = HashMap::new();
         self.TierStats.as_ref().unwrap().populateStats(&mut ts);
 
-        let mut infos: Vec<madmin::TierInfo> = Vec::with_capacity(ts.len());
+        let mut infos: Vec<admin_types::TierInfo> = Vec::with_capacity(ts.len());
         for (tier, stats) in ts.iter() {
-            infos.push(madmin::TierInfo {
+            infos.push(admin_types::TierInfo {
                 Name: tier.clone(),
                 Type: tiers.tier_config_mgr.TierType(tier),
                 Stats: stats.clone(), ..Default::default()

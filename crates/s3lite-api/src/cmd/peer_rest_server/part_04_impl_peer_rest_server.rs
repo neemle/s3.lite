@@ -9,8 +9,8 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::bucket::bandwidth;
 use crate::internal::event;
 use crate::internal::grid;
@@ -212,7 +212,7 @@ impl peerRESTServer {
 
     // TraceHandler sends http trace messages back to peer rest client
     pub async fn TraceHandler(&self, ctx: grid::Ctx, payload: Vec<u8>, _: Option<mpsc::Receiver<Vec<u8>>>, out: mpsc::Sender<Vec<u8>>) -> Option<grid::RemoteErr> {
-        let traceOpts: madmin::ServiceTraceOpts = match serde_json::from_slice(&payload).map_err(anyhow::Error::from) {
+        let traceOpts: admin_types::ServiceTraceOpts = match serde_json::from_slice(&payload).map_err(anyhow::Error::from) {
             Ok(v) => v,
             Err(err) => {
                 return grid::NewRemoteErr(Some(&err));
@@ -224,7 +224,7 @@ impl peerRESTServer {
         // Use buffered channel to take care of burst sends or slow w.Write()
         let opts2 = traceOpts.clone();
         let err = self.app.tele.trace.SubscribeJSON(traceOpts.TraceTypes(), out, ctx.to_token().clone(), crate::internal::pubsub::SubscribeJSONOpts {
-            filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
+            filter: Some(Arc::new(move |entry: &admin_types::TraceInfo| -> bool { shouldTrace(entry, &opts2) })),
             tracker: Some(tracker.clone()),
             byteBuffer: Some(grid::GetByteBuffer),
         });
@@ -233,7 +233,7 @@ impl peerRESTServer {
         }
 
         // Publish bootstrap events that have already occurred before client could subscribe.
-        if traceOpts.TraceTypes().Contains(madmin::TraceBootstrap) {
+        if traceOpts.TraceTypes().Contains(admin_types::TraceBootstrap) {
             let ctx2 = ctx.clone();
             let app = self.app;
             tokio::spawn(async move {
@@ -247,12 +247,12 @@ impl peerRESTServer {
         None
     }
 
-    pub async fn BackgroundHealStatusHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::BgHealState>, Option<grid::RemoteErr>) {
+    pub async fn BackgroundHealStatusHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::BgHealState>, Option<grid::RemoteErr>) {
         let (state, ok) = getLocalBackgroundHealStatus(&self.app.heal, &self.app.infra.drives, &self.app.rt, &Ctx::background(), newObjectLayerFn()).await;
         if !ok {
-            return (madminBgHealState.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
+            return (adminTypesBgHealState.NewJSON(), grid::NewRemoteErr(Some(&anyhow::Error::new(PeerError::ServerNotInitialized))));
         }
-        (madminBgHealState.NewJSONWith(Box::new(state)), None)
+        (adminTypesBgHealState.NewJSONWith(Box::new(state)), None)
     }
 
     // ReloadSiteReplicationConfigHandler - reloads site replication configuration from the disks

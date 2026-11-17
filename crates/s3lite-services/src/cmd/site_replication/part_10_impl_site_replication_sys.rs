@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -27,9 +27,9 @@ use super::*;
 
 impl SiteReplicationSys {
     /// RemovePeerCluster - removes one or more clusters from site replication configuration.
-    pub async fn RemovePeerCluster(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: madmin::SRRemoveReq) -> Result<madmin::ReplicateRemoveStatus> {
+    pub async fn RemovePeerCluster(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<admin_types::ReplicateRemoveStatus> {
         // NOTE: Go returns (st, err) where both may be set; here a returned Err drops the status.
-        let mut st = madmin::ReplicateRemoveStatus::default();
+        let mut st = admin_types::ReplicateRemoveStatus::default();
         if !self.isEnabled() {
             return Err(errSRNotEnabled.clone().into());
         }
@@ -37,11 +37,11 @@ impl SiteReplicationSys {
             Ok(i) => i,
             Err(err) => return Err(errSRBackendIssue(err)),
         };
-        let mut peerMap: HashMap<String, madmin::PeerInfo> = HashMap::new();
-        let mut peerByID: HashMap<String, madmin::PeerInfo> = HashMap::with_capacity(info.Sites.len());
+        let mut peerMap: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let mut peerByID: HashMap<String, admin_types::PeerInfo> = HashMap::with_capacity(info.Sites.len());
         let mut rmvEndpoints: Vec<String> = Vec::new();
         let mut siteNames = rreq.SiteNames.clone();
-        let mut updatedPeers: HashMap<String, madmin::PeerInfo> = HashMap::new();
+        let mut updatedPeers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
 
         for pi in info.Sites.iter() {
             updatedPeers.insert(pi.DeploymentID.clone(), pi.clone());
@@ -119,22 +119,22 @@ impl SiteReplicationSys {
         // by now from the replication config and user intended to forcibly clear all site replication
         if rreq.RemoveAll {
             if let Err(err) = self.removeFromDisk().await {
-                return Ok(madmin::ReplicateRemoveStatus {
-                    Status: madmin::ReplicateRemoveStatusPartial.to_string(),
+                return Ok(admin_types::ReplicateRemoveStatus {
+                    Status: admin_types::ReplicateRemoveStatusPartial.to_string(),
                     ErrDetail: format!("unable to remove cluster-replication state on local: {err}"),
                     ..Default::default()
                 });
             }
             if !errdID.is_empty() {
                 let err = &errs[&errdID];
-                return Ok(madmin::ReplicateRemoveStatus {
-                    Status: madmin::ReplicateRemoveStatusPartial.to_string(),
+                return Ok(admin_types::ReplicateRemoveStatus {
+                    Status: admin_types::ReplicateRemoveStatusPartial.to_string(),
                     ErrDetail: err.as_ref().err().map_or_default(std::string::ToString::to_string),
                     ..Default::default()
                 });
             }
-            return Ok(madmin::ReplicateRemoveStatus {
-                Status: madmin::ReplicateRemoveStatusSuccess.to_string(),
+            return Ok(admin_types::ReplicateRemoveStatus {
+                Status: admin_types::ReplicateRemoveStatusSuccess.to_string(),
                 ..Default::default()
             });
         }
@@ -151,12 +151,12 @@ impl SiteReplicationSys {
         }
         self.saveToDisk(state).await?;
 
-        st = madmin::ReplicateRemoveStatus {
-            Status: madmin::ReplicateRemoveStatusSuccess.to_string(),
+        st = admin_types::ReplicateRemoveStatus {
+            Status: admin_types::ReplicateRemoveStatusSuccess.to_string(),
             ..Default::default()
         };
         if let Some(Err(e)) = errs.get(&errdID) {
-            st.Status = madmin::ReplicateRemoveStatusPartial.to_string();
+            st.Status = admin_types::ReplicateRemoveStatusPartial.to_string();
             st.ErrDetail = e.to_string();
         }
         Ok(st)
@@ -164,7 +164,7 @@ impl SiteReplicationSys {
 
     /// InternalRemoveReq - sends an unlink request to peer cluster to remove one or more sites
     /// from the site replication configuration.
-    pub async fn InternalRemoveReq(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: madmin::SRRemoveReq) -> Result<()> {
+    pub async fn InternalRemoveReq(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, rreq: admin_types::SRRemoveReq) -> Result<()> {
         let (snapshot, ok) = self.stateSnapshot();
         if !ok {
             return Err(errSRNotEnabled.clone().into());
@@ -184,8 +184,8 @@ impl SiteReplicationSys {
         }
 
         let mut ourName = String::new();
-        let mut peerMap: HashMap<String, madmin::PeerInfo> = HashMap::new();
-        let mut updatedPeers: HashMap<String, madmin::PeerInfo> = HashMap::new();
+        let mut peerMap: HashMap<String, admin_types::PeerInfo> = HashMap::new();
+        let mut updatedPeers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
         let mut siteNames = rreq.SiteNames.clone();
 
         for p in snapshot.Peers.values() {
@@ -229,12 +229,12 @@ impl SiteReplicationSys {
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
     pub async fn RemoveRemoteTargetsForEndpoint(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, endpoints: &[String], unlinkSelf: bool) -> Result<()> {
-        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", madmin::ReplicationService.as_ref());
-        let mut m: HashMap<String, madmin::BucketTarget> = HashMap::new();
+        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", admin_types::ReplicationService.as_ref());
+        let mut m: HashMap<String, admin_types::BucketTarget> = HashMap::new();
         for t in targets.iter() {
             for endpoint in endpoints.iter() {
                 let ep = url::Url::parse(endpoint).unwrap();
-                if t.Endpoint == urlHost(&ep) && t.Secure == (ep.scheme() == "https") && t.Type == madmin::ReplicationService {
+                if t.Endpoint == urlHost(&ep) && t.Secure == (ep.scheme() == "https") && t.Type == admin_types::ReplicationService {
                     m.insert(t.Arn.clone(), t.clone());
                 }
             }
@@ -303,7 +303,7 @@ pub fn getSiteClient(deps: SrDeps, endpoint: &str, accessKey: &str, secretKey: &
     SiteClient::dial(deps, epURL.scheme(), &urlHost(&epURL), accessKey, secretKey)
 }
 
-pub fn getS3Client(repl: &ReplState, pc: &madmin::PeerSite) -> Result<s3_client::Client> {
+pub fn getS3Client(repl: &ReplState, pc: &admin_types::PeerSite) -> Result<s3_client::Client> {
     let ep = url::Url::parse(&pc.Endpoint)?;
     if repl.bucket_target_sys.isOffline(&ep) {
         return Err(RemoteTargetConnectionErr {
@@ -318,7 +318,7 @@ pub fn getS3Client(repl: &ReplState, pc: &madmin::PeerSite) -> Result<s3_client:
         s3_client::Options {
             Creds: credentials::NewStaticV4(&pc.AccessKey, &pc.SecretKey, ""),
             Secure: ep.scheme() == "https",
-            Transport: (), // TODO(compile): madmin Options.Transport is Arc<reqwest::Client>; the global is a dyn net_http::RoundTripper
+            Transport: (), // TODO(compile): admin_types Options.Transport is Arc<reqwest::Client>; the global is a dyn net_http::RoundTripper
             ..Default::default()
         },
     )
@@ -338,7 +338,7 @@ pub fn getPriorityHelper(replicationConfig: &replication::Config) -> i32 {
 
 /// returns a slice with site names participating in site replciation but unspecified while adding
 /// a new site.
-pub fn getMissingSiteNames(oldDeps: &set::StringSet, newDeps: &set::StringSet, currSites: &[madmin::PeerInfo]) -> Vec<String> {
+pub fn getMissingSiteNames(oldDeps: &set::StringSet, newDeps: &set::StringSet, currSites: &[admin_types::PeerInfo]) -> Vec<String> {
     let diff = oldDeps.Difference(newDeps);
     let mut diffSlc: Vec<String> = Vec::new();
     for v in currSites.iter() {
@@ -351,11 +351,11 @@ pub fn getMissingSiteNames(oldDeps: &set::StringSet, newDeps: &set::StringSet, c
 
 #[derive(Clone, Debug, Default)]
 pub struct srBucketMetaInfo {
-    pub SRBucketInfo: madmin::SRBucketInfo,
+    pub SRBucketInfo: admin_types::SRBucketInfo,
     pub DeploymentID: String,
 }
 impl std::ops::Deref for srBucketMetaInfo {
-    type Target = madmin::SRBucketInfo;
+    type Target = admin_types::SRBucketInfo;
     fn deref(&self) -> &Self::Target {
         &self.SRBucketInfo
     }
@@ -363,11 +363,11 @@ impl std::ops::Deref for srBucketMetaInfo {
 
 #[derive(Clone, Debug, Default)]
 pub struct srPolicy {
-    pub SRIAMPolicy: madmin::SRIAMPolicy,
+    pub SRIAMPolicy: admin_types::SRIAMPolicy,
     pub DeploymentID: String,
 }
 impl std::ops::Deref for srPolicy {
-    type Target = madmin::SRIAMPolicy;
+    type Target = admin_types::SRIAMPolicy;
     fn deref(&self) -> &Self::Target {
         &self.SRIAMPolicy
     }

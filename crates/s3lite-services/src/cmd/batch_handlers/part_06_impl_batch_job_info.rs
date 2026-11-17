@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use rand::RngExt as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http::Request;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::encrypt;
@@ -27,12 +27,12 @@ impl batchJobInfo {
     pub fn getJobReportPath(&self) -> Result<String> {
         let ri = self;
         let fileName: &str;
-        let t = madmin::BatchJobType::from(ri.JobType.clone());
-        if t == madmin::BatchJobReplicate {
+        let t = admin_types::BatchJobType::from(ri.JobType.clone());
+        if t == admin_types::BatchJobReplicate {
             fileName = batchReplName;
-        } else if t == madmin::BatchJobKeyRotate {
+        } else if t == admin_types::BatchJobKeyRotate {
             fileName = batchKeyRotationName;
-        } else if t == madmin::BatchJobExpire {
+        } else if t == admin_types::BatchJobExpire {
             fileName = batchExpireName;
         } else {
             return Err(anyhow!("unknown job type: {}", ri.JobType));
@@ -190,17 +190,17 @@ impl batchJobInfo {
 
         if (now - ri.LastUpdate).num_nanoseconds().unwrap_or(i64::MAX) >= duration.as_nanos() as i64 {
             let t = job.Type();
-            if t == madmin::BatchJobReplicate {
+            if t == admin_types::BatchJobReplicate {
                 format = batchReplFormat;
                 version = batchReplVersion;
                 jobTyp = t.to_string();
                 ri.Version = batchReplVersionV1 as i64;
-            } else if t == madmin::BatchJobKeyRotate {
+            } else if t == admin_types::BatchJobKeyRotate {
                 format = batchKeyRotationFormat as u16;
                 version = batchKeyRotateVersion as u16;
                 jobTyp = t.to_string();
                 ri.Version = batchKeyRotateVersionV1 as i64;
-            } else if t == madmin::BatchJobExpire {
+            } else if t == admin_types::BatchJobExpire {
                 format = batchExpireFormat as u16;
                 version = batchExpireVersion as u16;
                 jobTyp = t.to_string();

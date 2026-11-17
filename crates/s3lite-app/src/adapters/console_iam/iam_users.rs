@@ -3,19 +3,19 @@ use super::iam::IamSysBackend;
 use super::iam_authz::policy_json;
 use s3lite_console::console::backend::{BackendError, BackendResult};
 use s3lite_console::console::iam_port::{NewUser, UserEntry};
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 
 /// csv splits a comma separated policy list.
 pub(super) fn csv(s: &str) -> Vec<String> {
     s.split(',').map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect()
 }
 
-fn user_entry(name: &str, info: &madmin::UserInfo) -> UserEntry {
+fn user_entry(name: &str, info: &admin_types::UserInfo) -> UserEntry {
     let mut groups = info.MemberOf.clone();
     groups.sort();
     UserEntry {
         access_key: name.to_string(),
-        status: if info.Status == madmin::AccountDisabled { "disabled" } else { "enabled" }.to_string(),
+        status: if info.Status == admin_types::AccountDisabled { "disabled" } else { "enabled" }.to_string(),
         policies: csv(&info.PolicyName),
         groups,
     }
@@ -47,9 +47,9 @@ impl IamSysBackend {
         if self.user_exists(&req.access_key).await {
             return Err(BackendError::new(409, format!("user {} already exists", req.access_key)));
         }
-        let ureq = madmin::AddOrUpdateUserReq {
+        let ureq = admin_types::AddOrUpdateUserReq {
             SecretKey: req.secret_key.clone(),
-            Status: madmin::AccountEnabled,
+            Status: admin_types::AccountEnabled,
             ..Default::default()
         };
         self.iam.iam_sys.CreateUser(&self.ctx, &req.access_key, ureq).await.map_err(|e| self.err(&e))?;
@@ -61,7 +61,7 @@ impl IamSysBackend {
     }
 
     pub(super) async fn user_set_status(&self, name: &str, enabled: bool) -> BackendResult<()> {
-        let status = if enabled { madmin::AccountEnabled } else { madmin::AccountDisabled };
+        let status = if enabled { admin_types::AccountEnabled } else { admin_types::AccountDisabled };
         self.iam.iam_sys.SetUserStatus(&self.ctx, name, status).await.map(|_| ()).map_err(|e| self.err(&e))
     }
 

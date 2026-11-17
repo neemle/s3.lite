@@ -9,7 +9,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -95,11 +95,11 @@ impl SiteReplicationSys {
 
 #[derive(Clone, Debug, Default)]
 pub struct srBucketStatsSummary {
-    pub SRBucketStatsSummary: madmin::SRBucketStatsSummary,
+    pub SRBucketStatsSummary: admin_types::SRBucketStatsSummary,
     pub meta: srBucketMetaInfo,
 }
 impl std::ops::Deref for srBucketStatsSummary {
-    type Target = madmin::SRBucketStatsSummary;
+    type Target = admin_types::SRBucketStatsSummary;
     fn deref(&self) -> &Self::Target {
         &self.SRBucketStatsSummary
     }
@@ -112,11 +112,11 @@ impl std::ops::DerefMut for srBucketStatsSummary {
 
 #[derive(Clone, Debug, Default)]
 pub struct srPolicyStatsSummary {
-    pub SRPolicyStatsSummary: madmin::SRPolicyStatsSummary,
+    pub SRPolicyStatsSummary: admin_types::SRPolicyStatsSummary,
     pub policy: srPolicy,
 }
 impl std::ops::Deref for srPolicyStatsSummary {
-    type Target = madmin::SRPolicyStatsSummary;
+    type Target = admin_types::SRPolicyStatsSummary;
     fn deref(&self) -> &Self::Target {
         &self.SRPolicyStatsSummary
     }
@@ -129,12 +129,12 @@ impl std::ops::DerefMut for srPolicyStatsSummary {
 
 #[derive(Clone, Debug, Default)]
 pub struct srUserStatsSummary {
-    pub SRUserStatsSummary: madmin::SRUserStatsSummary,
+    pub SRUserStatsSummary: admin_types::SRUserStatsSummary,
     pub userInfo: srUserInfo,
     pub userPolicy: srPolicyMapping,
 }
 impl std::ops::Deref for srUserStatsSummary {
-    type Target = madmin::SRUserStatsSummary;
+    type Target = admin_types::SRUserStatsSummary;
     fn deref(&self) -> &Self::Target {
         &self.SRUserStatsSummary
     }
@@ -147,12 +147,12 @@ impl std::ops::DerefMut for srUserStatsSummary {
 
 #[derive(Clone, Debug, Default)]
 pub struct srGroupStatsSummary {
-    pub SRGroupStatsSummary: madmin::SRGroupStatsSummary,
+    pub SRGroupStatsSummary: admin_types::SRGroupStatsSummary,
     pub groupDesc: srGroupDesc,
     pub groupPolicy: srPolicyMapping,
 }
 impl std::ops::Deref for srGroupStatsSummary {
-    type Target = madmin::SRGroupStatsSummary;
+    type Target = admin_types::SRGroupStatsSummary;
     fn deref(&self) -> &Self::Target {
         &self.SRGroupStatsSummary
     }
@@ -165,11 +165,11 @@ impl std::ops::DerefMut for srGroupStatsSummary {
 
 #[derive(Clone, Debug, Default)]
 pub struct srILMExpiryRuleStatsSummary {
-    pub SRILMExpiryStatsSummary: madmin::SRILMExpiryStatsSummary,
+    pub SRILMExpiryStatsSummary: admin_types::SRILMExpiryStatsSummary,
     pub ilmExpiryRule: srILMExpiryRule,
 }
 impl std::ops::Deref for srILMExpiryRuleStatsSummary {
-    type Target = madmin::SRILMExpiryStatsSummary;
+    type Target = admin_types::SRILMExpiryStatsSummary;
     fn deref(&self) -> &Self::Target {
         &self.SRILMExpiryStatsSummary
     }
@@ -189,8 +189,8 @@ pub struct srStatusInfo {
     pub MaxGroups: usize,         // maximum groups seen across sites
     pub MaxPolicies: usize,       // maximum policies across sites
     pub MaxILMExpiryRules: usize, // maximum ILM expiry rules across sites
-    pub Sites: HashMap<String, madmin::PeerInfo>, // deployment->sitename
-    pub StatsSummary: HashMap<String, madmin::SRSiteSummary>, // map of deployment id -> site stat
+    pub Sites: HashMap<String, admin_types::PeerInfo>, // deployment->sitename
+    pub StatsSummary: HashMap<String, admin_types::SRSiteSummary>, // map of deployment id -> site stat
     // BucketStats map of bucket to slice of deployment IDs with stats. This is populated only if there are
     // mismatches or if a specific bucket's stats are requested
     pub BucketStats: HashMap<String, HashMap<String, srBucketStatsSummary>>,
@@ -207,8 +207,8 @@ pub struct srStatusInfo {
     // mismatches or if a specific ILM expiry rule's stats are requested
     pub ILMExpiryRulesStats: HashMap<String, HashMap<String, srILMExpiryRuleStatsSummary>>,
     // PeerStates map of site replication sites to their site replication states
-    pub PeerStates: HashMap<String, madmin::SRStateInfo>,
-    pub Metrics: madmin::SRMetricsSummary,
+    pub PeerStates: HashMap<String, admin_types::SRStateInfo>,
+    pub Metrics: admin_types::SRMetricsSummary,
     pub UpdatedAt: Timestamp,
 }
 
@@ -227,7 +227,7 @@ impl SiteReplicationSys {
         }
         let mut latestID = String::new();
         let mut lastUpdate = Timestamp::default();
-        let mut latestPeers: HashMap<String, madmin::PeerInfo> = HashMap::new();
+        let mut latestPeers: HashMap<String, admin_types::PeerInfo> = HashMap::new();
 
         for (dID, ps) in info.PeerStates.iter() {
             if timeIsZero(&lastUpdate) {
@@ -266,7 +266,7 @@ impl SiteReplicationSys {
                 Ok(c) => c,
                 Err(err) => return Err(wrapSRErr(err).into()),
             };
-            if let Err(err) = siteClient.edit_state(&madmin::SRStateEditReq { Peers: latestPeers.clone(), UpdatedAt: lastUpdate }).await
+            if let Err(err) = siteClient.edit_state(&admin_types::SRStateEditReq { Peers: latestPeers.clone(), UpdatedAt: lastUpdate }).await
                 && let Err(e) = state.annotatePeerErr(
                     &ps.Name,
                     siteReplicationEdit,
@@ -288,8 +288,8 @@ impl SiteReplicationSys {
             let info = self
                 .siteReplicationStatus(repl,
                     objAPI,
-                    madmin::SRStatusOptions {
-                        Entity: madmin::SRBucketEntity,
+                    admin_types::SRStatusOptions {
+                        Entity: admin_types::SRBucketEntity,
                         EntityValue: bucket.clone(),
                         ShowDeleted: true,
                         ILMExpiryRules: true,

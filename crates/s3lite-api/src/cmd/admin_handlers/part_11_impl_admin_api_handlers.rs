@@ -13,8 +13,8 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use xxhash_rust::xxh3::xxh3_64;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -37,17 +37,17 @@ pub fn healthDeadline(raw: &str) -> Result<Duration> {
 }
 
 /// The first message of a health report: only the version and the deployment id.
-fn initialHealthInfo() -> madmin::HealthInfo {
-    madmin::HealthInfo {
+fn initialHealthInfo() -> admin_types::HealthInfo {
+    admin_types::HealthInfo {
         TimeStamp: Timestamp::now(),
-        Version: madmin::HealthInfoVersion.to_string(),
-        Srv: madmin::SrvHealthInfo { Info: madmin::SrvInfo { DeploymentID: globalDeploymentID(), ..Default::default() }, ..Default::default() },
+        Version: admin_types::HealthInfoVersion.to_string(),
+        Srv: admin_types::SrvHealthInfo { Info: admin_types::SrvInfo { DeploymentID: globalDeploymentID(), ..Default::default() }, ..Default::default() },
         ..Default::default()
     }
 }
 
 /// The encoder of the health stream: every report is a line, the filler is a space.
-pub fn healthInfoFrames() -> impl FnMut(Frame<madmin::HealthInfo>) -> Option<Bytes> {
+pub fn healthInfoFrames() -> impl FnMut(Frame<admin_types::HealthInfo>) -> Option<Bytes> {
     move |frame| match frame {
         Frame::Idle => Some(Bytes::from_static(b" ")),
         Frame::Item(info) => json_line(&info).map(Bytes::from),
@@ -70,7 +70,7 @@ impl adminAPIHandlers {
             let healthCtx = lkctx.Context().with_timeout(deadline);
             let _unlock = scopeguard::guard((nsLock, lkctx), |(lock, held)| lock.Unlock(held));
             let _cancel = scopeguard::guard(healthCtx.clone(), |ctx| ctx.cancel());
-            let (healthInfoTx, healthInfoCh) = mpsc::channel::<madmin::HealthInfo>(1);
+            let (healthInfoTx, healthInfoCh) = mpsc::channel::<admin_types::HealthInfo>(1);
             fetchHealthInfo(app, healthCtx.clone(), objectAPI, query, (healthInfoTx, initialHealthInfo()));
             tokio::select! {
                 () = pump(&out, &ctx, healthInfoCh, Duration::from_secs(5), healthInfoFrames()) => {}
@@ -80,8 +80,8 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn getTLSInfo(app: &'static AppState) -> madmin::TLSInfo {
-    let mut tlsInfo = madmin::TLSInfo {
+pub fn getTLSInfo(app: &'static AppState) -> admin_types::TLSInfo {
+    let mut tlsInfo = admin_types::TLSInfo {
         TLSEnabled: app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst),
         Certs: Vec::new(),
         ..Default::default()
@@ -100,7 +100,7 @@ pub fn getTLSInfo(app: &'static AppState) -> madmin::TLSInfo {
             for v in c.dns_names.iter().chain(c.email_addresses.iter()).chain(c.uris.iter()) {
                 check ^= xxh3_64(v.as_bytes());
             }
-            tlsInfo.Certs.push(madmin::TLSCert {
+            tlsInfo.Certs.push(admin_types::TLSCert {
                 PubKeyAlgo: c.public_key_algorithm.clone(),
                 SignatureAlgo: c.signature_algorithm.clone(),
                 NotBefore: c.not_before,
@@ -124,27 +124,27 @@ impl adminAPIHandlers {
     }
 }
 
-pub fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<madmin::TargetIDStatus>>> {
-    let mut lambdaMap: HashMap<String, Vec<madmin::TargetIDStatus>> = HashMap::new();
+pub fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> {
+    let mut lambdaMap: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
 
     for tgt in app.notify.event_notifier.Targets().iter() {
-        let mut targetIDStatus: HashMap<String, madmin::Status> = HashMap::new();
+        let mut targetIDStatus: HashMap<String, admin_types::Status> = HashMap::new();
         let active = tgt.IsActive().unwrap_or(false);
         let tgtID = tgt.ID();
         if active {
-            targetIDStatus.insert(tgtID.ID.clone(), madmin::Status { Status: madmin::ItemOnline.to_string(), ..Default::default() });
+            targetIDStatus.insert(tgtID.ID.clone(), admin_types::Status { Status: admin_types::ItemOnline.to_string(), ..Default::default() });
         } else {
-            targetIDStatus.insert(tgtID.ID.clone(), madmin::Status { Status: madmin::ItemOffline.to_string(), ..Default::default() });
+            targetIDStatus.insert(tgtID.ID.clone(), admin_types::Status { Status: admin_types::ItemOffline.to_string(), ..Default::default() });
         }
         let mut list = lambdaMap.get(&tgtID.Name).cloned().unwrap_or_default();
         list.push(targetIDStatus);
         lambdaMap.insert(tgtID.Name.clone(), list);
     }
 
-    let mut notify: Vec<HashMap<String, Vec<madmin::TargetIDStatus>>> = vec![HashMap::new(); lambdaMap.len()];
+    let mut notify: Vec<HashMap<String, Vec<admin_types::TargetIDStatus>>> = vec![HashMap::new(); lambdaMap.len()];
     let mut counter = 0;
     for (key, value) in lambdaMap.iter() {
-        let mut v: HashMap<String, Vec<madmin::TargetIDStatus>> = HashMap::new();
+        let mut v: HashMap<String, Vec<admin_types::TargetIDStatus>> = HashMap::new();
         v.insert(key.clone(), value.clone());
         notify[counter] = v;
         counter += 1;
@@ -153,7 +153,7 @@ pub fn fetchLambdaInfo(app: &'static AppState) -> Vec<HashMap<String, Vec<madmin
 }
 
 // fetchKMSStatus fetches KMS-related status information for all instances
-pub async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<madmin::KMS> {
+pub async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<admin_types::KMS> {
     if app.cfg.kms.read().is_none() {
         return Vec::new();
     }
@@ -167,9 +167,9 @@ pub async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<madmin::KM
         }
     };
 
-    let mut stats: Vec<madmin::KMS> = Vec::with_capacity(stat.Endpoints.len());
+    let mut stats: Vec<admin_types::KMS> = Vec::with_capacity(stat.Endpoints.len());
     for (endpoint, state) in stat.Endpoints.iter() {
-        stats.push(madmin::KMS {
+        stats.push(admin_types::KMS {
             Status: state.to_string(),
             Endpoint: endpoint.clone(),
             ..Default::default()
@@ -178,26 +178,26 @@ pub async fn fetchKMSStatus(app: &'static AppState, ctx: &Ctx) -> Vec<madmin::KM
     stats
 }
 
-pub async fn targetStatus(ctx: &Ctx, h: &dyn logger::Target) -> madmin::Status {
+pub async fn targetStatus(ctx: &Ctx, h: &dyn logger::Target) -> admin_types::Status {
     if h.IsOnline(ctx) {
-        return madmin::Status { Status: madmin::ItemOnline.to_string(), ..Default::default() };
+        return admin_types::Status { Status: admin_types::ItemOnline.to_string(), ..Default::default() };
     }
-    madmin::Status { Status: madmin::ItemOffline.to_string(), ..Default::default() }
+    admin_types::Status { Status: admin_types::ItemOffline.to_string(), ..Default::default() }
 }
 
 // fetchLoggerInfo return log info
-pub async fn fetchLoggerInfo(ctx: &Ctx) -> (Vec<madmin::Logger>, Vec<madmin::Audit>) {
-    let mut loggerInfo: Vec<madmin::Logger> = Vec::new();
-    let mut auditloggerInfo: Vec<madmin::Audit> = Vec::new();
+pub async fn fetchLoggerInfo(ctx: &Ctx) -> (Vec<admin_types::Logger>, Vec<admin_types::Audit>) {
+    let mut loggerInfo: Vec<admin_types::Logger> = Vec::new();
+    let mut auditloggerInfo: Vec<admin_types::Audit> = Vec::new();
     for tgt in logger::SystemTargets().iter() {
         if tgt.Endpoint() != "" {
-            loggerInfo.push(madmin::Logger::from([(tgt.String(), targetStatus(ctx, tgt.as_ref()).await)]));
+            loggerInfo.push(admin_types::Logger::from([(tgt.String(), targetStatus(ctx, tgt.as_ref()).await)]));
         }
     }
 
     for tgt in logger::AuditTargets().iter() {
         if tgt.Endpoint() != "" {
-            auditloggerInfo.push(madmin::Audit::from([(tgt.String(), targetStatus(ctx, tgt.as_ref()).await)]));
+            auditloggerInfo.push(admin_types::Audit::from([(tgt.String(), targetStatus(ctx, tgt.as_ref()).await)]));
         }
     }
 

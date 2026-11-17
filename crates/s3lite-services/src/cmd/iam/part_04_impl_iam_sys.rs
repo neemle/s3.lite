@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -89,7 +89,7 @@ impl IAMSys {
     }
 
     // ListBucketUsers - list all users who can access this 'bucket'
-    pub async fn ListBucketUsers(&self, ctx: &Ctx, bucket: &str) -> Result<HashMap<String, madmin::UserInfo>> {
+    pub async fn ListBucketUsers(&self, ctx: &Ctx, bucket: &str) -> Result<HashMap<String, admin_types::UserInfo>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -105,7 +105,7 @@ impl IAMSys {
     }
 
     // ListUsers - list all users.
-    pub async fn ListUsers(&self, ctx: &Ctx) -> Result<HashMap<String, madmin::UserInfo>> {
+    pub async fn ListUsers(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::UserInfo>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -120,7 +120,7 @@ impl IAMSys {
     }
 
     // ListLDAPUsers - list LDAP users which has
-    pub async fn ListLDAPUsers(&self, ctx: &Ctx) -> Result<HashMap<String, madmin::UserInfo>> {
+    pub async fn ListLDAPUsers(&self, ctx: &Ctx) -> Result<HashMap<String, admin_types::UserInfo>> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -132,9 +132,9 @@ impl IAMSys {
         tokio::select! {
             _ = self.configLoaded.cancelled() => {
                 let stsMap = self.store().GetAllSTSUserMappings(Some(&|s: &str| self.LDAPConfig.read().IsLDAPUserDN(s))).await?;
-                let mut ldapUsers: HashMap<String, madmin::UserInfo> = HashMap::with_capacity(stsMap.len());
+                let mut ldapUsers: HashMap<String, admin_types::UserInfo> = HashMap::with_capacity(stsMap.len());
                 for (user, policy) in stsMap.iter() {
-                    ldapUsers.insert(user.clone(), madmin::UserInfo {
+                    ldapUsers.insert(user.clone(), admin_types::UserInfo {
                         PolicyName: policy.clone(),
                         Status: statusEnabled.to_string().into(),
                         ..Default::default()
@@ -158,7 +158,7 @@ pub struct cleanEntitiesQuery {
 
 impl IAMSys {
     // createCleanEntitiesQuery - maps users to their groups and normalizes user or group DNs if ldap.
-    pub async fn createCleanEntitiesQuery(&self, q: &madmin::PolicyEntitiesQuery, ldap: bool) -> cleanEntitiesQuery {
+    pub async fn createCleanEntitiesQuery(&self, q: &admin_types::PolicyEntitiesQuery, ldap: bool) -> cleanEntitiesQuery {
         let mut cleanQ = cleanEntitiesQuery {
             Users: HashMap::new(),
             Groups: set::CreateStringSet(&q.Groups),
@@ -206,7 +206,7 @@ impl IAMSys {
     }
 
     // QueryLDAPPolicyEntities - queries policy associations for LDAP users/groups/policies.
-    pub async fn QueryLDAPPolicyEntities(&self, ctx: &Ctx, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
+    pub async fn QueryLDAPPolicyEntities(&self, ctx: &Ctx, q: admin_types::PolicyEntitiesQuery) -> Result<admin_types::PolicyEntitiesResult> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -268,7 +268,7 @@ impl IAMSys {
     }
 
     // GetUserInfo - get info on a user.
-    pub async fn GetUserInfo(&self, ctx: &Ctx, name: &str) -> Result<madmin::UserInfo> {
+    pub async fn GetUserInfo(&self, ctx: &Ctx, name: &str) -> Result<admin_types::UserInfo> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -289,7 +289,7 @@ impl IAMSys {
     }
 
     // QueryPolicyEntities - queries policy associations for builtin users/groups/policies.
-    pub async fn QueryPolicyEntities(&self, ctx: &Ctx, q: madmin::PolicyEntitiesQuery) -> Result<madmin::PolicyEntitiesResult> {
+    pub async fn QueryPolicyEntities(&self, ctx: &Ctx, q: admin_types::PolicyEntitiesQuery) -> Result<admin_types::PolicyEntitiesResult> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }
@@ -313,7 +313,7 @@ impl IAMSys {
     }
 
     // SetUserStatus - sets current user status, supports disabled or enabled.
-    pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: madmin::AccountStatus) -> Result<Timestamp> {
+    pub async fn SetUserStatus(&self, ctx: &Ctx, accessKey: &str, status: admin_types::AccountStatus) -> Result<Timestamp> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }

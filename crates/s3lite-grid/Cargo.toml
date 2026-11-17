@@ -17,7 +17,7 @@ s3lite-ctx = { path = "../s3lite-ctx" }
 s3lite-gostd = { path = "../s3lite-gostd", default-features = false }
 s3lite-msgp = { path = "../s3lite-msgp" }
 s3lite-kernel = { path = "../s3lite-kernel" }
-s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-dsync = { path = "../s3lite-dsync" }
 s3lite-http = { path = "../s3lite-http" }
 s3lite-logger = { path = "../s3lite-logger" }

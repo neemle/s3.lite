@@ -9,8 +9,8 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use s3lite_urlkit as url;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::dsync;
@@ -23,7 +23,7 @@ use crate::pkg::net as xnet;
 use crate::pkg::policy;
 use super::*;
 
-pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<madmin::HealthInfo>, madmin::HealthInfo)) {
+pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dyn ObjectLayer>, query: url::Values, out: (mpsc::Sender<admin_types::HealthInfo>, admin_types::HealthInfo)) {
     let (healthInfoCh, healthInfo) = out;
     let hostAnonymizer = createHostAnonymizer(app);
 
@@ -50,13 +50,13 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
     // anonymizedAddr - Updated the addr of the node info with anonymized one
     let anonymizeAddr = {
         let anonAddr = anonAddr.clone();
-        move |info: &mut dyn madmin::NodeInfo| {
+        move |info: &mut dyn admin_types::NodeInfo| {
             info.SetAddr(&anonAddr(&info.GetAddr()));
         }
     };
 
     // partialWrite
-    async fn partialWrite(healthInfoCh: &mpsc::Sender<madmin::HealthInfo>, healthCtx: &Ctx, oinfo: madmin::HealthInfo) {
+    async fn partialWrite(healthInfoCh: &mpsc::Sender<admin_types::HealthInfo>, healthCtx: &Ctx, oinfo: admin_types::HealthInfo) {
         tokio::select! {
             _ = healthInfoCh.send(oinfo) => {}
             _ = healthCtx.cancelled() => {}
@@ -74,7 +74,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
             let anonAddr = anonAddr.clone();
             async move {
                 let mut m = realtimeMetrics::default();
-                let types = madmin::MetricType(madmin::MetricsAll.0 & !madmin::MetricsDisk.0);
+                let types = admin_types::MetricType(admin_types::MetricsAll.0 & !admin_types::MetricsDisk.0);
                 let mLocal = collectLocalMetrics(app, types.clone(), &collectMetricsOpts::default()).await;
                 m.Merge(Some(&mLocal));
                 let cctx = healthCtx.with_timeout(Duration::from_secs(1) / 2);
@@ -172,7 +172,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
     let anonymizeProcInfo = {
         let anonymizeCmdLine = anonymizeCmdLine.clone();
         let anonymizeAddr = anonymizeAddr.clone();
-        move |p: &mut madmin::ProcInfo| {
+        move |p: &mut admin_types::ProcInfo| {
             p.CmdLine = anonymizeCmdLine(&p.CmdLine);
             anonymizeAddr(p);
         }
@@ -192,8 +192,8 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
     let anonymizeDrives = {
         let anonAddr = anonAddr.clone();
-        move |drives: &[madmin::Disk]| -> Vec<madmin::Disk> {
-            let mut anonDrives: Vec<madmin::Disk> = Vec::new();
+        move |drives: &[admin_types::Disk]| -> Vec<admin_types::Disk> {
+            let mut anonDrives: Vec<admin_types::Disk> = Vec::new();
             for drive in drives.iter() {
                 let mut drive = drive.clone();
                 drive.Endpoint = anonAddr(&drive.Endpoint);
@@ -221,7 +221,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
         // getAndWriteCPUs
         if query.Get("syscpu") == "true" {
-            let mut localCPUInfo = madmin::GetCPUs(&healthCtx, &localNodeName).await;
+            let mut localCPUInfo = admin_types::GetCPUs(&healthCtx, &localNodeName).await;
             anonymizeAddr(&mut localCPUInfo);
             healthInfo.Sys.CPUInfo.push(localCPUInfo);
 
@@ -236,7 +236,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
         // getAndWritePartitions
         if query.Get("sysdrivehw") == "true" {
-            let mut localPartitions = madmin::GetPartitions(&healthCtx, &localNodeName).await;
+            let mut localPartitions = admin_types::GetPartitions(&healthCtx, &localNodeName).await;
             anonymizeAddr(&mut localPartitions);
             healthInfo.Sys.Partitions.push(localPartitions);
 
@@ -249,8 +249,8 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
         }
 
         // getAndWriteNetInfo
-        if query.Get(&madmin::HealthDataTypeSysNet.to_string()) == "true" {
-            let localNetInfo = madmin::GetNetInfo(&localNodeName, &app.infra.internode_interface.read());
+        if query.Get(&admin_types::HealthDataTypeSysNet.to_string()) == "true" {
+            let localNetInfo = admin_types::GetNetInfo(&localNodeName, &app.infra.internode_interface.read());
             healthInfo.Sys.NetInfo.push(localNetInfo);
 
             let peerNetInfos = app.notify.notification_sys.GetNetInfo(&healthCtx).await;
@@ -263,7 +263,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
         // getAndWriteOSInfo
         if query.Get("sysosinfo") == "true" {
-            let mut localOSInfo = madmin::GetOSInfo(&healthCtx, &localNodeName).await;
+            let mut localOSInfo = admin_types::GetOSInfo(&healthCtx, &localNodeName).await;
             anonymizeAddr(&mut localOSInfo);
             healthInfo.Sys.OSInfo.push(localOSInfo);
 
@@ -277,7 +277,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
         // getAndWriteMemInfo
         if query.Get("sysmem") == "true" {
-            let mut localMemInfo = madmin::GetMemInfo(&healthCtx, &localNodeName).await;
+            let mut localMemInfo = admin_types::GetMemInfo(&healthCtx, &localNodeName).await;
             anonymizeAddr(&mut localMemInfo);
             healthInfo.Sys.MemInfo.push(localMemInfo);
 
@@ -291,7 +291,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
         // getAndWriteProcInfo
         if query.Get("sysprocess") == "true" {
-            let mut localProcInfo = madmin::GetProcInfo(&healthCtx, &localNodeName).await;
+            let mut localProcInfo = admin_types::GetProcInfo(&healthCtx, &localNodeName).await;
             anonymizeProcInfo(&mut localProcInfo);
             healthInfo.Sys.ProcInfo.push(localProcInfo);
             let peerProcInfos = app.notify.notification_sys.GetProcInfo(&healthCtx).await;
@@ -306,13 +306,13 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
         if query.Get("minioconfig") == "true" {
             match readServerConfigWith(app, &healthCtx, &*objectAPI, &[]).await {
                 Err(err) => {
-                    healthInfo.Srv.Config = madmin::SrvConfig {
+                    healthInfo.Srv.Config = admin_types::SrvConfig {
                         Error: err.to_string(),
                         ..Default::default()
                     };
                 }
                 Ok(config) => {
-                    healthInfo.Srv.Config = madmin::SrvConfig {
+                    healthInfo.Srv.Config = admin_types::SrvConfig {
                         Config: serde_json::to_value(config.RedactSensitiveInfo()).unwrap_or_default(),
                         ..Default::default()
                     };
@@ -322,8 +322,8 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
         }
 
         // getAndWriteSysErrors
-        if query.Get(&madmin::HealthDataTypeSysErrors.to_string()) == "true" {
-            let mut localSysErrors = madmin::GetSysErrors(&healthCtx, &localNodeName).await;
+        if query.Get(&admin_types::HealthDataTypeSysErrors.to_string()) == "true" {
+            let mut localSysErrors = admin_types::GetSysErrors(&healthCtx, &localNodeName).await;
             anonymizeAddr(&mut localSysErrors);
             healthInfo.Sys.SysErrs.push(localSysErrors);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
@@ -337,8 +337,8 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
         }
 
         // getAndWriteSysServices
-        if query.Get(&madmin::HealthDataTypeSysServices.to_string()) == "true" {
-            let mut localSysServices = madmin::GetSysServices(&healthCtx, &localNodeName).await;
+        if query.Get(&admin_types::HealthDataTypeSysServices.to_string()) == "true" {
+            let mut localSysServices = admin_types::GetSysServices(&healthCtx, &localNodeName).await;
             anonymizeAddr(&mut localSysServices);
             healthInfo.Sys.SysServices.push(localSysServices);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
@@ -352,8 +352,8 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
         }
 
         // getAndWriteSysConfig
-        if query.Get(&madmin::HealthDataTypeSysConfig.to_string()) == "true" {
-            let mut localSysConfig = madmin::GetSysConfig(&healthCtx, &localNodeName).await;
+        if query.Get(&admin_types::HealthDataTypeSysConfig.to_string()) == "true" {
+            let mut localSysConfig = admin_types::GetSysConfig(&healthCtx, &localNodeName).await;
             anonymizeAddr(&mut localSysConfig);
             healthInfo.Sys.SysConfig.push(localSysConfig);
             partialWrite(&healthInfoCh, &healthCtx, healthInfo.clone()).await;
@@ -368,10 +368,10 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
 
         if query.Get("minioinfo") == "true" {
             let infoMessage = getServerInfo(app, &healthCtx, false, true, None).await;
-            let mut servers: Vec<madmin::ServerInfo> = Vec::with_capacity(infoMessage.Servers.len());
+            let mut servers: Vec<admin_types::ServerInfo> = Vec::with_capacity(infoMessage.Servers.len());
             for server in infoMessage.Servers.iter() {
                 let anonEndpoint = anonAddr(&server.Endpoint);
-                servers.push(madmin::ServerInfo {
+                servers.push(admin_types::ServerInfo {
                     State: server.State.clone(),
                     Endpoint: anonEndpoint,
                     Uptime: server.Uptime,
@@ -386,7 +386,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
                         i64::MAX // this indicates that its unset.
                     })(),
                     PoolNumbers: server.PoolNumbers.clone(),
-                    MemStats: madmin::MemStats {
+                    MemStats: admin_types::MemStats {
                         Alloc: server.MemStats.Alloc,
                         TotalAlloc: server.MemStats.TotalAlloc,
                         Mallocs: server.MemStats.Mallocs,
@@ -405,7 +405,7 @@ pub fn fetchHealthInfo(app: &'static AppState, healthCtx: Ctx, objectAPI: Arc<dy
             let tls = getTLSInfo(app);
             let isK8s = IsKubernetes();
             let isDocker = IsDocker();
-            healthInfo.Srv.Info = madmin::SrvInfo {
+            healthInfo.Srv.Info = admin_types::SrvInfo {
                 Mode: infoMessage.Mode.clone(),
                 Domain: infoMessage.Domain.clone(),
                 Region: infoMessage.Region.clone(),

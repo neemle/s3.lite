@@ -64,16 +64,16 @@ impl kms::Kms for Exploding {
     async fn Version(&self) -> anyhow::Result<String> {
         Ok("x".into())
     }
-    async fn APIs(&self) -> anyhow::Result<Vec<s3lite_madmin::KMSAPI>> {
+    async fn APIs(&self) -> anyhow::Result<Vec<s3lite_admin_types::KMSAPI>> {
         Ok(Vec::new())
     }
-    async fn Status(&self) -> anyhow::Result<std::collections::HashMap<String, s3lite_madmin::ItemState>> {
+    async fn Status(&self) -> anyhow::Result<std::collections::HashMap<String, s3lite_admin_types::ItemState>> {
         Ok(Default::default())
     }
     async fn CreateKey(&self, _: &kms::CreateKeyRequest) -> anyhow::Result<()> {
         Ok(())
     }
-    async fn ListKeys(&self, _: &kms::ListRequest) -> anyhow::Result<(Vec<s3lite_madmin::KMSKeyInfo>, String)> {
+    async fn ListKeys(&self, _: &kms::ListRequest) -> anyhow::Result<(Vec<s3lite_admin_types::KMSKeyInfo>, String)> {
         Ok((Vec::new(), String::new()))
     }
     async fn GenerateKey(&self, r: &GenerateKeyRequest) -> anyhow::Result<kms::DEK> {

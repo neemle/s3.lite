@@ -2,7 +2,7 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use parking_lot::Mutex as PMutex;
 
 // batchCounts are outcomes of a batch job that a later run of the job would
@@ -177,7 +177,7 @@ pub fn batchResumeAfter(cursor: &str, name: &str) -> bool {
     cursor.is_empty() || name > cursor
 }
 
-// batchJobStatus is the status response: madmin.BatchJobStatus with the
+// batchJobStatus is the status response: admin_types.BatchJobStatus with the
 // fields this server adds. The added fields are additive; a client that does
 // not know them ignores them.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -188,7 +188,7 @@ pub struct batchJobStatus {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct batchJobStatusMetric {
     #[serde(flatten)]
-    pub JobMetric: madmin::JobMetric,
+    pub JobMetric: admin_types::JobMetric,
     #[serde(rename = "versionsSkippedLocked", skip_serializing_if = "Option::is_none", default)]
     pub VersionsSkippedLocked: Option<i64>,
     #[serde(rename = "keysRefused", skip_serializing_if = "is_zero_i64", default)]

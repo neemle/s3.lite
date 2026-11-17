@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use base64::Engine;
 use super::*;

@@ -1,11 +1,11 @@
 //! The bucket quota, replication and bucket metadata calls of the admin REST API under `/api/v1`
 //! (`/buckets/{bucket}/quota`, `/replication-targets`, `/replication/diff`, `/replication/mrf`, `/bucket-metadata`): every
-//! route answers by method and query pattern, a server without object layer answers in the JSON error format, the madmin
+//! route answers by method and query pattern, a server without object layer answers in the JSON error format, the admin_types
 //! paths are gone, and the helpers behind the handlers (target updates, absent configs, query values, stream lines).
 use axum::body::Body;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq};
 use s3lite_api::cmd::*;
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 use tower::ServiceExt;
 
 const A: &str = "/api/v1";
@@ -28,7 +28,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("PUT", "/bucket-metadata"),
 ];
 
-/// Paths of the madmin protocol that this API does not serve any more.
+/// Paths of the admin_types protocol that this API does not serve any more.
 const OLD_PATHS: &[(&str, &str)] = &[
     ("GET", "/minio/admin/v3/get-bucket-quota?bucket=photos"),
     ("PUT", "/minio/admin/v3/set-bucket-quota?bucket=photos"),
@@ -138,22 +138,22 @@ async fn a_handler_called_without_an_object_layer_ends_with_the_json_error() {
     assert_eq!(status, 503);
 }
 
-fn target() -> madmin::BucketTarget {
-    madmin::BucketTarget { Endpoint: "remote:9000".into(), TargetBucket: "dst".into(), Secure: true, Path: "auto".into(), BandwidthLimit: 7, ReplicationSync: true, DisableProxy: true, ..Default::default() }
+fn target() -> admin_types::BucketTarget {
+    admin_types::BucketTarget { Endpoint: "remote:9000".into(), TargetBucket: "dst".into(), Secure: true, Path: "auto".into(), BandwidthLimit: 7, ReplicationSync: true, DisableProxy: true, ..Default::default() }
 }
 
-fn stored() -> madmin::BucketTarget {
-    madmin::BucketTarget { Endpoint: "old:9000".into(), TargetBucket: "old".into(), Path: "off".into(), Arn: "arn:1".into(), ..Default::default() }
+fn stored() -> admin_types::BucketTarget {
+    admin_types::BucketTarget { Endpoint: "old:9000".into(), TargetBucket: "old".into(), Path: "off".into(), Arn: "arn:1".into(), ..Default::default() }
 }
 
 #[test]
 fn an_update_overlays_only_the_named_operation() {
-    let cases: [(madmin::TargetUpdateType, fn(&madmin::BucketTarget) -> bool); 5] = [
-        (madmin::SyncUpdateType, |t| t.ReplicationSync && t.Endpoint == "old:9000" && t.Path == "off"),
-        (madmin::ProxyUpdateType, |t| t.DisableProxy && !t.ReplicationSync),
-        (madmin::PathUpdateType, |t| t.Path == "auto" && t.Endpoint == "old:9000"),
-        (madmin::BandwidthLimitUpdateType, |t| t.BandwidthLimit == 7 && t.Path == "off"),
-        (madmin::CredentialsUpdateType, |t| t.Endpoint == "remote:9000" && t.TargetBucket == "dst" && t.Secure && t.Path == "off"),
+    let cases: [(admin_types::TargetUpdateType, fn(&admin_types::BucketTarget) -> bool); 5] = [
+        (admin_types::SyncUpdateType, |t| t.ReplicationSync && t.Endpoint == "old:9000" && t.Path == "off"),
+        (admin_types::ProxyUpdateType, |t| t.DisableProxy && !t.ReplicationSync),
+        (admin_types::PathUpdateType, |t| t.Path == "auto" && t.Endpoint == "old:9000"),
+        (admin_types::BandwidthLimitUpdateType, |t| t.BandwidthLimit == 7 && t.Path == "off"),
+        (admin_types::CredentialsUpdateType, |t| t.Endpoint == "remote:9000" && t.TargetBucket == "dst" && t.Secure && t.Path == "off"),
     ];
     for (op, expected) in cases {
         let mut tgt = stored();
@@ -166,14 +166,14 @@ fn an_update_overlays_only_the_named_operation() {
 #[test]
 fn site_replication_credentials_are_never_updated() {
     let mut tgt = stored();
-    applyTargetUpdate(&mut tgt, &target(), madmin::CredentialsUpdateType, true);
+    applyTargetUpdate(&mut tgt, &target(), admin_types::CredentialsUpdateType, true);
     assert_eq!((tgt.Endpoint.as_str(), tgt.TargetBucket.as_str(), tgt.Secure), ("old:9000", "old", false));
 }
 
 #[test]
 fn an_unknown_operation_changes_nothing() {
     let mut tgt = stored();
-    applyTargetUpdate(&mut tgt, &target(), madmin::ConfigurationUpdateType, false);
+    applyTargetUpdate(&mut tgt, &target(), admin_types::ConfigurationUpdateType, false);
     assert_eq!(tgt.Endpoint, "old:9000");
     assert_eq!(tgt.Path, "off");
 }
@@ -181,9 +181,9 @@ fn an_unknown_operation_changes_nothing() {
 #[test]
 fn the_update_operations_are_the_true_query_keys() {
     let c = call(fresh(), "PUT", "/api/v1/buckets/b/replication-targets?update=true&creds=true&path=true&sync=false&bogus=true", &[]);
-    assert_eq!(madmin::GetTargetUpdateOps(&queryValues(&c)), vec![madmin::CredentialsUpdateType, madmin::PathUpdateType]);
+    assert_eq!(admin_types::GetTargetUpdateOps(&queryValues(&c)), vec![admin_types::CredentialsUpdateType, admin_types::PathUpdateType]);
     let none = call(fresh(), "PUT", "/api/v1/buckets/b/replication-targets", &[]);
-    assert!(madmin::GetTargetUpdateOps(&queryValues(&none)).is_empty());
+    assert!(admin_types::GetTargetUpdateOps(&queryValues(&none)).is_empty());
 }
 
 #[test]

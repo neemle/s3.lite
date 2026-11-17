@@ -6,7 +6,7 @@ use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::gojson;
 use s3lite_urlkit as url;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::bandwidth;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -67,7 +67,7 @@ impl peerRESTClient {
         Ok(())
     }
 
-    pub async fn doTrace(&self, ctx: &grid::Ctx, traceCh: &mpsc::Sender<Vec<u8>>, traceOpts: madmin::ServiceTraceOpts) {
+    pub async fn doTrace(&self, ctx: &grid::Ctx, traceCh: &mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
         let gridConn = (self.gridConn)();
         if gridConn.is_none() {
             return;
@@ -140,7 +140,7 @@ impl peerRESTClient {
     }
 
     // Trace - send http trace request to peer nodes
-    pub fn Trace(self: &Arc<Self>, ctx: grid::Ctx, traceCh: mpsc::Sender<Vec<u8>>, traceOpts: madmin::ServiceTraceOpts) {
+    pub fn Trace(self: &Arc<Self>, ctx: grid::Ctx, traceCh: mpsc::Sender<Vec<u8>>, traceOpts: admin_types::ServiceTraceOpts) {
         let client = self.clone();
         tokio::spawn(async move {
             loop {
@@ -155,7 +155,7 @@ impl peerRESTClient {
         });
     }
 
-    pub async fn doConsoleLog(&self, ctx: &grid::Ctx, kind: madmin::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
+    pub async fn doConsoleLog(&self, ctx: &grid::Ctx, kind: admin_types::LogMask, logCh: &mpsc::Sender<Vec<u8>>) {
         let conn = (self.gridConn)();
         let st = consoleLogRPC.Call(ctx.clone(), asStreamer(&conn), grid::NewMSSWith(HashMap::from([
             (peerRESTLogMask.to_string(), (kind.0 as isize).to_string()),
@@ -179,7 +179,7 @@ impl peerRESTClient {
     }
 
     // ConsoleLog - sends request to peer nodes to get console logs
-    pub fn ConsoleLog(self: &Arc<Self>, ctx: grid::Ctx, kind: madmin::LogMask, logCh: mpsc::Sender<Vec<u8>>) {
+    pub fn ConsoleLog(self: &Arc<Self>, ctx: grid::Ctx, kind: admin_types::LogMask, logCh: mpsc::Sender<Vec<u8>>) {
         let client = self.clone();
         tokio::spawn(async move {
             loop {

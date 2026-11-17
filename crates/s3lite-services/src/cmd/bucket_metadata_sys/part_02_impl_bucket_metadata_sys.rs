@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as RWMutex;
 use rand::RngExt;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::cors;
@@ -282,7 +282,7 @@ impl BucketMetadataSys {
 
     // GetQuotaConfig returns configured bucket quota
     // The returned object may not be modified.
-    pub async fn GetQuotaConfig(&self, ctx: &Ctx, bucket: &str) -> Result<(Option<Arc<madmin::BucketQuota>>, Timestamp)> {
+    pub async fn GetQuotaConfig(&self, ctx: &Ctx, bucket: &str) -> Result<(Option<Arc<admin_types::BucketQuota>>, Timestamp)> {
         let (meta, _, err) = self.GetConfig(ctx, bucket).await;
         if let Err(err) = err {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {
@@ -315,7 +315,7 @@ impl BucketMetadataSys {
 
     // GetBucketTargetsConfig returns configured bucket targets for this bucket
     // The returned object may not be modified.
-    pub async fn GetBucketTargetsConfig(&self, bucket: &str) -> Result<Arc<madmin::BucketTargets>> {
+    pub async fn GetBucketTargetsConfig(&self, bucket: &str) -> Result<Arc<admin_types::BucketTargets>> {
         let (meta, reloaded, err) = self.GetConfig(&GlobalContext, bucket).await;
         if let Err(err) = err {
             if s3lite_errkit::has(&err, &ConfigError::NotFound) {

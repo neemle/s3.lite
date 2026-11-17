@@ -7,7 +7,7 @@ use s3lite_services::cmd::{
     bucketPolicyConfig, canonicalBucketPolicy, getConditionValues, maxBucketPolicySize, parseBucketPolicyStrictBytes,
 };
 use s3lite_services::internal::auth;
-use s3lite_services::madmin::{SRBucketMeta, SRBucketMetaTypePolicy};
+use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypePolicy};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{
     ErrMalformedXML, ErrMissingContentLength, ErrPolicyInvalidVersion, ErrPolicyTooLarge,

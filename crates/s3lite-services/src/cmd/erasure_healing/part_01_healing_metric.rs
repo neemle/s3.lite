@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::internal::grid;
 use crate::internal::logger;
@@ -28,11 +28,11 @@ pub(super) fn errEq(err: &Option<Error>, sentinel: &dyn s3lite_errkit::ErrMatch)
 
 /// The per-entry heal callback of `listAndHeal`: Go's `healEntry func(bucket string, entry metaCacheEntry, scanMode) error`,
 /// asynchronous because healing an entry does storage I/O (the lister awaits it, nothing blocks a worker thread).
-pub type healEntryFn = Arc<dyn Fn(String, metaCacheEntry, madmin::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
+pub type healEntryFn = Arc<dyn Fn(String, metaCacheEntry, admin_types::HealScanMode) -> futures::future::BoxFuture<'static, Result<()>> + Send + Sync>;
 
 impl erasureObjects {
     // List a prefix or a single object versions and heal
-    pub async fn listAndHeal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scanMode: madmin::HealScanMode, healEntry: healEntryFn) -> Result<()> {
+    pub async fn listAndHeal(&self, ctx: &Ctx, bucket: &str, prefix: &str, recursive: bool, scanMode: admin_types::HealScanMode, healEntry: healEntryFn) -> Result<()> {
         let ctx = ctx.child(); let cancel = ctx.clone();
         // defer cancel() -- see the end of this function
 
@@ -205,7 +205,7 @@ pub fn shouldHealObjectOnDisk(erErr: Option<&Error>, partsErrs: &[i32], meta: &F
 pub use s3lite_types::reloc::erasure::{xSrvDataMov, xSrvHealing};
 
 impl erasureObjects {
-    pub fn auditHealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, result: &madmin::HealResultItem, err: Option<&Error>) {
+    pub fn auditHealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, result: &admin_types::HealResultItem, err: Option<&Error>) {
         if logger::AuditTargets().is_empty() {
             return;
         }
@@ -244,16 +244,16 @@ impl erasureObjects {
 
 pub fn objectErrToDriveState(reason: Option<&Error>) -> String {
     match reason {
-        None => madmin::DriveStateOk.to_string(),
+        None => admin_types::DriveStateOk.to_string(),
         Some(reason) => {
             if IsErr(reason, &[&StorageError::DiskNotFound]) {
-                madmin::DriveStateOffline.to_string()
+                admin_types::DriveStateOffline.to_string()
             } else if IsErr(reason, &[&StorageError::FileNotFound, &StorageError::FileVersionNotFound, &StorageError::VolumeNotFound, &HealMetaError::PartMissing, &HealMetaError::OutdatedXLMeta, &HealMetaError::LegacyXLMeta]) {
-                madmin::DriveStateMissing.to_string()
+                admin_types::DriveStateMissing.to_string()
             } else if IsErr(reason, &[&StorageError::FileCorrupt, &HealMetaError::PartCorrupt]) {
-                madmin::DriveStateCorrupt.to_string()
+                admin_types::DriveStateCorrupt.to_string()
             } else {
-                format!("{} ({})", madmin::DriveStateUnknown, reason.to_string())
+                format!("{} ({})", admin_types::DriveStateUnknown, reason.to_string())
             }
         }
     }

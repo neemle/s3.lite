@@ -3,10 +3,10 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::madmin;
+use crate::admin_types;
 
 /// GetTotalCapacity gets the total capacity in the cluster.
-pub fn GetTotalCapacity(diskInfo: &[madmin::Disk]) -> u64 {
+pub fn GetTotalCapacity(diskInfo: &[admin_types::Disk]) -> u64 {
     let mut capacity: u64 = 0;
     for disk in diskInfo {
         capacity += disk.TotalSpace;
@@ -15,7 +15,7 @@ pub fn GetTotalCapacity(diskInfo: &[madmin::Disk]) -> u64 {
 }
 
 /// GetTotalUsableCapacity gets the total usable capacity in the cluster.
-pub fn GetTotalUsableCapacity(diskInfo: &[madmin::Disk], s: &StorageInfo) -> u64 {
+pub fn GetTotalUsableCapacity(diskInfo: &[admin_types::Disk], s: &StorageInfo) -> u64 {
     let mut capacity: u64 = 0;
     for disk in diskInfo {
         // Ignore invalid.
@@ -32,7 +32,7 @@ pub fn GetTotalUsableCapacity(diskInfo: &[madmin::Disk], s: &StorageInfo) -> u64
 }
 
 /// GetTotalCapacityFree gets the total capacity free in the cluster.
-pub fn GetTotalCapacityFree(diskInfo: &[madmin::Disk]) -> u64 {
+pub fn GetTotalCapacityFree(diskInfo: &[admin_types::Disk]) -> u64 {
     let mut capacity: u64 = 0;
     for d in diskInfo {
         capacity += d.AvailableSpace;
@@ -41,7 +41,7 @@ pub fn GetTotalCapacityFree(diskInfo: &[madmin::Disk]) -> u64 {
 }
 
 /// GetTotalUsableCapacityFree gets the total usable capacity free in the cluster.
-pub fn GetTotalUsableCapacityFree(diskInfo: &[madmin::Disk], s: &StorageInfo) -> u64 {
+pub fn GetTotalUsableCapacityFree(diskInfo: &[admin_types::Disk], s: &StorageInfo) -> u64 {
     let mut capacity: u64 = 0;
     for disk in diskInfo {
         // Ignore invalid.

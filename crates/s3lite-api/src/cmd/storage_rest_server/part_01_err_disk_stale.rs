@@ -18,7 +18,7 @@ use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::jwt as xjwt;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use super::*;
 

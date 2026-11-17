@@ -1,5 +1,5 @@
 //! s3lite-logger (rank R3): the logging facade of the server. It depends on `s3lite-gostd`, `s3lite-kernel`,
-//! `s3lite-auth` (credentials in the request info) and `s3lite-madmin` (the wire shapes of log and audit entries) and
+//! `s3lite-auth` (credentials in the request info) and `s3lite-admin-types` (the wire shapes of log and audit entries) and
 //! on utility crates. It does not know the HTTP layer, the configuration, hashing or any log sink implementation:
 //! sinks (console, http, kafka, test) and their configuration live in `s3lite-logsink`.
 //!
@@ -11,7 +11,7 @@
 //!
 //! ## `internal::logger`
 //! * **Logging**: `LogIf` / `LogAlwaysIf` / `LogIfNot` / `Event` / `CriticalIf` / `FatalIf` build a
-//!   [`madmin::logger::log::Entry`](s3lite_madmin::logger::log::Entry) from the request info in the context and send it
+//!   [`admin_types::logger::log::Entry`](s3lite_admin_types::logger::log::Entry) from the request info in the context and send it
 //!   to every system target. `LogIf` ignores `None`, `context canceled`, `http: Server closed` and `drive not found`;
 //!   `LogAlwaysIf` only ignores `None`. `CriticalIf` logs and then panics with the `ErrCritical` payload. A target
 //!   that fails to send is reported on the console target (never recursively). `DisableLog` silences every kind.
@@ -89,4 +89,4 @@ pub mod pkg;
 mod prelude;
 pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
-pub(crate) use s3lite_madmin as madmin;
+pub(crate) use s3lite_admin_types as admin_types;

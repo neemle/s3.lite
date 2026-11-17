@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
 use crate::internal::bpool;
@@ -22,7 +22,7 @@ use super::*;
 
 impl erasureServerPools {
     // List a prefix or a single object versions and heal
-    pub async fn HealObjects(&self, ctx: &Ctx, bucket: &str, prefix: &str, opts: madmin::HealOpts, healObjectFn: HealObjectFn) -> Result<()> {
+    pub async fn HealObjects(&self, ctx: &Ctx, bucket: &str, prefix: &str, opts: admin_types::HealOpts, healObjectFn: HealObjectFn) -> Result<()> {
         let ctx = ctx.child(); // context.WithCancel(ctx)
         let cancel = ctx.clone();
         // defer cancel() -- see the end of the function
@@ -32,7 +32,7 @@ impl erasureServerPools {
             let ctx = ctx.clone();
             let opts = opts.clone();
             let healObjectFn = healObjectFn.clone();
-            Arc::new(move |bucket: String, mut entry: metaCacheEntry, scanMode: madmin::HealScanMode| {
+            Arc::new(move |bucket: String, mut entry: metaCacheEntry, scanMode: admin_types::HealScanMode| {
                 let z = z.clone();
                 let ctx = ctx.clone();
                 let opts = opts.clone();
@@ -122,11 +122,11 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let object = encodeDirObject(object);
 
         let mut errs: Vec<Option<Error>> = (0..self.serverPools.len()).map(|_| None).collect();
-        let mut results: Vec<madmin::HealResultItem> = vec![madmin::HealResultItem::default(); self.serverPools.len()];
+        let mut results: Vec<admin_types::HealResultItem> = vec![admin_types::HealResultItem::default(); self.serverPools.len()];
         let mut futs = Vec::new();
         for (idx, pool) in self.serverPools.iter().enumerate() {
             if self.IsSuspended(idx) {

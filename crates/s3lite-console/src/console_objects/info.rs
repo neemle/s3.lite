@@ -2,11 +2,11 @@
 use super::layer::Layer;
 use crate::env::ConsoleEnv;
 use crate::console::backend::{AdminInfo, BackendResult, DriveInfo, ServerInfo};
-use crate::madmin;
+use crate::admin_types;
 
-const ERASURE: madmin::BackendType = madmin::Erasure;
+const ERASURE: admin_types::BackendType = admin_types::Erasure;
 
-fn drive_info(d: &madmin::Disk) -> DriveInfo {
+fn drive_info(d: &admin_types::Disk) -> DriveInfo {
     DriveInfo {
         endpoint: d.Endpoint.clone(),
         path: d.DrivePath.clone(),
@@ -20,11 +20,11 @@ fn drive_info(d: &madmin::Disk) -> DriveInfo {
 }
 
 /// online_drives counts the drives reporting "ok".
-fn online_drives(storage: &madmin::StorageInfo) -> i64 {
+fn online_drives(storage: &admin_types::StorageInfo) -> i64 {
     storage.Disks.iter().filter(|d| d.State == "ok").count() as i64
 }
 
-fn server_info(env: &dyn ConsoleEnv, storage: &madmin::StorageInfo) -> ServerInfo {
+fn server_info(env: &dyn ConsoleEnv, storage: &admin_types::StorageInfo) -> ServerInfo {
     let endpoint = env.server_endpoint();
     let (version, commit) = env.build_info();
     ServerInfo {

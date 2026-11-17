@@ -3,7 +3,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::logger;
 use crate::pkg::console;
@@ -19,7 +19,7 @@ use super::*;
 
 impl erasureSets {
     // HealFormat - heals missing `format.json` on fresh unformatted disks.
-    pub async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> (admin_types::HealResultItem, Option<Error>) {
         let s = self;
         let (storageDisks, _) = initStorageDisksWithErrors(&s.endpoints.Endpoints, storageOpts {
             cleanUp: false,
@@ -35,13 +35,13 @@ impl erasureSets {
         (res, err)
     }
 
-    pub(super) async fn healFormatInner(&self, ctx: &Ctx, dryRun: bool, storageDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> (madmin::HealResultItem, Option<Error>) {
+    pub(super) async fn healFormatInner(&self, ctx: &Ctx, dryRun: bool, storageDisks: &Vec<Option<Arc<dyn StorageAPI>>>) -> (admin_types::HealResultItem, Option<Error>) {
         let s = self;
-        let mut res = madmin::HealResultItem::default();
+        let mut res = admin_types::HealResultItem::default();
 
         let (formats, sErrs) = loadFormatErasureAll(storageDisks, true, s.sys()).await;
         if let Err(err) = checkFormatErasureValues(&formats, storageDisks, s.setDriveCount) {
-            return (madmin::HealResultItem::default(), Some(err));
+            return (admin_types::HealResultItem::default(), Some(err));
         }
 
         let refFormat = match getFormatErasureInQuorum(&formats) {
@@ -50,8 +50,8 @@ impl erasureSets {
         };
 
         // Prepare heal-result
-        res = madmin::HealResultItem {
-            Type: madmin::HealItemMetadata,
+        res = admin_types::HealResultItem {
+            Type: admin_types::HealItemMetadata,
             Detail: "disk-format".to_string(),
             DiskCount: s.setCount * s.setDriveCount,
             SetCount: s.setCount as isize,
@@ -61,8 +61,8 @@ impl erasureSets {
         // Fetch all the drive info status.
         let beforeDrives = formatsToDrivesInfo(&s.endpoints.Endpoints, &formats, &sErrs);
 
-        res.After.Drives = vec![madmin::HealDriveInfo::default(); beforeDrives.len()];
-        res.Before.Drives = vec![madmin::HealDriveInfo::default(); beforeDrives.len()];
+        res.After.Drives = vec![admin_types::HealDriveInfo::default(); beforeDrives.len()];
+        res.Before.Drives = vec![admin_types::HealDriveInfo::default(); beforeDrives.len()];
         // Copy "after" drive state too from before.
         for (k, v) in beforeDrives.iter().enumerate() {
             res.Before.Drives[k] = v.clone();
@@ -94,7 +94,7 @@ impl erasureSets {
                         continue;
                     }
                     res.After.Drives[i * s.setDriveCount + j].UUID = newFormatSets[i][j].as_ref().unwrap().Erasure.This.clone();
-                    res.After.Drives[i * s.setDriveCount + j].State = madmin::DriveStateOk.to_string();
+                    res.After.Drives[i * s.setDriveCount + j].State = admin_types::DriveStateOk.to_string();
                     tmpNewFormats[i * s.setDriveCount + j] = newFormatSets[i][j].clone();
                 }
             }
@@ -175,7 +175,7 @@ impl erasureSets {
     }
 
     // HealObject - heals inconsistent object on a hashedSet based on object name.
-    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealObject(&self, ctx: &Ctx, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         let s = self;
         let (res, err) = s.getHashedSet(object).HealObject(ctx, bucket, object, versionID, opts).await;
         err.map_or(Ok(res), Err)
@@ -229,7 +229,7 @@ impl erasureSets {
     }
 
     // CheckAbandonedParts - check object for abandoned parts.
-    pub async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: madmin::HealOpts) -> Result<()> {
+    pub async fn CheckAbandonedParts(&self, ctx: &Ctx, bucket: &str, object: &str, opts: admin_types::HealOpts) -> Result<()> {
         let s = self;
         s.getHashedSet(object).checkAbandonedParts(ctx, bucket, object, &opts).await
     }

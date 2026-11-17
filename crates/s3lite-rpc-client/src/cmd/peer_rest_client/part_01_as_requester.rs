@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::bandwidth;
 use crate::internal::grid;
 use crate::internal::http as xhttp;

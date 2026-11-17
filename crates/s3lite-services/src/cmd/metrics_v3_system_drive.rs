@@ -3,7 +3,7 @@
 use super::*;
 use crate::prelude::*;
 
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use std::sync::LazyLock;
 
@@ -116,8 +116,8 @@ pub static drivePercUtilMD: LazyLock<MetricDescriptor> = LazyLock::new(|| {
     NewGaugeMD(drivePercUtil, "Percentage of time the disk was busy", &allDriveLabels)
 });
 
-pub fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, madmin::DiskIOStats> {
-    let types = madmin::MetricsDisk;
+pub fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, admin_types::DiskIOStats> {
+    let types = admin_types::MetricsDisk;
     let driveRealtimeMetrics = s3lite_rt::block_on(collectLocalMetrics(
         app,
         types,
@@ -127,7 +127,7 @@ pub fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, madmin::DiskIOS
         },
     ));
 
-    let mut stats: HashMap<String, madmin::DiskIOStats> = HashMap::new();
+    let mut stats: HashMap<String, admin_types::DiskIOStats> = HashMap::new();
     for (d, m) in &driveRealtimeMetrics.RealtimeMetrics.ByDisk {
         stats.insert(d.clone(), m.IOStats.clone());
     }
@@ -135,7 +135,7 @@ pub fn getCurrentDriveIOStats(app: &AppState) -> HashMap<String, madmin::DiskIOS
 }
 
 impl MetricValues {
-    pub fn setDriveBasicMetrics(&mut self, drive: &madmin::Disk, labels: &[&str]) {
+    pub fn setDriveBasicMetrics(&mut self, drive: &admin_types::Disk, labels: &[&str]) {
         self.Set(driveUsedBytes, drive.UsedSpace as f64, labels);
         self.Set(driveFreeBytes, drive.AvailableSpace as f64, labels);
         self.Set(driveTotalBytes, drive.TotalSpace as f64, labels);
@@ -159,7 +159,7 @@ impl MetricValues {
         self.Set(driveHealth, health, labels);
     }
 
-    pub fn setDriveAPIMetrics(&mut self, disk: &madmin::Disk, labels: &[&str]) {
+    pub fn setDriveAPIMetrics(&mut self, disk: &admin_types::Disk, labels: &[&str]) {
         let Some(metrics) = &disk.Metrics else { return };
 
         self.Set(driveTimeoutErrorsTotal, metrics.TotalErrorsTimeout as f64, labels);

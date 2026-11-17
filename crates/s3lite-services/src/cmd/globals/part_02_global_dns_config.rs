@@ -26,7 +26,7 @@ use crate::internal::http as xhttp;
 use crate::internal::config::lambda::event as levent;
 use crate::internal::event;
 use crate::internal::pubsub;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use super::*;
 

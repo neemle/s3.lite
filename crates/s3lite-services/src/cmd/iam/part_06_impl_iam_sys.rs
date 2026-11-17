@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use rand::RngExt;
 use tokio_util::sync::CancellationToken;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::arn;
 use crate::internal::auth;
@@ -123,7 +123,7 @@ impl IAMSys {
 
     // CreateUser - create new user credentials and policy, if user already exists
     // they shall be rewritten with new inputs.
-    pub async fn CreateUser(&self, ctx: &Ctx, accessKey: &str, ureq: madmin::AddOrUpdateUserReq) -> Result<Timestamp> {
+    pub async fn CreateUser(&self, ctx: &Ctx, accessKey: &str, ureq: admin_types::AddOrUpdateUserReq) -> Result<Timestamp> {
         if !self.Initialized() {
             return Err(PeerError::ServerNotInitialized.into());
         }

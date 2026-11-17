@@ -16,7 +16,7 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::workers;
-use crate::madmin;
+use crate::admin_types;
 use super::*;
 
 // Go: fmt.Errorf("...: %w", err). The message carries the cause, and the typed cause stays reachable for errors.As/Is
@@ -293,13 +293,13 @@ pub const rebalanceMetricSaveMetadata: rebalanceMetric = rebalanceMetric(4);
 
 pub use s3lite_types::reloc::erasure::DataMovementError;
 
-pub fn rebalanceTrace(rt: &RuntimeState, r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> madmin::TraceInfo {
+pub fn rebalanceTrace(rt: &RuntimeState, r: rebalanceMetric, poolIdx: usize, startTime: Timestamp, duration: Duration, err: Option<&Error>, path: &str, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    madmin::TraceInfo {
-        TraceType: madmin::TraceRebalance,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceRebalance,
         Time: startTime,
         NodeName: rt.local_node_name.read().clone(),
         FuncName: format!("rebalance.{} (pool-id={})", r.String(), poolIdx),
@@ -318,7 +318,7 @@ impl rebalanceMetrics {
         let (rt, tele) = (deps.rt, deps.tele);
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = (Timestamp::now() - startTime).to_std().unwrap_or_default();
-            if tele.trace.NumSubscribers(madmin::TraceRebalance) > 0 {
+            if tele.trace.NumSubscribers(admin_types::TraceRebalance) > 0 {
                 tele.trace.Publish(rebalanceTrace(rt, r, poolIdx, startTime, duration, err, &paths.join(" "), sz));
             }
         })

@@ -6,7 +6,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{URL_SAFE_NO_PAD as RawURLEncoding, STANDARD as StdEncoding};
 use chrono::{DateTime, TimeZone, Utc};
 use futures::FutureExt;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
@@ -285,7 +285,7 @@ impl erasureObjects {
             }
 
             if fi.XLV1 {
-                let (_, healErr) = self.HealObject(&GlobalContext, bucket, object, "", madmin::HealOpts { NoLock: true, ..Default::default() }).await;
+                let (_, healErr) = self.HealObject(&GlobalContext, bucket, object, "", admin_types::HealOpts { NoLock: true, ..Default::default() }).await;
                 if let Some(e) = healErr {
                     return Err(e);
                 }

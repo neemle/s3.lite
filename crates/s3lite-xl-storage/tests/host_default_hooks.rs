@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use s3lite_kernel::domain::kernel::sysdirs::SysDirs;
 use s3lite_ctx::Ctx;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_types::cmd::{NewEndpoint, StorageError};
 use s3lite_types::reloc::erasure::WalkDirOptions;
 use s3lite_types::reloc::usage_cache::dataUsageCache;
@@ -53,7 +53,7 @@ async fn without_a_scanner_the_scan_fails_and_the_drive_stays_balanced() {
             &Ctx::background(),
             cache,
             Some(tx),
-            madmin::HealScanMode::default(),
+            admin_types::HealScanMode::default(),
             Arc::new(|| false),
         )
         .await;

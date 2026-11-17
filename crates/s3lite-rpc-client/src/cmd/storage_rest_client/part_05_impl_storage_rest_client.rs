@@ -18,7 +18,7 @@ use crate::internal::grid;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::rest;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use super::*;
 

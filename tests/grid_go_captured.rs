@@ -200,7 +200,7 @@ fn table(name: &str) -> Option<(Check, Check, Check)> {
         "LoadBucketMetadata" | "DeleteBucketMetadata" | "MakeBucket" | "DeleteBucket" | "ClearUploadID" => (roundtrip::<MSS>, none, none),
         "HeadBucket" => (roundtrip::<MSS>, roundtrip::<VolInfo>, none),
         "ListBuckets" => (roundtrip::<BucketOptions>, roundtrip::<Array<BucketInfo>>, none),
-        "StorageInfo" => (roundtrip::<MSS>, decodes::<s3lite_api::internal::grid::JSON<s3lite_madmin::StorageInfo>>, none),
+        "StorageInfo" => (roundtrip::<MSS>, decodes::<s3lite_api::internal::grid::JSON<s3lite_admin_types::StorageInfo>>, none),
         "RenameDataInline" => (roundtrip::<RenameDataInlineHandlerParams>, roundtrip::<RenameDataResp>, none),
         "RenameData2" => (roundtrip::<RenameDataHandlerParams>, roundtrip::<RenameDataResp>, none),
         "RenamePart" => (roundtrip::<RenamePartHandlerParams>, none, none),

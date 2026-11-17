@@ -11,7 +11,7 @@ use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
 use crate::internal::config::storageclass;
 use crate::internal::ioutil as xioutil;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
 use s3lite_xl_storage::host::NsScanRequest;
@@ -214,7 +214,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
         }
 
         // These are rather expensive. Skip if nobody listens.
-        if app.tele.trace.NumSubscribers(madmin::TraceScanner) > 0 {
+        if app.tele.trace.NumSubscribers(admin_types::TraceScanner) > 0 {
             let mut res = res.borrow_mut();
             if !fivs.FreeVersions.is_empty() {
                 res.insert("free-versions".to_string(), (fivs.FreeVersions.len() as i64).to_string());

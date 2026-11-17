@@ -103,7 +103,7 @@ fn a_config_key_names_its_subsystem_and_target() {
     assert_eq!(splitSubSysKey("api"), ("api".to_string(), String::new()), "all targets");
     assert_eq!(splitSubSysKey("notify_webhook:1"), ("notify_webhook".to_string(), "1".to_string()));
     let (sub, target) = splitSubSysKey("identity_openid:");
-    assert_eq!((sub.as_str(), target.as_str()), ("identity_openid", s3lite_api::madmin::Default), "the default target");
+    assert_eq!((sub.as_str(), target.as_str()), ("identity_openid", s3lite_api::admin_types::Default), "the default target");
     assert_eq!(splitSubSysKey(""), (String::new(), String::new()));
 }
 

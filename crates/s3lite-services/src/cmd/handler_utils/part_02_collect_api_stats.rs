@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
@@ -121,12 +121,12 @@ pub async fn errorResponseHandler(app: &AppState, w: &mut dyn xhttp::ResponseWri
     } else if r.URL.Path.starts_with(adminPathPrefix.as_str()) {
         let desc: String;
         let version = extractAPIVersion(r);
-        if version == "v1" || version == madmin::AdminAPIVersionV2 {
-            desc = format!("Server expects client requests with 'admin' API version '{}', found '{}', please upgrade the client to latest releases", madmin::AdminAPIVersion, version);
-        } else if version == madmin::AdminAPIVersion {
+        if version == "v1" || version == admin_types::AdminAPIVersionV2 {
+            desc = format!("Server expects client requests with 'admin' API version '{}', found '{}', please upgrade the client to latest releases", admin_types::AdminAPIVersion, version);
+        } else if version == admin_types::AdminAPIVersion {
             desc = format!("This 'admin' API is not supported by server in '{}'", getSrvMode(&app.rt));
         } else {
-            desc = format!("Unexpected client 'admin' API version found '{}', expected '{}', please downgrade the client to older releases", version, madmin::AdminAPIVersion);
+            desc = format!("Unexpected client 'admin' API version found '{}', expected '{}', please downgrade the client to older releases", version, admin_types::AdminAPIVersion);
         }
         writeErrorResponseJSON(&r.Context(), w, APIError {
             Code: "XMinioAdminVersionMismatch".to_string(),

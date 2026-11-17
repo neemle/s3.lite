@@ -4,7 +4,7 @@ use parking_lot::{Mutex, MutexGuard};
 use s3lite_ctx::Ctx;
 use s3lite_logger::internal::logger::target::loggertypes::{TargetStats, TargetType, TargetConsole, TargetHTTP};
 use s3lite_logger::internal::logger::{self as logger, LogSink};
-use s3lite_madmin::logger::{audit, log};
+use s3lite_admin_types::logger::{audit, log};
 use std::any::Any;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

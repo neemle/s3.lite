@@ -6,7 +6,7 @@ use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use super::*;

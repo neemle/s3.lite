@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PLRwLock;
 use crate::s3_client as s3c;
-use crate::madmin;
+use crate::admin_types;
 
 pub use s3lite_types::reloc::replication::{RStat, RTimedMetrics};
 
@@ -139,7 +139,7 @@ impl SRStats {
                 metric.TotalDowntime = epHealth.offlineDuration;
                 metric.LastOnline = epHealth.lastOnline;
                 metric.Online = epHealth.Online;
-                metric.Latency = madmin::LatencyStat {
+                metric.Latency = admin_types::LatencyStat {
                     Curr: epHealth.latency.curr,
                     Avg: epHealth.latency.avg,
                     Max: epHealth.latency.peak,
@@ -218,7 +218,7 @@ pub struct SRMetric {
     #[serde(rename = "isOnline")]
     pub Online: bool,
     #[serde(rename = "latency")]
-    pub Latency: madmin::LatencyStat,
+    pub Latency: admin_types::LatencyStat,
 
     // replication metrics across buckets roll up
     #[serde(rename = "replicatedSize")]
@@ -229,7 +229,7 @@ pub struct SRMetric {
     // Failed captures replication errors in various time windows
 
     #[serde(rename = "failed")]
-    pub Failed: madmin::TimedErrStats,
+    pub Failed: admin_types::TimedErrStats,
 
     #[serde(rename = "transferSummary")]
     pub XferStats: HashMap<RMetricName, XferStats>,

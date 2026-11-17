@@ -11,7 +11,7 @@ use s3lite_auth::auth;
 use s3lite_ctx::Ctx;
 use s3lite_gateway_ftp::env::{GatewayCtx, GatewayEnv};
 use s3lite_ldap::pkg::ldap::DNSearchResult;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -53,7 +53,7 @@ impl GatewayEnv for RootGatewayEnv {
         NewRemoteTargetHTTPTransport(&self.app.rt, true)() as Arc<dyn RoundTripper>
     }
 
-    fn publish_trace(&self, info: madmin::TraceInfo) {
+    fn publish_trace(&self, info: admin_types::TraceInfo) {
         self.app.tele.trace.Publish(info)
     }
 
@@ -119,9 +119,9 @@ impl GatewayEnv for RootGatewayEnv {
         let updatedAt = iam.SetTempUser(&Ctx::background(), &cred.AccessKey, cred.clone(), "").await?;
 
         // Call hook for site replication.
-        let r = self.app.repl.site_replication_sys.IAMChangeHook(madmin::SRIAMItem {
-            Type: madmin::SRIAMItemSTSAcc.to_string(),
-            STSCredential: Some(madmin::SRSTSCredential {
+        let r = self.app.repl.site_replication_sys.IAMChangeHook(admin_types::SRIAMItem {
+            Type: admin_types::SRIAMItemSTSAcc.to_string(),
+            STSCredential: Some(admin_types::SRSTSCredential {
                 AccessKey: cred.AccessKey.clone(),
                 SecretKey: cred.SecretKey.clone(),
                 SessionToken: cred.SessionToken.clone(),

@@ -19,7 +19,7 @@ use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::internal::jwt as xjwt;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use super::*;
 
@@ -85,7 +85,7 @@ impl storageRESTServer {
         let res = self
             .getStorage()
             .unwrap()
-            .NSScanner(&ctx, *cache, Some(updates), madmin::HealScanMode(params.ScanMode as i32), Box::new(|| false))
+            .NSScanner(&ctx, *cache, Some(updates), admin_types::HealScanMode(params.ScanMode as i32), Box::new(|| false))
             .await;
         let _ = wg.await;
         let ui = match res {

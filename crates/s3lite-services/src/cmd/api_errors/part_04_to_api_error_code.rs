@@ -15,7 +15,7 @@ use crate::internal::hash;
 use crate::internal::ioutil;
 use crate::internal::kms;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::tags;
 use crate::pkg::policy;

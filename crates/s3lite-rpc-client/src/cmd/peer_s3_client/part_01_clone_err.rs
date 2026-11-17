@@ -4,7 +4,7 @@ use crate::prelude::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::grid;
 use crate::pkg::sync::errgroup;
 use s3lite_ctx::Ctx;

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use rand::{RngExt, SeedableRng};
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use crate::internal::cachevalue;
@@ -262,9 +262,9 @@ impl xlStorageDiskIDCheck {
     }
 }
 
-pub fn storageTrace(nodeName: String, s: storageMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, size: i64, err: &str, custom: HashMap<String, String>) -> madmin::TraceInfo {
-    madmin::TraceInfo {
-        TraceType: madmin::TraceStorage,
+pub fn storageTrace(nodeName: String, s: storageMetric, startTime: std::time::SystemTime, duration: Duration, path: &str, size: i64, err: &str, custom: HashMap<String, String>) -> admin_types::TraceInfo {
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceStorage,
         Time: startTime.into(),
         NodeName: nodeName,
         FuncName: "storage.".to_string() + &storageMetric_String(s as i64),
@@ -283,7 +283,7 @@ impl xlStorageDiskIDCheck {
         let p = self;
         let startTime = std::time::SystemTime::now();
         let startInstant = std::time::Instant::now();
-        let trace = p.storage.host.trace().NumSubscribers(madmin::TraceStorage) > 0;
+        let trace = p.storage.host.trace().NumSubscribers(admin_types::TraceStorage) > 0;
         let paths: Vec<String> = paths.iter().map(std::string::ToString::to_string).collect();
         Box::new(move |sz: i64, err: Option<&Error>| {
             let duration = startInstant.elapsed();

@@ -24,7 +24,7 @@ use super::Error; // kms::Error (shadows prelude::Error)
 use crate::kms_go::kes; // kms-go/kes
 use super::conn::conn;
 use crate::vendor::net_http::{StatusInternalServerError, StatusNotImplemented};
-use crate::internal::madmin;
+use crate::internal::admin_types;
 
 // NOTE: context.Context parameters are dropped (see PORTING.md).
 pub struct kesConn {
@@ -38,7 +38,7 @@ impl conn for kesConn {
         self.client.Version().await
     }
 
-    async fn APIs(&self) -> Result<Vec<madmin::KMSAPI>> {
+    async fn APIs(&self) -> Result<Vec<admin_types::KMSAPI>> {
         let c = self;
         let APIs = match c.client.APIs().await {
             Ok(a) => a,
@@ -56,9 +56,9 @@ impl conn for kesConn {
             }
         };
 
-        let mut list: Vec<madmin::KMSAPI> = Vec::with_capacity(APIs.len());
+        let mut list: Vec<admin_types::KMSAPI> = Vec::with_capacity(APIs.len());
         for api in APIs.iter() {
-            list.push(madmin::KMSAPI {
+            list.push(admin_types::KMSAPI {
                 Method: api.Method.clone(),
                 Path: api.Path.clone(),
                 MaxBody: api.MaxBody,
@@ -70,7 +70,7 @@ impl conn for kesConn {
 
     // Stat returns the current KES status containing a
     // list of KES endpoints and the default key ID.
-    async fn Status(&self) -> Result<HashMap<String, madmin::ItemState>> {
+    async fn Status(&self) -> Result<HashMap<String, admin_types::ItemState>> {
         let c = self;
         if c.client.Endpoints.len() == 1 {
             if let Err(err) = c.client.Status().await {
@@ -82,17 +82,17 @@ impl conn for kesConn {
                 }
 
                 let mut m = HashMap::new();
-                m.insert(c.client.Endpoints[0].clone(), madmin::ItemOffline);
+                m.insert(c.client.Endpoints[0].clone(), admin_types::ItemOffline);
                 return Ok(m);
             }
             let mut m = HashMap::new();
-            m.insert(c.client.Endpoints[0].clone(), madmin::ItemOnline);
+            m.insert(c.client.Endpoints[0].clone(), admin_types::ItemOnline);
             return Ok(m);
         }
 
         struct Result_ {
             Endpoint: String,
-            ItemState: madmin::ItemState,
+            ItemState: admin_types::ItemState,
         }
 
         let mut wg = tokio::task::JoinSet::new();
@@ -111,10 +111,10 @@ impl conn for kesConn {
                 };
 
                 
-                let item: madmin::ItemState = match client.Status().await { Ok(_) => {
-                    madmin::ItemOnline
+                let item: admin_types::ItemState = match client.Status().await { Ok(_) => {
+                    admin_types::ItemOnline
                 } _ => {
-                    madmin::ItemOffline
+                    admin_types::ItemOffline
                 }};
                 (i, Result_ { Endpoint: endpoint, ItemState: item })
             });
@@ -125,21 +125,21 @@ impl conn for kesConn {
             }
         }
 
-        let mut status: HashMap<String, madmin::ItemState> = HashMap::with_capacity(results.len());
+        let mut status: HashMap<String, admin_types::ItemState> = HashMap::with_capacity(results.len());
         for r in results.into_iter().flatten() {
-            if r.ItemState == madmin::ItemOnline {
-                status.insert(r.Endpoint, madmin::ItemOnline);
+            if r.ItemState == admin_types::ItemOnline {
+                status.insert(r.Endpoint, admin_types::ItemOnline);
             } else {
-                status.insert(r.Endpoint, madmin::ItemOffline);
+                status.insert(r.Endpoint, admin_types::ItemOffline);
             }
         }
         Ok(status)
     }
 
-    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<madmin::KMSKeyInfo>, String)> {
+    async fn ListKeys(&self, req: &ListRequest) -> Result<(Vec<admin_types::KMSKeyInfo>, String)> {
         let c = self;
         let (names, continueAt) = c.client.ListKeys(&req.Prefix, req.Limit).await?;
-        let mut keyInfos: Vec<madmin::KMSKeyInfo> = (0..names.len()).map(|_| Default::default()).collect();
+        let mut keyInfos: Vec<admin_types::KMSKeyInfo> = (0..names.len()).map(|_| Default::default()).collect();
         for i in 0..names.len() {
             keyInfos[i].Name = names[i].clone();
         }

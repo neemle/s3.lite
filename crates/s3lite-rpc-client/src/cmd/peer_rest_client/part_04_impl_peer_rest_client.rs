@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 use crate::gob;
 use s3lite_urlkit as url;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::bandwidth;
 use crate::internal::grid;
 use crate::internal::http as xhttp;
@@ -29,7 +29,7 @@ impl peerRESTClient {
 
 
 
-    pub async fn DriveSpeedTest(&self, ctx: &grid::Ctx, opts: madmin::DriveSpeedTestOpts) -> Result<madmin::DriveSpeedTestResult> {
+    pub async fn DriveSpeedTest(&self, ctx: &grid::Ctx, opts: admin_types::DriveSpeedTestOpts) -> Result<admin_types::DriveSpeedTestResult> {
         let mut queryVals = url::Values::default();
         if opts.Serial {
             queryVals.Set("serial", "true");
@@ -47,7 +47,7 @@ impl peerRESTClient {
             }
         };
 
-        let result = gob::NewDecoder(std::io::Cursor::new(waitReader)).Decode::<madmin::DriveSpeedTestResult>();
+        let result = gob::NewDecoder(std::io::Cursor::new(waitReader)).Decode::<admin_types::DriveSpeedTestResult>();
         xhttp::DrainBody(Some(respBody as Box<dyn xioutil::IoReadCloser>));
         let result = result?;
         if result.Error != "" {
@@ -65,27 +65,27 @@ impl peerRESTClient {
     }
 
     // Netperf - To initiate netperf on peer
-    pub async fn Netperf(&self, ctx: &grid::Ctx, duration: Duration) -> Result<madmin::NetperfNodeResult> {
+    pub async fn Netperf(&self, ctx: &grid::Ctx, duration: Duration) -> Result<admin_types::NetperfNodeResult> {
         let mut values = url::Values::default();
         values.Set(peerRESTDuration, &s3lite_time::duration_string(duration));
         let mut respBody = self.callWithContext(&grid::Ctx::default(), peerRESTMethodNetperf, Some(values), None, -1).await?;
-        let result = gob::NewDecoder(&mut *respBody).Decode::<madmin::NetperfNodeResult>();
+        let result = gob::NewDecoder(&mut *respBody).Decode::<admin_types::NetperfNodeResult>();
         xhttp::DrainBody(Some(respBody));
         result
     }
 
     // GetReplicationMRF - get replication MRF for bucket
-    pub async fn GetReplicationMRF(&self, ctx: &grid::Ctx, bucket: &str) -> Result<mpsc::Receiver<madmin::ReplicationMRF>> {
+    pub async fn GetReplicationMRF(&self, ctx: &grid::Ctx, bucket: &str) -> Result<mpsc::Receiver<admin_types::ReplicationMRF>> {
         let mut values = url::Values::default();
         values.Set(peerRESTBucket, bucket);
 
         let mut respBody = self.callWithContext(ctx, peerRESTMethodGetReplicationMRF, Some(values), None, -1).await?;
-        let (ch, rx) = mpsc::channel::<madmin::ReplicationMRF>(1);
+        let (ch, rx) = mpsc::channel::<admin_types::ReplicationMRF>(1);
         let ctx = ctx.clone();
         tokio::spawn(async move {
             let mut dec = gob::NewDecoder(&mut *respBody);
             loop {
-                let entry = match dec.Decode::<madmin::ReplicationMRF>() {
+                let entry = match dec.Decode::<admin_types::ReplicationMRF>() {
                     Ok(entry) => entry,
                     Err(_) => break,
                 };

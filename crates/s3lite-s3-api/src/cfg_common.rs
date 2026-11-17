@@ -12,7 +12,7 @@ use quick_xml::events::Event;
 use quick_xml::{Reader, Writer};
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_services::cmd::{errorCodeMapExt, replLogIf};
-use s3lite_services::madmin::SRBucketMeta;
+use s3lite_services::admin_types::SRBucketMeta;
 use s3lite_types::reloc::api_errors::{APIError, ErrMalformedXML, errorCodes};
 use s3s::xml::{Deserialize, Deserializer, Serialize, Serializer};
 use s3s::{S3Error, S3Result};

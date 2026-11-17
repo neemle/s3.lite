@@ -5,7 +5,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::LazyLock;
 use const_format::concatcp;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::config;
@@ -119,7 +119,7 @@ impl IAMStoreSys {
     }
 
     // GetGroupDescription - builds up group description
-    pub async fn GetGroupDescription(&self, group: &str) -> Result<madmin::GroupDesc> {
+    pub async fn GetGroupDescription(&self, group: &str) -> Result<admin_types::GroupDesc> {
         let cache = self.rlock();
 
         let (ps, updatedAt) = cache.policyDBGet(self, group, true, false).await?;
@@ -127,7 +127,7 @@ impl IAMStoreSys {
         let policy = ps.join(",");
 
         if self.getUsersSysType() != SrvUsersSysType {
-            return Ok(madmin::GroupDesc {
+            return Ok(admin_types::GroupDesc {
                 Name: group.to_string(),
                 Policy: policy,
                 UpdatedAt: updatedAt,
@@ -148,7 +148,7 @@ impl IAMStoreSys {
             }
         };
 
-        Ok(madmin::GroupDesc {
+        Ok(admin_types::GroupDesc {
             Name: group.to_string(),
             Status: gi.Status.clone(),
             Members: cache.effectiveGroupMembers(&gi),

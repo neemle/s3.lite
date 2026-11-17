@@ -7,7 +7,7 @@ use subtle::ConstantTimeEq;
 use s3lite_ctx::Ctx;
 use crate::pkg::ssh_server::{LoginKey, SessionCreds, SshAuth};
 use russh::keys::{Certificate, HashAlg, PublicKey};
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::ldap as xldap;

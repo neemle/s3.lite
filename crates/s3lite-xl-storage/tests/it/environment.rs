@@ -2,7 +2,7 @@
 //! hooks it calls.
 use crate::common::*;
 use async_trait::async_trait;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use s3lite_ports::ports::storage::{NSScannerOpts, StoragePath};
 use s3lite_types::cmd::{newFileInfo, StorageError as SE};
 use s3lite_types::reloc::erasure::WalkDirOptions;
@@ -65,11 +65,11 @@ async fn every_drive_keeps_the_host_it_was_opened_with() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environment() {
     let d = open_drive("trace");
-    let (tx, mut rx) = mpsc::channel::<madmin::TraceInfo>(64);
+    let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(64);
     let done = CancellationToken::new();
     env()
         .bus
-        .Subscribe(madmin::TraceStorage, tx, done.clone(), None)
+        .Subscribe(admin_types::TraceStorage, tx, done.clone(), None)
         .unwrap();
 
     // The bus is shared by every test of this binary: look at the events of this test's volume only.
@@ -85,7 +85,7 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
             continue;
         }
         assert_eq!(ev.NodeName, "node-1");
-        assert_eq!(ev.TraceType, madmin::TraceStorage);
+        assert_eq!(ev.TraceType, admin_types::TraceStorage);
         funcs.push(ev.FuncName);
         if funcs.len() >= 2 {
             break;
@@ -100,13 +100,13 @@ async fn storage_calls_publish_trace_events_with_the_node_name_of_the_environmen
 async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
     let d = open_drive("ostrace");
     assert_eq!(
-        env().bus.NumSubscribers(madmin::TraceOS),
+        env().bus.NumSubscribers(admin_types::TraceOS),
         0,
         "nobody listens: no event is built"
     );
-    let (tx, mut rx) = mpsc::channel::<madmin::TraceInfo>(4096);
+    let (tx, mut rx) = mpsc::channel::<admin_types::TraceInfo>(4096);
     let done = CancellationToken::new();
-    env().bus.Subscribe(madmin::TraceOS, tx, done.clone(), None).unwrap();
+    env().bus.Subscribe(admin_types::TraceOS, tx, done.clone(), None).unwrap();
     d.api().MakeVol(&ctx(), "bucket-os".into()).await.unwrap();
     let mut mine = None;
     while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await {
@@ -118,7 +118,7 @@ async fn os_calls_publish_os_trace_events_only_while_somebody_listens() {
     done.cancel();
     let ev = mine.expect("an os event for this drive");
     assert!(ev.FuncName.starts_with("os."), "{}", ev.FuncName);
-    assert_eq!(ev.TraceType, madmin::TraceOS);
+    assert_eq!(ev.TraceType, admin_types::TraceOS);
     assert_eq!(ev.NodeName, "node-1");
 }
 
@@ -161,7 +161,7 @@ async fn the_scanner_hook_runs_through_the_wrapper_and_the_updates_channel_is_re
     let (tx, mut rx) = mpsc::channel(4);
     let opts = NSScannerOpts {
         updates: Some(tx),
-        scanMode: madmin::HealScanMode::default(),
+        scanMode: admin_types::HealScanMode::default(),
         shouldSleep: Box::new(|| false),
     };
     d.api()
@@ -182,7 +182,7 @@ async fn a_cancelled_scan_never_reaches_the_hook_and_still_releases_the_channel(
     let (tx, mut rx) = mpsc::channel(4);
     let opts = NSScannerOpts {
         updates: Some(tx),
-        scanMode: madmin::HealScanMode::default(),
+        scanMode: admin_types::HealScanMode::default(),
         shouldSleep: Box::new(|| false),
     };
     let err = d

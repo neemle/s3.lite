@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -307,10 +307,10 @@ impl ReplicationPool {
     }
 
     /// getMRF returns MRF entries for this node.
-    pub async fn getMRF(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<madmin::ReplicationMRF>> {
+    pub async fn getMRF(&self, ctx: &Ctx, bucket: &str) -> Result<tokio::sync::mpsc::Receiver<admin_types::ReplicationMRF>> {
         let mrfRec = self.loadMRF().await?;
 
-        let (mrfCh, mrfRx) = tokio::sync::mpsc::channel::<madmin::ReplicationMRF>(100);
+        let (mrfCh, mrfRx) = tokio::sync::mpsc::channel::<admin_types::ReplicationMRF>(100);
         let ctx = ctx.clone();
         let bucket = bucket.to_string();
         let app = self.app;
@@ -321,7 +321,7 @@ impl ReplicationPool {
                     continue;
                 }
                 tokio::select! {
-                    _ = mrfCh.send(madmin::ReplicationMRF {
+                    _ = mrfCh.send(admin_types::ReplicationMRF {
                         NodeName: app.rt.local_node_name.read().clone(),
                         Object: e.Object.clone(),
                         VersionID: vID.clone(),

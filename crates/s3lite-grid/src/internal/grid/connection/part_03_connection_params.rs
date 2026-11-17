@@ -19,7 +19,7 @@ pub struct connectionParams {
     pub handlers: Arc<parking_lot::RwLock<super::super::handlers::handlers>>,
     pub incomingBytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record incoming bytes.
     pub outgoingBytes: Option<Arc<dyn Fn(i64) + Send + Sync>>, // Record outgoing bytes.
-    pub publisher: Option<Arc<pubsub::PubSub<crate::madmin::TraceInfo, crate::madmin::TraceType>>>,
+    pub publisher: Option<Arc<pubsub::PubSub<crate::admin_types::TraceInfo, crate::admin_types::TraceType>>>,
     pub dialer: ConnDialer,
     pub authFn: AuthFn,
 

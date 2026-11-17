@@ -10,8 +10,8 @@ use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_rpc_client::gob;
 use s3lite_urlkit as url;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::bucket::bandwidth;
 use crate::internal::event;
 use crate::internal::grid;
@@ -25,22 +25,22 @@ impl peerRESTServer {
 
     // GetSysConfigHandler - returns system config information.
     // (only the config that are of concern to s3.lite)
-    pub async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysConfig>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysConfig(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminSysConfig.NewJSONWith(Box::new(info)), None)
+    pub async fn GetSysConfigHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysConfig>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetSysConfig(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesSysConfig.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysServicesHandler - returns system services information.
     // (only the services that are of concern to s3.lite)
-    pub async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysServices>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysServices(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminSysServices.NewJSONWith(Box::new(info)), None)
+    pub async fn GetSysServicesHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysServices>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetSysServices(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesSysServices.NewJSONWith(Box::new(info)), None)
     }
 
     // GetSysErrorsHandler - returns system level errors
-    pub async fn GetSysErrorsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<madmin::SysErrors>, Option<grid::RemoteErr>) {
-        let info = madmin::GetSysErrors(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
-        (madminSysErrors.NewJSONWith(Box::new(info)), None)
+    pub async fn GetSysErrorsHandler(&self, _: &mut grid::MSS) -> (grid::JSON<admin_types::SysErrors>, Option<grid::RemoteErr>) {
+        let info = admin_types::GetSysErrors(&Ctx::background(), &self.app.rt.local_node_name.read()).await;
+        (adminTypesSysErrors.NewJSONWith(Box::new(info)), None)
     }
 
     // DeleteBucketMetadataHandler - Delete in memory bucket metadata
@@ -171,7 +171,7 @@ impl peerRESTServer {
 
 }
 
-pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, madmin::DiskMetrics> {
+pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, admin_types::DiskMetrics> {
     let localDrives = infra.drives.snapshot();
 
     let mut errs: Vec<Option<Error>> = (0..localDrives.len()).map(|_| None).collect();
@@ -193,10 +193,10 @@ pub async fn waitingDrivesNode(infra: &InfraState) -> HashMap<String, madmin::Di
             }
         }
     }
-    let mut infoMaps: HashMap<String, madmin::DiskMetrics> = HashMap::new();
+    let mut infoMaps: HashMap<String, admin_types::DiskMetrics> = HashMap::new();
     for i in 0..infos.len() {
         if infos[i].Metrics.TotalWaiting >= 1 && errs[i].as_ref().is_some_and(|e| s3lite_errkit::has(e, &StorageError::FaultyDisk)) {
-            infoMaps.insert(infos[i].Endpoint.clone(), madmin::DiskMetrics {
+            infoMaps.insert(infos[i].Endpoint.clone(), admin_types::DiskMetrics {
                 TotalWaiting: infos[i].Metrics.TotalWaiting,
                 ..Default::default()
             });

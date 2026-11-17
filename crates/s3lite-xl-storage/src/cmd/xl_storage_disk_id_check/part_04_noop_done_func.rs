@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicI32, AtomicI64, AtomicU64, Ordering};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use rand::{RngExt, SeedableRng};
 use std::sync::LazyLock;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use s3lite_rt::io;
 use crate::internal::cachevalue;

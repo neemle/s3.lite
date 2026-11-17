@@ -102,10 +102,10 @@
 //! `ServerSystemConfig`, `MetricV2`, `SRMetricsSummary`, `DailyAllTierStats` and `realtimeMetrics` stay in the root
 //! crate and are registered there with the exported macros (inversion, `cmd::grid`); `listPathOptions` and the listing
 //! cache state `metacache` live in `s3lite-metacache` (R6, left of the grid) and are registered here; `LockArgs` /
-//! `LockResp` (dsync), `BucketBandwidthReport` (kernel) and the madmin DTOs are lower crates and named directly.
+//! `LockResp` (dsync), `BucketBandwidthReport` (kernel) and the admin_types DTOs are lower crates and named directly.
 //!
 //! # Seams
-//! The moved files keep their `crate::vendor`, `crate::madmin`, `crate::pkg::net` and `crate::internal::{logger,
+//! The moved files keep their `crate::vendor`, `crate::admin_types`, `crate::pkg::net` and `crate::internal::{logger,
 //! pubsub, bpool, ioutil, hash, http, deadlineconn, dsync, bucket}` paths; the private re-exports at the end of this
 //! file and in `internal` resolve them to the lower crates.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
@@ -119,11 +119,11 @@ pub mod __private {
     pub use anyhow::Result;
 }
 
-// Layered seam (technique E1): the moved files keep their `crate::vendor::..`, `crate::madmin`, `crate::pkg::..`,
+// Layered seam (technique E1): the moved files keep their `crate::vendor::..`, `crate::admin_types`, `crate::pkg::..`,
 // `crate::domain::..` paths.
 pub(crate) use s3lite_gostd::vendor;
 pub(crate) use s3lite_kernel::domain;
-pub(crate) use s3lite_madmin as madmin;
+pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) mod pkg {
     pub use s3lite_kernel::domain::kernel::net;
 }

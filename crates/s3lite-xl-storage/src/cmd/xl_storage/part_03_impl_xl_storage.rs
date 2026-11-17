@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::replication;
 use crate::internal::cachevalue;
@@ -28,7 +28,7 @@ impl xlStorage {
     // NSScanner runs the data scanner over this drive. The scan itself needs the lifecycle, replication, object-lock and
     // versioning services of the server, so it is the engine's hook (`XlStorageHost::ns_scanner`); the drive only keeps the
     // "scanning" count that `DiskInfo` reports.
-    pub async fn NSScanner(self: &Arc<Self>, ctx: &Ctx, cache: dataUsageCache, updates: Option<mpsc::Sender<dataUsageEntry>>, scanMode: madmin::HealScanMode, weSleep: Arc<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
+    pub async fn NSScanner(self: &Arc<Self>, ctx: &Ctx, cache: dataUsageCache, updates: Option<mpsc::Sender<dataUsageEntry>>, scanMode: admin_types::HealScanMode, weSleep: Arc<dyn Fn() -> bool + Send + Sync>) -> Result<dataUsageCache> {
         self.scanning.fetch_add(1, Ordering::SeqCst);
         let _scanningGuard = scopeguard::guard((), |_| {
             self.scanning.fetch_add(-1, Ordering::SeqCst);

@@ -126,5 +126,5 @@ pub const removeObjectTaggingAPI: replProxyAPI = "RemoveObjectTagging";
 pub const headObjectAPI: replProxyAPI = "HeadObject";
 pub const getObjectAPI: replProxyAPI = "GetObject";
 
-// ProxyMetric lives in madmin (it is the wire shape of the site replication metrics); re-exported here.
-pub use crate::madmin::ProxyMetric;
+// ProxyMetric lives in admin_types (it is the wire shape of the site replication metrics); re-exported here.
+pub use crate::admin_types::ProxyMetric;

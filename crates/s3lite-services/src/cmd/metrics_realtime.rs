@@ -4,7 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 use crate::vendor::net_http as http;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::disk;
 use crate::internal::net;
 use s3lite_ctx::Ctx;
@@ -19,9 +19,9 @@ pub struct collectMetricsOpts {
 }
 
 // TODO(port): async because getLocalServerProperty is async in the Rust port.
-pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
+pub async fn collectLocalMetrics(app: &AppState, types: admin_types::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
     let mut m = realtimeMetrics::default();
-    if types == madmin::MetricsNone {
+    if types == admin_types::MetricsNone {
         return m;
     }
 
@@ -41,9 +41,9 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
         byHostName = app.rt.local_node_name.read().clone();
     }
 
-    if types.Contains(madmin::MetricsDisk) {
+    if types.Contains(admin_types::MetricsDisk) {
         m.RealtimeMetrics.ByDisk = HashMap::new();
-        let mut aggr = madmin::DiskMetric {
+        let mut aggr = admin_types::DiskMetric {
             CollectedAt: Timestamp::now(),
             ..Default::default()
         };
@@ -54,22 +54,22 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
         m.Aggregated.Metrics.Disk = Some(aggr);
     }
 
-    if types.Contains(madmin::MetricsScanner) {
+    if types.Contains(admin_types::MetricsScanner) {
         let metrics = app.scanner.scanner_metrics.report(&app.rt);
         m.Aggregated.Metrics.Scanner = Some(metrics);
     }
-    if types.Contains(madmin::MetricsOS) {
+    if types.Contains(admin_types::MetricsOS) {
         let metrics = app.tele.os_metrics.report();
         m.Aggregated.Metrics.OS = Some(metrics);
     }
-    if types.Contains(madmin::MetricsBatchJobs) {
+    if types.Contains(admin_types::MetricsBatchJobs) {
         m.Aggregated.BatchJobs = Some(app.batch.batch_jobs_metrics.report(&opts.jobID));
     }
-    if types.Contains(madmin::MetricsSiteResync) {
+    if types.Contains(admin_types::MetricsSiteResync) {
         m.Aggregated.Metrics.SiteResync = app.repl.site_resync_metrics.report(&opts.depID);
     }
-    if types.Contains(madmin::MetricNet) {
-        m.Aggregated.Metrics.Net = Some(madmin::NetMetrics {
+    if types.Contains(admin_types::MetricNet) {
+        m.Aggregated.Metrics.Net = Some(admin_types::NetMetrics {
             CollectedAt: UTCNow(),
             InterfaceName: app.infra.internode_interface.read().clone(),
             ..Default::default()
@@ -83,15 +83,15 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
             }
         }
     }
-    if types.Contains(madmin::MetricsMem) {
-        m.Aggregated.Metrics.Mem = Some(madmin::MemMetrics {
+    if types.Contains(admin_types::MetricsMem) {
+        m.Aggregated.Metrics.Mem = Some(admin_types::MemMetrics {
             CollectedAt: UTCNow(),
             ..Default::default()
         });
-        m.Aggregated.Metrics.Mem.as_mut().unwrap().Info = madmin::GetMemInfo(&GlobalContext, &byHostName).await;
+        m.Aggregated.Metrics.Mem.as_mut().unwrap().Info = admin_types::GetMemInfo(&GlobalContext, &byHostName).await;
     }
-    if types.Contains(madmin::MetricsCPU) {
-        m.Aggregated.Metrics.CPU = Some(madmin::CPUMetrics {
+    if types.Contains(admin_types::MetricsCPU) {
+        m.Aggregated.Metrics.CPU = Some(admin_types::CPUMetrics {
             CollectedAt: UTCNow(),
             ..Default::default()
         });
@@ -107,7 +107,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
         m.Aggregated.Metrics.CPU.as_mut().unwrap().CPUCount = host_stats::logical_cpus() as i32;
         m.Aggregated.Metrics.CPU.as_mut().unwrap().LoadStat = Some(host_stats::load_average());
     }
-    if types.Contains(madmin::MetricsRPC) {
+    if types.Contains(admin_types::MetricsRPC) {
         let gr = app.infra.grid.load();
         match &*gr {
             None => {
@@ -128,11 +128,11 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
     m
 }
 
-pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String, madmin::DiskMetric> {
+pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String, admin_types::DiskMetric> {
     let objLayer = newObjectLayerFn();
     let Some(objLayer) = objLayer else { return HashMap::new() };
 
-    let mut metrics: HashMap<String, madmin::DiskMetric> = HashMap::new();
+    let mut metrics: HashMap<String, admin_types::DiskMetric> = HashMap::new();
     let storageInfo = objLayer.LocalStorageInfo(&GlobalContext, true).await;
     for d in storageInfo.Disks.iter() {
         if !disks.is_empty()
@@ -140,12 +140,12 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
                 continue;
             }
 
-        if d.State != madmin::DriveStateOk && d.State != madmin::DriveStateUnformatted {
-            metrics.insert(d.Endpoint.clone(), madmin::DiskMetric { NDisks: 1, Offline: 1, ..Default::default() });
+        if d.State != admin_types::DriveStateOk && d.State != admin_types::DriveStateUnformatted {
+            metrics.insert(d.Endpoint.clone(), admin_types::DiskMetric { NDisks: 1, Offline: 1, ..Default::default() });
             continue;
         }
 
-        let mut dm = madmin::DiskMetric::default();
+        let mut dm = admin_types::DiskMetric::default();
         dm.NDisks = 1;
         if d.Healing {
             dm.Healing += 1;
@@ -169,7 +169,7 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
         let st = disk::GetDriveStats(d.Major, d.Minor);
         // Keep the shared cross-platform error handling.
         if let Ok(st) = st {
-            dm.IOStats = madmin::DiskIOStats {
+            dm.IOStats = admin_types::DiskIOStats {
                 ReadIOs: st.ReadIOs,
                 ReadMerges: st.ReadMerges,
                 ReadSectors: st.ReadSectors,
@@ -196,7 +196,7 @@ pub async fn collectLocalDisksMetrics(disks: &HashSet<String>) -> HashMap<String
     metrics
 }
 
-pub async fn collectRemoteMetrics(app: &AppState, ctx: &Ctx, types: madmin::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
+pub async fn collectRemoteMetrics(app: &AppState, ctx: &Ctx, types: admin_types::MetricType, opts: &collectMetricsOpts) -> realtimeMetrics {
     let mut m = realtimeMetrics::default();
     if !app.rt.is_dist_erasure.load(std::sync::atomic::Ordering::SeqCst) {
         return m;

@@ -4,20 +4,20 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 
 pub use s3lite_ports::cmd::warm_backend::*;
 
 /// newWarmBackend instantiates the tier type specific WarmBackend, runs
 /// checkWarmBackend on it.
-pub async fn newWarmBackend(repl: &ReplState, tier: madmin::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
-    let d: Result<Box<dyn WarmBackend>> = if tier.Type == madmin::S3 {
+pub async fn newWarmBackend(repl: &ReplState, tier: admin_types::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
+    let d: Result<Box<dyn WarmBackend>> = if tier.Type == admin_types::S3 {
         newWarmBackendS3(repl, tier.S3.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
-    } else if tier.Type == madmin::Azure {
+    } else if tier.Type == admin_types::Azure {
         newWarmBackendAzure(tier.Azure.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
-    } else if tier.Type == madmin::GCS {
+    } else if tier.Type == admin_types::GCS {
         newWarmBackendGCS(tier.GCS.clone().unwrap(), &tier.Name).await.map(|b| Box::new(b) as Box<dyn WarmBackend>)
-    } else if tier.Type == madmin::Srv {
+    } else if tier.Type == admin_types::Srv {
         newWarmBackendSrv(repl, tier.Srv.clone().unwrap(), &tier.Name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
     } else {
         return Err(anyhow::Error::new(errTierTypeUnsupported.clone()));

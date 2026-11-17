@@ -5,7 +5,7 @@ use super::super::rest_kit::{self, PeerErr, RestReq, bytes_reply, empty_reply, g
 use super::super::*;
 use super::*;
 use crate::domain::kernel::units;
-use crate::madmin;
+use crate::admin_types;
 use crate::prelude::*;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
@@ -154,7 +154,7 @@ impl peerRESTServer {
         if newObjectLayerFn().is_none() {
             return Err(PeerError::ServerNotInitialized.into());
         }
-        let opts = madmin::DriveSpeedTestOpts {
+        let opts = admin_types::DriveSpeedTestOpts {
             Serial: r.form("serial") == "true",
             BlockSize: r.form("blocksize").parse::<u64>().unwrap_or((4 * units::MIB) as u64),
             FileSize: r.form("filesize").parse::<u64>().unwrap_or((1 * units::GIB) as u64),

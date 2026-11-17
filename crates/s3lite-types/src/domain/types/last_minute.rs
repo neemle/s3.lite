@@ -6,7 +6,7 @@ use std::time::Duration;
 
 //go:generate msgp -file=$GOFILE -unexported
 
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 
 pub const sizeLessThan1KiB: usize = 0;
 pub const sizeLessThan1MiB: usize = 1;
@@ -78,9 +78,9 @@ impl AccElem {
         Duration::from_nanos(0)
     }
 
-    // asTimedAction returns the element as a madmin.TimedAction.
-    pub fn asTimedAction(&self) -> madmin::TimedAction {
-        madmin::TimedAction {
+    // asTimedAction returns the element as a admin_types.TimedAction.
+    pub fn asTimedAction(&self) -> admin_types::TimedAction {
+        admin_types::TimedAction {
             AccTime: self.Total as u64,
             Count: self.N as u64,
             Bytes: self.Size as u64,

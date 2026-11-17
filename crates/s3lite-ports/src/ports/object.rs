@@ -15,7 +15,7 @@ use s3lite_types::reloc::erasure::{copyObjectPlan, objectLockRequest, HealObject
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::readers::{GetObjectReader, PutObjReader};
 use s3lite_types::reloc::usage::{DeletedObject, ObjectToDelete};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
@@ -182,9 +182,9 @@ pub trait ObjectLayer: Send + Sync {
         ctx: &Ctx,
         updates: tokio::sync::mpsc::Sender<DataUsageInfo>,
         wantCycle: u32,
-        scanMode: madmin::HealScanMode,
+        scanMode: admin_types::HealScanMode,
     ) -> Result<()>;
-    fn BackendInfo(&self) -> madmin::BackendInfo;
+    fn BackendInfo(&self) -> admin_types::BackendInfo;
     // Only returns true for deployments which use CRCMOD as its object distribution algorithm.
     fn Legacy(&self) -> bool;
     async fn StorageInfo(&self, ctx: &Ctx, metrics: bool) -> StorageInfo;
@@ -301,20 +301,20 @@ pub trait ObjectLayer: Send + Sync {
     fn SetDriveCounts(&self) -> Vec<i32>; // list of erasure stripe size for each pool in order.
 
     // Healing operations.
-    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem>;
-    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem>;
+    async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem>;
+    async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem>;
     async fn HealObject(
         &self,
         ctx: &Ctx,
         obj: ObjectRef<'_>,
         versionID: &str,
-        opts: madmin::HealOpts,
-    ) -> (madmin::HealResultItem, Option<Error>); // like Go, the result accompanies a failure (bucket/object of the item)
+        opts: admin_types::HealOpts,
+    ) -> (admin_types::HealResultItem, Option<Error>); // like Go, the result accompanies a failure (bucket/object of the item)
     async fn HealObjects(
         &self,
         ctx: &Ctx,
         scope: BucketPrefix<'_>,
-        opts: madmin::HealOpts,
+        opts: admin_types::HealOpts,
         f: HealObjectFn,
     ) -> Result<()>;
     async fn CheckAbandonedParts(
@@ -322,7 +322,7 @@ pub trait ObjectLayer: Send + Sync {
         ctx: &Ctx,
         bucket: &str,
         object: &str,
-        opts: madmin::HealOpts,
+        opts: admin_types::HealOpts,
     ) -> Result<()>;
 
     // Returns health of the backend

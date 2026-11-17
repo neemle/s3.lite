@@ -138,7 +138,7 @@ impl LogSink for MemSink {
         if self.panic_on_send.load(Ordering::SeqCst) {
             panic!("sink {} exploded", self.name);
         }
-        if let Some(e) = entry.downcast_ref::<s3lite_madmin::logger::log::Entry>() {
+        if let Some(e) = entry.downcast_ref::<s3lite_admin_types::logger::log::Entry>() {
             self.entries.lock().push(serde_json::to_value(e)?);
         }
         Ok(())

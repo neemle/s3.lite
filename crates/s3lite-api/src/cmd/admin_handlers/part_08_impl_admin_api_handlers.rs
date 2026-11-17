@@ -4,23 +4,23 @@ use crate::prelude::*;
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, StreamKind, chunk_frames, json_line, pump, set_header, stream_reply};
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
-use crate::madmin;
-use crate::madmin::logger::log;
+use crate::admin_types;
+use crate::admin_types::logger::log;
 use crate::internal::grid;
 use crate::internal::kms;
 use crate::pkg::policy;
 use super::*;
 
 /// The log kinds a client asks for with the `logType` parameter; all of them when it names none.
-pub fn consoleLogKind(logType: &str) -> madmin::LogMask {
-    match madmin::LogKind::from(logType.to_uppercase()).LogMask() {
-        mask if mask.0 == 0 => madmin::LogMaskAll,
+pub fn consoleLogKind(logType: &str) -> admin_types::LogMask {
+    match admin_types::LogKind::from(logType.to_uppercase()).LogMask() {
+        mask if mask.0 == 0 => admin_types::LogMaskAll,
         mask => mask,
     }
 }
 
 /// Converts the console log entries of this node into the lines of the stream until the context ends.
-fn spawnConsoleEncoder(ctx: Ctx, node: String, kind: madmin::LogMask, mut entries: mpsc::Receiver<log::Info>, encodedTx: mpsc::Sender<Vec<u8>>) {
+fn spawnConsoleEncoder(ctx: Ctx, node: String, kind: admin_types::LogMask, mut entries: mpsc::Receiver<log::Info>, encodedTx: mpsc::Sender<Vec<u8>>) {
     tokio::spawn(async move {
         loop {
             let entry = tokio::select! {
@@ -62,7 +62,7 @@ impl adminAPIHandlers {
         let (traceTx, traceCh) = mpsc::channel::<Vec<u8>>(100000);
         self.subscribeTrace(&c, &traceOpts, &traceTx)?;
         // Publish bootstrap events that have already occurred before client could subscribe.
-        if traceOpts.TraceTypes().Contains(madmin::TraceBootstrap) {
+        if traceOpts.TraceTypes().Contains(admin_types::TraceBootstrap) {
             let (ctx, app) = (c.ctx.clone(), self.app);
             tokio::spawn(async move { app.tele.bootstrap_tracer.Publish(&ctx, &app.tele.trace) });
         }
@@ -77,10 +77,10 @@ impl adminAPIHandlers {
     }
 
     /// Subscribes the trace of this node for the request: what is traced goes to `traceTx` until the request ends.
-    fn subscribeTrace(&self, c: &AdminCall, opts: &madmin::ServiceTraceOpts, traceTx: &mpsc::Sender<Vec<u8>>) -> std::result::Result<(), AdminErr> {
+    fn subscribeTrace(&self, c: &AdminCall, opts: &admin_types::ServiceTraceOpts, traceTx: &mpsc::Sender<Vec<u8>>) -> std::result::Result<(), AdminErr> {
         let wanted = opts.clone();
         let subscribe = crate::internal::pubsub::SubscribeJSONOpts {
-            filter: Some(Arc::new(move |entry: &madmin::TraceInfo| -> bool { shouldTrace(entry, &wanted) })),
+            filter: Some(Arc::new(move |entry: &admin_types::TraceInfo| -> bool { shouldTrace(entry, &wanted) })),
             tracker: None,
             byteBuffer: Some(grid::GetByteBuffer),
         };
@@ -122,8 +122,8 @@ mod tests {
 
     #[test]
     fn console_log_kind_is_all_unless_a_known_type_is_named() {
-        assert_eq!(consoleLogKind(""), madmin::LogMaskAll);
-        assert_eq!(consoleLogKind("nonsense"), madmin::LogMaskAll);
+        assert_eq!(consoleLogKind(""), admin_types::LogMaskAll);
+        assert_eq!(consoleLogKind("nonsense"), admin_types::LogMaskAll);
         let named = consoleLogKind("error");
         assert_ne!(named.0, 0);
         assert_eq!(consoleLogKind("ERROR"), named, "case does not matter");

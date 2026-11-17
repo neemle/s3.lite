@@ -7,7 +7,7 @@ use crate::internal::bucket::versioning;
 use crate::internal::event;
 use crate::internal::kms;
 use crate::kms_go::kes;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use crate::s3_client::pkg::tags;
@@ -33,7 +33,7 @@ impl adminAPIHandlers {
         let ctx = c.ctx.clone();
         let mut zr = ZipIn::new(data.to_vec()).map_err(|_| c.fail(ErrInvalidRequest))?;
         let mut rpt = importMetaReport {
-            BucketMetaImportErrs: madmin::BucketMetaImportErrs {
+            BucketMetaImportErrs: admin_types::BucketMetaImportErrs {
                 Buckets: HashMap::with_capacity(zr.names().len()),
                 ..Default::default()
             },
@@ -492,7 +492,7 @@ impl adminAPIHandlers {
             }
             *meta = merged;
             notifyState.notification_sys.LoadBucketMetadata(&bgContext(&ctx), bucket).await;
-            let mut hook = madmin::SRBucketMeta { Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default() };
+            let mut hook = admin_types::SRBucketMeta { Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default() };
             let mut hookNeeded = false;
             if fields.0.contains_key(bucketQuotaConfigFile) {
                 hook.Quota = meta.QuotaConfigJSON.clone();
@@ -524,8 +524,8 @@ impl adminAPIHandlers {
             }
             if fields.0.contains_key(bucketPolicyConfig) && meta.PolicyConfigJSON.len() == 0 {
                 // An omitted bulk Policy cannot express deletion.
-                err = s3lite_errkit::ErrorSet::join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(madmin::SRBucketMeta {
-                    Type: madmin::SRBucketMetaTypePolicy.into(), Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default()
+                err = s3lite_errkit::ErrorSet::join(vec![err, self.app.repl.site_replication_sys.BucketMetaHook(admin_types::SRBucketMeta {
+                    Type: admin_types::SRBucketMetaTypePolicy.into(), Bucket: bucket.clone(), UpdatedAt: commitAt, ..Default::default()
                 }).await.err()]);
             }
             if fields.0.contains_key(bucketCorsConfig) {

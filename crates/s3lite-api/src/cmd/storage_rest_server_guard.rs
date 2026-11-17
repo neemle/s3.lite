@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 
 use crate::internal::ioutil as xioutil;
-use crate::madmin;
+use crate::admin_types;
 
 // guardedStorage rejects filesystem paths that arrive from an internode
 // payload and would resolve outside the volume they name.
@@ -314,7 +314,7 @@ impl guardedStorage {
         ctx: &Ctx,
         cache: dataUsageCache,
         updates: Option<mpsc::Sender<dataUsageEntry>>,
-        scanMode: madmin::HealScanMode,
+        scanMode: admin_types::HealScanMode,
         shouldSleep: Box<dyn Fn() -> bool + Send + Sync>,
     ) -> Result<dataUsageCache> {
         if let Err(err) = guardPaths(&[cache.Info.Name.as_str()]) {

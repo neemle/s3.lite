@@ -4,7 +4,7 @@ use crate::prelude::*;
 use std::any::Any;
 use std::sync::LazyLock;
 use const_format::concatcp;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client::pkg::set;
 use crate::internal::auth;
 use crate::internal::config;
@@ -133,9 +133,9 @@ impl IAMStoreSys {
     // Assumes store is locked by caller. If userMap is empty, returns all user mappings.
     pub async fn listUserPolicyMappings(&self, cache: &iamCache, userMap: &HashMap<String, set::StringSet>,
         userPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
-    ) -> Vec<madmin::UserPolicyEntities> {
+    ) -> Vec<admin_types::UserPolicyEntities> {
         let stsMap = MappedPolicyMap::new();
-        let mut resMap: HashMap<String, madmin::UserPolicyEntities> = HashMap::with_capacity(userMap.len());
+        let mut resMap: HashMap<String, admin_types::UserPolicyEntities> = HashMap::with_capacity(userMap.len());
 
         for (user, groupSet) in userMap {
             // Attempt to load parent user mapping for STS accounts
@@ -144,14 +144,14 @@ impl IAMStoreSys {
             if let Some(f) = decodeFunc {
                 decodeUser = f(user);
             }
-            let mut blankEntities = madmin::UserPolicyEntities { User: decodeUser, ..Default::default() };
+            let mut blankEntities = admin_types::UserPolicyEntities { User: decodeUser, ..Default::default() };
             if !groupSet.IsEmpty() {
                 blankEntities.MemberOfMappings = Some(self.listGroupPolicyMappings(cache, groupSet.clone(), None, decodeFunc));
             }
             resMap.insert(user.clone(), blankEntities);
         }
 
-        let mut r: Vec<madmin::UserPolicyEntities> = Vec::new();
+        let mut r: Vec<admin_types::UserPolicyEntities> = Vec::new();
         for (user, mappedPolicy) in snapshot(&cache.iamUserPolicyMap) {
             if let Some(p) = userPredicate
                 && !p(&user) {
@@ -168,7 +168,7 @@ impl IAMStoreSys {
                     if let Some(f) = decodeFunc {
                         decodeUser = f(&user);
                     }
-                    madmin::UserPolicyEntities { User: decodeUser, ..Default::default() }
+                    admin_types::UserPolicyEntities { User: decodeUser, ..Default::default() }
                 }
             };
 
@@ -206,8 +206,8 @@ impl IAMStoreSys {
     // Assumes store is locked by caller. If groups is empty, returns all group mappings.
     pub fn listGroupPolicyMappings(&self, cache: &iamCache, groupsSet: set::StringSet,
         groupPredicate: Option<&(dyn Fn(&str) -> bool + Send + Sync)>, decodeFunc: Option<&(dyn Fn(&str) -> String + Send + Sync)>,
-    ) -> Vec<madmin::GroupPolicyEntities> {
-        let mut r: Vec<madmin::GroupPolicyEntities> = Vec::new();
+    ) -> Vec<admin_types::GroupPolicyEntities> {
+        let mut r: Vec<admin_types::GroupPolicyEntities> = Vec::new();
 
         for (group, mappedPolicy) in snapshot(&cache.iamGroupPolicyMap) {
             if let Some(p) = groupPredicate
@@ -226,7 +226,7 @@ impl IAMStoreSys {
 
             let mut ps = mappedPolicy.toSlice();
             ps.sort();
-            r.push(madmin::GroupPolicyEntities {
+            r.push(admin_types::GroupPolicyEntities {
                 Group: decodeGroup,
                 Policies: ps,
                 ..Default::default()

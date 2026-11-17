@@ -7,7 +7,7 @@ use crate::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::logger;
 
 // Copyright (c) 2015-2022 MinIO, Inc.
@@ -40,19 +40,19 @@ pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &
         &("bucket-metadata/".to_string() + bucket + "/" + file + "/" + reason), &[logger::WarningKind]);
 }
 
-pub fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(madmin::SRBucketMeta, bool)> {
+pub fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(admin_types::SRBucketMeta, bool)> {
     let name = meta.Name.clone();
     let created = meta.Created;
     let lockEnabled = !meta.ObjectLockConfigXML.is_empty();
     let (data, at) = replicatedBucketConfig(&mut meta, file);
     let state = newBucketConfigState(&name, file, data.unwrap().clone(), *at.unwrap(), created, lockEnabled)?;
     if !state.candidate() || (state.data.is_empty() && !repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
-        return Ok((madmin::SRBucketMeta::default(), false));
+        return Ok((admin_types::SRBucketMeta::default(), false));
     }
     Ok((newBucketConfigReplicationEvent(&name, file, &state), true))
 }
 
-pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &madmin::SRBucketInfo) -> Result<bucketConfigState> {
+pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &admin_types::SRBucketInfo) -> Result<bucketConfigState> {
     let mut payload: Option<String> = None;
     let mut at = Timestamp::default();
     match file {
@@ -89,8 +89,8 @@ pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &madmin::SRBuck
     newBucketConfigState(bucket, file, data, at, meta.CreatedAt, lockEnabled)
 }
 
-pub fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketConfigState) -> madmin::SRBucketMeta {
-    let mut event = madmin::SRBucketMeta { Bucket: bucket.to_string(), UpdatedAt: state.at, ..Default::default() };
+pub fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketConfigState) -> admin_types::SRBucketMeta {
+    let mut event = admin_types::SRBucketMeta { Bucket: bucket.to_string(), UpdatedAt: state.at, ..Default::default() };
     let mut payload: Option<String> = None;
     if !state.data.is_empty() {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&state.data);
@@ -98,27 +98,27 @@ pub fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketC
     }
     match file {
         bucketPolicyConfig => {
-            event.Type = madmin::SRBucketMetaTypePolicy.into();
+            event.Type = admin_types::SRBucketMetaTypePolicy.into();
             event.Policy = state.data.clone();
         }
         bucketTaggingConfig => {
-            event.Type = madmin::SRBucketMetaTypeTags.into();
+            event.Type = admin_types::SRBucketMetaTypeTags.into();
             event.Tags = payload;
         }
         bucketSSEConfig => {
-            event.Type = madmin::SRBucketMetaTypeSSEConfig.into();
+            event.Type = admin_types::SRBucketMetaTypeSSEConfig.into();
             event.SSEConfig = payload;
         }
         bucketQuotaConfigFile => {
-            event.Type = madmin::SRBucketMetaTypeQuotaConfig.into();
+            event.Type = admin_types::SRBucketMetaTypeQuotaConfig.into();
             event.Quota = state.data.clone();
         }
         bucketVersioningConfig => {
-            event.Type = madmin::SRBucketMetaTypeVersionConfig.into();
+            event.Type = admin_types::SRBucketMetaTypeVersionConfig.into();
             event.Versioning = payload;
         }
         objectLockConfig => {
-            event.Type = madmin::SRBucketMetaTypeObjectLockConfig.into();
+            event.Type = admin_types::SRBucketMetaTypeObjectLockConfig.into();
             event.ObjectLockConfig = payload;
         }
         _ => {}

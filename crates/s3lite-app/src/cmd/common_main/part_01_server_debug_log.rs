@@ -11,7 +11,7 @@ use s3lite_console::shims::console_operations as operations;
 use s3lite_console::shims::consoleoauth2;
 use s3lite_console::shims::consolecerts;
 use s3lite_api::domain::kernel::pathx;
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 use s3lite_api::s3_client as s3c;
 use s3lite_api::internal::auth;
 use s3lite_api::internal::color;
@@ -78,13 +78,13 @@ pub fn init(app: App) {
     console::SetColor("Debug", ""); // fcolor.New() (no attributes) == empty SGR prefix
 
     // TODO(port): gob.Register(StorageErr(""))
-    // TODO(port): gob.Register(madmin.TimeInfo{})
-    // TODO(port): gob.Register(madmin.XFSErrorConfigs{})
+    // TODO(port): gob.Register(admin_types.TimeInfo{})
+    // TODO(port): gob.Register(admin_types.XFSErrorConfigs{})
     // TODO(port): gob.Register(map[string]string{})
     // TODO(port): gob.Register(map[string]any{})
 
     // All S3 client and madmin-go API operations shall be performed only once, another way to look at this is we
-    // are turning off retries: every s3c client is built with `MaxRetries: s3c::NoRetries` (madmin has no retries).
+    // are turning off retries: every s3c client is built with `MaxRetries: s3c::NoRetries` (admin_types has no retries).
 
     *app.life.current_release_time.write() = GetCurrentReleaseTime().unwrap_or_default();
 }

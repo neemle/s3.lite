@@ -5,7 +5,7 @@ use axum::body::Body;
 use bytes::Bytes;
 use s3lite_api::cmd::rest_kit::{AdminCall, AdminErr, Frame, RestReq, StreamKind, chunk_frames, json_line, pump, stream_reply};
 use s3lite_api::cmd::*;
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 use s3lite_ctx::Ctx;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -150,7 +150,7 @@ async fn calls_without_credentials_answer_a_json_error() {
     }
 }
 
-/// The routes of the madmin protocol and the aliases of the family are gone.
+/// The routes of the admin_types protocol and the aliases of the family are gone.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_old_routes_are_gone() {
     let st = fresh(true);
@@ -248,7 +248,7 @@ async fn info_and_profiling_ask_for_credentials_without_the_object_layer() {
 fn service_actions_map_to_their_signals_and_admin_actions() {
     use s3lite_api::pkg::policy;
     let (act, sig, allowed) = serviceActionSignal("restart").unwrap();
-    assert!(act == madmin::ServiceActionRestart && sig == serviceRestart && allowed == policy::ServiceRestartAdminAction);
+    assert!(act == admin_types::ServiceActionRestart && sig == serviceRestart && allowed == policy::ServiceRestartAdminAction);
     let (_, sig, allowed) = serviceActionSignal("stop").unwrap();
     assert!(sig == serviceStop && allowed == policy::ServiceStopAdminAction);
     let (_, freeze, a) = serviceActionSignal("freeze").unwrap();
@@ -283,7 +283,7 @@ fn metrics_query_defaults() {
     let p = parseMetricsParams(query(&[]));
     assert_eq!(p.interval, Duration::from_secs(1));
     assert_eq!(p.n, i64::from(i32::MAX));
-    assert_eq!(p.types.0, madmin::MetricsAll.0);
+    assert_eq!(p.types.0, admin_types::MetricsAll.0);
     assert!(!p.byDisk && !p.byHost && p.opts.hosts.is_empty() && p.opts.disks.is_empty());
 }
 
@@ -307,7 +307,7 @@ fn metrics_query_ignores_what_it_cannot_use() {
     let p = parseMetricsParams(query(&[("interval", "10ms"), ("n", "-4"), ("types", "x"), ("disks", ",d1")]));
     assert_eq!(p.interval, Duration::from_secs(1), "below one second");
     assert_eq!(p.n, i64::from(i32::MAX), "not positive");
-    assert_eq!(p.types.0, madmin::MetricsAll.0, "not a number");
+    assert_eq!(p.types.0, admin_types::MetricsAll.0, "not a number");
     assert!(p.opts.disks.is_empty(), "a list that starts with an empty entry names nothing");
 }
 
@@ -321,7 +321,7 @@ fn health_deadline_is_ten_seconds_unless_asked() {
 #[test]
 fn health_info_stream_writes_a_line_per_report_and_fills_with_a_space() {
     let mut frames = healthInfoFrames();
-    let first = frames(Frame::Item(madmin::HealthInfo::default())).unwrap();
+    let first = frames(Frame::Item(admin_types::HealthInfo::default())).unwrap();
     assert!(first.ends_with(b"\n") && first.iter().filter(|b| **b == b'\n').count() == 1, "one line");
     assert!(serde_json::from_slice::<serde_json::Value>(&first).is_ok());
     assert_eq!(frames(Frame::Idle), Some(Bytes::from_static(b" ")));
@@ -464,8 +464,8 @@ fn trace_and_log_parameters() {
     let (opts, res) = extractTraceOptions(form(&[("s3", "true"), ("internal", "true"), ("storage", "true"), ("os", "true"), ("err", "true")]));
     assert!(res.is_ok() && opts.S3 && opts.Internal && opts.Storage && opts.OS && opts.OnlyErrors);
     assert!(extractTraceOptions(form(&[("threshold", "nonsense")])).1.is_err(), "a bad threshold is a bad request");
-    assert_eq!(consoleLogKind(""), madmin::LogMaskAll);
-    assert_eq!(consoleLogKind("junk"), madmin::LogMaskAll);
+    assert_eq!(consoleLogKind(""), admin_types::LogMaskAll);
+    assert_eq!(consoleLogKind("junk"), admin_types::LogMaskAll);
 }
 
 /// A call as the route table builds it, for the helpers that need one.

@@ -6,7 +6,7 @@ use s3lite_ctx::Ctx;
 use crate::vendor::net_http::{self, Request}; // net/http
 use crate::vendor::net_http::{StatusBadRequest, StatusNotFound, StatusForbidden, StatusServiceUnavailable, StatusConflict};
 use crate::kms_go::kes;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::config;
 use crate::internal::http as xhttp;
@@ -195,28 +195,28 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
         };
 
     // Tier admin API errors
-    } else if s3lite_errkit::has(&err, &madmin::TierConfigError::NameEmpty) {
+    } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::NameEmpty) {
         apiErr = APIError {
             Code: "XMinioAdminTierNameEmpty".to_string(),
             Description: err.to_string(),
             HTTPStatusCode: StatusBadRequest,
             ..Default::default()
         };
-    } else if s3lite_errkit::has(&err, &madmin::TierConfigError::InvalidConfig) {
+    } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::InvalidConfig) {
         apiErr = APIError {
             Code: "XMinioAdminTierInvalidConfig".to_string(),
             Description: err.to_string(),
             HTTPStatusCode: StatusBadRequest,
             ..Default::default()
         };
-    } else if s3lite_errkit::has(&err, &madmin::TierConfigError::InvalidConfigVersion) {
+    } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::InvalidConfigVersion) {
         apiErr = APIError {
             Code: "XMinioAdminTierInvalidConfigVersion".to_string(),
             Description: err.to_string(),
             HTTPStatusCode: StatusBadRequest,
             ..Default::default()
         };
-    } else if s3lite_errkit::has(&err, &madmin::TierConfigError::TypeUnsupported) {
+    } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::TypeUnsupported) {
         apiErr = APIError {
             Code: "XMinioAdminTierTypeUnsupported".to_string(),
             Description: err.to_string(),

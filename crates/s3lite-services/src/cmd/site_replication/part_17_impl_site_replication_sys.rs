@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -86,8 +86,8 @@ impl SiteReplicationSys {
             };
             let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
             if let Err(err) = siteClient
-                .replicate_bucket_meta(madmin::SRBucketMeta {
-                    Type: madmin::SRBucketMetaLCConfig.to_string(),
+                .replicate_bucket_meta(admin_types::SRBucketMeta {
+                    Type: admin_types::SRBucketMetaLCConfig.to_string(),
                     Bucket: bucket.to_string(),
                     ExpiryLCConfig: latestExpLCConfig.clone(),
                     UpdatedAt: lastUpdate,

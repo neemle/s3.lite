@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use crate::internal::bucket::bandwidth;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
@@ -194,14 +194,14 @@ impl NotificationSys {
     }
 
     // Netperf - perform mesh style network throughput test
-    pub async fn Netperf(&self, ctx: &Ctx, duration: Duration) -> Vec<madmin::NetperfNodeResult> {
+    pub async fn Netperf(&self, ctx: &Ctx, duration: Duration) -> Vec<admin_types::NetperfNodeResult> {
         let sys = self;
         let length = sys.allPeerClients.len();
         if length == 0 {
             // For single node erasure setup.
             return Vec::new();
         }
-        let results: Arc<Mutex<Vec<madmin::NetperfNodeResult>>> = Arc::new(Mutex::new(default_vec(length)));
+        let results: Arc<Mutex<Vec<admin_types::NetperfNodeResult>>> = Arc::new(Mutex::new(default_vec(length)));
 
         let mut scheme = "http";
         if self.app.rt.is_tls.load(std::sync::atomic::Ordering::SeqCst) {
@@ -324,9 +324,9 @@ impl NotificationSys {
     }
 
     // DriveSpeedTest - Drive performance information
-    pub async fn DriveSpeedTest(&self, ctx: &Ctx, opts: madmin::DriveSpeedTestOpts) -> mpsc::Receiver<madmin::DriveSpeedTestResult> {
+    pub async fn DriveSpeedTest(&self, ctx: &Ctx, opts: admin_types::DriveSpeedTestOpts) -> mpsc::Receiver<admin_types::DriveSpeedTestResult> {
         let sys = self;
-        let (ch, chRx) = mpsc::channel::<madmin::DriveSpeedTestResult>(1);
+        let (ch, chRx) = mpsc::channel::<admin_types::DriveSpeedTestResult>(1);
         let mut wg = tokio::task::JoinSet::new();
         for client in sys.peerClients.iter() {
             let Some(client) = client else {
@@ -336,7 +336,7 @@ impl NotificationSys {
             wg.spawn(async move {
                 let (mut resp, err) = match client.DriveSpeedTest(&ctx2, opts2).await {
                     Ok(resp) => (resp, None),
-                    Err(err) => (madmin::DriveSpeedTestResult::default(), Some(err)),
+                    Err(err) => (admin_types::DriveSpeedTestResult::default(), Some(err)),
                 };
                 if let Some(err) = &err {
                     resp.Error = err.to_string();

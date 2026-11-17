@@ -2,7 +2,7 @@
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 use async_trait::async_trait;
 use object_store::gcp::GoogleCloudStorageBuilder;
 use std::collections::HashMap;
@@ -44,7 +44,7 @@ impl WarmBackend for warmBackendGCS {
     }
 }
 
-pub async fn newWarmBackendGCS(conf: madmin::TierGCS, tier: &str) -> Result<warmBackendGCS> {
+pub async fn newWarmBackendGCS(conf: admin_types::TierGCS, tier: &str) -> Result<warmBackendGCS> {
     // Validation code
     if conf.Creds.is_empty() {
         return Err(anyhow::anyhow!("empty credentials unsupported"));

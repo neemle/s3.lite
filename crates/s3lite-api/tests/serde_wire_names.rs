@@ -2,7 +2,7 @@
 //! the xl.json v1 key and the bootstrap peer system config (JSON and msgp). Each test pins the exact key of one field.
 use s3lite_types::cmd::xlMetaV1Object;
 use s3lite_api::cmd::ServerSystemConfig;
-use s3lite_madmin::{ClusterInfo, HealthInfo, OpenIDUserAccessKeys, ServerProperties, TierConfig, TierSrv};
+use s3lite_admin_types::{ClusterInfo, HealthInfo, OpenIDUserAccessKeys, ServerProperties, TierConfig, TierSrv};
 use std::collections::HashMap;
 
 fn json<T: serde::Serialize>(v: &T) -> serde_json::Value {

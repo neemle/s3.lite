@@ -7,7 +7,7 @@ use rand::RngExt;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use tokio::sync::mpsc;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock;
 use crate::internal::bucket::replication;
@@ -131,7 +131,7 @@ impl folderScanner {
                     };
 
                     item.heal.enabled = thisHash.modAlt(f.oldCache.Info.NextCycle / folder.objectHealProbDiv, f.healObjectSelect / folder.objectHealProbDiv) && (f.shouldHeal)();
-                    item.heal.bitrot = f.scanMode == madmin::HealDeepScan;
+                    item.heal.bitrot = f.scanMode == admin_types::HealDeepScan;
 
                     let (sz, err) = match (f.getSize)(item.clone()) {
                         Ok(sz) => (sz, None),
@@ -364,7 +364,7 @@ impl folderScanner {
                         // make sure it is created first otherwise healing won't proceed
                         // for objects.
                         // Go ignores the returned error here.
-                        let _ = bgSeq.queueHealTask(healSource { bucket: bucket.clone(), ..Default::default() }, madmin::HealItemBucket).await;
+                        let _ = bgSeq.queueHealTask(healSource { bucket: bucket.clone(), ..Default::default() }, admin_types::HealItemBucket).await;
                     }
 
                     resolver.lock().bucket = bucket.clone();
@@ -466,7 +466,7 @@ impl folderScanner {
                                                         versionID: String::new(),
                                                         ..Default::default()
                                                     },
-                                                    madmin::HealItemObject,
+                                                    admin_types::HealItemObject,
                                                 )
                                                 .await;
                                             if let Err(e) = &err
@@ -488,7 +488,7 @@ impl folderScanner {
                                             let stopFn = svc.scanner.scanner_metrics.timeSize(scannerMetricHealAbandonedVersion);
                                             let err = bgSeq.queueHealTask(
                                                 healSource { bucket: bucket.clone(), object: fiv.Name.clone(), versionID: ver.VersionID.clone(), ..Default::default() },
-                                                madmin::HealItemObject,
+                                                admin_types::HealItemObject,
                                             ).await;
                                             stopFn(ver.Size as i32);
                                             if let Err(e) = &err

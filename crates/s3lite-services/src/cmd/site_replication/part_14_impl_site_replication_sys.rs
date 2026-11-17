@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -25,12 +25,12 @@ use crate::pkg::policy;
 use futures::future::BoxFuture;
 use futures::FutureExt;
 use super::*;
-use crate::madmin::gomap::GoMap;
+use crate::admin_types::gomap::GoMap;
 
 impl SiteReplicationSys {
     /// SiteReplicationMetaInfo returns the metadata info on buckets, policies etc for the replicated site
-    pub async fn SiteReplicationMetaInfo(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: madmin::SRStatusOptions) -> Result<madmin::SRInfo> {
-        let mut info = madmin::SRInfo::default();
+    pub async fn SiteReplicationMetaInfo(&self, repl: &ReplState, objAPI: &Arc<dyn ObjectLayer>, opts: admin_types::SRStatusOptions) -> Result<admin_types::SRInfo> {
+        let mut info = admin_types::SRInfo::default();
         {
             let _g = self.RLock();
             if !*self.enabled.read() {
@@ -38,7 +38,7 @@ impl SiteReplicationSys {
             }
             if opts.PeerState {
                 let st = self.state.read();
-                info.State = madmin::SRStateInfo {
+                info.State = admin_types::SRStateInfo {
                     Name: st.Name.clone(),
                     Peers: st.Peers.clone().into(),
                     UpdatedAt: st.UpdatedAt,
@@ -47,9 +47,9 @@ impl SiteReplicationSys {
             }
         }
         info.DeploymentID = globalDeploymentID();
-        if opts.Buckets || opts.Entity == madmin::SRBucketEntity {
+        if opts.Buckets || opts.Entity == admin_types::SRBucketEntity {
             let mut buckets: Vec<BucketInfo> = Vec::new();
-            if opts.Entity == madmin::SRBucketEntity {
+            if opts.Entity == admin_types::SRBucketEntity {
                 match objAPI.GetBucketInfo(&GlobalContext, &opts.EntityValue, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
                     Err(err) => {
                         if isErrBucketNotFound(&err) {
@@ -69,7 +69,7 @@ impl SiteReplicationSys {
             for bucketInfo in buckets.iter() {
                 let bucket = bucketInfo.Name.clone();
                 let bucketExists = timeIsZero(&bucketInfo.Deleted) || (!timeIsZero(&bucketInfo.Created) && bucketInfo.Created > bucketInfo.Deleted);
-                let mut bms = madmin::SRBucketInfo {
+                let mut bms = admin_types::SRBucketInfo {
                     Bucket: bucket.clone(),
                     CreatedAt: bucketInfo.Created,
                     DeletedAt: bucketInfo.Deleted,
@@ -178,9 +178,9 @@ impl SiteReplicationSys {
                 return Ok(metaInfo);
             }
         }
-        if opts.Policies || opts.Entity == madmin::SRPolicyEntity {
+        if opts.Policies || opts.Entity == admin_types::SRPolicyEntity {
             let mut allPolicies: HashMap<String, PolicyDoc> = HashMap::new();
-            if opts.Entity == madmin::SRPolicyEntity {
+            if opts.Entity == admin_types::SRPolicyEntity {
                 if let Ok(p) = self.deps().iam.iam_sys.store().GetPolicyDoc(&opts.EntityValue) {
                     allPolicies = HashMap::from([(opts.EntityValue.clone(), p)]);
                 }
@@ -197,17 +197,17 @@ impl SiteReplicationSys {
                     Ok(p) => p,
                     Err(err) => return Err(wrapSRErr(err).into()),
                 };
-                info.Policies.insert(pname.clone(), madmin::SRIAMPolicy { Policy: policyJSON, UpdatedAt: policyDoc.UpdateDate, ..Default::default() });
+                info.Policies.insert(pname.clone(), admin_types::SRIAMPolicy { Policy: policyJSON, UpdatedAt: policyDoc.UpdateDate, ..Default::default() });
             }
         }
-        if opts.ILMExpiryRules || opts.Entity == madmin::SRILMExpiryRuleEntity {
+        if opts.ILMExpiryRules || opts.Entity == admin_types::SRILMExpiryRuleEntity {
             info.ILMExpiryRules = GoMap::make();
             let buckets = match objAPI.ListBuckets(&GlobalContext, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
                 Ok(b) => b,
                 Err(err) => return Err(errSRBackendIssue(err)),
             };
 
-            let mut allRules: HashMap<String, madmin::ILMExpiryRule> = HashMap::new();
+            let mut allRules: HashMap<String, admin_types::ILMExpiryRule> = HashMap::new();
             for bucketInfo in buckets.iter() {
                 let bucket = bucketInfo.Name.clone();
                 let bucketExists = timeIsZero(&bucketInfo.Deleted) || (!timeIsZero(&bucketInfo.Created) && bucketInfo.Created > bucketInfo.Deleted);
@@ -240,13 +240,13 @@ impl SiteReplicationSys {
                                 };
                                 allRules.insert(
                                     rule.ID.clone(),
-                                    madmin::ILMExpiryRule { ILMRule: String::from_utf8_lossy(&ruleData).to_string(), Bucket: bucket.clone(), UpdatedAt: updatedAt },
+                                    admin_types::ILMExpiryRule { ILMRule: String::from_utf8_lossy(&ruleData).to_string(), Bucket: bucket.clone(), UpdatedAt: updatedAt },
                                 );
                             }
                         }
                     }
             }
-            if opts.Entity == madmin::SRILMExpiryRuleEntity {
+            if opts.Entity == admin_types::SRILMExpiryRuleEntity {
                 if let Some(rule) = allRules.get(&opts.EntityValue) {
                     info.ILMExpiryRules.insert(opts.EntityValue.clone(), rule.clone());
                 }
@@ -255,12 +255,12 @@ impl SiteReplicationSys {
             }
         }
 
-        if opts.Users || opts.Entity == madmin::SRUserEntity {
+        if opts.Users || opts.Entity == admin_types::SRUserEntity {
             // Replicate policy mappings on local to all peers.
             let userPolicyMap = MappedPolicyMap::new();
             let stsPolicyMap = MappedPolicyMap::new();
             let svcPolicyMap = MappedPolicyMap::new();
-            if opts.Entity == madmin::SRUserEntity {
+            if opts.Entity == admin_types::SRUserEntity {
                 let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, false);
                 if ok {
                     userPolicyMap.insert(opts.EntityValue.clone(), mp);
@@ -281,7 +281,7 @@ impl SiteReplicationSys {
                 for (k, mp) in snapshot(mp) {
                     info.UserPolicies.insert(
                         k.clone(),
-                        madmin::SRPolicyMapping {
+                        admin_types::SRPolicyMapping {
                             IsGroup: false,
                             UserOrGroup: k,
                             UserType: t as i32,
@@ -296,7 +296,7 @@ impl SiteReplicationSys {
             addPolicy(svcUser, &svcPolicyMap);
 
             info.UserInfoMap = GoMap::make();
-            if opts.Entity == madmin::SRUserEntity {
+            if opts.Entity == admin_types::SRUserEntity {
                 if let Ok(ui) = self.deps().iam.iam_sys.GetUserInfo(&GlobalContext, &opts.EntityValue).await {
                     info.UserInfoMap.insert(opts.EntityValue.clone(), ui);
                 }
@@ -328,7 +328,7 @@ impl SiteReplicationSys {
 
                     info.UserInfoMap.insert(
                         k.clone(),
-                        madmin::UserInfo {
+                        admin_types::UserInfo {
                             Status: v.Credentials.Status.clone().into(),
                             UpdatedAt: v.UpdatedAt,
                             ..Default::default()
@@ -338,10 +338,10 @@ impl SiteReplicationSys {
             }
         }
 
-        if opts.Groups || opts.Entity == madmin::SRGroupEntity {
+        if opts.Groups || opts.Entity == admin_types::SRGroupEntity {
             // Replicate policy mappings on local to all peers.
             let groupPolicyMap = MappedPolicyMap::new();
-            if opts.Entity == madmin::SRGroupEntity {
+            if opts.Entity == admin_types::SRGroupEntity {
                 let (mp, ok) = self.deps().iam.iam_sys.store().GetMappedPolicy(&opts.EntityValue, true);
                 if ok {
                     groupPolicyMap.insert(opts.EntityValue.clone(), mp);
@@ -359,7 +359,7 @@ impl SiteReplicationSys {
             for (group, mp) in snapshot(&groupPolicyMap) {
                 info.GroupPolicies.insert(
                     group.clone(),
-                    madmin::SRPolicyMapping {
+                    admin_types::SRPolicyMapping {
                         IsGroup: true,
                         UserOrGroup: group,
                         Policy: mp.Policies.clone(),
@@ -369,7 +369,7 @@ impl SiteReplicationSys {
                 );
             }
             info.GroupDescMap = GoMap::make();
-            if opts.Entity == madmin::SRGroupEntity {
+            if opts.Entity == admin_types::SRGroupEntity {
                 if let Ok(gd) = self.deps().iam.iam_sys.GetGroupDescription(&opts.EntityValue).await {
                     info.GroupDescMap.insert(opts.EntityValue.clone(), gd);
                 }
@@ -379,7 +379,7 @@ impl SiteReplicationSys {
                     Ok(g) => g,
                     Err(errG) => return Err(errSRBackendIssue(errG)),
                 };
-                let mut groupDescMap: HashMap<String, madmin::GroupDesc> = HashMap::with_capacity(groups.len());
+                let mut groupDescMap: HashMap<String, admin_types::GroupDesc> = HashMap::with_capacity(groups.len());
                 for g in groups.iter() {
                     match self.deps().iam.iam_sys.GetGroupDescription(g).await {
                         Ok(gd) => {

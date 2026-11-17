@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::domain::kernel::bucketname;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
@@ -190,15 +190,15 @@ impl erasureServerPools {
         Ok(buckets)
     }
 
-    pub async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<madmin::HealResultItem> {
+    pub async fn HealFormat(&self, ctx: &Ctx, dryRun: bool) -> Result<admin_types::HealResultItem> {
         // Acquire lock on format.json
         let formatLock = self.NewNSLock(self.sys().meta(), &[formatConfigFile]);
         let lkctx = formatLock.GetLock(ctx, &self.deps.operation_timeout).await?;
         let ctx = lkctx.Context();
         // defer formatLock.Unlock(lkctx)
 
-        let mut r = madmin::HealResultItem {
-            Type: madmin::HealItemMetadata,
+        let mut r = admin_types::HealResultItem {
+            Type: admin_types::HealItemMetadata,
             Detail: "disk-format".to_string(),
             ..Default::default()
         };
@@ -232,7 +232,7 @@ impl erasureServerPools {
         Ok(r)
     }
 
-    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: madmin::HealOpts) -> Result<madmin::HealResultItem> {
+    pub async fn HealBucket(&self, ctx: &Ctx, bucket: &str, opts: admin_types::HealOpts) -> Result<admin_types::HealResultItem> {
         // .metadata.bin healing is not needed here, it is automatically healed via read() call.
         self.s3Peer.HealBucket(ctx, bucket, opts).await
     }

@@ -2,7 +2,7 @@
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult, parent_or_self};
 use super::super::*;
 use crate::internal::auth;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 use super::*;
@@ -16,7 +16,7 @@ impl adminAPIHandlers {
     // all policies are returned.
     pub async fn ListLDAPPolicyMappingEntities(&self, c: AdminCall) -> AdminResult {
         c.auth([policy::ListGroupsAdminAction, policy::ListUsersAdminAction, policy::ListUserPoliciesAdminAction]).await?;
-        let q = madmin::PolicyEntitiesQuery {
+        let q = admin_types::PolicyEntitiesQuery {
             Users: c.r.form_values("user"),
             Groups: c.r.form_values("group"),
             Policy: c.r.form_values("policy"),
@@ -36,7 +36,7 @@ impl adminAPIHandlers {
             return Err(c.fail(ErrAdminLDAPNotEnabled));
         }
         let isAttach = isAttachOperation(&c)?;
-        let par: madmin::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
+        let par: admin_types::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
         par.IsValid().map_err(|_| c.fail(ErrAdminConfigBadJSON))?;
         let (updatedAt, addedOrRemoved, _) = c.or_fail(self.app.iam.iam_sys.PolicyDBUpdateLDAP(&c.ctx, isAttach, par).await)?;
         c.ok_json(&policyAssociationResp(isAttach, updatedAt, addedOrRemoved))

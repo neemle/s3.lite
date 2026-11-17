@@ -19,7 +19,7 @@ s3lite-kernel = { path = "../s3lite-kernel" }
 const_format = { workspace = true }
 s3lite-sysio = { path = "../s3lite-sysio" }
 s3lite-dsync = { path = "../s3lite-dsync" }
-s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-config = { path = "../s3lite-config" }
 s3lite-http = { path = "../s3lite-http" }
 s3lite-hash = { path = "../s3lite-hash" }

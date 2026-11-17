@@ -8,7 +8,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -139,7 +139,7 @@ impl SiteReplicationSys {
     ///
     /// STS accounts are replicated, but only if the session token is verifiable
     /// using the local cluster's root credential.
-    pub async fn IAMChangeHook(&self, mut item: madmin::SRIAMItem) -> Result<()> {
+    pub async fn IAMChangeHook(&self, mut item: admin_types::SRIAMItem) -> Result<()> {
         let deps = self.deps();
         // The IAM item has already been applied to the local cluster at this
         // point, and only needs to be updated on all remote peer clusters.
@@ -154,7 +154,7 @@ impl SiteReplicationSys {
         let path = iamDeletionPath(&item);
         if !path.is_empty() {
             let r = loadIAMRevision(&GlobalContext, self.deps().iam.iam_sys.store().IAMStorageAPI.as_ref(), &path).await?;
-            if !r.Deleted && ((item.Type != madmin::SRIAMItemIAMUser && item.Type != madmin::SRIAMItemGroupInfo) || timeIsZero(&r.RevokedBefore)) {
+            if !r.Deleted && ((item.Type != admin_types::SRIAMItemIAMUser && item.Type != admin_types::SRIAMItemGroupInfo) || timeIsZero(&r.RevokedBefore)) {
                 // A concurrent recreation has already superseded this delete.
                 return Ok(());
             }
@@ -182,7 +182,7 @@ impl SiteReplicationSys {
             .concDo(
                 deps.repl,
                 None,
-                Box::new(|d: String, p: madmin::PeerInfo| {
+                Box::new(|d: String, p: admin_types::PeerInfo| {
                     async move {
                         let state = stateRef;
                         let siteClient = match state.getSiteClient(deps, &d) {
@@ -234,7 +234,7 @@ struct configurePeerCtx<'a> {
     creds: &'a auth::Credentials,
 }
 impl configurePeerCtx<'_> {
-async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) -> Result<()> {
+async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &admin_types::PeerInfo) -> Result<()> {
     let (repl, state, creds) = (self.repl, self.state, self.creds);
     // Create bucket replication rule to this peer.
 
@@ -275,14 +275,14 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
     }
 
     let ep = url::Url::parse(&peer.Endpoint).unwrap();
-    let mut targets: Vec<madmin::BucketTarget> = Vec::new();
+    let mut targets: Vec<admin_types::BucketTarget> = Vec::new();
     if let Ok(targetsPtr) = repl.bucket_target_sys.ListBucketTargets(&GlobalContext, bucket) {
         targets = targetsPtr.Targets;
     }
     let mut targetARN = String::new();
     let mut updateTgt = false;
     let mut updateBW = false;
-    let mut targetToUpdate = madmin::BucketTarget::default();
+    let mut targetToUpdate = admin_types::BucketTarget::default();
     for target in targets.iter() {
         if target.Arn == ruleARN {
             targetARN = ruleARN.clone();
@@ -298,12 +298,12 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
     if updateTgt {
         targetToUpdate.Endpoint = urlHost(&ep);
         targetToUpdate.Secure = ep.scheme() == "https";
-        targetToUpdate.Credentials = madmin::Credentials {
+        targetToUpdate.Credentials = admin_types::Credentials {
             AccessKey: creds.AccessKey.clone(),
             SecretKey: creds.SecretKey.clone(), ..Default::default()
         };
         if !peer.SyncState.Empty() {
-            targetToUpdate.ReplicationSync = peer.SyncState == madmin::SyncEnabled;
+            targetToUpdate.ReplicationSync = peer.SyncState == admin_types::SyncEnabled;
         }
         if updateBW {
             targetToUpdate.BandwidthLimit = peer.DefaultBandwidth.Limit as i64;
@@ -325,19 +325,19 @@ async fn configurePeerFn(&self, bucket: &str, d: &str, peer: &madmin::PeerInfo) 
     }
     // no replication rule for this peer or target ARN missing in bucket targets
     if targetARN.is_empty() {
-        let mut bucketTarget = madmin::BucketTarget {
+        let mut bucketTarget = admin_types::BucketTarget {
             SourceBucket: bucket.to_string(),
             Endpoint: urlHost(&ep),
-            Credentials: madmin::Credentials {
+            Credentials: admin_types::Credentials {
                 AccessKey: creds.AccessKey.clone(),
                 SecretKey: creds.SecretKey.clone(), ..Default::default()
             },
             TargetBucket: bucket.to_string(),
             Secure: ep.scheme() == "https",
             API: "s3v4".to_string(),
-            Type: madmin::ReplicationService,
+            Type: admin_types::ReplicationService,
             Region: "".to_string(),
-            ReplicationSync: peer.SyncState == madmin::SyncEnabled,
+            ReplicationSync: peer.SyncState == admin_types::SyncEnabled,
             DeploymentID: d.to_string(),
             BandwidthLimit: peer.DefaultBandwidth.Limit as i64,
             ..Default::default()

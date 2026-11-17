@@ -1,5 +1,5 @@
 //! The configuration vocabulary shared with the admin API: sub-system names, KV separators, the `enable`/`comment`
-//! keys, `SanitizeValue` and `HasSpace`. `s3lite-madmin` re-exports them, this file is the only definition.
+//! keys, `SanitizeValue` and `HasSpace`. `s3lite-admin-types` re-exports them, this file is the only definition.
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 #![warn(unused_must_use)]
 use s3lite_s3client::set;

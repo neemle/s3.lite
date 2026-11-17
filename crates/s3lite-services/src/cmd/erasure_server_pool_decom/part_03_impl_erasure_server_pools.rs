@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use rand::RngExt;
 use tokio::io::AsyncReadExt;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;

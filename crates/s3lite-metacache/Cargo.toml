@@ -22,7 +22,7 @@ s3lite-hash = { path = "../s3lite-hash" }
 s3lite-logger = { path = "../s3lite-logger" }
 s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-bucket-rules = { path = "../s3lite-bucket-rules" }
-s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-s3client = { path = "../s3lite-s3client" }
 s3lite-types = { path = "../s3lite-types" }
 s3lite-ports = { path = "../s3lite-ports" }

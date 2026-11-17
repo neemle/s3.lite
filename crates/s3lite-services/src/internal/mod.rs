@@ -35,5 +35,5 @@ pub use s3lite_http::internal::rest;
 pub use crate::domain::kernel::ringbuffer;
 pub use s3lite_s3select::internal::s3select;
 pub use s3lite_logger::internal::store;
-pub use crate::{pkg, madmin};
+pub use crate::{pkg, admin_types};
 pub use crate::domain::auth::jwt_v4;

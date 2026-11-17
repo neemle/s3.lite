@@ -15,7 +15,7 @@ use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
 use crate::pkg::env;
 use crate::pkg::workers;
-use crate::madmin;
+use crate::admin_types;
 use super::*;
 
 impl erasureServerPools {

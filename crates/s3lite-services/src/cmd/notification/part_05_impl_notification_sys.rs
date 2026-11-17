@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use crate::internal::bucket::bandwidth;
 use crate::internal::ioutil as xioutil;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::net as xnet;
 use crate::pkg::sync::errgroup;
 use crate::pkg::workers;
@@ -18,9 +18,9 @@ use super::*;
 impl NotificationSys {
 
     // GetNetInfo - Network information
-    pub async fn GetNetInfo(&self, ctx: &Ctx) -> Vec<madmin::NetInfo> {
+    pub async fn GetNetInfo(&self, ctx: &Ctx) -> Vec<admin_types::NetInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::NetInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::NetInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -45,9 +45,9 @@ impl NotificationSys {
     }
 
     // GetPartitions - Disk partition information
-    pub async fn GetPartitions(&self, ctx: &Ctx) -> Vec<madmin::Partitions> {
+    pub async fn GetPartitions(&self, ctx: &Ctx) -> Vec<admin_types::Partitions> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::Partitions>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::Partitions>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -72,9 +72,9 @@ impl NotificationSys {
     }
 
     // GetOSInfo - Get operating system's information
-    pub async fn GetOSInfo(&self, ctx: &Ctx) -> Vec<madmin::OSInfo> {
+    pub async fn GetOSInfo(&self, ctx: &Ctx) -> Vec<admin_types::OSInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::OSInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::OSInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -99,7 +99,7 @@ impl NotificationSys {
     }
 
     // getMetrics - Get metrics from all peers.
-    pub async fn getMetrics(&self, ctx: &Ctx, t: madmin::MetricType, opts: collectMetricsOpts) -> Vec<realtimeMetrics> {
+    pub async fn getMetrics(&self, ctx: &Ctx, t: admin_types::MetricType, opts: collectMetricsOpts) -> Vec<realtimeMetrics> {
         let sys = self;
         let reply: Arc<Mutex<Vec<realtimeMetrics>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
@@ -154,9 +154,9 @@ impl NotificationSys {
 
     // GetSysConfig - Get information about system config
     // (only the config that are of concern to s3.lite)
-    pub async fn GetSysConfig(&self, ctx: &Ctx) -> Vec<madmin::SysConfig> {
+    pub async fn GetSysConfig(&self, ctx: &Ctx) -> Vec<admin_types::SysConfig> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::SysConfig>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::SysConfig>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -182,9 +182,9 @@ impl NotificationSys {
 
     // GetSysServices - Get information about system services
     // (only the services that are of concern to s3.lite)
-    pub async fn GetSysServices(&self, ctx: &Ctx) -> Vec<madmin::SysServices> {
+    pub async fn GetSysServices(&self, ctx: &Ctx) -> Vec<admin_types::SysServices> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::SysServices>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::SysServices>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -208,7 +208,7 @@ impl NotificationSys {
         std::mem::take(&mut *reply.lock().unwrap())
     }
 
-    pub fn addNodeErr(&self, nodeInfo: &mut dyn madmin::NodeInfo, peerClient: &Arc<peerRESTClient>, err: &Error) {
+    pub fn addNodeErr(&self, nodeInfo: &mut dyn admin_types::NodeInfo, peerClient: &Arc<peerRESTClient>, err: &Error) {
         let sys = self;
         let addr = peerClient.host.String();
         let reqInfo = { let r = logger::ReqInfo::default(); r.AppendTags("remotePeer", &addr); r };
@@ -219,9 +219,9 @@ impl NotificationSys {
     }
 
     // GetSysErrors - Memory information
-    pub async fn GetSysErrors(&self, ctx: &Ctx) -> Vec<madmin::SysErrors> {
+    pub async fn GetSysErrors(&self, ctx: &Ctx) -> Vec<admin_types::SysErrors> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::SysErrors>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::SysErrors>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -246,9 +246,9 @@ impl NotificationSys {
     }
 
     // GetMemInfo - Memory information
-    pub async fn GetMemInfo(&self, ctx: &Ctx) -> Vec<madmin::MemInfo> {
+    pub async fn GetMemInfo(&self, ctx: &Ctx) -> Vec<admin_types::MemInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::MemInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::MemInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -273,9 +273,9 @@ impl NotificationSys {
     }
 
     // GetProcInfo - Process information
-    pub async fn GetProcInfo(&self, ctx: &Ctx) -> Vec<madmin::ProcInfo> {
+    pub async fn GetProcInfo(&self, ctx: &Ctx) -> Vec<admin_types::ProcInfo> {
         let sys = self;
-        let reply: Arc<Mutex<Vec<madmin::ProcInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
+        let reply: Arc<Mutex<Vec<admin_types::ProcInfo>>> = Arc::new(Mutex::new(default_vec(sys.peerClients.len())));
 
         let g = errgroup::WithNErrs(sys.peerClients.len());
         for (index, client) in sys.peerClients.iter().enumerate() {
@@ -302,14 +302,14 @@ impl NotificationSys {
 
 // Construct a list of offline disks information for a given node.
 // If offlineHost is empty, do it for the local disks.
-pub fn getOfflineDisks(offlineHost: &str, endpoints: &EndpointServerPools) -> Vec<madmin::Disk> {
-    let mut offlineDisks: Vec<madmin::Disk> = Vec::new();
+pub fn getOfflineDisks(offlineHost: &str, endpoints: &EndpointServerPools) -> Vec<admin_types::Disk> {
+    let mut offlineDisks: Vec<admin_types::Disk> = Vec::new();
     for pool in endpoints.iter() {
         for ep in pool.Endpoints.iter() {
             if offlineHost.is_empty() && ep.IsLocal || offlineHost == ep.Host {
-                offlineDisks.push(madmin::Disk {
+                offlineDisks.push(admin_types::Disk {
                     Endpoint: ep.String(),
-                    State: madmin::ItemOffline.to_string(),
+                    State: admin_types::ItemOffline.to_string(),
                     PoolIndex: ep.PoolIdx,
                     SetIndex: ep.SetIdx,
                     DiskIndex: ep.DiskIdx,

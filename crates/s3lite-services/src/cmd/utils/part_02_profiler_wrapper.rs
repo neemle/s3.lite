@@ -17,8 +17,8 @@ use crate::internal::ioutil as ioutilx;
 use crate::internal::logger;
 use crate::internal::logger::message::audit;
 use crate::internal::rest;
-use crate::madmin;
-use crate::madmin::logger::audit as xaudit;
+use crate::admin_types;
+use crate::admin_types::logger::audit as xaudit;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::pkg::certs;
@@ -96,16 +96,16 @@ pub fn getProfileData(tele: &TeleState) -> Result<HashMap<String, Vec<u8>>> {
 // Starts a profiler. The Go runtime profilers (runtime/pprof, fgprof, runtime/trace) have no Rust counterpart, so
 // every known profiler type is refused here; the admin handlers report the error per host.
 pub fn startProfiler(profilerType: &str) -> Result<Box<dyn srvProfiler>> {
-    let pt = madmin::ProfilerType::from(profilerType);
+    let pt = admin_types::ProfilerType::from(profilerType);
     let known = [
-        &madmin::ProfilerCPU,
-        &madmin::ProfilerCPUIO,
-        &madmin::ProfilerMEM,
-        &madmin::ProfilerBlock,
-        &madmin::ProfilerMutex,
-        &madmin::ProfilerThreads,
-        &madmin::ProfilerGoroutines,
-        &madmin::ProfilerTrace,
+        &admin_types::ProfilerCPU,
+        &admin_types::ProfilerCPUIO,
+        &admin_types::ProfilerMEM,
+        &admin_types::ProfilerBlock,
+        &admin_types::ProfilerMutex,
+        &admin_types::ProfilerThreads,
+        &admin_types::ProfilerGoroutines,
+        &admin_types::ProfilerTrace,
     ];
     if !known.iter().any(|k| pt == **k) {
         return Err(anyhow!("profiler type unknown"));

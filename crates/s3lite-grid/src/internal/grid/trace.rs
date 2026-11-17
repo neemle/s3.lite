@@ -7,7 +7,7 @@ use crate::prelude::*;
 use tokio_util::sync::CancellationToken;
 
 use crate::internal::pubsub;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 
 // A `TraceParam` stored in the request context carries the trace parameters of un-typed requests
@@ -15,10 +15,10 @@ use s3lite_ctx::Ctx;
 
 impl Connection {
     // traceRequests adds request tracing to the connection.
-    pub fn traceRequests(&mut self, p: Arc<pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>>) {
+    pub fn traceRequests(&mut self, p: Arc<pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>>) {
         self.trace = Some(Arc::new(tracer {
             Publisher: Some(p),
-            TraceType: madmin::TraceInternal,
+            TraceType: admin_types::TraceInternal,
             Prefix: "grid".to_string(),
             Local: self.Local.clone(),
             Remote: self.Remote.clone(),
@@ -39,8 +39,8 @@ impl tracer {
 
 #[derive(Clone)]
 pub struct tracer {
-    pub Publisher: Option<Arc<pubsub::PubSub<madmin::TraceInfo, madmin::TraceType>>>,
-    pub TraceType: madmin::TraceType,
+    pub Publisher: Option<Arc<pubsub::PubSub<admin_types::TraceInfo, admin_types::TraceType>>>,
+    pub TraceType: admin_types::TraceType,
     pub Prefix: String,
     pub Local: String,
     pub Remote: String,
@@ -89,7 +89,7 @@ impl muxClient {
             && !p.is_empty() {
                 prefix = p.to_string();
             }
-        let mut trace = madmin::TraceInfo {
+        let mut trace = admin_types::TraceInfo {
             TraceType: t.TraceType,
             FuncName: prefix + "." + &h.String(),
             NodeName: remote,
@@ -98,8 +98,8 @@ impl muxClient {
             Path: t.Subroute.clone(),
             Error: errString,
             Bytes: (req.len() + respb.len()) as i64,
-            HTTP: Some(madmin::TraceHTTPStats {
-                ReqInfo: madmin::TraceRequestInfo {
+            HTTP: Some(admin_types::TraceHTTPStats {
+                ReqInfo: admin_types::TraceRequestInfo {
                     Time: start,
                     Proto: "grid".to_string(),
                     Method: "REQ".to_string(),
@@ -109,14 +109,14 @@ impl muxClient {
                     Body: body.into_bytes(),
                     ..Default::default()
                 },
-                RespInfo: madmin::TraceResponseInfo {
+                RespInfo: admin_types::TraceResponseInfo {
                     Time: end,
                     Headers: Default::default(),
                     StatusCode: status,
                     Body: bytesOrLength(&respb).into_bytes(),
                     ..Default::default()
                 },
-                CallStats: madmin::TraceCallStats {
+                CallStats: admin_types::TraceCallStats {
                     InputBytes: req.len() as isize,
                     OutputBytes: respb.len() as isize,
                     TimeToFirstByte: dur,

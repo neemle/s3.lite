@@ -9,7 +9,7 @@ use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use s3lite_rt::supervisor::spawn_supervised;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -230,7 +230,7 @@ pub struct proxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyGetToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &madmin::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
+pub async fn proxyGetToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
     let (tgt, oi, proxy) = proxyHeadToRepTarget(repl, ctx, bucket, object, rs, &opts, proxyTargets).await;
     if !proxy.Proxy {
         return (None, proxy, None);
@@ -285,12 +285,12 @@ pub async fn proxyGetToReplicationTarget(repl: &ReplState, ctx: &Ctx, bucket: &s
     (Some(reader), proxyResult { Proxy: true, ..Default::default() }, None)
 }
 
-pub async fn getProxyTargets(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> madmin::BucketTargets {
+pub async fn getProxyTargets(app: &'static AppState, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions) -> admin_types::BucketTargets {
     if opts.VersionSuspended {
-        return madmin::BucketTargets::default();
+        return admin_types::BucketTargets::default();
     }
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
-        return madmin::BucketTargets::default();
+        return admin_types::BucketTargets::default();
     }
     let cfg = match getReplicationConfig(&app.buckets, ctx, bucket).await {
         Ok(Some(cfg)) => cfg,
@@ -299,12 +299,12 @@ pub async fn getProxyTargets(app: &'static AppState, ctx: &Ctx, bucket: &str, ob
                 replLogOnceIf(ctx, err, bucket, &[]);
             }
 
-            return madmin::BucketTargets::default();
+            return admin_types::BucketTargets::default();
         }
     };
     let topts = replication::ObjectOpts { Name: object.to_string(), ..Default::default() };
     let tgtArns = cfg.FilterTargetArns(&topts);
-    let mut tgts = madmin::BucketTargets { Targets: vec![madmin::BucketTarget::default(); tgtArns.len()], ..Default::default() };
+    let mut tgts = admin_types::BucketTargets { Targets: vec![admin_types::BucketTarget::default(); tgtArns.len()], ..Default::default() };
     for (i, tgtArn) in tgtArns.iter().enumerate() {
         let tgt = app.repl.bucket_target_sys.GetRemoteBucketTargetByArn(ctx, bucket, tgtArn);
         tgts.Targets[i] = tgt;

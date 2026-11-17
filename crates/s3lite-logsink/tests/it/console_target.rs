@@ -4,7 +4,7 @@ use crate::common::clean;
 use parking_lot::Mutex;
 use s3lite_logsink::internal::logger::target::console;
 use s3lite_logsink::internal::logger::{self as logger};
-use s3lite_madmin::logger::log;
+use s3lite_admin_types::logger::log;
 use s3lite_testkit::catch_panic;
 use std::collections::HashMap;
 use std::io::Write;

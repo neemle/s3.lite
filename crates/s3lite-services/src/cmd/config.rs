@@ -5,7 +5,7 @@ use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use crate::internal::config;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use crate::domain::kernel::pathx;
 
 // moved down into s3lite-types `reloc::misc` (the local drive creates the config volume)
@@ -18,16 +18,16 @@ pub const sysConfigHistoryPrefix: &str = const_format::concatcp!(sysConfigPrefix
 // s3.lite configuration file.
 pub const sysConfigFile: &str = "config.json";
 
-pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<madmin::ConfigHistoryEntry>> {
+pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<admin_types::ConfigHistoryEntry>> {
     let mut count = count;
-    let mut configHistory: Vec<madmin::ConfigHistoryEntry> = Vec::new();
+    let mut configHistory: Vec<admin_types::ConfigHistoryEntry> = Vec::new();
 
     // List all kvs
     let mut marker = String::new();
     loop {
         let res = objAPI.ListObjects(ctx, ListObjectsArgs { bucket: objAPI.sys_dirs().meta(), prefix: sysConfigHistoryPrefix, marker: &marker, delimiter: "", maxKeys: maxObjectList as i32 }).await?;
         for obj in res.Objects.iter() {
-            let mut cfgEntry = madmin::ConfigHistoryEntry {
+            let mut cfgEntry = admin_types::ConfigHistoryEntry {
                 RestoreID: pathx::base(&obj.Name).trim_end_matches(kvPrefix).to_string(),
                 CreateTime: obj.ModTime.clone(), // ModTime is createTime for config history entries.
                 ..Default::default()

@@ -6,7 +6,7 @@ use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::LazyLock;
 use sha2::{Digest, Sha256};
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::auth;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
@@ -19,9 +19,9 @@ fn trimIAMKey<'a>(path: &'a str, prefix: &str, suffix: &str) -> &'a str {
     rest.strip_suffix(suffix).unwrap_or(rest)
 }
 
-pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::SRIAMItem, bool) {
+pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (admin_types::SRIAMItem, bool) {
     let mut r = r;
-    let mut item = madmin::SRIAMItem::default();
+    let mut item = admin_types::SRIAMItem::default();
     if (path.starts_with(iamConfigUsersPrefix) || path.starts_with(iamConfigGroupsPrefix)) && !r.RevokedBefore.is_zero() {
         // Recreating a parent does not cancel its older revocation of derived
         // credentials. Replay this boundary even after the parent is live again.
@@ -35,8 +35,8 @@ pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::S
     item.UpdatedAt = r.timestamp();
     if path.starts_with(iamConfigUsersPrefix) {
         let name = trimIAMKey(path, iamConfigUsersPrefix, &format!("/{iamIdentityFile}"));
-        item.Type = madmin::SRIAMItemIAMUser.to_string();
-        item.IAMUser = Some(madmin::SRIAMUser { AccessKey: name.to_string(), IsDeleteReq: true, ..Default::default() });
+        item.Type = admin_types::SRIAMItemIAMUser.to_string();
+        item.IAMUser = Some(admin_types::SRIAMUser { AccessKey: name.to_string(), IsDeleteReq: true, ..Default::default() });
     } else if path.starts_with(iamConfigSTSPrefix) {
         if !r.ExpiresAt.is_zero() && UTCNow().is_after(&r.ExpiresAt) {
             return (item, false);
@@ -48,14 +48,14 @@ pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::S
         if name == siteReplicatorSvcAcc || r.Credentials.ParentUser == iam.active_cred.read().AccessKey {
             return (item, false);
         }
-        item.Type = madmin::SRIAMItemSvcAcc.to_string();
-        item.SvcAccChange = Some(madmin::SRSvcAccChange { Delete: Some(madmin::SRSvcAccDelete { AccessKey: name.to_string(), ..Default::default() }), ..Default::default() });
+        item.Type = admin_types::SRIAMItemSvcAcc.to_string();
+        item.SvcAccChange = Some(admin_types::SRSvcAccChange { Delete: Some(admin_types::SRSvcAccDelete { AccessKey: name.to_string(), ..Default::default() }), ..Default::default() });
     } else if path.starts_with(iamConfigGroupsPrefix) {
         let name = trimIAMKey(path, iamConfigGroupsPrefix, &format!("/{iamGroupMembersFile}"));
-        item.Type = madmin::SRIAMItemGroupInfo.to_string();
-        item.GroupInfo = Some(madmin::SRGroupInfo { UpdateReq: madmin::GroupAddRemove { Group: name.to_string(), IsRemove: true, ..Default::default() }, ..Default::default() });
+        item.Type = admin_types::SRIAMItemGroupInfo.to_string();
+        item.GroupInfo = Some(admin_types::SRGroupInfo { UpdateReq: admin_types::GroupAddRemove { Group: name.to_string(), IsRemove: true, ..Default::default() }, ..Default::default() });
     } else if path.starts_with(iamConfigPoliciesPrefix) {
-        item.Type = madmin::SRIAMItemPolicy.to_string();
+        item.Type = admin_types::SRIAMItemPolicy.to_string();
         item.Name = trimIAMKey(path, iamConfigPoliciesPrefix, &format!("/{iamPolicyFile}")).to_string();
     } else if path.starts_with(iamConfigPolicyDBPrefix) {
         let Some((prefix, name)) = path.strip_prefix(iamConfigPolicyDBPrefix).unwrap_or(path).split_once('/') else {
@@ -71,8 +71,8 @@ pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::S
             }
             _ => {}
         }
-        item.Type = madmin::SRIAMItemPolicyMapping.to_string();
-        item.PolicyMapping = Some(madmin::SRPolicyMapping { UserOrGroup: name.strip_suffix(".json").unwrap_or(name).to_string(), UserType: typ as i32, IsGroup: prefix == "groups", ..Default::default() });
+        item.Type = admin_types::SRIAMItemPolicyMapping.to_string();
+        item.PolicyMapping = Some(admin_types::SRPolicyMapping { UserOrGroup: name.strip_suffix(".json").unwrap_or(name).to_string(), UserType: typ as i32, IsGroup: prefix == "groups", ..Default::default() });
     } else {
         // Other config paths do not represent replicated IAM deletions.
         return (item, false);
@@ -80,35 +80,35 @@ pub fn iamDeletionItem(iam: &IamState, path: &str, r: iamRevision) -> (madmin::S
     (item, true)
 }
 
-pub fn iamDeletionPath(item: &madmin::SRIAMItem) -> String {
+pub fn iamDeletionPath(item: &admin_types::SRIAMItem) -> String {
     if item.Type == iamSTSDeleteType {
         return getUserIdentityPath(&item.Name, stsUser);
     }
     match item.Type.as_str() {
-        madmin::SRIAMItemIAMUser => {
+        admin_types::SRIAMItemIAMUser => {
             if let Some(u) = &item.IAMUser
                 && u.IsDeleteReq {
                     return getUserIdentityPath(&u.AccessKey, regUser);
                 }
         }
-        madmin::SRIAMItemSvcAcc => {
+        admin_types::SRIAMItemSvcAcc => {
             if let Some(c) = &item.SvcAccChange
                 && let Some(d) = &c.Delete {
                     return getUserIdentityPath(&d.AccessKey, svcUser);
                 }
         }
-        madmin::SRIAMItemGroupInfo => {
+        admin_types::SRIAMItemGroupInfo => {
             if let Some(g) = &item.GroupInfo
                 && g.UpdateReq.IsRemove && g.UpdateReq.Members.is_empty() {
                     return getGroupInfoPath(&g.UpdateReq.Group);
                 }
         }
-        madmin::SRIAMItemPolicy => {
+        admin_types::SRIAMItemPolicy => {
             if item.Policy.is_empty() {
                 return getPolicyDocPath(&item.Name);
             }
         }
-        madmin::SRIAMItemPolicyMapping => {
+        admin_types::SRIAMItemPolicyMapping => {
             if let Some(p) = &item.PolicyMapping
                 && p.Policy.is_empty() {
                     return getMappedPolicyPath(&p.UserOrGroup, IAMUserType::from(p.UserType), p.IsGroup);
@@ -158,12 +158,12 @@ impl SiteReplicationSys {
             if item.Type == iamSTSDeleteType {
                 out.STSExpiresAt = r.ExpiresAt.clone();
             }
-            if item.Type == madmin::SRIAMItemIAMUser && !r.Deleted {
+            if item.Type == admin_types::SRIAMItemIAMUser && !r.Deleted {
                 out.Type = iamUserBoundaryType.to_string();
                 out.IAMUser = None;
                 out.UserRevocation = Some(iamUserBoundary { User: item.IAMUser.as_ref().unwrap().AccessKey.clone(), Before: r.RevokedBefore.clone() });
             }
-            if item.Type == madmin::SRIAMItemGroupInfo && !r.Deleted {
+            if item.Type == admin_types::SRIAMItemGroupInfo && !r.Deleted {
                 out.Type = iamGroupBoundaryType.to_string();
                 out.GroupInfo = None;
                 out.GroupRevocation = Some(iamGroupBoundary { Group: item.GroupInfo.as_ref().unwrap().UpdateReq.Group.clone(), Before: r.RevokedBefore.clone() });
@@ -171,7 +171,7 @@ impl SiteReplicationSys {
             byType.entry(item.Type).or_default().push(out);
         }
         let mut items: Vec<iamReplicationItem> = Vec::new();
-        for typ in [madmin::SRIAMItemPolicyMapping, madmin::SRIAMItemIAMUser, madmin::SRIAMItemSvcAcc, iamSTSDeleteType, madmin::SRIAMItemGroupInfo, madmin::SRIAMItemPolicy] {
+        for typ in [admin_types::SRIAMItemPolicyMapping, admin_types::SRIAMItemIAMUser, admin_types::SRIAMItemSvcAcc, iamSTSDeleteType, admin_types::SRIAMItemGroupInfo, admin_types::SRIAMItemPolicy] {
             if let Some(v) = byType.get(typ) {
                 items.extend(v.iter().cloned());
             }
@@ -192,7 +192,7 @@ impl SiteReplicationSys {
         let stateRef = &state;
         let itemsRef = &items;
         let snapshotRef = &snapshot;
-        let cerr = state.concDo(deps.repl, None, Box::new(move |id: String, p: madmin::PeerInfo| async move {
+        let cerr = state.concDo(deps.repl, None, Box::new(move |id: String, p: admin_types::PeerInfo| async move {
             let client = stateRef.getSiteClient(deps, &id)?;
             let (mut remote, rerr) = executeIAMRevisionRequest(&client, None).await;
             rerr?;

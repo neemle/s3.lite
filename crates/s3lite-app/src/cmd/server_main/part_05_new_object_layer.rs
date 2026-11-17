@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use parking_lot::{Mutex as PLMutex, RwLock as PLRwLock};
 use sha2::{Digest, Sha256};
 use s3lite_ctx::Ctx;
-use s3lite_api::madmin;
+use s3lite_api::admin_types;
 use s3lite_api::s3_client as s3c;
 use s3lite_api::s3_client::pkg::credentials;
 use s3lite_api::s3_client::pkg::set;

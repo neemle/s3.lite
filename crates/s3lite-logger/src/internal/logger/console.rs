@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 
 use std::sync::LazyLock;
 
-use crate::madmin::logger::log;
+use crate::admin_types::logger::log;
 use crate::internal::color;
 
 // ConsoleLoggerTgt is a stringified value to represent console logging

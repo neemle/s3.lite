@@ -5,7 +5,7 @@ use crate::ctx::Cx;
 use s3lite_services::cmd::{EncryptionError, bucketSSEConfig, validateBucketSSEConfig};
 use s3lite_services::internal::bucket::encryption::BucketSSEConfig;
 use s3lite_services::internal::kms;
-use s3lite_services::madmin::{SRBucketMeta, SRBucketMetaTypeSSEConfig};
+use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeSSEConfig};
 use s3lite_types::reloc::api_errors::{ErrKMSNotConfigured, ErrMalformedXML, errorCodes};
 use s3s::dto::{
     DeleteBucketEncryptionInput, DeleteBucketEncryptionOutput, GetBucketEncryptionInput, GetBucketEncryptionOutput,

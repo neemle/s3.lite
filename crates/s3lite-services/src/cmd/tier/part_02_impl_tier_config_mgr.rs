@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use crate::internal::crypto;
 use crate::internal::hash;
 use crate::internal::kms;
-use crate::madmin;
+use crate::admin_types;
 use s3lite_ctx::Ctx;
 use base64::Engine;
 use super::*;
@@ -29,18 +29,18 @@ impl TierConfigMgr {
     }
 
     // isTierNameInUse returns tier type and true if there exists a remote tier by
-    // name tierName, otherwise returns madmin.Unsupported and false. N B this
+    // name tierName, otherwise returns admin_types.Unsupported and false. N B this
     // function is meant for internal use, where the caller is expected to take
     // appropriate locks.
-    pub fn isTierNameInUse(&self, tierName: &str) -> (madmin::TierType, bool) {
+    pub fn isTierNameInUse(&self, tierName: &str) -> (admin_types::TierType, bool) {
         if let Some(t) = self.Tiers.read().get(tierName) {
             return (t.Type, true);
         }
-        (madmin::Unsupported, false)
+        (admin_types::Unsupported, false)
     }
 
     // Add adds tier to config if it passes all validations.
-    pub async fn Add(&self, ctx: &Ctx, tier: madmin::TierConfig, ignoreInUse: bool) -> Result<()> {
+    pub async fn Add(&self, ctx: &Ctx, tier: admin_types::TierConfig, ignoreInUse: bool) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier name is in all caps
@@ -121,12 +121,12 @@ impl TierConfigMgr {
     }
 
     // ListTiers lists remote tiers configured in this deployment.
-    pub fn ListTiers(&self) -> Vec<madmin::TierConfig> {
+    pub fn ListTiers(&self) -> Vec<admin_types::TierConfig> {
         // if config == nil { return nil } -- receiver is never nil in Rust
 
         let _g = self.RWMutex.read();
 
-        let mut tierCfgs: Vec<madmin::TierConfig> = Vec::new();
+        let mut tierCfgs: Vec<admin_types::TierConfig> = Vec::new();
         for tier in self.Tiers.read().values() {
             // This makes a local copy of tier config before
             // passing a reference to it.
@@ -137,7 +137,7 @@ impl TierConfigMgr {
     }
 
     // Edit replaces the credentials of the remote tier specified by tierName with creds.
-    pub async fn Edit(&self, ctx: &Ctx, tierName: &str, creds: madmin::TierCreds) -> Result<()> {
+    pub async fn Edit(&self, ctx: &Ctx, tierName: &str, creds: admin_types::TierCreds) -> Result<()> {
         // TODO(port): config.Lock() held for the whole call in Go; parking_lot guard can't cross await
 
         // check if tier by this name exists
@@ -147,7 +147,7 @@ impl TierConfigMgr {
         }
 
         let mut cfg = self.Tiers.read().get(tierName).cloned().unwrap_or_default();
-        if tierType == madmin::S3 {
+        if tierType == admin_types::S3 {
             if creds.AWSRole {
                 cfg.S3.as_mut().unwrap().AWSRole = true;
             }
@@ -159,7 +159,7 @@ impl TierConfigMgr {
                 cfg.S3.as_mut().unwrap().AccessKey = creds.AccessKey.clone();
                 cfg.S3.as_mut().unwrap().SecretKey = creds.SecretKey.clone();
             }
-        } else if tierType == madmin::Azure {
+        } else if tierType == admin_types::Azure {
             if !creds.SecretKey.is_empty() {
                 cfg.Azure.as_mut().unwrap().AccountKey = creds.SecretKey.clone();
             }
@@ -172,13 +172,13 @@ impl TierConfigMgr {
             if !creds.AzSP.ClientSecret.is_empty() {
                 cfg.Azure.as_mut().unwrap().SPAuth.ClientSecret = creds.AzSP.ClientSecret.clone();
             }
-        } else if tierType == madmin::GCS {
+        } else if tierType == admin_types::GCS {
             if creds.CredsJSON.is_empty() {
                 // creds.CredsJSON == nil
                 return Err(Error::new(errTierMissingCredentials.clone()));
             }
             cfg.GCS.as_mut().unwrap().Creds = base64::engine::general_purpose::URL_SAFE.encode(&creds.CredsJSON);
-        } else if tierType == madmin::Srv {
+        } else if tierType == admin_types::Srv {
             if creds.AccessKey.is_empty() || creds.SecretKey.is_empty() {
                 return Err(Error::new(errTierMissingCredentials.clone()));
             }

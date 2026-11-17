@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 use s3lite_auth::auth;
 use s3lite_gateway_ftp::env::{GatewayCtx, GatewayEnv};
 use s3lite_time::Timestamp;
-use s3lite_madmin as madmin;
+use s3lite_admin_types as admin_types;
 use std::sync::{Arc, OnceLock};
 
 pub const USER: &str = "alice";
@@ -17,7 +17,7 @@ pub const TEMP_TOKEN: &str = "session-token-1";
 
 pub struct Fixture {
     pub stub: S3Stub,
-    pub traces: Mutex<Vec<madmin::TraceInfo>>,
+    pub traces: Mutex<Vec<admin_types::TraceInfo>>,
     port: u16,
     gw: OnceLock<Arc<GatewayCtx>>,
 }
@@ -52,7 +52,7 @@ impl GatewayEnv for TestEnv {
         t.DisableKeepAlives = true;
         std::sync::Arc::new(t)
     }
-    fn publish_trace(&self, info: madmin::TraceInfo) {
+    fn publish_trace(&self, info: admin_types::TraceInfo) {
         self.0.traces.lock().push(info);
     }
     async fn user(&self, name: &str) -> Option<auth::Credentials> {

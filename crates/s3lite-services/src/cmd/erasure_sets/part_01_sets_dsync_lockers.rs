@@ -4,7 +4,7 @@ use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_erasure::env::EngineHost;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::logger;
 use crate::pkg::console;

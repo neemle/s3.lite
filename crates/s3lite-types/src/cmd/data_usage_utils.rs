@@ -3,7 +3,7 @@
 use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
-use crate::madmin;
+use crate::admin_types;
 
 // BucketTargetUsageInfo - bucket target usage info provides
 // - replicated size for all objects sent to this target

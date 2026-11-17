@@ -5,7 +5,7 @@
 use super::*;
 use crate::prelude::*;
 use crate::internal::grid;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::rest;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
@@ -24,7 +24,7 @@ pub trait peerRESTClientRoot {
     // GetLocks - fetch older locks for a remote node.
     async fn GetLocks(&self, ctx: &grid::Ctx) -> Result<HashMap<String, Vec<lockRequesterInfo>>>;
     // GetMetrics - fetch metrics from a remote node.
-    async fn GetMetrics(&self, ctx: &grid::Ctx, t: madmin::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics>;
+    async fn GetMetrics(&self, ctx: &grid::Ctx, t: admin_types::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics>;
     // GetSRMetrics loads site replication metrics, optionally for a specific bucket
     async fn GetSRMetrics(&self, ctx: &grid::Ctx) -> Result<SRMetricsSummary>;
     // SignalService - sends signal to peer nodes.
@@ -51,7 +51,7 @@ impl peerRESTClientRoot for peerRESTClient {
     }
 
     // GetMetrics - fetch metrics from a remote node.
-    async fn GetMetrics(&self, ctx: &grid::Ctx, t: madmin::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics> {
+    async fn GetMetrics(&self, ctx: &grid::Ctx, t: admin_types::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics> {
         let mut values = url::Values::default();
         values.Set(peerRESTMetricsTypes, (t.0 as u64).to_string());
         for disk in opts.disks.iter() {

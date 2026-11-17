@@ -3,7 +3,7 @@ use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
 use crate::internal::auth;
 use crate::internal::config::identity::openid;
-use crate::madmin;
+use crate::admin_types;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
 use s3lite_time::Timestamp;
@@ -44,9 +44,9 @@ impl stsAPIHandlers {
 
     /// Tells the other sites of a site replication about the credentials (a failure of that is logged, the login goes on).
     pub(super) async fn replicateTempCred(&self, ctx: &Ctx, cred: &auth::Credentials, policyName: &str, updatedAt: Timestamp) {
-        let item = madmin::SRIAMItem {
-            Type: madmin::SRIAMItemSTSAcc.to_string(),
-            STSCredential: Some(madmin::SRSTSCredential {
+        let item = admin_types::SRIAMItem {
+            Type: admin_types::SRIAMItemSTSAcc.to_string(),
+            STSCredential: Some(admin_types::SRSTSCredential {
                 AccessKey: cred.AccessKey.clone(),
                 SecretKey: cred.SecretKey.clone(),
                 SessionToken: cred.SessionToken.clone(),

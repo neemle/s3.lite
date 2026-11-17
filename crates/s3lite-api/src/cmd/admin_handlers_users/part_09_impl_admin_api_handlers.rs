@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use crate::internal::auth;
 use crate::internal::config::dns;
 use crate::internal::logger;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::ldap as xldap;
 use crate::pkg::policy;
 use super::*;
@@ -20,7 +20,7 @@ impl adminAPIHandlers {
     pub async fn AttachDetachPolicyBuiltin(&self, mut c: AdminCall) -> AdminResult {
         c.auth([policy::UpdatePolicyAssociationAction, policy::AttachPolicyAdminAction]).await?;
         let isAttach = isAttachOperation(&c)?;
-        let par: madmin::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
+        let par: admin_types::PolicyAssociationReq = c.json_body(maxEConfigJSONSize).await?;
         par.IsValid().map_err(failWith(&c))?;
 
         let (updatedAt, addedOrRemoved) = self.updateBuiltinPolicies(&c, isAttach, par).await?;
@@ -28,7 +28,7 @@ impl adminAPIHandlers {
     }
 
     /// Attaches or detaches the policies; the names that were added or removed are tagged on the audit entry.
-    async fn updateBuiltinPolicies(&self, c: &AdminCall, isAttach: bool, par: madmin::PolicyAssociationReq) -> std::result::Result<(Timestamp, Vec<String>), AdminErr> {
+    async fn updateBuiltinPolicies(&self, c: &AdminCall, isAttach: bool, par: admin_types::PolicyAssociationReq) -> std::result::Result<(Timestamp, Vec<String>), AdminErr> {
         let (updatedAt, addedOrRemoved) = match self.app.iam.iam_sys.PolicyDBUpdateBuiltin(&c.ctx, isAttach, par).await {
             Ok((updatedAt, addedOrRemoved, _)) => (updatedAt, addedOrRemoved),
             Err(err) if (err_eq!(err, IamError::NoSuchUser) || err_eq!(err, IamError::NoSuchGroup)) && self.app.iam.iam_sys.LDAPConfig.read().Enabled() => {
@@ -116,7 +116,7 @@ impl adminAPIHandlers {
     }
 
     /// What is known of the access key (a temporary credential or a service account): its policy, expiration and provider.
-    async fn accessKeyInfo(&self, c: &AdminCall, accessKey: &str, targetCred: &auth::Credentials) -> std::result::Result<madmin::InfoAccessKeyResp, AdminErr> {
+    async fn accessKeyInfo(&self, c: &AdminCall, accessKey: &str, targetCred: &auth::Credentials) -> std::result::Result<admin_types::InfoAccessKeyResp, AdminErr> {
         let (userType, sessionPolicy) = self.accessKeySession(&c.ctx, accessKey, targetCred).await.map_err(|err| c.fail_err(&err))?;
         // if session policy is nil or empty, then it is implied policy
         let impliedPolicy = sessionPolicy.as_ref().is_none_or(|sp| sp.Version == "" && sp.Statements.len() == 0);
@@ -127,9 +127,9 @@ impl adminAPIHandlers {
         let policyJSON = json_MarshalIndent(&svcAccountPolicy, "", " ").map_err(failWith(c))?;
         let expiration = (!time_IsZero(&targetCred.Expiration) && targetCred.Expiration != *timeSentinel).then(|| targetCred.Expiration.clone());
         let userProvider = guessUserProvider(targetCred);
-        let mut infoResp = madmin::InfoAccessKeyResp {
+        let mut infoResp = admin_types::InfoAccessKeyResp {
             AccessKey: accessKey.to_string(),
-            InfoServiceAccountResp: madmin::InfoServiceAccountResp {
+            InfoServiceAccountResp: admin_types::InfoServiceAccountResp {
                 ParentUser: targetCred.ParentUser.clone(),
                 Name: targetCred.Name.clone(),
                 Description: targetCred.Description.clone(),
@@ -180,8 +180,8 @@ pub fn isAttachOperation(c: &AdminCall) -> std::result::Result<bool, AdminErr> {
 }
 
 /// The reply of a change of policy associations: the names that were attached or detached, and when.
-pub fn policyAssociationResp(isAttach: bool, updatedAt: Timestamp, names: Vec<String>) -> madmin::PolicyAssociationResp {
-    let mut resp = madmin::PolicyAssociationResp { UpdatedAt: updatedAt, ..Default::default() };
+pub fn policyAssociationResp(isAttach: bool, updatedAt: Timestamp, names: Vec<String>) -> admin_types::PolicyAssociationResp {
+    let mut resp = admin_types::PolicyAssociationResp { UpdatedAt: updatedAt, ..Default::default() };
     if isAttach {
         resp.PoliciesAttached = names;
     } else {

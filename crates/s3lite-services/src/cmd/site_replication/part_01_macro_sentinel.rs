@@ -10,7 +10,7 @@ use std::time::Duration;
 use std::sync::LazyLock;
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client;
 use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::replication;
@@ -147,7 +147,7 @@ pub fn errSRConfigMissingError(err: impl Into<anyhow::Error>) -> anyhow::Error {
     })
 }
 
-pub fn errSRIAMConfigMismatch(peer1: &str, peer2: &str, s1: madmin::IDPSettings, s2: madmin::IDPSettings) -> anyhow::Error {
+pub fn errSRIAMConfigMismatch(peer1: &str, peer2: &str, s1: admin_types::IDPSettings, s2: admin_types::IDPSettings) -> anyhow::Error {
     anyhow::Error::new(SRError {
         Cause: sr_cause(anyhow!("IAM/IDP settings mismatch between {peer1} and {peer2}: {s1:#?} vs {s2:#?}")),
         Code: ErrSiteReplicationIAMConfigMismatch,
@@ -257,7 +257,7 @@ pub struct srStateV1 {
 
     // Peers maps peers by their deploymentID
     #[serde(rename = "peers", default)]
-    pub Peers: HashMap<String, madmin::PeerInfo>,
+    pub Peers: HashMap<String, admin_types::PeerInfo>,
     #[serde(rename = "serviceAccountAccessKey", default)]
     pub ServiceAccountAccessKey: String,
     #[serde(rename = "updatedAt", default)]
@@ -397,10 +397,10 @@ impl SiteReplicationSys {
 // operations.
 pub const siteReplicatorSvcAcc: &str = "site-replicator-0";
 
-/// PeerSiteInfo is a wrapper struct around madmin.PeerSite with extra info on site status
+/// PeerSiteInfo is a wrapper struct around admin_types.PeerSite with extra info on site status
 #[derive(Clone, Debug, Default)]
 pub struct PeerSiteInfo {
-    pub PeerSite: madmin::PeerSite,
+    pub PeerSite: admin_types::PeerSite,
     pub selfSite: bool, // Go field `self`
     pub DeploymentID: String,
     pub Replicated: bool, // true if already participating in site replication
@@ -408,7 +408,7 @@ pub struct PeerSiteInfo {
 }
 
 impl std::ops::Deref for PeerSiteInfo {
-    type Target = madmin::PeerSite;
+    type Target = admin_types::PeerSite;
     fn deref(&self) -> &Self::Target {
         &self.PeerSite
     }

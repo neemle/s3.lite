@@ -1,7 +1,6 @@
 //! JWT / JWKS verification (`internal/jwt_v4` + `internal/config/identity/openid` key handling) against tokens
 //! signed by the Go code (golang-jwt/v4 + the server's own SHA3 signing methods). The fixture
-//! `tests/fixtures/go_jwt/tokens.json` is produced by `scripts/go_oracle/go/jwtgen` (see `.check` notes in
-//! scripts/go_oracle/features/oidc.sh): per algorithm a JWKS plus good, tampered, damaged, wrong-key and expired
+//! `tests/fixtures/go_jwt/tokens.json` is produced by `scripts/go_oracle/go/jwtgen`: per algorithm a JWKS plus good, tampered, damaged, wrong-key and expired
 //! tokens together with the verdicts of the Go parser. Rust must give the same verdict for every one of them.
 use serde_json::Value;
 use s3lite_idp::internal::config::identity::openid::{self, JWKS};

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::Ordering;
 use crate::internal::config::browser;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::batch;
@@ -104,9 +104,9 @@ pub fn GetHelp(subSys: &str, key: &str, envOnly: bool) -> Result<Help> {
     // to list the ENV, for regular k/v EnableKey is
     // implicit, for ENVs we cannot make it implicit.
     if subSysHelp.MultipleTargets {
-        let mut key = madmin::EnableKey.to_string();
+        let mut key = admin_types::EnableKey.to_string();
         if envOnly {
-            key = format!("{}{}{}{}", config::EnvPrefix, subSys.to_uppercase(), config::EnvWordDelimiter, madmin::EnableKey.to_uppercase());
+            key = format!("{}{}{}{}", config::EnvPrefix, subSys.to_uppercase(), config::EnvWordDelimiter, admin_types::EnableKey.to_uppercase());
         }
         help.0.push(config::HelpKV {
             Key: key,

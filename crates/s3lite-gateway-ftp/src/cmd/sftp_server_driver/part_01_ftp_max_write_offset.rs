@@ -11,7 +11,7 @@ use crate::vendor::net_http as http;
 use super::super::sftp_session::{self as sftp, FileInfo, ReaderAt, SftpBackend, WriterAt};
 use crate::pkg::ssh_server::SessionCreds;
 use tokio_util::task::TaskTracker;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::internal::ioutil as xioutil;
@@ -63,13 +63,13 @@ pub struct sftpMetrics {
     pub gw: Arc<GatewayCtx>,
 }
 
-pub fn sftpTrace(nodeName: String, method: &str, path: &str, startTime: Instant, source: &str, user: &str, err: Option<&Error>, sz: i64) -> madmin::TraceInfo {
+pub fn sftpTrace(nodeName: String, method: &str, path: &str, startTime: Instant, source: &str, user: &str, err: Option<&Error>, sz: i64) -> admin_types::TraceInfo {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    madmin::TraceInfo {
-        TraceType: madmin::TraceFTP,
+    admin_types::TraceInfo {
+        TraceType: admin_types::TraceFTP,
         Time: Timestamp::now() - chrono::Duration::from_std(startTime.elapsed()).unwrap_or_default(), // TODO(port): startTime is time.Time in Go
         NodeName: nodeName,
         FuncName: method.to_string(),

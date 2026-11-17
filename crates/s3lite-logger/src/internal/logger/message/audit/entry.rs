@@ -4,7 +4,7 @@ use s3lite_time::Timestamp;
 use super::*;
 use crate::prelude::*;
 
-use crate::madmin::logger::audit;
+use crate::admin_types::logger::audit;
 use crate::vendor::net_http as http;
 
 // Header names of the response headers the audit entry reads (the http crate owns the full tables).

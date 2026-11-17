@@ -2,7 +2,7 @@
 //! calls between the sites are the gRPC service of `s3lite-sitepb` (`api_v1::site_rpc`).
 use super::super::rest_kit::{AdminCall, AdminErr, AdminResult};
 use super::super::*;
-use crate::madmin;
+use crate::admin_types;
 use crate::pkg::policy;
 use crate::prelude::*;
 
@@ -22,23 +22,23 @@ fn failed(c: &AdminCall, err: &Error) -> AdminErr {
 }
 
 /// The options of a status call: what the query asks for, everything of the replicated state when it asks for nothing.
-pub fn srStatusOptions(form: impl Fn(&str) -> String) -> madmin::SRStatusOptions {
+pub fn srStatusOptions(form: impl Fn(&str) -> String) -> admin_types::SRStatusOptions {
     let flag = |key: &str| form(key) == "true";
-    let opts = madmin::SRStatusOptions {
+    let opts = admin_types::SRStatusOptions {
         Buckets: flag("buckets"),
         Policies: flag("policies"),
         Groups: flag("groups"),
         Users: flag("users"),
         ILMExpiryRules: flag("ilm-expiry-rules"),
         PeerState: flag("peer-state"),
-        Entity: madmin::GetSREntityType(&form("entity")),
+        Entity: admin_types::GetSREntityType(&form("entity")),
         EntityValue: form("entityvalue"),
         ShowDeleted: flag("showDeleted"),
         Metrics: flag("metrics"),
     };
     // default options to all if status options are unset for backward compatibility
-    if opts == madmin::SRStatusOptions::default() {
-        return madmin::SRStatusOptions { Buckets: true, Users: true, Policies: true, Groups: true, ILMExpiryRules: true, ..opts };
+    if opts == admin_types::SRStatusOptions::default() {
+        return admin_types::SRStatusOptions { Buckets: true, Users: true, Policies: true, Groups: true, ILMExpiryRules: true, ..opts };
     }
     opts
 }
@@ -47,8 +47,8 @@ impl adminAPIHandlers {
     // SiteReplicationAdd - PUT /api/v1/site-replication
     pub async fn SiteReplicationAdd(&self, mut c: AdminCall) -> AdminResult {
         c.auth(policy::SiteReplicationAddAction).await?;
-        let sites: Vec<madmin::PeerSite> = json_body(&mut c).await?;
-        let opts = madmin::SRAddOptions { ReplicateILMExpiry: c.form("replicateILMExpiry") == "true" };
+        let sites: Vec<admin_types::PeerSite> = json_body(&mut c).await?;
+        let opts = admin_types::SRAddOptions { ReplicateILMExpiry: c.form("replicateILMExpiry") == "true" };
         let status = self.app.repl.site_replication_sys.AddPeerClusters(&self.app.repl, sites, opts).await.map_err(|err| failed(&c, &err))?;
         c.ok_json(&status)
     }
@@ -56,7 +56,7 @@ impl adminAPIHandlers {
     // SiteReplicationRemove - DELETE /api/v1/site-replication
     pub async fn SiteReplicationRemove(&self, mut c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::SiteReplicationRemoveAction).await?;
-        let req: madmin::SRRemoveReq = json_body(&mut c).await?;
+        let req: admin_types::SRRemoveReq = json_body(&mut c).await?;
         let status = self.app.repl.site_replication_sys.RemovePeerCluster(&self.app.repl, &objectAPI, req).await.map_err(|err| failed(&c, &err))?;
         c.ok_json(&status)
     }
@@ -76,7 +76,7 @@ impl adminAPIHandlers {
         // Report the ILMExpiryStats only if at least one site has replication of ILM expiry enabled
         if !info.Sites.values().any(|site| site.ReplicateILMExpiry) {
             // explicitly send nil for ILMExpiryStats
-            info.ILMExpiryStats = madmin::gomap::GoMap::nil();
+            info.ILMExpiryStats = admin_types::gomap::GoMap::nil();
         }
         c.ok_json(&info)
     }
@@ -84,8 +84,8 @@ impl adminAPIHandlers {
     // SiteReplicationEdit - PUT /api/v1/site-replication/edit
     pub async fn SiteReplicationEdit(&self, mut c: AdminCall) -> AdminResult {
         c.auth(policy::SiteReplicationAddAction).await?;
-        let site: madmin::PeerInfo = json_body(&mut c).await?;
-        let opts = madmin::SREditOptions { DisableILMExpiryReplication: c.form("disableILMExpiryReplication") == "true", EnableILMExpiryReplication: c.form("enableILMExpiryReplication") == "true" };
+        let site: admin_types::PeerInfo = json_body(&mut c).await?;
+        let opts = admin_types::SREditOptions { DisableILMExpiryReplication: c.form("disableILMExpiryReplication") == "true", EnableILMExpiryReplication: c.form("enableILMExpiryReplication") == "true" };
         let status = self.app.repl.site_replication_sys.EditPeerCluster(&self.app.repl, site, opts).await.map_err(|err| failed(&c, &err))?;
         c.ok_json(&status)
     }
@@ -93,12 +93,12 @@ impl adminAPIHandlers {
     // SiteReplicationResyncOp - POST /api/v1/site-replication/resync/{operation}
     pub async fn SiteReplicationResyncOp(&self, mut c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::SiteReplicationResyncAction).await?;
-        let peer: madmin::PeerInfo = json_body(&mut c).await?;
+        let peer: admin_types::PeerInfo = json_body(&mut c).await?;
         let sys = &self.app.repl.site_replication_sys;
-        let op = madmin::SiteResyncOp::from(c.var("operation"));
-        let status = if op == madmin::SiteResyncStart {
+        let op = admin_types::SiteResyncOp::from(c.var("operation"));
+        let status = if op == admin_types::SiteResyncStart {
             sys.startResync(&self.app.repl, &objectAPI, peer).await
-        } else if op == madmin::SiteResyncCancel {
+        } else if op == admin_types::SiteResyncCancel {
             sys.cancelResync(&self.app.repl, &objectAPI, peer).await
         } else {
             Err(errSRInvalidRequest(anyhow::Error::new(RequestError::InvalidArgument)))

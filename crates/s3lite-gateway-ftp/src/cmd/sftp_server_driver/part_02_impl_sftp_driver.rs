@@ -9,7 +9,7 @@ use s3lite_ctx::Ctx;
 use crate::domain::kernel::pathx;
 use super::super::sftp_session::{CmdKind, FileCmd, FileInfo, ReaderAt, SftpBackend, SftpError, WriterAt};
 use tokio_util::task::TaskTracker;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
 use crate::internal::ioutil as xioutil;

@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use futures::future::BoxFuture;
 use futures::StreamExt;
 use s3lite_ctx::Ctx;
-use crate::madmin;
+use crate::admin_types;
 use crate::internal::bucket::lifecycle;
 use crate::internal::http as xhttp;
 use crate::pkg::sync::errgroup;
@@ -233,13 +233,13 @@ impl erasureServerPools {
     // a destination set's independent namespace.
     // Like Go, the result travels together with the error: a failed heal still reports which
     // bucket/object/version it was about (the admin heal items are built from it).
-    pub async fn healObjectInPool(&self, ctx: &Ctx, er: &erasureObjects, bucket: &str, object: &str, versionID: &str, opts: madmin::HealOpts) -> (madmin::HealResultItem, Option<Error>) {
+    pub async fn healObjectInPool(&self, ctx: &Ctx, er: &erasureObjects, bucket: &str, object: &str, versionID: &str, opts: admin_types::HealOpts) -> (admin_types::HealResultItem, Option<Error>) {
         let mut opts = opts;
         if !self.SinglePool() && !opts.NoLock {
             let lk = self.NewNSLock(bucket, object);
             let lkctx = match lk.GetLock(ctx, &self.deps.operation_timeout).await {
                 Ok(lkctx) => lkctx,
-                Err(err) => return (madmin::HealResultItem::default(), Some(err)),
+                Err(err) => return (admin_types::HealResultItem::default(), Some(err)),
             };
             let ctx = lkctx.Context();
             opts.NoLock = true;
@@ -255,7 +255,7 @@ impl erasureServerPools {
 // (go-src/cmd/erasure-server-pool.go): the first pool without error; else the first error that is not a
 // 'not found', with that pool's result; else a 'not found' error together with a result that names the
 // bucket/object/version, so a failed heal item still says what it was about. `object` is the encoded name.
-pub fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, results: Vec<madmin::HealResultItem>, errs: Vec<Option<Error>>) -> (madmin::HealResultItem, Option<Error>) {
+pub fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, results: Vec<admin_types::HealResultItem>, errs: Vec<Option<Error>>) -> (admin_types::HealResultItem, Option<Error>) {
     // Return the first nil error
     for (idx, err) in errs.iter().enumerate() {
         if err.is_none() {
@@ -271,7 +271,7 @@ pub fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, resu
         }
     }
 
-    let hr = madmin::HealResultItem { Type: madmin::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() };
+    let hr = admin_types::HealResultItem { Type: admin_types::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), VersionID: versionID.to_string(), ..Default::default() };
 
     // At this stage, all errors are 'not found'
     let (b, o) = (bucket.to_string(), object.to_string());
@@ -287,8 +287,8 @@ pub fn reduceHealObjectResults(bucket: &str, object: &str, versionID: &str, resu
 mod heal_object_results_tests {
     use super::*;
 
-    fn item(bucket: &str, object: &str) -> madmin::HealResultItem {
-        madmin::HealResultItem { Type: madmin::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }
+    fn item(bucket: &str, object: &str) -> admin_types::HealResultItem {
+        admin_types::HealResultItem { Type: admin_types::HealItemObject, Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }
     }
 
     #[test]
@@ -302,7 +302,7 @@ mod heal_object_results_tests {
     fn real_error_keeps_the_result_of_its_pool() {
         // the failing pool is the second one: its item (bucket/object) must come back with the error
         let errs: Vec<Option<Error>> = vec![Some(ObjectNotFound { Bucket: "b".into(), Object: "o".into(), ..Default::default() }.into()), Some(anyhow!("boom"))];
-        let (r, e) = reduceHealObjectResults("b", "o", "", vec![madmin::HealResultItem::default(), item("b", "o")], errs);
+        let (r, e) = reduceHealObjectResults("b", "o", "", vec![admin_types::HealResultItem::default(), item("b", "o")], errs);
         assert_eq!(e.unwrap().to_string(), "boom");
         assert_eq!((r.Bucket.as_str(), r.Object.as_str()), ("b", "o"));
     }
@@ -310,12 +310,12 @@ mod heal_object_results_tests {
     #[test]
     fn not_found_everywhere_still_names_the_object() {
         let nf = || -> Option<Error> { Some(ObjectNotFound { Bucket: "b".into(), Object: "o".into(), ..Default::default() }.into()) };
-        let (r, e) = reduceHealObjectResults("b", "o", "", vec![madmin::HealResultItem::default(); 2], vec![nf(), nf()]);
+        let (r, e) = reduceHealObjectResults("b", "o", "", vec![admin_types::HealResultItem::default(); 2], vec![nf(), nf()]);
         assert!(isErrObjectNotFound(&e.unwrap()));
-        assert_eq!((r.Bucket.as_str(), r.Object.as_str(), r.Type.clone()), ("b", "o", madmin::HealItemObject));
+        assert_eq!((r.Bucket.as_str(), r.Object.as_str(), r.Type.clone()), ("b", "o", admin_types::HealItemObject));
 
         let vnf = || -> Option<Error> { Some(VersionNotFound { Bucket: "b".into(), Object: "o".into(), VersionID: "v".into(), ..Default::default() }.into()) };
-        let (r, e) = reduceHealObjectResults("b", "o", "v", vec![madmin::HealResultItem::default(); 2], vec![vnf(), vnf()]);
+        let (r, e) = reduceHealObjectResults("b", "o", "v", vec![admin_types::HealResultItem::default(); 2], vec![vnf(), vnf()]);
         assert!(isErrVersionNotFound(&e.unwrap()));
         assert_eq!(r.VersionID, "v");
     }

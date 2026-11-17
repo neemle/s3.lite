@@ -583,7 +583,7 @@ fn legacy_layouts_written_by_old_releases() {
     unmarshalIamAny(&raw, &mut mp).unwrap();
     assert_eq!(mp.Policies, "oldpolicy");
 
-    // identity encrypted with madmin.EncryptData under the root credentials: decryptData tries that
+    // identity encrypted with admin_types.EncryptData under the root credentials: decryptData tries that
     // first when the object is not valid UTF-8
     let raw = must_read(&v, "config/iam/users/encuser/identity.json");
     assert!(std::str::from_utf8(&raw).is_err());

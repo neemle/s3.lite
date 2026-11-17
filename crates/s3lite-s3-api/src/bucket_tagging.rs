@@ -5,7 +5,7 @@ use crate::errors::from_code;
 use base64::Engine as _;
 use s3lite_ports::cmd::object_api_interface::BucketOptions;
 use s3lite_services::cmd::{bucketTaggingConfig, replLogIf};
-use s3lite_services::madmin::{SRBucketMeta, SRBucketMetaTypeTags};
+use s3lite_services::admin_types::{SRBucketMeta, SRBucketMetaTypeTags};
 use s3lite_services::pkg::policy;
 use s3lite_services::s3_client::pkg::tags::{tagSet, Tag as StoredTag, Tags};
 use s3lite_time::Timestamp;

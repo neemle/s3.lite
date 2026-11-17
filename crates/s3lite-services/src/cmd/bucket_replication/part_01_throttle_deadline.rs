@@ -10,7 +10,7 @@ use base64::Engine as _;
 use s3lite_ctx::Ctx;
 use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
-use crate::madmin;
+use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::tags;
@@ -66,13 +66,13 @@ pub async fn validateReplicationDestination(app: &'static AppState, ctx: &Ctx, b
     }
     let mut sameTarget = false;
     for arnStr in arns.iter() {
-        let arn = match madmin::ParseARN(arnStr) {
+        let arn = match admin_types::ParseARN(arnStr) {
             Ok(a) => a,
             Err(err) => {
                 return (sameTarget, errorCodes.ToAPIErrWithErr(ErrBucketRemoteArnInvalid, Some(&err)));
             }
         };
-        if arn.Type != madmin::ReplicationService {
+        if arn.Type != admin_types::ReplicationService {
             return (sameTarget, toAPIError(ctx, &anyhow::Error::new(BucketRemoteArnTypeInvalid { Bucket: bucket.to_string(), ..Default::default() })));
         }
         let clnt = repl.bucket_target_sys.GetRemoteTargetClient(bucket, arnStr);

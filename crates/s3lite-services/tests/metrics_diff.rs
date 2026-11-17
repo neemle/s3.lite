@@ -1,7 +1,7 @@
 //! `getDiffStats` (drive IO counters between two samples): found by the live smoke, a debug server panicked in the metrics
 //! task ("attempt to subtract with overflow") after a drive was wiped and its kernel counters restarted.
 #![allow(non_snake_case)]
-use s3lite_madmin::metrics::DiskIOStats;
+use s3lite_admin_types::metrics::DiskIOStats;
 use s3lite_services::cmd::getDiffStats;
 
 fn stats(n: u64) -> DiskIOStats {

@@ -21,7 +21,7 @@ s3lite-tlskit = { path = "../s3lite-tlskit" }
 s3lite-sio = { path = "../s3lite-sio" }
 s3lite-kernel = { path = "../s3lite-kernel" }
 s3lite-s3client = { path = "../s3lite-s3client" }
-s3lite-madmin = { path = "../s3lite-madmin" }
+s3lite-admin-types = { path = "../s3lite-admin-types" }
 s3lite-etcd = { path = "../s3lite-etcd" }
 s3lite-crypto = { path = "../s3lite-crypto" }
 s3lite-rpc-proto = { path = "../s3lite-rpc-proto" }

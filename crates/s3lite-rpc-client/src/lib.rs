@@ -87,7 +87,7 @@ pub mod cmd;
 pub use env::{DefaultRpcClientHost, RpcClientHost};
 
 pub(crate) use s3lite_gostd::vendor;
-pub(crate) use s3lite_madmin as madmin;
+pub(crate) use s3lite_admin_types as admin_types;
 pub(crate) use s3lite_kernel::domain;
 pub(crate) mod internal {
     pub use s3lite_dsync as dsync;
