@@ -69,7 +69,7 @@ impl SiteReplicationSys {
                 continue;
             }
 
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 // Merge and persist atomically under metadata.lock so a concurrent
                 // lifecycle transition change is not lost (issue #105). The merged
                 // blob is recomputed from the locked current document here rather

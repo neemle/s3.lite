@@ -53,14 +53,14 @@ impl SiteReplicationSys {
                 latestPolicyStat = ss.clone();
             }
         }
-        if latestID != globalDeploymentID() {
+        if latestID != self.deployment_id() {
             // heal only from the site with latest info.
             return Ok(());
         }
         let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         // heal policy of peers if peer does not have it.
         for (dID, pStatus) in ps.iter() {
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 continue;
             }
             if !pStatus.PolicyMismatch && pStatus.HasPolicy {
@@ -110,14 +110,14 @@ impl SiteReplicationSys {
                 latestUserStat = ss.clone();
             }
         }
-        if latestID != globalDeploymentID() {
+        if latestID != self.deployment_id() {
             // heal only from the site with latest info.
             return Ok(());
         }
         let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         // heal policy of peers if peer does not have it.
         for (dID, pStatus) in us.iter() {
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 continue;
             }
             if !pStatus.PolicyMismatch && pStatus.HasPolicyMapping {
@@ -176,14 +176,14 @@ impl SiteReplicationSys {
                 latestGroupStat = ss.clone();
             }
         }
-        if latestID != globalDeploymentID() {
+        if latestID != self.deployment_id() {
             // heal only from the site with latest info.
             return Ok(());
         }
         let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         // heal policy of peers if peer does not have it.
         for (dID, pStatus) in gs.iter() {
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 continue;
             }
             if !pStatus.PolicyMismatch && pStatus.HasPolicyMapping {
@@ -243,13 +243,13 @@ impl SiteReplicationSys {
                 latestUserStat = ss.clone();
             }
         }
-        if latestID != globalDeploymentID() {
+        if latestID != self.deployment_id() {
             // heal only from the site with latest info.
             return Ok(());
         }
         let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         for (dID, uStatus) in us.iter() {
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 continue;
             }
             if !uStatus.UserInfoMismatch {

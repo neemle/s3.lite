@@ -54,7 +54,7 @@ impl adminAPIHandlers {
             delServerConfigHistory(&c.ctx, &*objectAPI, &restoreID).await.map_err(|err| c.fail_err(&err))?;
             return c.ok();
         }
-        let chEntries = listServerConfigHistory(&c.ctx, &*objectAPI, false, -1).await.map_err(|err| c.fail_err(&err))?;
+        let chEntries = listServerConfigHistory(&AuthCtx::of(self.app), &c.ctx, &*objectAPI, false, -1).await.map_err(|err| c.fail_err(&err))?;
         for chEntry in chEntries.iter() {
             delServerConfigHistory(&c.ctx, &*objectAPI, &chEntry.RestoreID).await.map_err(|err| c.fail_err(&err))?;
         }
@@ -69,7 +69,7 @@ impl adminAPIHandlers {
         if restoreID.is_empty() {
             return Err(c.fail(ErrInvalidRequest));
         }
-        let kvBytes = readServerConfigHistory(&c.ctx, &*objectAPI, &restoreID).await.map_err(|err| c.fail_err(&err))?;
+        let kvBytes = readServerConfigHistory(&AuthCtx::of(self.app), &c.ctx, &*objectAPI, &restoreID).await.map_err(|err| c.fail_err(&err))?;
         let mut cfg = readServerConfigWith(self.app, &c.ctx, &*objectAPI, &[]).await.map_err(|err| c.fail_err(&err))?;
         cfg.ReadConfig(&mut std::io::Cursor::new(&kvBytes)).map_err(|err| c.fail_err(&err))?;
         validateConfig(self.app, &c.ctx, &cfg, "").await.map_err(|err| c.fail_text(ErrAdminConfigBadJSON, &err.to_string()))?;
@@ -82,7 +82,7 @@ impl adminAPIHandlers {
     pub async fn ListConfigHistoryKVHandler(&self, c: AdminCall) -> AdminResult {
         let (objectAPI, _) = c.auth(policy::ConfigUpdateAdminAction).await?;
         let count = parseHistoryCount(&c.form("count")).map_err(|err| c.fail_text(ErrInvalidRequest, &err))?;
-        let chEntries = listServerConfigHistory(&c.ctx, &*objectAPI, true, count).await.map_err(|err| c.fail_err(&err))?;
+        let chEntries = listServerConfigHistory(&AuthCtx::of(self.app), &c.ctx, &*objectAPI, true, count).await.map_err(|err| c.fail_err(&err))?;
         c.ok_json(&chEntries)
     }
 

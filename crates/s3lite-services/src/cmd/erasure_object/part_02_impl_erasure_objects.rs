@@ -200,7 +200,7 @@ impl erasureObjects {
     }
 }
 
-pub fn auditDanglingObjectDeletion(bucket: &str, object: &str, versionID: &str, tags: &HashMap<String, String>) {
+pub fn auditDanglingObjectDeletion(rt: &RuntimeState, bucket: &str, object: &str, versionID: &str, tags: &HashMap<String, String>) {
     if logger::AuditTargets().is_empty() {
         return;
     }
@@ -214,7 +214,7 @@ pub fn auditDanglingObjectDeletion(bucket: &str, object: &str, versionID: &str, 
         ..Default::default()
     };
 
-    auditLogInternal(&GlobalContext, opts);
+    auditLogInternal(rt, &GlobalContext, opts);
 }
 
 pub fn joinErrs(errs: &Vec<Option<Error>>) -> String {
@@ -320,7 +320,7 @@ impl erasureObjects {
             tags.insert(format!("ddisk-{index}"), errStr);
         }
 
-        auditDanglingObjectDeletion(bucket, object, &m.VersionID, &tags);
+        auditDanglingObjectDeletion(&self.deps.rt, bucket, object, &m.VersionID, &tags);
         Ok(m)
     }
 }

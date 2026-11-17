@@ -9,7 +9,7 @@ use s3lite_kernel::domain::kernel::amztime;
 use s3lite_kernel::domain::kernel::objnames::path2BucketObject;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
-use s3lite_services::cmd::{
+use s3lite_services::cmd::{ AppState, AuthCtx,
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags,
     authorizeVersionedRequestWithUnreadTags, canonicalizeETag, trimLeadingSlash, withScopedReqObject, DecryptObjectInfo,
 };
@@ -65,25 +65,26 @@ impl Source {
 
     /// GetObject on the source before it is read: the tags the policy may ask for are not known yet, so every candidate counts.
     pub(crate) async fn authorize_potential(&self, cx: &Cx) -> S3Result<()> {
+        let auth = cx.auth();
         let code = withScopedReqObject(&cx.ctx, &self.bucket, &self.object, &self.version, || {
-            authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &self.version)
+            authorizeVersionedRequestWithPotentialTags(&auth, &cx.ctx, &cx.shim, (policy::GetObjectAction, &self.version))
         })
         .await;
         verdict(code)
     }
 
     /// GetObject on the source with the tags of the version that was read.
-    pub(crate) async fn authorize_existing(&self, ctx: &Ctx, shim: &nh::Request, tags: &str) -> APIErrorCode {
+    pub(crate) async fn authorize_existing(&self, auth: &AuthCtx<'_>, (ctx, shim): (&Ctx, &nh::Request), tags: &str) -> APIErrorCode {
         withScopedReqObject(ctx, &self.bucket, &self.object, &self.version, || {
-            authorizeVersionedRequestWithExistingTags(ctx, shim, policy::GetObjectAction, &self.version, tags)
+            authorizeVersionedRequestWithExistingTags(auth, ctx, shim, (policy::GetObjectAction, &self.version), tags)
         })
         .await
     }
 
     /// The same when the read itself failed: the caller sees AccessDenied unless the policy allows without the tags.
-    async fn authorize_unread(&self, ctx: &Ctx, shim: &nh::Request, err: &anyhow::Error) -> APIErrorCode {
+    async fn authorize_unread(&self, auth: &AuthCtx<'_>, (ctx, shim): (&Ctx, &nh::Request), err: &anyhow::Error) -> APIErrorCode {
         withScopedReqObject(ctx, &self.bucket, &self.object, &self.version, || {
-            authorizeVersionedRequestWithUnreadTags(ctx, shim, policy::GetObjectAction, &self.version, err)
+            authorizeVersionedRequestWithUnreadTags(auth, ctx, shim, (policy::GetObjectAction, &self.version), err)
         })
         .await
     }
@@ -142,6 +143,7 @@ pub(crate) struct Opened {
 /// What the precondition callback of the object layer sees: the callback only learns "stop", the reason is kept here.
 #[derive(Clone)]
 struct Seen {
+    state: &'static AppState,
     ctx: Ctx,
     shim: Arc<nh::Request>,
     src: Source,
@@ -154,7 +156,7 @@ impl Seen {
     /// Tags authorization, decryption of the stored info, the copy-source preconditions, the range.
     async fn check(&self, mut oi: ObjectInfo) -> Option<S3Error> {
         *self.tags.lock().unwrap() = Some(oi.UserTags.clone());
-        let code = self.src.authorize_existing(&self.ctx, &self.shim, &oi.UserTags).await;
+        let code = self.src.authorize_existing(&AuthCtx::of(self.state), (&self.ctx, &self.shim), &oi.UserTags).await;
         if code != ErrNone {
             return Some(from_code(code));
         }
@@ -182,6 +184,7 @@ impl Seen {
 /// tags and evaluates the copy-source preconditions against the stored object.
 pub(crate) async fn open(w: &Write, src: &Source, ctx: &Ctx, mut plan: ReadPlan) -> S3Result<Opened> {
     let seen = Seen {
+        state: w.state,
         ctx: w.cx.ctx.clone(),
         shim: Arc::new(w.shim.clone()),
         src: src.clone(),
@@ -206,7 +209,7 @@ async fn finish_open(seen: &Seen, gr: GetObjectReader) -> S3Result<Opened> {
     let reader = SourceReader::new(gr);
     let guard = CloseOnDrop(reader.clone());
     if seen.tags.lock().unwrap().is_none() {
-        verdict(seen.src.authorize_existing(&seen.ctx, &seen.shim, &info.UserTags).await)?;
+        verdict(seen.src.authorize_existing(&AuthCtx::of(seen.state), (&seen.ctx, &seen.shim), &info.UserTags).await)?;
     }
     Ok(Opened { info, reader, _guard: guard })
 }
@@ -215,8 +218,8 @@ async fn finish_open(seen: &Seen, gr: GetObjectReader) -> S3Result<Opened> {
 async fn read_failure(w: &Write, seen: &Seen, err: &anyhow::Error) -> S3Error {
     let stored = seen.tags.lock().unwrap().clone();
     let code = match stored {
-        Some(tags) => seen.src.authorize_existing(&seen.ctx, &seen.shim, &tags).await,
-        None => seen.src.authorize_unread(&seen.ctx, &seen.shim, err).await,
+        Some(tags) => seen.src.authorize_existing(&AuthCtx::of(seen.state), (&seen.ctx, &seen.shim), &tags).await,
+        None => seen.src.authorize_unread(&AuthCtx::of(seen.state), (&seen.ctx, &seen.shim), err).await,
     };
     if code != ErrNone {
         return from_code(code);

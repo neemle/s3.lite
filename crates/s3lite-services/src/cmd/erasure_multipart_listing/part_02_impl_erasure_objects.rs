@@ -67,7 +67,7 @@ impl erasureObjects {
                     return Err(anyhow::Error::new(MultipartListingError::MultipartListingIdentity));
                 }
                 if isLegacy {
-                    let info = multipartUploadInfo(&storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
+                    let info = multipartUploadInfo(&self.deps.rt.deployment_id(), &storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
                     if !legacy || info.Initiated < oldest.Initiated {
                         oldest = info;
                     }
@@ -98,7 +98,7 @@ impl erasureObjects {
                 return Err(anyhow!("{}: inconsistent copies at {}", MultipartListingError::MultipartListingIdentity, candidate));
             }
         }
-        let info = multipartUploadInfo(&storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
+        let info = multipartUploadInfo(&self.deps.rt.deployment_id(), &storedBucket, &storedObject, uploadUUID, fi.ModTime.clone());
         if legacy {
             return Ok((info, false, true));
         }

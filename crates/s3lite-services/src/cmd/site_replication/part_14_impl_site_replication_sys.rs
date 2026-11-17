@@ -46,7 +46,7 @@ impl SiteReplicationSys {
                 };
             }
         }
-        info.DeploymentID = globalDeploymentID();
+        info.DeploymentID = self.deployment_id();
         if opts.Buckets || opts.Entity == admin_types::SRBucketEntity {
             let mut buckets: Vec<BucketInfo> = Vec::new();
             if opts.Entity == admin_types::SRBucketEntity {

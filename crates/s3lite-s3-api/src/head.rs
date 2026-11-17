@@ -9,7 +9,7 @@ use http::HeaderMap;
 use s3lite_http::internal::http as xhttp;
 use s3lite_services::cmd::{
     authorizeVersionedRequestWithPotentialTags, currentReplicationStats, getProxyTargets, headObjectAPI, isReplicaTrusted,
-    lcEventSrc_s3HeadObject, proxyHeadToReplicationTarget, proxyResult, sendEvent, DecryptObjectInfo,
+    lcEventSrc_s3HeadObject, proxyHeadToReplicationTarget, proxyResult, sendEventTo, DecryptObjectInfo,
 };
 use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::{crypto, event};
@@ -63,7 +63,7 @@ async fn stat(rd: &Read) -> (ObjectInfo, Option<Error>) {
 async fn proxy_head(rd: &Read, oi: &mut ObjectInfo) -> proxyResult {
     let (state, cx) = (rd.cx.state, &rd.cx);
     let targets = getProxyTargets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
-    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &rd.opts.VersionID).await;
+    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &rd.opts.VersionID)).await;
     if targets.Empty() || allowed != ErrNone {
         return proxyResult::default();
     }
@@ -129,7 +129,7 @@ async fn respond(mut rd: Read, mut oi: ObjectInfo) -> S3Result<S3Response<HeadOb
         sink.writer().WriteHeader(206);
     }
     let args = rd.event_args(event::ObjectAccessedHead, &oi, sink.writer()).await;
-    sendEvent(args);
+    sendEventTo(rd.cx.state, args);
     Ok(reply(sink))
 }
 

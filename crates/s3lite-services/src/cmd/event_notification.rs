@@ -168,7 +168,7 @@ impl eventArgs {
         ]);
 
         // Add deployment as part of response elements.
-        respElements.insert("x-minio-deployment-id".to_string(), globalDeploymentID());
+        respElements.insert("x-minio-deployment-id".to_string(), app.rt.deployment_id());
         if !get(&args.RespElements, "content-length").is_empty() {
             respElements.insert("content-length".to_string(), get(&args.RespElements, "content-length"));
         }
@@ -228,11 +228,6 @@ impl eventArgs {
 
         newEvent
     }
-}
-
-// sendEvent publishes an event to the notification targets of the process.
-pub fn sendEvent(args: eventArgs) {
-    sendEventTo(app(), args)
 }
 
 // sendEventTo publishes an event to the notification targets of the given notification context.

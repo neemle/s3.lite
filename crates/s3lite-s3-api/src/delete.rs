@@ -9,10 +9,10 @@ use crate::read::access_event;
 use crate::reply::Sink;
 use anyhow::Error;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
-use s3lite_services::cmd::{
+use s3lite_services::cmd::{ ObjRef,
     applyReplicationTrust, authorizeReplicationDeleteWith, authorizeRequestWith, canonicalizeETag, checkBucketDeleteMetadata,
     delOpts, deleteObjectAction, evaluateReplicationTrust, getDecryptedETag, hasReplicationRequestHeaders, newObjSweeper,
-    objSweeper, scheduleReplicationDelete, DeleteMarkerMTime, sendEvent, toAPIError, AuthCtx, DeletedObject, DeletedObjectReplicationInfo,
+    objSweeper, scheduleReplicationDelete, DeleteMarkerMTime, sendEventTo, toAPIError, AuthCtx, DeletedObject, DeletedObjectReplicationInfo,
     ObjectToDelete, ObjectV, ReplicateIncomingDelete,
 };
 use s3lite_services::internal::bucket::replication;
@@ -59,7 +59,7 @@ struct Run<'a> {
 /// context and the request. True for a trusted replica.
 async fn admit<T>(req: &S3Request<T>, bucket: &str, key: &str) -> S3Result<(Cx, bool)> {
     let mut cx = Cx::of("DeleteObject", req, bucket, key)?;
-    let (trusted, replica, err) = evaluateReplicationTrust(&cx.ctx, &cx.shim, bucket, key, policy::ReplicateDeleteAction).await;
+    let (trusted, replica, err) = evaluateReplicationTrust(&cx.auth(), &cx.ctx, &cx.shim, ObjRef { bucket, object: key }, policy::ReplicateDeleteAction).await;
     if err != ErrNone {
         return Err(cx.deny(err));
     }
@@ -188,7 +188,7 @@ async fn missing(run: &Run<'_>, err: &Error, opts: &ObjectOptions) -> S3Result<S
     let oi = ObjectInfo { Name: run.key.to_string(), VersionID: opts.VersionID.clone(), ..Default::default() };
     let mut sink = Sink::default();
     let args = access_event(run.cx, run.bucket, event::ObjectRemovedNoOP, (&oi, sink.writer())).await;
-    sendEvent(args);
+    sendEventTo(run.cx.state, args);
     Ok(S3Response::new(DeleteObjectOutput::default()))
 }
 
@@ -206,7 +206,7 @@ fn deleted_output(oi: &ObjectInfo) -> DeleteObjectOutput {
 async fn announce(run: &Run<'_>, oi: &ObjectInfo) {
     let name = if oi.DeleteMarker { event::ObjectRemovedDeleteMarkerCreated } else { event::ObjectRemovedDelete };
     let mut sink = Sink::default();
-    sendEvent(access_event(run.cx, run.bucket, name, (oi, sink.writer())).await);
+    sendEventTo(run.cx.state, access_event(run.cx, run.bucket, name, (oi, sink.writer())).await);
 }
 
 /// A delete (marker) or version purge that the replication rules selected is queued for the targets.

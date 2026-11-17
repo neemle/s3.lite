@@ -143,7 +143,7 @@ impl adminAPIHandlers {
             UserProvider: userProvider.clone(),
             ..Default::default()
         };
-        populateProviderInfoFromClaims(&targetCred.Claims, &userProvider, &mut infoResp);
+        populateProviderInfoFromClaims(&AuthCtx::of(self.app), &targetCred.Claims, &userProvider, &mut infoResp);
         Ok(infoResp)
     }
 

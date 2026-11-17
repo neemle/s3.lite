@@ -118,11 +118,11 @@ impl IAMSys {
     pub fn GetUsersSysType(&self) -> UsersSysType {
         self.usersSysType.read().clone()
     }
-}
 
-// NewIAMSys - creates new config system object over the process state.
-pub fn NewIAMSys() -> IAMSys {
-    NewIAMSysWith(AuthCtx::global())
+    // iamPolicyClaimNameOpenID - the name of the JWT claim that carries the policy names of an OpenID session.
+    pub fn iamPolicyClaimNameOpenID(&self) -> String {
+        self.OpenIDConfig.read().GetIAMPolicyClaimName()
+    }
 }
 
 // NewIAMSysWith - creates the IAM system over the given contexts (a test passes its own).

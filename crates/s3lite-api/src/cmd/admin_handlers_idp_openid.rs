@@ -29,7 +29,7 @@ impl adminAPIHandlers {
         let accessKeys = c.or_fail(self.app.iam.iam_sys.ListAllAccessKeys(&c.ctx).await)?;
         // skip the keys that are not of the type we want
         for accessKey in accessKeys.iter().filter(|k| if k.IsServiceAccount() { kinds.1 } else { kinds.0 }) {
-            if let Some(matchingCfgName) = openidConfigOf(accessKey, &roleArnMap) {
+            if let Some(matchingCfgName) = openidConfigOf(&self.app.iam.iam_sys, accessKey, &roleArnMap) {
                 self.addOpenIDKey(&mut cfgToUsersMap, &matchingCfgName, accessKey, &userList);
             }
         }
@@ -106,13 +106,13 @@ impl adminAPIHandlers {
 
 /// The name of the config an access key belongs to: OpenID access keys have a sub claim, and a role ARN or a policy claim
 /// (claim-based providers are under the dummy ARN).
-fn openidConfigOf(accessKey: &auth::Credentials, roleArnMap: &HashMap<String, String>) -> Option<String> {
+fn openidConfigOf(iam: &IAMSys, accessKey: &auth::Credentials, roleArnMap: &HashMap<String, String>) -> Option<String> {
     if !accessKey.Claims.contains_key(subClaim) {
         return None;
     }
     let arn = match accessKey.Claims.get(roleArnClaim).and_then(|v| v.as_str()) {
         Some(arn) => arn.to_string(),
-        None if accessKey.Claims.contains_key(&iamPolicyClaimNameOpenID()) => dummyRoleARN.to_string(),
+        None if accessKey.Claims.contains_key(&iam.iamPolicyClaimNameOpenID()) => dummyRoleARN.to_string(),
         None => return None,
     };
     roleArnMap.get(&arn).cloned()

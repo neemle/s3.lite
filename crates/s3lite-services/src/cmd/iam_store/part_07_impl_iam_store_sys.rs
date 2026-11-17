@@ -294,7 +294,7 @@ impl IAMStoreSys {
                 continue;
             }
             if !tokenRevokeType.is_empty() {
-                let claims = match getClaimsFromTokenWithSecret(&ui.Credentials.SessionToken, &secret) {
+                let claims = match getClaimsFromTokenWithSecretWith(&self.auth, &ui.Credentials.SessionToken, &secret) {
                     Err(_) => continue,
                     Ok(c) => c,
                 };

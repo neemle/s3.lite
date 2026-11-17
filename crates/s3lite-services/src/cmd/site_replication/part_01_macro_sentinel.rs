@@ -244,6 +244,11 @@ impl SiteReplicationSys {
     pub fn deps(&self) -> SrDeps {
         *self.deps.get().expect("the site replication system is wired by `wire` before it is used")
     }
+
+    /// The deployment ID of this cluster.
+    pub fn deployment_id(&self) -> String {
+        self.deps().app.rt.deployment_id()
+    }
 }
 
 pub type srState = srStateV1;

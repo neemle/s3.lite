@@ -114,7 +114,7 @@ pub fn enforceRetentionForDeletion(ctx: &Ctx, objInfo: &ObjectInfo) -> bool {
 // For objects in "Governance" mode, overwrite is allowed if a) object retention date is past OR
 // governance bypass headers are set and user has governance bypass permissions.
 // Objects in "Compliance" mode can be overwritten only if retention date is past.
-pub async fn enforceRetentionBypassForDelete(ctx: &Ctx, r: &Request, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<Error>) -> Result<()> {
+pub async fn enforceRetentionBypassForDelete(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<Error>) -> Result<()> {
     if let Some(gerr) = gerr { // error from GetObjectInfo
         if s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
             // This happens usually for a delete marker
@@ -190,7 +190,7 @@ pub async fn enforceRetentionBypassForDelete(ctx: &Ctx, r: &Request, bucket: &st
                 reqInfo.set_bucket_name(bucket.to_string());
                 reqInfo.set_object_name(object.ObjectName.clone());
             }
-            if authorizeRequest(ctx, r, policy::BypassGovernanceRetentionAction).await != ErrNone {
+            if authorizeRequestWith(auth, ctx, r, policy::BypassGovernanceRetentionAction).await != ErrNone {
                 return Err(AuthTokenError::Authentication.into());
             }
         }.clone().clone()

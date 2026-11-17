@@ -91,11 +91,13 @@ impl srState {
         for d in self.Peers.keys() {
             depIDs.push(d.clone());
         }
+        let selfID = repl.site_replication_sys.deployment_id();
         let futs = depIDs.iter().map(|depID| {
+            let selfID = &selfID;
             let selfActionFn = &selfActionFn;
             let peerActionFn = &peerActionFn;
             async move {
-                if *depID == globalDeploymentID() {
+                if depID == selfID {
                     match selfActionFn {
                         Some(f) => f().await,
                         None => Ok(()),

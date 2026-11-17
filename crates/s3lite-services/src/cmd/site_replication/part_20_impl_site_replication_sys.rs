@@ -50,13 +50,13 @@ impl SiteReplicationSys {
                 latestGroupStat = ss.clone();
             }
         }
-        if latestID != globalDeploymentID() {
+        if latestID != self.deployment_id() {
             // heal only from the site with latest info.
             return Ok(());
         }
         let latestPeerName = info.Sites.get(&latestID).map_or_default(|p| p.Name.clone());
         for (dID, gStatus) in gs.iter() {
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 continue;
             }
             if !gStatus.GroupDescMismatch {

@@ -37,11 +37,11 @@ pub fn healthDeadline(raw: &str) -> Result<Duration> {
 }
 
 /// The first message of a health report: only the version and the deployment id.
-fn initialHealthInfo() -> admin_types::HealthInfo {
+fn initialHealthInfo(deploymentID: String) -> admin_types::HealthInfo {
     admin_types::HealthInfo {
         TimeStamp: Timestamp::now(),
         Version: admin_types::HealthInfoVersion.to_string(),
-        Srv: admin_types::SrvHealthInfo { Info: admin_types::SrvInfo { DeploymentID: globalDeploymentID(), ..Default::default() }, ..Default::default() },
+        Srv: admin_types::SrvHealthInfo { Info: admin_types::SrvInfo { DeploymentID: deploymentID, ..Default::default() }, ..Default::default() },
         ..Default::default()
     }
 }
@@ -71,7 +71,7 @@ impl adminAPIHandlers {
             let _unlock = scopeguard::guard((nsLock, lkctx), |(lock, held)| lock.Unlock(held));
             let _cancel = scopeguard::guard(healthCtx.clone(), |ctx| ctx.cancel());
             let (healthInfoTx, healthInfoCh) = mpsc::channel::<admin_types::HealthInfo>(1);
-            fetchHealthInfo(app, healthCtx.clone(), objectAPI, query, (healthInfoTx, initialHealthInfo()));
+            fetchHealthInfo(app, healthCtx.clone(), objectAPI, query, (healthInfoTx, initialHealthInfo(app.rt.deployment_id())));
             tokio::select! {
                 () = pump(&out, &ctx, healthInfoCh, Duration::from_secs(5), healthInfoFrames()) => {}
                 () = healthCtx.cancelled() => {}

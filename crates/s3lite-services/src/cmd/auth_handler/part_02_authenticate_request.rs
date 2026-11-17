@@ -22,10 +22,6 @@ pub async fn authorizeRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Reque
     authorizeRequestWithExistingTagsWith(auth, ctx, r, action, "").await
 }
 
-pub async fn authorizeRequest(ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
-    authorizeRequestWith(&AuthCtx::global(), ctx, r, action).await
-}
-
 // authorizeBucketRequest authorizes a bucket action, such as s3:ListBucket,
 // on the bucket of a request made for one of its objects.
 pub async fn authorizeBucketRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
@@ -70,10 +66,6 @@ pub fn actionUsesObjectVersion(action: policy::Action) -> bool {
 
 pub async fn authorizeRequestWithExistingTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
     authorizeRequestWithTagsWith(auth, ctx, r, action, TagCtx { existing: existingTags, request: None }).await
-}
-
-pub async fn authorizeRequestWithExistingTags(ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
-    authorizeRequestWithExistingTagsWith(&AuthCtx::global(), ctx, r, action, existingTags).await
 }
 
 pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {

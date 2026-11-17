@@ -101,7 +101,7 @@ impl IAMSys {
                     names.extend(parent.iter().cloned());
                     // The claimed policies apply only when nothing is mapped.
                     if parent.is_empty() {
-                        let (claimed, ok) = policy::GetPoliciesFromClaims(&args.Claims, &iamPolicyClaimNameOpenID());
+                        let (claimed, ok) = policy::GetPoliciesFromClaims(&args.Claims, &self.iamPolicyClaimNameOpenID());
                         if ok {
                             names.extend(claimed.ToSlice());
                         }

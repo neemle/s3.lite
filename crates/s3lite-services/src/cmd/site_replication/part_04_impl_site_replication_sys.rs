@@ -90,7 +90,7 @@ impl SiteReplicationSys {
 
         let mut errMap: HashMap<String, Result<()>> = HashMap::with_capacity(state.Peers.len());
         for (d, peer) in state.Peers.iter() {
-            if *d == globalDeploymentID() {
+            if *d == self.deployment_id() {
                 continue;
             }
             errMap.insert(d.clone(), configurePeerCtx { repl, deps: self.deps(), state: &state, creds: &creds }.configurePeerFn(bucket, d, peer).await);

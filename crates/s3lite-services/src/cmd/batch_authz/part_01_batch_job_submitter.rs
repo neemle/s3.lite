@@ -224,7 +224,7 @@ pub fn newBatchJobSubmitterWith(auth: &AuthCtx<'_>, cred: &auth::Credentials) ->
 #[derive(Clone, Default)]
 pub struct batchJobPrincipal {
     pub ctx: Option<Ctx>,
-    // What the evaluation reads (IAM, configuration); unset for a principal built by hand, which reads the process state.
+    // What the evaluation reads (IAM, configuration); set by the submitter that resolves the principal.
     pub auth: Option<AuthCtx<'static>>,
     pub typ: String,
     pub accessKey: String,

@@ -303,7 +303,7 @@ impl erasureObjects {
             }
             let traceFn = self.deps.ilm.lifecycle_sys.trace(fi.ToObjectInfo(self.deps.cfg, bucket, object, opts.Versioned || opts.VersionSuspended));
 
-            let destObj = match genTransitionObjName(bucket) {
+            let destObj = match genTransitionObjName(&self.deps.rt.deployment_id(), bucket) {
                 Ok(d) => d,
                 Err(err) => {
                     traceFn(ILMTransition, None, Some(&err));
@@ -382,7 +382,7 @@ impl erasureObjects {
                 ..Default::default()
             });
             let ltags = opts.LifecycleAuditEvent.Tags();
-            auditLogLifecycle(&GlobalContext, objInfo, ILMTransition, ltags, Arc::from(traceFn));
+            auditLogLifecycle(&self.deps.rt, &GlobalContext, objInfo, (ILMTransition, ltags), Arc::from(traceFn));
             err
         }.await;
         if let Some((lk, lkctx)) = held {

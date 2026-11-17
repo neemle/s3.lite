@@ -422,9 +422,9 @@ fn heal_params_read_the_body_only_without_a_token() {
 fn heal_reply_body() {
     let ctx = Ctx::background();
     let ok = healResp { respBytes: b"{\"x\":1}".to_vec(), apiErr: noError.clone(), ..Default::default() };
-    assert_eq!(&ok.body(&ctx, "/heal")[..], b"{\"x\":1}");
+    assert_eq!(&ok.body(&ctx, "/heal", "")[..], b"{\"x\":1}");
     let failed = healResp { apiErr: errorCodes.ToAPIErr(ErrInvalidRequest), errBody: "stop it".to_string(), ..Default::default() };
-    let text = String::from_utf8(failed.body(&ctx, "/heal/b").to_vec()).unwrap();
+    let text = String::from_utf8(failed.body(&ctx, "/heal/b", "").to_vec()).unwrap();
     assert!(text.contains("InvalidRequest") && text.contains("stop it") && text.contains("/heal/b"), "{text}");
     assert_eq!(failed.error().Description, "stop it");
     assert_eq!(healResp { apiErr: errorCodes.ToAPIErr(ErrInvalidRequest), ..Default::default() }.error().Description, errorCodes.ToAPIErr(ErrInvalidRequest).Description);

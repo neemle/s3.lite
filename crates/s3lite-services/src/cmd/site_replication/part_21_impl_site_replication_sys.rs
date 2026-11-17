@@ -40,7 +40,7 @@ impl SiteReplicationSys {
                     PeerInfo: site.clone(),
                     EndpointURL: ep,
                 };
-                return (pi, site.DeploymentID == globalDeploymentID());
+                return (pi, site.DeploymentID == self.deployment_id());
             }
         }
         (pi, true)
@@ -58,7 +58,7 @@ impl SiteReplicationSys {
         }
         // (objAPI == nil check: not applicable, objAPI is a non-null reference)
 
-        if peer.DeploymentID == globalDeploymentID() {
+        if peer.DeploymentID == self.deployment_id() {
             return Err(errSRResyncToSelf.clone().into());
         }
         if !state.Peers.contains_key(&peer.DeploymentID) {
@@ -195,7 +195,7 @@ impl SiteReplicationSys {
             return Err(errSRNotEnabled.clone().into());
         }
         // (objAPI == nil check: not applicable, objAPI is a non-null reference)
-        if peer.DeploymentID == globalDeploymentID() {
+        if peer.DeploymentID == self.deployment_id() {
             return Err(errSRResyncToSelf.clone().into());
         }
         if !state.Peers.contains_key(&peer.DeploymentID) {

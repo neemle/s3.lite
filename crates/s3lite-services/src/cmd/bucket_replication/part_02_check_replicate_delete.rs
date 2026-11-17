@@ -367,7 +367,7 @@ pub async fn replicateDelete(app: &'static AppState, ctx: &Ctx, mut dobj: Delete
 
     // deferred: audit log
     let replStatus = replicationStatus_.0.clone();
-    auditLogInternal(&Ctx::background(), AuditLogOptions {
+    auditLogInternal(&app.rt, &Ctx::background(), AuditLogOptions {
         Event: dobj.EventType.clone(),
         APIName: ReplicateDeleteAPI.to_string(),
         Bucket: bucket.clone(),

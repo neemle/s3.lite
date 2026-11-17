@@ -195,6 +195,7 @@ impl folderScanner {
                         ..Default::default()
                     });
                     auditLogInternal(
+                        &f.svc.rt,
                         &Ctx::default(),
                         AuditLogOptions {
                             Event: "scanner:manyprefixes".to_string(),

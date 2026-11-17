@@ -199,7 +199,7 @@ impl SiteReplicationSys {
             if current.is_ok() && compareBucketConfigStates(&incoming, &currentOk) <= 0 {
                 continue;
             }
-            let err: Option<Error> = if *id == globalDeploymentID() {
+            let err: Option<Error> = if *id == self.deployment_id() {
                 let (_, e) = self.deps().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at)).await;
                 e
             } else {

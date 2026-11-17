@@ -127,7 +127,7 @@ impl adminAPIHandlers {
         let iam = &self.app.iam.iam_sys;
         let mut policiesNames = c.or_fail(iam.PolicyDBGet(&stsAccount.ParentUser, &stsAccount.Groups).await)?;
         if policiesNames.is_empty() {
-            policiesNames = args.GetPolicies(&iamPolicyClaimNameOpenID()).0.ToSlice();
+            policiesNames = args.GetPolicies(&iam.iamPolicyClaimNameOpenID()).0.ToSlice();
         }
         c.or_fail(iam.GetCombinedPolicy(&policiesNames).await)
     }

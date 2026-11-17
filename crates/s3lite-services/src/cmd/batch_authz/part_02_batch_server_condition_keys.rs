@@ -85,7 +85,7 @@ pub fn batchKeySupplied(supplied: &HashMap<String, bool>, name: &str) -> bool {
 impl batchJobPrincipal {
     // authCtx is what this principal is evaluated against.
     pub fn authCtx(&self) -> AuthCtx<'static> {
-        self.auth.unwrap_or_else(AuthCtx::global)
+        self.auth.expect("a batch principal is built with the auth context it is evaluated against")
     }
 
     // conditionValues are the values a request with the same identity would

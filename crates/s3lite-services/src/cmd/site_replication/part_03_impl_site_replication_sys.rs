@@ -67,7 +67,7 @@ impl SiteReplicationSys {
         let mut wg = Vec::new();
         for info in infos.Sites.iter() {
             // the local site runs the test itself (siteNetperf: DevNull streams to the others); the others run theirs when asked (NetPerf)
-            if globalDeploymentID() == info.DeploymentID {
+            if self.deployment_id() == info.DeploymentID {
                 wg.push(Box::pin(async {
                     let mut result = admin_types::SiteNetPerfNodeResult::default();
                     match self.getSiteClient(&info.DeploymentID).await {

@@ -141,7 +141,7 @@ impl expiryState {
                         }
 
                         if errIsNil {
-                            auditLogLifecycle(&es.ctx, oi.clone(), ILMFreeVersionDelete, HashMap::new(), Arc::from(traceFn));
+                            auditLogLifecycle(&es.app.rt, &es.ctx, oi.clone(), (ILMFreeVersionDelete, HashMap::new()), Arc::from(traceFn));
                         }
                         // ignoreNotFoundErr(err) != nil is unreachable here: it was handled above.
                     } else {

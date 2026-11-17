@@ -11,7 +11,7 @@ use s3lite_ports::ports::object::ObjectRef;
 use s3lite_services::cmd::{
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags, authorizeVersionedRequestWithUnreadTags,
     currentReplicationStats, getMustReplicateOptions, getOpts, getProxyTargets, mustReplicate, proxyTaggingToRepTarget,
-    putObjectTaggingAPI, removeObjectTaggingAPI, replProxyAPI, scheduleReplication, sendEvent, ObjectInfoMustReplicate,
+    putObjectTaggingAPI, removeObjectTaggingAPI, replProxyAPI, scheduleReplication, sendEventTo, ObjectInfoMustReplicate,
 };
 use s3lite_services::internal::{event, http as xhttp};
 use s3lite_services::internal::bucket::replication;
@@ -118,7 +118,7 @@ impl Target {
 
     async fn authorized(&self, action: policy::Action, info: ObjectInfo) -> S3Result<Found> {
         let (cx, version) = (&self.cx, &self.opts.VersionID);
-        match authorizeVersionedRequestWithExistingTags(&cx.ctx, &cx.shim, action, version, &info.UserTags).await {
+        match authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.shim, (action, version), &info.UserTags).await {
             ErrNone => Ok(Found::Here(info)),
             code => Err(cx.deny(code)),
         }
@@ -129,9 +129,9 @@ impl Target {
     pub(crate) async fn unreadable(&self, action: policy::Action, err: &Error) -> S3Error {
         let (cx, version) = (&self.cx, &self.opts.VersionID);
         let code = if isErrObjectNotFound(err) || isErrVersionNotFound(err) {
-            authorizeVersionedRequestWithExistingTags(&cx.ctx, &cx.shim, action, version, "").await
+            authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.shim, (action, version), "").await
         } else {
-            authorizeVersionedRequestWithUnreadTags(&cx.ctx, &cx.shim, action, version, err).await
+            authorizeVersionedRequestWithUnreadTags(&cx.auth(), &cx.ctx, &cx.shim, (action, version), err).await
         };
         if code == ErrNone { cx.fail(err) } else { cx.deny(code) }
     }
@@ -143,12 +143,11 @@ impl Target {
         if targets.Empty() {
             return Ok(false);
         }
-        let allowed = authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, action, &self.opts.VersionID).await;
+        let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (action, &self.opts.VersionID)).await;
         if allowed != ErrNone {
             return Err(cx.deny(allowed));
         }
-        let repl = &cx.state.repl;
-        let (result, code) = proxyTaggingToRepTarget(repl, &cx.ctx, &self.bucket, &self.key, tags, &self.opts, &targets, &cx.shim, action).await;
+        let (result, code) = proxyTaggingToRepTarget(&cx.auth(), &cx.ctx, &self.bucket, &self.key, tags, &self.opts, &targets, &cx.shim, action).await;
         if code != ErrNone {
             return Err(cx.deny(code));
         }
@@ -199,7 +198,7 @@ impl Target {
 
     pub(crate) async fn announce(&self, name: event::Name, oi: &ObjectInfo) {
         let mut sink = Sink::default();
-        sendEvent(access_event(&self.cx, &self.bucket, name, (oi, sink.writer())).await);
+        sendEventTo(self.cx.state, access_event(&self.cx, &self.bucket, name, (oi, sink.writer())).await);
     }
 
     /// 200 with the marker that a replication target did the work; the object version is not known here.

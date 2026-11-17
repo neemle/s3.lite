@@ -172,7 +172,7 @@ pub async fn getServerInfo(app: &'static AppState, ctx: &Ctx, pools: bool, metri
         Domain: domain,
         Region: app.cfg.site.read().Region(),
         SQSARN: app.notify.event_notifier.GetARNList(),
-        DeploymentID: globalDeploymentID(),
+        DeploymentID: app.rt.deployment_id(),
         Buckets: buckets,
         Objects: objects,
         Versions: versions,

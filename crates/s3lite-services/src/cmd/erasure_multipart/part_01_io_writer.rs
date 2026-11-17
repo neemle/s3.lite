@@ -277,7 +277,7 @@ fn readDirNames(host: &dyn XlStorageHost, dirPath: &str) -> Vec<String> {
     names
 }
 
-pub fn multipartUploadInfo(bucket: &str, object: &str, uploadUUID: &str, fallback: Timestamp) -> MultipartInfo {
+pub fn multipartUploadInfo(deploymentID: &str, bucket: &str, object: &str, uploadUUID: &str, fallback: Timestamp) -> MultipartInfo {
     let mut initiated = fallback;
     if let Some(parsed) = multipartUploadTime(uploadUUID) {
         initiated = parsed;
@@ -285,7 +285,7 @@ pub fn multipartUploadInfo(bucket: &str, object: &str, uploadUUID: &str, fallbac
     MultipartInfo {
         Bucket: bucket.to_string(),
         Object: object.to_string(),
-        UploadID: RawURLEncoding.encode(format!("{}.{}", globalDeploymentID(), uploadUUID).as_bytes()),
+        UploadID: RawURLEncoding.encode(format!("{}.{}", deploymentID, uploadUUID).as_bytes()),
         Initiated: initiated,
         ..Default::default()
     }

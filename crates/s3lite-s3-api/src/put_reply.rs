@@ -3,8 +3,8 @@
 use crate::ctx::event_params;
 use crate::reply::Sink;
 use crate::write::Write;
-use s3lite_services::cmd::{
-    auditLogInternal, extractRespElements, mustReplicate, scheduleReplication, sendEvent,
+use s3lite_services::cmd::{RuntimeState, 
+    auditLogInternal, extractRespElements, mustReplicate, scheduleReplication, sendEventTo,
     AuditLogOptions, ObjectInfoMetaCrypt, eventArgs,
 };
 use s3lite_services::internal::bucket::replication;
@@ -52,16 +52,17 @@ pub(crate) async fn announce(w: &Write, name: event::Name, api: &str, oi: &Objec
         UserAgent: w.shim.UserAgent(),
         Host: handlers::GetSourceIP(&w.shim),
     };
-    sendEvent(evt.clone());
+    sendEventTo(w.state, evt.clone());
     if oi.NumVersions > w.state.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
         evt.EventName = event::ObjectManyVersions;
-        sendEvent(evt);
-        audit_many_versions(api, oi);
+        sendEventTo(w.state, evt);
+        audit_many_versions(&w.state.rt, api, oi);
     }
 }
 
-fn audit_many_versions(api: &str, oi: &ObjectInfo) {
+fn audit_many_versions(rt: &RuntimeState, api: &str, oi: &ObjectInfo) {
     auditLogInternal(
+        rt,
         &s3lite_ctx::Ctx::background(),
         AuditLogOptions {
             Event: "scanner:manyversions".to_string(),

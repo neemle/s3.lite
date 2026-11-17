@@ -41,7 +41,7 @@ impl SiteReplicationSys {
 
         let mut found = false;
 
-        if globalDeploymentID() == peer.DeploymentID && !peer.SyncState.Empty() && !peer.DefaultBandwidth.IsSet {
+        if self.deployment_id() == peer.DeploymentID && !peer.SyncState.Empty() && !peer.DefaultBandwidth.IsSet {
             return Err(errSRInvalidRequest(anyhow!(
                 "a peer cluster, rather than the local cluster (endpoint={}, deployment-id={}) needs to be specified while setting a 'sync' replication mode",
                 peer.Endpoint,
@@ -101,11 +101,11 @@ impl SiteReplicationSys {
             }
 
             if peer.DefaultBandwidth.IsSet {
-                if peer.DeploymentID == globalDeploymentID() {
+                if peer.DeploymentID == self.deployment_id() {
                     return Err(errSRInvalidRequest(anyhow!(
                         "invalid deployment id specified: expecting a peer deployment-id to be specified for restricting bandwidth from {}, found self {}",
                         peer.Name,
-                        globalDeploymentID()
+                        self.deployment_id()
                     )));
                 }
                 pi.DefaultBandwidth = peer.DefaultBandwidth.clone();
@@ -148,7 +148,7 @@ impl SiteReplicationSys {
         let mut wg = Vec::new();
 
         for (dID, v) in state.Peers.iter() {
-            if v.DeploymentID == globalDeploymentID() {
+            if v.DeploymentID == self.deployment_id() {
                 continue;
             }
             // if individual deployment change like mode, endpoint, default bandwidth
@@ -300,7 +300,7 @@ impl SiteReplicationSys {
                 p.Endpoint = arg.Endpoint.clone();
                 state.Peers.insert(arg.DeploymentID.clone(), p.clone());
             }
-            if p.DeploymentID == globalDeploymentID() {
+            if p.DeploymentID == self.deployment_id() {
                 ourName = p.Name;
             }
         }

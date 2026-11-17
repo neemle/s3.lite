@@ -62,12 +62,12 @@ impl SiteReplicationSys {
 
         let mut wg = Vec::new();
         for v in info.Sites.iter() {
-            if v.DeploymentID == globalDeploymentID() {
+            if v.DeploymentID == self.deployment_id() {
                 let rmvEndpoints = &rmvEndpoints;
                 wg.push(
                     async move {
                         let err = self.RemoveRemoteTargetsForEndpoint(repl, objectAPI, rmvEndpoints, false).await;
-                        Some((globalDeploymentID(), err))
+                        Some((self.deployment_id(), err))
                     }
                     .boxed(),
                 );
@@ -85,7 +85,7 @@ impl SiteReplicationSys {
                     };
                     // set the requesting site's deploymentID for verification of peer request
                     let mut req = rreq.clone();
-                    req.RequestingDepID = globalDeploymentID();
+                    req.RequestingDepID = self.deployment_id();
                     if let Err(err) = siteClient.remove_peer(&req).await {
                         if s3lite_errkit::has(&err, &SrConfigError::MissingConfig) {
                             // ignore if peer is already removed.
@@ -103,7 +103,7 @@ impl SiteReplicationSys {
         }
 
         let mut errdID = String::new();
-        let selfTgtsDeleted = errs.get(&globalDeploymentID()).is_none_or(|e| e.is_ok()); // true if all remote targets and replication config cleared successfully on local cluster
+        let selfTgtsDeleted = errs.get(&self.deployment_id()).is_none_or(|e| e.is_ok()); // true if all remote targets and replication config cleared successfully on local cluster
 
         for (dID, err) in errs.iter() {
             if let Err(err) = err {
@@ -190,7 +190,7 @@ impl SiteReplicationSys {
 
         for p in snapshot.Peers.values() {
             peerMap.insert(p.Name.clone(), p.clone());
-            if p.DeploymentID == globalDeploymentID() {
+            if p.DeploymentID == self.deployment_id() {
                 ourName = p.Name.clone();
             }
             updatedPeers.insert(p.DeploymentID.clone(), p.clone());
@@ -203,7 +203,7 @@ impl SiteReplicationSys {
 
         for s in siteNames.iter() {
             let Some(info) = peerMap.get(s) else { return Err(anyhow::Error::new(SrConfigError::MissingConfig)) };
-            if info.DeploymentID == globalDeploymentID() {
+            if info.DeploymentID == self.deployment_id() {
                 unlinkSelf = true;
                 continue;
             }

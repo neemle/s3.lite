@@ -80,7 +80,7 @@ pub async fn applyExpiryOnTransitionedObject(app: &'static AppState, ctx: &Ctx, 
     let (lcEvent, src) = (lae.Event.clone(), lae.source);
     let timeILM = app.scanner.scanner_metrics.timeILM(lcEvent.Action);
     if let Err(err) = expireTransitionedObject(app, ctx, objLayer, &mut obj, lae).await {
-        reportILMExpiryNotDone(&app.ilm, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app.ilm.lifecycle_sys.trace(obj.clone())));
+        reportILMExpiryNotDone(app, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("transition-expiry{}", obj.Name), &ilmTraceAdapter(&*app.ilm.lifecycle_sys.trace(obj.clone())));
         return false;
     }
     timeILM(1);
@@ -132,11 +132,11 @@ pub async fn applyExpiryOnNonTransitionedObjects(app: &'static AppState, ctx: &C
         };
         if lcEvent.Action.DeleteAll() && (err.is_some() || purge.lock().Removed == 0) {
             let p = purge.lock().clone();
-            return deleteAllNotCompleted(&app.ilm, ctx, obj.clone(), lcEvent.clone(), src, p, err, traceFn.clone()).await;
+            return deleteAllNotCompleted(app, ctx, obj.clone(), lcEvent.clone(), src, p, err, traceFn.clone()).await;
         }
         if let Some(err) = err {
             // Assume it is still there, unless it is gone already.
-            if !reportILMExpiryNotDone(&app.ilm, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("non-transition-expiry{}", obj.Name), &ilmTraceAdapter(&*traceFn)) {
+            if !reportILMExpiryNotDone(app, ctx, &obj, lcEvent.clone(), src, Some(&err), &format!("non-transition-expiry{}", obj.Name), &ilmTraceAdapter(&*traceFn)) {
                 traceFn(ILMExpiry, None, None);
             }
             return false;
@@ -208,7 +208,7 @@ pub const ilmPartial: &str = "ilm-partial";
 // reports other expiries. A refusal because a version is in a remote tier is
 // also logged, since it lasts until such versions can be purged.
 pub async fn deleteAllNotCompleted(
-    ilm: &IlmState,
+    app: &AppState,
     ctx: &Ctx,
     obj: ObjectInfo,
     lcEvent: lifecycle::Event,
@@ -226,13 +226,14 @@ pub async fn deleteAllNotCompleted(
     let err = err.unwrap();
     if purge.Started {
         let (reason, _) = ilmExpiryNotDone(Some(&err));
-        ilm.ilm_incomplete.add(&reason);
+        app.ilm.ilm_incomplete.add(&reason);
         let mut tags = newLifecycleAuditEvent(src, lcEvent).Tags();
         tags.insert("version-id".to_string(), purge.Latest.VersionID.clone());
         tags.insert(ilmVersionsRemoved.to_string(), purge.Removed.to_string());
         tags.insert(ilmPartial.to_string(), "true".to_string());
         tags.insert("ilm-incomplete-reason".to_string(), reason.clone());
         auditLogInternal(
+            &app.rt,
             &ctx.clone(),
             AuditLogOptions {
                 Event: ILMExpiry.to_string(),
@@ -259,7 +260,7 @@ pub async fn deleteAllNotCompleted(
         // Kept until tiered versions can be purged; see deleteAllVersions.
         ilmLogOnceIf(ctx, anyhow!("ILM expiry of all versions of {}/{} refused: a version is in a remote tier, and a purge of all versions does not remove tiered versions yet", obj.Bucket, obj.Name), &logID, &[]);
     }
-    if !reportILMExpiryNotDone(ilm, ctx, &obj, lcEvent, src, Some(&err), &logID, &ilmTraceAdapter(&*traceFn)) {
+    if !reportILMExpiryNotDone(app, ctx, &obj, lcEvent, src, Some(&err), &logID, &ilmTraceAdapter(&*traceFn)) {
         traceFn(ILMExpiry, None, None); // gone already
     }
     false

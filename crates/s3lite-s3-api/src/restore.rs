@@ -9,7 +9,7 @@ use s3lite_ports::cmd::engine_vocab::restoreOwner;
 use s3lite_ports::ports::object::{ObjectLayer, ObjectRef};
 use s3lite_services::cmd::{
     eventArgs, getTransitionedObjectReader, nativeRestoreAvailable, postRestoreOpts, s3LogIf,
-    sendEvent, block_on_sync, errorCodeMapExt, RestoreObjectRequestValidate,
+    sendEventTo, block_on_sync, errorCodeMapExt, RestoreObjectRequestValidate,
 };
 use s3lite_services::internal::bucket::lifecycle;
 use s3lite_services::internal::{event, handlers, s3select};
@@ -157,7 +157,7 @@ async fn launch(
     let location = &rreq.OutputLocation.S3;
     let path = (!location.BucketName.is_empty()).then(|| pathJoin(&[&location.BucketName, &location.Prefix, &mustGetUUID()]));
     let args = access_event(&cx, &i.bucket, &info).await;
-    sendEvent(eventArgs { EventName: event::ObjectRestorePost, ..args.clone() });
+    sendEventTo(cx.state, eventArgs { EventName: event::ObjectRestorePost, ..args.clone() });
     let job = Job { cx, bucket: i.bucket.clone(), key: i.key.clone(), rreq, info, opts, started, expiry, event: args };
     tokio::spawn(run(job));
     let out = RestoreObjectOutput { restore_output_path: path, ..Default::default() };
@@ -203,7 +203,7 @@ async fn rehydrate(job: &Job) -> anyhow::Result<()> {
         ..Default::default()
     };
     job.cx.objects.RestoreTransitionedObject(&GlobalContext, &job.bucket, &job.key, opts).await?;
-    sendEvent(eventArgs { EventName: event::ObjectRestoreCompleted, ..job.event.clone() });
+    sendEventTo(job.cx.state, eventArgs { EventName: event::ObjectRestoreCompleted, ..job.event.clone() });
     Ok(())
 }
 

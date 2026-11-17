@@ -13,10 +13,10 @@ use futures::{Stream, StreamExt};
 use http::HeaderMap;
 use s3lite_ports::cmd::object_api_interface::{CheckPreconditionFn, ObjectOptions};
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
-use s3lite_services::cmd::{
+use s3lite_services::cmd::{ AppState,
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags, currentReplicationStats,
     eventArgs, getDecryptedETag, getObjectAPI, getProxyTargets, lcEventSrc_s3GetObject,
-    proxyGetToReplicationTarget, proxyResult, replLogIf, sendEvent, DecryptObjectInfo, ErrorRespToObjectError,
+    proxyGetToReplicationTarget, proxyResult, replLogIf, sendEventTo, DecryptObjectInfo, ErrorRespToObjectError,
 };
 use s3lite_services::internal::{crypto, event};
 use s3lite_services::pkg::policy;
@@ -94,7 +94,7 @@ fn precondition_fn(rd: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
 
 /// Authorization with the stored tags, decryption of the info and the conditional headers, in this order.
 async fn judge(cx: &Cx, opts: &ObjectOptions, mut oi: ObjectInfo) -> Option<S3Error> {
-    let code = authorizeVersionedRequestWithExistingTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &opts.VersionID, &oi.UserTags).await;
+    let code = authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &opts.VersionID), &oi.UserTags).await;
     if code != ErrNone {
         return Some(cx.deny(code));
     }
@@ -124,7 +124,7 @@ async fn recover(rd: &Read, gate: &Gate, err: Error) -> S3Result<(GetObjectReade
 async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, proxyResult) {
     let (state, cx) = (rd.cx.state, &rd.cx);
     let targets = getProxyTargets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
-    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &rd.opts.VersionID).await;
+    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &rd.opts.VersionID)).await;
     if targets.Empty() || allowed != ErrNone {
         return (None, proxyResult::default());
     }
@@ -210,7 +210,7 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
     }
     let args = rd.event_args(event::ObjectAccessedGet, &oi, sink.writer()).await;
     let body = match reader.take() {
-        Some(gr) => Some(open_body(&rd.cx, pump(gr, args)).await?),
+        Some(gr) => Some(open_body(&rd.cx, pump(rd.cx.state, gr, args)).await?),
         None => None,
     };
     Ok(reply(body, sink))
@@ -253,13 +253,13 @@ fn reply(body: Option<StreamingBlob>, sink: Sink) -> S3Response<GetObjectOutput>
 
 /// Reads the object on its own task (the reader is not `Sync`, the stream of s3s must be) and closes it at the end,
 /// which releases the namespace lock the reader holds. The access event goes out once the whole object was read.
-fn pump(mut gr: GetObjectReader, args: eventArgs) -> mpsc::Receiver<Result<Bytes, std::io::Error>> {
+fn pump(state: &'static AppState, mut gr: GetObjectReader, args: eventArgs) -> mpsc::Receiver<Result<Bytes, std::io::Error>> {
     let (tx, rx) = mpsc::channel(4);
     tokio::spawn(async move {
         let finished = stream(&mut gr, &tx).await;
         let _ = gr.Close();
         if finished {
-            sendEvent(args);
+            sendEventTo(state, args);
         }
     });
     rx

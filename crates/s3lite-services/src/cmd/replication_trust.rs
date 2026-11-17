@@ -50,15 +50,15 @@ pub fn isReplicaTrusted(ctx: &Ctx) -> bool {
 // existing authentication/signature path has succeeded and populated ReqInfo.
 // Replication peers are authenticated principals; an anonymous bucket-policy
 // grant must not turn client-controlled internal headers into trusted state.
-pub async fn replicationPermissionAllowed(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str, action: policy::Action) -> bool {
+pub async fn replicationPermissionAllowed(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, target: ObjRef<'_>, action: policy::Action) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     let Some(reqInfo) = reqInfo else { return false };
     if reqInfo.Cred.read().AccessKey.is_empty() || !replicationHeadersSigned(r) {
         return false;
     }
-    reqInfo.set_bucket_name(bucket.to_string());
-    reqInfo.set_object_name(object.to_string());
-    authorizeRequest(ctx, r, action).await == ErrNone
+    reqInfo.set_bucket_name(target.bucket.to_string());
+    reqInfo.set_object_name(target.object.to_string());
+    authorizeRequestWith(auth, ctx, r, action).await == ErrNone
 }
 
 // replicationHeadersSigned binds every internal control to the authenticated
@@ -76,12 +76,12 @@ pub fn replicationHeadersSigned(r: &http::Request) -> bool {
 // without holding the replication permission is rejected. trusted reports that
 // the exact marker came from a permitted principal; replica additionally
 // requires the request to declare REPLICA status.
-pub async fn evaluateReplicationTrust(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str, action: policy::Action) -> (bool, bool, APIErrorCode) {
+pub async fn evaluateReplicationTrust(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, target: ObjRef<'_>, action: policy::Action) -> (bool, bool, APIErrorCode) {
     let rawReplica = hasReplicaStatus(&r.Header);
     let markerExact = hasReplicationMarker(&r.Header);
     let mut permitted = false;
     if rawReplica || markerExact {
-        permitted = replicationPermissionAllowed(ctx, r, bucket, object, action).await;
+        permitted = replicationPermissionAllowed(auth, ctx, r, target, action).await;
     }
     if rawReplica && !permitted {
         return (false, false, ErrAccessDenied);

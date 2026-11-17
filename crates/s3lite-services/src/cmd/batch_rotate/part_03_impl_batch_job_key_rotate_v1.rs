@@ -235,7 +235,7 @@ impl BatchJobKeyRotateV1 {
                             Error: err.to_string(),
                             ..Default::default()
                         };
-                        auditLogInternal(&ctx, auditOptions);
+                        auditLogInternal(&app.rt, &ctx, auditOptions);
                         counts.objectsFailed = 1;
                         break;
                     }

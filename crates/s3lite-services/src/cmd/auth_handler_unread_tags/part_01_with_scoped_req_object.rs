@@ -116,7 +116,7 @@ impl IAMSys {
             };
             names.extend(groups);
             if derived && names.is_empty() {
-                let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &iamPolicyClaimNameOpenID());
+                let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &self.iamPolicyClaimNameOpenID());
                 names = claims.ToSlice();
             }
         }
@@ -138,10 +138,6 @@ impl IAMSys {
                 }
         sets
     }
-}
-
-pub async fn isActionExplicitlyDenied(ctx: &Ctx, r: &Request, action: policy::Action, existingTags: &str, requestTags: Option<&str>) -> bool {
-    isActionExplicitlyDeniedWith(&AuthCtx::global(), ctx, r, action, TagCtx { existing: existingTags, request: requestTags }).await
 }
 
 pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, tags: TagCtx<'_>) -> bool {
@@ -239,11 +235,6 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     false
 }
 
-pub async fn authorizeVersionedRequestWithTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str, requestTags: Option<&str>) -> APIErrorCode {
-    let tags = TagCtx { existing: existingTags, request: requestTags };
-    authorizeVersionedRequestWithTagsWith(&AuthCtx::global(), ctx, r, (baseAction, versionID), tags).await
-}
-
 pub async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
     let (baseAction, versionID) = what;
     let reqInfo = logger::GetReqInfo(ctx);
@@ -267,27 +258,28 @@ pub async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx
     authorizeRequestWithTagsWith(auth, ctx, r, baseAction, tags).await
 }
 
-pub async fn authorizeVersionedRequestWithExistingTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, existingTags: &str) -> APIErrorCode {
-    authorizeVersionedRequestWithTags(ctx, r, baseAction, versionID, existingTags, None).await
+pub async fn authorizeVersionedRequestWithExistingTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), existingTags: &str) -> APIErrorCode {
+    authorizeVersionedRequestWithTagsWith(auth, ctx, r, what, TagCtx { existing: existingTags, request: None }).await
 }
 
-pub async fn authorizeVersionedRequestWithUnreadTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
-    let s3Err = authorizeVersionedRequestWithExistingTags(ctx, r, baseAction, versionID, "").await;
+pub async fn authorizeVersionedRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+    let s3Err = authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, "").await;
     if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http::StatusInternalServerError {
         return s3Err;
     }
-    authorizeVersionedRequestWithTagCandidates(ctx, r, baseAction, versionID, s3Err).await
+    authorizeVersionedRequestWithTagCandidates(auth, ctx, r, what, s3Err).await
 }
 
-pub async fn authorizeVersionedRequestWithPotentialTags(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str) -> APIErrorCode {
-    let s3Err = authorizeVersionedRequestWithExistingTags(ctx, r, baseAction, versionID, "").await;
+pub async fn authorizeVersionedRequestWithPotentialTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str)) -> APIErrorCode {
+    let s3Err = authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, "").await;
     if s3Err == ErrNone {
         return ErrNone;
     }
-    authorizeVersionedRequestWithTagCandidates(ctx, r, baseAction, versionID, s3Err).await
+    authorizeVersionedRequestWithTagCandidates(auth, ctx, r, what, s3Err).await
 }
 
-pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Ctx, r: &Request, baseAction: policy::Action, versionID: &str, s3Err: APIErrorCode) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), s3Err: APIErrorCode) -> APIErrorCode {
+    let (baseAction, versionID) = what;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -297,14 +289,14 @@ pub async fn authorizeVersionedRequestWithTagCandidates(ctx: &Ctx, r: &Request, 
     reqInfo.set_version_id(versionID.to_string());
     scopeguard::defer! { reqInfo.set_version_id(prevVID); }
 
-    let mut candidates = policyExistingObjectTags(ctx, r, baseAction).await;
+    let mut candidates = policyExistingObjectTagsWith(auth, ctx, r, baseAction).await;
     let (verAction, ok) = objectVersionAction(baseAction, versionID);
     if ok {
-        candidates.extend(policyExistingObjectTags(ctx, r, verAction).await);
+        candidates.extend(policyExistingObjectTagsWith(auth, ctx, r, verAction).await);
     }
     candidates.dedup();
     for existingTags in candidates.iter() {
-        if authorizeVersionedRequestWithExistingTags(ctx, r, baseAction, versionID, existingTags).await == ErrNone {
+        if authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, existingTags).await == ErrNone {
             return ErrNone;
         }
     }

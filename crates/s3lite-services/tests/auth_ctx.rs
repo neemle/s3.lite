@@ -23,13 +23,6 @@ fn session_token_signed_with(secret: &str) -> String {
 }
 
 #[test]
-fn the_global_context_is_the_process_state() {
-    let g = AuthCtx::global();
-    assert!(std::ptr::eq(g.iam, &app().iam));
-    assert!(std::ptr::eq(g.cfg, &app().cfg));
-}
-
-#[test]
 fn claims_are_checked_against_the_secret_of_the_given_state() {
     let a = ctx_of(state_with_root("root-a", "secret-AAAAAAAA"));
     let b = ctx_of(state_with_root("root-b", "secret-BBBBBBBB"));

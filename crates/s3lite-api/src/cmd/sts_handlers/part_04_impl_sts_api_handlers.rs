@@ -58,7 +58,7 @@ impl stsAPIHandlers {
         match self.app.iam.iam_sys.GetRolePolicy(&roleArnStr) {
             Ok((roleArn, _)) => Ok((roleArn, true)),
             // If there is no claim-based provider configured, then an unrecognized roleArn is an error.
-            Err(err) if iamPolicyClaimNameOpenID().trim() == "" => Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("Error processing {stsRoleArn} parameter: {err}"))),
+            Err(err) if self.app.iam.iam_sys.iamPolicyClaimNameOpenID().trim() == "" => Err(c.sts_fail_msg(ErrSTSInvalidParameterValue, format!("Error processing {stsRoleArn} parameter: {err}"))),
             // If there *is* a claim-based provider configured, then treat an unrecognized roleArn the same as no roleArn at
             // all. This is to support clients like the AWS SDKs or CLI that will not allow an AssumeRoleWithWebIdentity call
             // without a RoleARN parameter - for these cases the user can supply a dummy ARN, which s3.lite will ignore.
@@ -95,7 +95,7 @@ impl stsAPIHandlers {
             claims.insert(roleArnClaim.to_string(), serde_json::json!(roleArn.String()));
             return Ok(String::new());
         }
-        let claimName = iamPolicyClaimNameOpenID();
+        let claimName = self.app.iam.iam_sys.iamPolicyClaimNameOpenID();
         let (policySet, ok) = policy::GetPoliciesFromClaims(&claims.0, &claimName);
         let policies = policySet.ToSlice().join(",");
         let policyName = if ok { self.app.iam.iam_sys.CurrentPolicies(&policies).await.map_err(|err| c.sts_fail(ErrSTSInternalError, &err))? } else { String::new() };

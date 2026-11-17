@@ -74,7 +74,7 @@ impl adminAPIHandlers {
             return Ok(policy::DefaultPolicies.iter().find(|p| p.Name == "consoleAdmin").map(|p| p.Definition.clone()).unwrap_or_default());
         }
         let roleArn = policy::Args { Claims: cred.Claims.clone(), ..Default::default() }.GetRoleArn();
-        let (policySetFromClaims, hasPolicyClaim) = policy::GetPoliciesFromClaims(&cred.Claims, &iamPolicyClaimNameOpenID());
+        let (policySetFromClaims, hasPolicyClaim) = policy::GetPoliciesFromClaims(&cred.Claims, &iam.iam_sys.iamPolicyClaimNameOpenID());
         let policies = if roleArn != "" {
             let (_, rolePolicy) = iam.iam_sys.GetRolePolicy(&roleArn).map_err(|err| c.fail_err(&err))?;
             newMappedPolicy(&rolePolicy).toSlice()

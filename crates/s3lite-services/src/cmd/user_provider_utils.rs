@@ -74,12 +74,12 @@ pub fn guessUserProvider(credentials: &auth::Credentials) -> String {
 }
 
 // getProviderInfoFromClaims - returns the provider info from the claims.
-pub fn populateProviderInfoFromClaims(claims: &HashMap<String, serde_json::Value>, provider: &str, resp: &mut admin_types::InfoAccessKeyResp) {
+pub fn populateProviderInfoFromClaims(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>, provider: &str, resp: &mut admin_types::InfoAccessKeyResp) {
     resp.UserProvider = provider.to_string();
     if provider == admin_types::LDAPProvider {
         resp.LDAPSpecificInfo = getLDAPInfoFromClaims(claims);
     } else if provider == admin_types::OpenIDProvider {
-        resp.OpenIDSpecificInfo = getOpenIDInfoFromClaims(claims);
+        resp.OpenIDSpecificInfo = getOpenIDInfoFromClaimsWith(auth, claims);
     }
 }
 
@@ -122,10 +122,6 @@ pub fn getOpenIDInfoFromClaimsWith(auth: &AuthCtx<'_>, claims: &HashMap<String, 
     }
 
     info
-}
-
-pub fn getOpenIDInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> admin_types::OpenIDSpecificAccessKeyInfo {
-    getOpenIDInfoFromClaimsWith(&AuthCtx::global(), claims)
 }
 
 pub fn getLDAPInfoFromClaims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {

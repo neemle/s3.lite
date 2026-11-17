@@ -6,7 +6,7 @@ use anyhow::Error;
 use http::{HeaderMap, HeaderName, HeaderValue};
 use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
-use s3lite_services::cmd::{
+use s3lite_services::cmd::{ ObjRef,
     applyExpiryRule, applyReplicationTrust, authorizeBucketRequestWith, authorizeRequestWith, eventArgs,
     extractRespElements,
     authorizeVersionedRequestWithExistingTags, authorizeVersionedRequestWithPotentialTags,
@@ -81,7 +81,7 @@ impl Read {
         let cx = &self.cx;
         let mut code = authorizeRequestWith(&self.auth(), &cx.ctx, &cx.shim, policy::GetObjectAction).await;
         if code == ErrNone && potential {
-            code = authorizeVersionedRequestWithPotentialTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &self.opts.VersionID).await;
+            code = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &self.opts.VersionID)).await;
         }
         if code == ErrNone {
             return Ok(());
@@ -144,7 +144,8 @@ impl Read {
     /// Authorizes the read against the tags the stored object carries.
     pub(crate) async fn authorize_existing(&self, tags: &str) -> S3Result<()> {
         let version = &self.opts.VersionID;
-        let code = authorizeVersionedRequestWithExistingTags(&self.cx.ctx, &self.cx.shim, policy::GetObjectAction, version, tags);
+        let auth = self.auth();
+        let code = authorizeVersionedRequestWithExistingTags(&auth, &self.cx.ctx, &self.cx.shim, (policy::GetObjectAction, version), tags);
         match code.await {
             ErrNone => Ok(()),
             code => Err(self.cx.deny(code)),
@@ -162,7 +163,7 @@ impl Read {
         if self.anonymous && missing && authorizeBucketRequestWith(&self.auth(), &cx.ctx, &cx.shim, policy::ListBucketAction).await == ErrNone {
             return Ok(());
         }
-        match authorizeVersionedRequestWithUnreadTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &self.opts.VersionID, read_err).await {
+        match authorizeVersionedRequestWithUnreadTags(&self.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &self.opts.VersionID), read_err).await {
             ErrNone => Ok(()),
             code => Err(cx.deny(code)),
         }
@@ -211,7 +212,7 @@ impl Read {
             crate::reply::set_headers(w, |h| hash::AddChecksumHeader(h, &checksums));
         }
         let tagged = !oi.UserTags.is_empty();
-        self.opts.TaggingCount = tagged && canReturnObjectTagsHeader(&cx.ctx, &cx.shim, &self.opts.VersionID, &oi.UserTags).await;
+        self.opts.TaggingCount = tagged && canReturnObjectTagsHeader(&cx.auth(), &cx.ctx, &cx.shim, &self.opts.VersionID, &oi.UserTags).await;
         setObjectHeaders(&HeaderEnv { app: cx.state, ctx: &cx.ctx }, w, oi.clone(), self.rs.clone(), self.opts.clone()).await.map_err(|e| cx.fail(&e))?;
         if self.opts.PartNumber > 0 && !oi.Parts.is_empty() {
             setPartsCountHeaders(w, oi);
@@ -246,7 +247,7 @@ pub(crate) async fn trust_replication_of(cx: &mut Cx, bucket: &str, key: &str) -
         return false;
     }
     let marked = hasReplicationMarker(&cx.shim.Header);
-    let trusted = marked && replicationPermissionAllowed(&cx.ctx, &cx.shim, bucket, key, policy::ReplicateObjectAction).await;
+    let trusted = marked && replicationPermissionAllowed(&cx.auth(), &cx.ctx, &cx.shim, ObjRef { bucket, object: key }, policy::ReplicateObjectAction).await;
     let (ctx, shim) = applyReplicationTrust(&cx.ctx, &cx.shim, trusted, trusted);
     cx.ctx = ctx;
     cx.shim = shim;

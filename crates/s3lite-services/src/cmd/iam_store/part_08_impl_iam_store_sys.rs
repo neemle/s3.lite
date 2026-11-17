@@ -45,7 +45,7 @@ impl IAMStoreSys {
             let mut claims: Option<jwt::MapClaims> = None;
 
             if cred.IsServiceAccount() {
-                match getClaimsFromTokenWithSecret(&cred.SessionToken, &cred.SecretKey) {
+                match getClaimsFromTokenWithSecretWith(&self.auth, &cred.SessionToken, &cred.SecretKey) {
                     Ok(c) => claims = Some(c),
                     Err(e) => err = Some(e),
                 }
@@ -54,7 +54,7 @@ impl IAMStoreSys {
                     Err(_) => continue,
                     Ok(s) => s,
                 };
-                match getClaimsFromTokenWithSecret(&cred.SessionToken, &secretKey) {
+                match getClaimsFromTokenWithSecretWith(&self.auth, &cred.SessionToken, &secretKey) {
                     Ok(c) => claims = Some(c),
                     Err(e) => err = Some(e),
                 }

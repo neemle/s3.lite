@@ -220,7 +220,7 @@ impl erasureServerPools {
                                         z.updatePoolStats(poolIdx, &bucket, version);
                                         candidates.push(version.clone());
                                     }
-                                    auditLogRebalance(&ctx, "Rebalance:DeleteMarker", &bucket, &version.Name, &versionID, err.as_ref()).await;
+                                    auditLogRebalance(&self.deps.rt, &ctx, "Rebalance:DeleteMarker", &bucket, &version.Name, &versionID, err.as_ref()).await;
                                     continue;
                                 }
 
@@ -289,7 +289,7 @@ impl erasureServerPools {
                                 let res = z.removeMovedVersions(&ctx, &bucket, &entry.name, poolIdx, &candidates, &expired).await;
                                 let err = res.err();
                                 stopFn(0, err.as_ref());
-                                auditLogRebalance(&ctx, "Rebalance:DeleteObject", &bucket, &entry.name, "", err.as_ref()).await;
+                                auditLogRebalance(&self.deps.rt, &ctx, "Rebalance:DeleteObject", &bucket, &entry.name, "", err.as_ref()).await;
                                 if err.is_some() {
                                     rebalanceLogIf(&ctx, err.as_ref(), &[]);
                                 }

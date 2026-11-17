@@ -589,7 +589,7 @@ fn legacy_layouts_written_by_old_releases() {
     assert!(std::str::from_utf8(&raw).is_err());
     *app().iam.active_cred.write() = s3lite_api::internal::auth::Credentials { AccessKey: "rootuser".into(), SecretKey: "rootsecret123".into(), ..Default::default() };
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let plain = rt.block_on(decryptData(&Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
+    let plain = rt.block_on(decryptDataWith(&AuthCtx::of(app()), &Ctx::background(), &raw, "config/iam/users/encuser/identity.json")).expect("decryptData with root credentials");
     let mut u = UserIdentity::default();
     unmarshalIamAny(&plain, &mut u).unwrap();
     assert_eq!(u.Credentials.AccessKey, "encuser");

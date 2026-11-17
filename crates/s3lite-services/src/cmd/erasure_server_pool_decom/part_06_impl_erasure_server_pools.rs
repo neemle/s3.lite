@@ -237,12 +237,12 @@ impl erasureServerPools {
     }
 }
 
-pub async fn auditLogDecom(ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
+pub async fn auditLogDecom(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    auditLogInternal(ctx, AuditLogOptions {
+    auditLogInternal(rt, ctx, AuditLogOptions {
         Event: "decommission".to_string(),
         APIName: apiName.to_string(),
         Bucket: bucket.to_string(),

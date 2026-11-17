@@ -80,7 +80,7 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
         if res.is_ok() {
             // TODO consider including expiry of restored object to events we
             // notify.
-            auditLogLifecycle(ctx, oi.clone(), ILMExpiry, tags, Arc::from(traceFn));
+            auditLogLifecycle(&app.rt, ctx, oi.clone(), (ILMExpiry, tags), Arc::from(traceFn));
         }
         return res.map(|_| ());
     }
@@ -124,7 +124,7 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
     }
 
     // Send audit for the lifecycle delete operation
-    scopeguard::defer! { auditLogLifecycle(ctx, oi.clone(), ILMExpiry, tags.clone(), Arc::from(traceFn)); }
+    scopeguard::defer! { auditLogLifecycle(&app.rt, ctx, oi.clone(), (ILMExpiry, tags.clone()), Arc::from(traceFn)); }
 
     // Name what the delete did: a marker it created, or the version it
     // removed.
@@ -152,10 +152,10 @@ pub async fn expireTransitionedObject(app: &'static AppState, ctx: &Ctx, objectA
 }
 
 // generate an object name for transitioned object
-pub fn genTransitionObjName(bucket: &str) -> Result<String> {
+pub fn genTransitionObjName(deploymentID: &str, bucket: &str) -> Result<String> {
     let u = uuid::Uuid::new_v4();
     let us = u.to_string();
-    let hash = xxh3_64(pathJoin(&[&globalDeploymentID(), bucket]).as_bytes());
+    let hash = xxh3_64(pathJoin(&[deploymentID, bucket]).as_bytes());
     let obj = format!("{}/{}/{}/{}", format!("{:x}", hash), &us[0..2], &us[2..4], us);
     Ok(obj)
 }

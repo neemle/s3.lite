@@ -192,7 +192,7 @@ pub fn extractJWTClaims(auth: &AuthCtx, u: &UserIdentity) -> Result<jwt::MapClai
     // Iterate over all keys and return with the first successful claim extraction
     let mut jwtClaims: Result<jwt::MapClaims> = Err(anyhow!("no signing key"));
     for key in &keys {
-        jwtClaims = getClaimsFromTokenWithSecret(&u.Credentials.SessionToken, key);
+        jwtClaims = getClaimsFromTokenWithSecretWith(auth, &u.Credentials.SessionToken, key);
         if jwtClaims.is_ok() {
             break;
         }

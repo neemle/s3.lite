@@ -95,11 +95,11 @@ impl healResp {
     }
 
     /// The body of the reply once the answer is on its way: the heal status, or the JSON of the error.
-    pub fn body(&self, ctx: &Ctx, path: &str) -> Bytes {
+    pub fn body(&self, ctx: &Ctx, path: &str, deploymentID: &str) -> Bytes {
         if self.apiErr == *noError {
             return Bytes::from(self.respBytes.clone());
         }
-        Bytes::from(encodeResponseJSON(&getAPIErrorResponse(ctx, self.error(), path, "", &globalDeploymentID())))
+        Bytes::from(encodeResponseJSON(&getAPIErrorResponse(ctx, self.error(), path, "", deploymentID)))
     }
 }
 
@@ -109,6 +109,7 @@ struct HealStream {
     ticker: tokio::time::Interval,
     ctx: Ctx,
     path: String,
+    deployment_id: String,
     first: bool,
     done: bool,
 }
@@ -127,7 +128,7 @@ impl HealStream {
             _ = self.ticker.tick() => Bytes::from_static(b" "),
             hr = self.rx.recv() => {
                 self.done = true;
-                hr?.body(&self.ctx, &self.path)
+                hr?.body(&self.ctx, &self.path, &self.deployment_id)
             }
         };
         Some((Ok(chunk), self))
@@ -190,7 +191,7 @@ impl adminAPIHandlers {
             () = c.ctx.cancelled() => Err(c.fail(ErrClientDisconnected)),
             _ = ticker.tick() => {
                 // Start writing response to client: 200 OK, as an event stream
-                let state = HealStream { rx, ticker, ctx: c.ctx.clone(), path: c.r.uri.path().to_string(), first: true, done: false };
+                let state = HealStream { rx, ticker, ctx: c.ctx.clone(), path: c.r.uri.path().to_string(), deployment_id: c.app.rt.deployment_id(), first: true, done: false };
                 let stream = futures::stream::unfold(state, HealStream::next);
                 let mut resp = axum::response::Response::new(axum::body::Body::from_stream(futures::StreamExt::fuse(stream)));
                 for (name, value) in [("content-type", "text/event-stream"), ("cache-control", "no-cache"), ("x-accel-buffering", "no")] {

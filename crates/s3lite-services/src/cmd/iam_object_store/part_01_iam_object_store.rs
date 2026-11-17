@@ -82,10 +82,6 @@ pub async fn decryptDataWith(auth: &AuthCtx<'_>, ctx: &Ctx, data: &[u8], objPath
     Err(err)
 }
 
-pub async fn decryptData(ctx: &Ctx, data: &[u8], objPath: &str) -> Result<Vec<u8>> {
-    decryptDataWith(&AuthCtx::global(), ctx, data, objPath).await
-}
-
 // iamConfigNameUnstorable identifies valid keys with an ASCII component that
 // cannot be stored. Normalized LDAP DNs escape non-ASCII bytes. Byte length
 // alone is insufficient for Unicode filenames, and a

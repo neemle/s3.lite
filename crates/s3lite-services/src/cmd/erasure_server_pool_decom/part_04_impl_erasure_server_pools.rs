@@ -226,7 +226,7 @@ impl erasureServerPools {
                                     if !failure {
                                         candidates.push(version.clone());
                                     }
-                                    auditLogDecom(&ctx, "DecomCopyDeleteMarker", &bi.Name, &version.Name, &versionID, err.as_ref()).await;
+                                    auditLogDecom(&self.deps.rt, &ctx, "DecomCopyDeleteMarker", &bi.Name, &version.Name, &versionID, err.as_ref()).await;
                                     continue;
                                 }
 
@@ -357,7 +357,7 @@ impl erasureServerPools {
                                         }
                                     }
                                 stopFn(0, err.as_ref());
-                                auditLogDecom(&ctx, "DecomDeleteObject", &bi.Name, &entry.name, "", err.as_ref()).await;
+                                auditLogDecom(&self.deps.rt, &ctx, "DecomDeleteObject", &bi.Name, &entry.name, "", err.as_ref()).await;
                                 if err.is_some() {
                                     decomLogIf(&ctx, err.as_ref(), &[]);
                                 }

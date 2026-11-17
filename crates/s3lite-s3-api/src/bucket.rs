@@ -8,7 +8,7 @@ use s3lite_kernel::domain::kernel::global_context::GlobalContext;
 use s3lite_ports::cmd::object_api_interface::{BucketOptions, DeleteBucketOptions, MakeBucketOptions};
 use s3lite_services::cmd::{
     authorizeRequestWith, eventArgs, globalSrvDefaultRegion, extractRespElements, getSRBucketDeleteOp, isValidLocation, replLogIf,
-    sendEvent, AuthCtx,
+    sendEventTo, AuthCtx,
 };
 use s3lite_services::internal::{event, handlers, logger};
 use s3lite_services::pkg::policy;
@@ -77,7 +77,7 @@ async fn announce(cx: &Cx, bucket: &str, name: event::Name) {
         w.Header().Set(xhttp::AmzRequestID, &info.RequestID);
     }
     w.Header().Set(xhttp::AmzRequestHostID, cx.state.rt.local_node_name_hex.read().clone());
-    sendEvent(eventArgs {
+    sendEventTo(cx.state, eventArgs {
         EventName: name,
         BucketName: bucket.to_string(),
         ReqParams: event_params(cx.state, &cx.ctx, &cx.shim),

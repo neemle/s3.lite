@@ -13,8 +13,8 @@ use s3lite_ctx::Ctx;
 use s3lite_http::internal::http as xhttp;
 use s3lite_ports::ports::locking::RWLocker;
 use s3lite_ports::ports::object::{ObjectRef, ReadRequest};
-use s3lite_services::cmd::{
-    authorizeVersionedRequestWithUnreadTags, block_on_sync, sendEvent, DecryptObjectInfo, SyncGetObjectReader,
+use s3lite_services::cmd::{ AppState,
+    authorizeVersionedRequestWithUnreadTags, block_on_sync, sendEventTo, DecryptObjectInfo, SyncGetObjectReader,
 };
 use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::ioutil::IoReadCloser;
@@ -56,7 +56,7 @@ pub(crate) async fn select_object_content(
     encryption_headers(&rd, &oi, sink.writer())?;
     let engine = open_engine(&rd, &held.ctx(), &oi, &i.request)?;
     let args = rd.event_args(event::ObjectAccessedGet, &oi, sink.writer()).await;
-    let mut resp = S3Response::new(SelectObjectContentOutput { payload: Some(evaluate(engine, held, args)) });
+    let mut resp = S3Response::new(SelectObjectContentOutput { payload: Some(evaluate(rd.cx.state, engine, held, args)) });
     sink.apply(&mut resp);
     Ok(resp)
 }
@@ -99,7 +99,7 @@ async fn stat(rd: &Read, ctx: &Ctx) -> S3Result<ObjectInfo> {
 
 async fn read_failure(rd: &Read, err: &Error) -> S3Error {
     let cx = &rd.cx;
-    let code = authorizeVersionedRequestWithUnreadTags(&cx.ctx, &cx.shim, policy::GetObjectAction, &rd.opts.VersionID, err).await;
+    let code = authorizeVersionedRequestWithUnreadTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &rd.opts.VersionID), err).await;
     if code == ErrNone {
         return cx.fail(err);
     }
@@ -171,7 +171,7 @@ fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
 
 /// Runs the evaluation on its own task: the frames the engine writes become the events of the response, the read lock is
 /// released at the end and the access event goes out.
-fn evaluate(mut engine: S3Select, held: Held, args: s3lite_services::cmd::eventArgs) -> SelectObjectContentEventStream {
+fn evaluate(state: &'static AppState, mut engine: S3Select, held: Held, args: s3lite_services::cmd::eventArgs) -> SelectObjectContentEventStream {
     let (tx, rx) = mpsc::channel::<Item>(IN_FLIGHT);
     tokio::spawn(async move {
         let sink: s3select::ResponseSink = Box::new(FrameWriter { tx: tx.clone(), decoder: FrameDecoder::default() });
@@ -179,7 +179,7 @@ fn evaluate(mut engine: S3Select, held: Held, args: s3lite_services::cmd::eventA
         let _ = engine.Close();
         drop(held);
         match evaluated {
-            Ok(()) => sendEvent(args),
+            Ok(()) => sendEventTo(state, args),
             Err(err) => {
                 // A panic of the evaluation: the response started already, so the error travels in the stream.
                 let _ = tx.send(Err(from_err(&Ctx::background(), &err))).await;

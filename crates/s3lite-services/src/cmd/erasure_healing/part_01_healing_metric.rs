@@ -238,7 +238,7 @@ impl erasureObjects {
             Set: (self.setIndex + 1) as i32,
         }.String());
 
-        auditLogInternal(ctx, opts);
+        auditLogInternal(&self.deps.rt, ctx, opts);
     }
 }
 

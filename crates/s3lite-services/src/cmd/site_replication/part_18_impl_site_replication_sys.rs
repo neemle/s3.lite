@@ -48,7 +48,7 @@ impl SiteReplicationSys {
                 && equalCORSReplicationStates(&latestState, &currentState) {
                     continue;
                 }
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 if let Err(err) = self.PeerBucketCorsConfigHandler(bucket, latestCorsConfig.clone(), latestState.updatedAt).await {
                     replLogIf(&GlobalContext, anyhow!("Unable to heal CORS metadata from peer site {latestPeerName} : {err}"), &[]);
                 }
@@ -142,7 +142,7 @@ impl SiteReplicationSys {
         let bStatus = bs.get(&latestID).map_or_default(|s| s.meta.clone());
         let mut isMakeBucket = !missingB.is_empty();
         let mut deleteOp = NoOp;
-        if latestID != globalDeploymentID() {
+        if latestID != self.deployment_id() {
             return Ok(());
         }
         if lastUpdate == bStatus.DeletedAt {
@@ -172,7 +172,7 @@ impl SiteReplicationSys {
             }
             for dID in missingB.iter() {
                 let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
-                if *dID == globalDeploymentID() {
+                if *dID == self.deployment_id() {
                     if let Err(err) = self.PeerBucketMakeWithVersioningHandler(bucket, opts.clone()).await {
                         return state.annotateErr(makeBucketWithVersion, Err(anyhow!("error healing bucket for site replication {err} from {latestPeerName} -> {peerName}")));
                     }
@@ -202,7 +202,7 @@ impl SiteReplicationSys {
         if deleteOp == Purge {
             for dID in missingB.iter() {
                 let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
-                if *dID == globalDeploymentID() {
+                if *dID == self.deployment_id() {
                     self.purgeDeletedBucket(objAPI, bucket).await;
                 } else {
                     let siteClient = match state.getSiteClient(self.deps(), dID) {
@@ -219,7 +219,7 @@ impl SiteReplicationSys {
         if deleteOp == MarkDelete {
             for dID in withB.iter() {
                 let peerName = info.Sites.get(dID).map_or_default(|p| p.Name.clone());
-                if *dID == globalDeploymentID() {
+                if *dID == self.deployment_id() {
                     if let Err(err) = self.PeerBucketDeleteHandler(bucket, DeleteBucketOptions { Force: true, ..Default::default() }).await {
                         return state.annotateErr(deleteBucket, Err(anyhow!("error healing bucket for site replication {err} from {latestPeerName} -> {peerName}")));
                     }

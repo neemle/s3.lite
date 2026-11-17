@@ -98,7 +98,7 @@ pub const ILMFreeVersionDelete: &str = "ilm:free-version-delete";
 // ILMTransition - audit trail for ILM transitioning.
 pub const ILMTransition: &str = " ilm:transition";
 
-pub fn auditLogLifecycle(ctx: &Ctx, oi: ObjectInfo, event: &str, tags: HashMap<String, String>, traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
+pub fn auditLogLifecycle(rt: &RuntimeState, ctx: &Ctx, oi: ObjectInfo, (event, tags): (&str, HashMap<String, String>), traceFn: Arc<dyn Fn(&str, Option<HashMap<String, String>>, Option<&Error>) + Send + Sync>) {
     let mut apiName = String::new();
     match event {
         ILMExpiry => {
@@ -113,6 +113,7 @@ pub fn auditLogLifecycle(ctx: &Ctx, oi: ObjectInfo, event: &str, tags: HashMap<S
         _ => {}
     }
     auditLogInternal(
+        rt,
         &ctx.clone(),
         AuditLogOptions {
             Event: event.to_string(),

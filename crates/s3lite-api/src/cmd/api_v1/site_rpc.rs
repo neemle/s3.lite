@@ -81,7 +81,7 @@ impl SiteBackend for SiteRpc {
     }
 
     async fn info(&self, _: pb::Empty) -> Reply<pb::InfoReply> {
-        Ok(pb::InfoReply { deployment_id: globalDeploymentID() })
+        Ok(pb::InfoReply { deployment_id: self.app.rt.deployment_id() })
     }
 
     async fn join(&self, req: pb::JoinRequest) -> Reply<()> {

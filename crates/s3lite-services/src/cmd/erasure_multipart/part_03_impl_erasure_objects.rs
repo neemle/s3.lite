@@ -88,7 +88,7 @@ impl erasureObjects {
                 };
                 fallback = fi.ModTime;
             }
-            uploads.push(multipartUploadInfo(bucket, object, uploadID, fallback));
+            uploads.push(multipartUploadInfo(&self.deps.rt.deployment_id(), bucket, object, uploadID, fallback));
             populatedUploadIDs.Add(uploadID);
         }
 
@@ -281,7 +281,7 @@ impl erasureObjects {
                 partsMetadata[index].Metadata = userDefined.clone();
             }
             let uploadUUID = format!("{}x{}", mustGetUUID(), modTime.timestamp_nanos_opt().unwrap_or_default());
-            let uploadID = RawURLEncoding.encode(format!("{}.{}", globalDeploymentID(), uploadUUID).as_bytes());
+            let uploadID = RawURLEncoding.encode(format!("{}.{}", self.deps.rt.deployment_id(), uploadUUID).as_bytes());
             let uploadIDPath = self.getUploadIDDir(bucket, object, &uploadUUID);
 
             // Write updated `xl.meta` to all disks.

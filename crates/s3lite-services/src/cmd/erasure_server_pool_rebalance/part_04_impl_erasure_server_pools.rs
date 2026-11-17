@@ -84,12 +84,12 @@ impl erasureServerPools {
     }
 }
 
-pub async fn auditLogRebalance(ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
+pub async fn auditLogRebalance(rt: &RuntimeState, ctx: &Ctx, apiName: &str, bucket: &str, object: &str, versionID: &str, err: Option<&Error>) {
     let mut errStr = String::new();
     if let Some(err) = err {
         errStr = err.to_string();
     }
-    auditLogInternal(ctx, AuditLogOptions {
+    auditLogInternal(rt, ctx, AuditLogOptions {
         Event: "rebalance".to_string(),
         APIName: apiName.to_string(),
         Bucket: bucket.to_string(),
@@ -209,7 +209,7 @@ impl erasureServerPools {
 
         // defer func() { gr.Close(); auditLogRebalance(...) }()
         let _ = gr.Close(); // Go ignores the returned error
-        auditLogRebalance(ctx, "RebalanceCopyData", &oi.Bucket, &oi.Name, &oi.VersionID, err.as_ref().err()).await;
+        auditLogRebalance(&self.deps.rt, ctx, "RebalanceCopyData", &oi.Bucket, &oi.Name, &oi.VersionID, err.as_ref().err()).await;
         err
     }
 

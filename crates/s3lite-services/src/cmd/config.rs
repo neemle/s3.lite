@@ -18,7 +18,7 @@ pub const sysConfigHistoryPrefix: &str = const_format::concatcp!(sysConfigPrefix
 // s3.lite configuration file.
 pub const sysConfigFile: &str = "config.json";
 
-pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<admin_types::ConfigHistoryEntry>> {
+pub async fn listServerConfigHistory(auth: &AuthCtx<'_>, ctx: &Ctx, objAPI: &dyn ObjectLayer, withData: bool, count: i32) -> Result<Vec<admin_types::ConfigHistoryEntry>> {
     let mut count = count;
     let mut configHistory: Vec<admin_types::ConfigHistoryEntry> = Vec::new();
 
@@ -38,7 +38,7 @@ pub async fn listServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, withDa
                     continue;
                 };
 
-                let Ok(data) = decryptData(ctx, &data, &obj.Name).await else {
+                let Ok(data) = decryptDataWith(auth, ctx, &data, &obj.Name).await else {
                     // ignore history file that cannot be loaded.
                     continue;
                 };
@@ -71,11 +71,11 @@ pub async fn delServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV:
     Ok(())
 }
 
-pub async fn readServerConfigHistory(ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<Vec<u8>> {
+pub async fn readServerConfigHistory(auth: &AuthCtx<'_>, ctx: &Ctx, objAPI: &dyn ObjectLayer, uuidKV: &str) -> Result<Vec<u8>> {
     let historyFile = pathJoin(&[sysConfigHistoryPrefix, &format!("{uuidKV}{kvPrefix}")]);
     let data = readConfig(ctx, &objAPI, &historyFile).await?;
 
-    decryptData(ctx, &data, &historyFile).await
+    decryptDataWith(auth, ctx, &data, &historyFile).await
 }
 
 pub async fn saveServerConfigHistoryWith(cfg: &ConfigState, ctx: &Ctx, objAPI: &dyn ObjectLayer, kv: Vec<u8>) -> Result<()> {

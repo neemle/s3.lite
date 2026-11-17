@@ -115,10 +115,6 @@ pub fn getClaimsFromTokenWithSecretWith(auth: &AuthCtx<'_>, token: &str, secret:
     Ok(claims)
 }
 
-pub fn getClaimsFromTokenWithSecret(token: &str, secret: &str) -> Result<xjwt::MapClaims> {
-    getClaimsFromTokenWithSecretWith(&AuthCtx::global(), token, secret)
-}
-
 // Fetch claims in the security token returned by the client.
 pub fn getClaimsFromTokenWith(auth: &AuthCtx<'_>, token: &str) -> Result<HashMap<String, serde_json::Value>> {
     let jwtClaims = getClaimsFromTokenWithSecretWith(auth, token, &auth.iam.active_cred.read().SecretKey)?;

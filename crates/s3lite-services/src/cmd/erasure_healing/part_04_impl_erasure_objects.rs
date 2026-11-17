@@ -23,7 +23,7 @@ impl erasureObjects {
         if let Some(reqInfo) = reqInfo {
             newReqInfo = logger::NewReqInfo(&reqInfo.RemoteHost, &reqInfo.UserAgent, &reqInfo.DeploymentID, &reqInfo.RequestID, &reqInfo.API, bucket, object);
         } else {
-            newReqInfo = logger::NewReqInfo("", "", &globalDeploymentID(), "", "Heal", bucket, object);
+            newReqInfo = logger::NewReqInfo("", "", &self.deps.rt.deployment_id(), "", "Heal", bucket, object);
         }
         let mut healCtx = logger::SetReqInfo(&GlobalContext, newReqInfo.clone());
         if opts.NoLock {

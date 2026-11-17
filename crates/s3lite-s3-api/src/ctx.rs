@@ -10,7 +10,7 @@ use s3lite_ctx::Ctx;
 use s3lite_http::internal::http::ConnMeta;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_ports::ports::object::ObjectLayer;
-use s3lite_services::cmd::{authorizeRequestWith, extractReqParams, globalDeploymentID, mustGetRequestID, AppState, AuthCtx, ReqHead};
+use s3lite_services::cmd::{authorizeRequestWith, extractReqParams, mustGetRequestID, AppState, AuthCtx, ReqHead};
 use s3lite_services::pkg::policy;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ErrNone, ErrServerNotInitialized};
 use s3lite_services::internal::logger;
@@ -50,6 +50,11 @@ impl Cx {
         let prepared = req.extensions.get::<Prepared>().ok_or_else(|| from_code(ErrServerNotInitialized))?;
         let objects = prepared.state.infra.object_layer().ok_or_else(|| from_code(ErrServerNotInitialized))?;
         Ok(Cx { ctx: prepared.ctx.clone(), shim: prepared.shim.clone(), head: prepared.head.clone(), objects, state: prepared.state })
+    }
+
+    /// What authentication and authorization read, over the process state of this request.
+    pub(crate) fn auth(&self) -> AuthCtx<'static> {
+        AuthCtx::of(self.state)
     }
 
     /// An error of the object layer or of a helper, mapped through the API error table.
@@ -107,9 +112,9 @@ pub(crate) fn shim_request(method: &http::Method, uri: &http::Uri, headers: &htt
     r
 }
 
-pub(crate) fn new_ctx(api: &str, target: (&str, &str), shim: &nh::Request, id: Option<String>) -> Ctx {
+pub(crate) fn new_ctx(state: &AppState, api: &str, target: (&str, &str), shim: &nh::Request, id: Option<String>) -> Ctx {
     let info = logger::ReqInfo {
-        DeploymentID: globalDeploymentID(),
+        DeploymentID: state.rt.deployment_id(),
         RequestID: id.unwrap_or_else(|| mustGetRequestID(UTCNow())),
         RemoteHost: shim.RemoteAddr.rsplit_once(':').map(|(h, _)| h.to_string()).unwrap_or_default(),
         Host: shim.Host.clone(),

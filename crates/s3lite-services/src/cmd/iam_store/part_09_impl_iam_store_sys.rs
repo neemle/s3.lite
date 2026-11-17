@@ -283,6 +283,7 @@ impl IAMStoreSys {
 
         let ctx2 = ctx.clone();
         let accessKey2 = accessKey.to_string();
+        let auth = self.auth;
         let r = self.editStoredIdentity(ctx, &mut cache, accessKey, svcUser, Box::new(move |stored: &mut UserIdentity| -> Result<()> {
             if !stored.Credentials.IsServiceAccount() {
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
@@ -292,7 +293,7 @@ impl IAMStoreSys {
                 // deleted and created again for another parent meanwhile.
                 return Err(anyhow::Error::new(IamRevisionError::IdentityGone));
             }
-            let cr = updatedServiceAccountCredentials(&ctx2, &accessKey2, stored.Credentials.clone(), &opts)?;
+            let cr = updatedServiceAccountCredentials(&auth, &ctx2, &accessKey2, stored.Credentials.clone(), &opts)?;
             stored.Credentials = cr;
             Ok(())
         })).await;

@@ -97,7 +97,7 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
 
     for info in clusterInfos.Sites.iter() {
         // skip self
-        if globalDeploymentID() == info.DeploymentID {
+        if app.rt.deployment_id() == info.DeploymentID {
             continue;
         }
         let info = info.clone();

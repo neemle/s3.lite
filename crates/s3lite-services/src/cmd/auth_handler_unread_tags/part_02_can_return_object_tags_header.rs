@@ -14,7 +14,7 @@ use crate::vendor::net_http as http;
 use crate::vendor::net_http::Request;
 use super::*;
 
-pub async fn canReturnObjectTagsHeader(ctx: &Ctx, r: &Request, versionID: &str, existingTags: &str) -> bool {
+pub async fn canReturnObjectTagsHeader(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, versionID: &str, existingTags: &str) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return false;
@@ -24,20 +24,20 @@ pub async fn canReturnObjectTagsHeader(ctx: &Ctx, r: &Request, versionID: &str, 
     reqInfo.set_version_id(versionID.to_string());
     scopeguard::defer! { reqInfo.set_version_id(prevVID); }
 
-    if isActionExplicitlyDenied(ctx, r, policy::GetObjectTaggingAction, existingTags, None).await {
+    if isActionExplicitlyDeniedWith(auth, ctx, r, policy::GetObjectTaggingAction, TagCtx { existing: existingTags, request: None }).await {
         return false;
     }
     let (verAction, ok) = objectVersionAction(policy::GetObjectTaggingAction, versionID);
     if ok
-        && isActionExplicitlyDenied(ctx, r, verAction, existingTags, None).await {
+        && isActionExplicitlyDeniedWith(auth, ctx, r, verAction, TagCtx { existing: existingTags, request: None }).await {
             return false;
         }
-    if authorizeVersionedRequestWithExistingTags(ctx, r, policy::GetObjectTaggingAction, versionID, existingTags).await == ErrNone {
+    if authorizeVersionedRequestWithExistingTags(auth, ctx, r, (policy::GetObjectTaggingAction, versionID), existingTags).await == ErrNone {
         return true;
     }
     !reqInfo.Cred.read().AccessKey.is_empty() &&
         sigv4_verify::signed_header_names(&ReqHead::from_shim(r)).is_some() &&
-        authorizeRequestWithExistingTags(ctx, r, policy::ReplicateTagsAction, existingTags).await == ErrNone
+        authorizeRequestWithExistingTagsWith(auth, ctx, r, policy::ReplicateTagsAction, existingTags).await == ErrNone
 }
 
 // authorizeRequestWithUnreadTags decides whether to disclose readErr for an
@@ -50,18 +50,18 @@ pub async fn canReturnObjectTagsHeader(ctx: &Ctx, r: &Request, versionID: &str, 
 // policies and return the storage error if normal authorization accepts one.
 // If no candidate passes, keep AccessDenied. This is not an exhaustive policy
 // solver. For any other error, NoSuchKey among them, the tags stay empty.
-pub async fn authorizeRequestWithUnreadTags(ctx: &Ctx, r: &Request, action: policy::Action, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+pub async fn authorizeRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     
-    let s3Err = authorizeRequest(ctx, r, action).await;
+    let s3Err = authorizeRequestWith(auth, ctx, r, action).await;
     if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http::StatusInternalServerError {
         return s3Err;
     }
-    authorizeRequestWithTagCandidates(ctx, r, action, s3Err).await
+    authorizeRequestWithTagCandidates(auth, ctx, r, action, s3Err).await
 }
 
-pub async fn authorizeRequestWithTagCandidates(ctx: &Ctx, r: &Request, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
-    for existingTags in policyExistingObjectTags(ctx, r, action).await.iter() {
-        if authorizeRequestWithExistingTags(ctx, r, action, existingTags).await == ErrNone {
+pub async fn authorizeRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
+    for existingTags in policyExistingObjectTagsWith(auth, ctx, r, action).await.iter() {
+        if authorizeRequestWithExistingTagsWith(auth, ctx, r, action, existingTags).await == ErrNone {
             return ErrNone;
         }
     }
@@ -137,10 +137,6 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     combineExistingObjectTags(allows)
 }
 
-pub async fn policyExistingObjectTags(ctx: &Ctx, r: &Request, action: policy::Action) -> Vec<String> {
-    policyExistingObjectTagsWith(&AuthCtx::global(), ctx, r, action).await
-}
-
 // unreadTagMappings reuses the normal user/group mapping lookup without lazy
 // storage reads. Missing cache entries contribute no candidates; the regular
 // authorization still decides whether any candidate is allowed.
@@ -204,7 +200,7 @@ impl IAMSys {
             };
             names.extend(groups);
             if derived && names.is_empty() {
-                let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &iamPolicyClaimNameOpenID());
+                let (claims, _) = policy::GetPoliciesFromClaims(&cred.Claims, &self.iamPolicyClaimNameOpenID());
                 names = claims.ToSlice();
             }
         }

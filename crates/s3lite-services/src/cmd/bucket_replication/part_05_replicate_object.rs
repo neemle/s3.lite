@@ -208,7 +208,7 @@ pub async fn replicateObject(app: &'static AppState, ctx: &Ctx, mut ri: Replicat
         // on disk.
         replicationStatus_ = ri.ReplicationStatus.clone();
     }
-    auditLogInternal(&ctx.clone(), AuditLogOptions {
+    auditLogInternal(&app.rt, &ctx.clone(), AuditLogOptions {
         Event: ri.EventType.clone(),
         APIName: ReplicateObjectAPI.to_string(),
         Bucket: ri.Bucket.clone(),

@@ -12,7 +12,7 @@ use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{
     authorizeBucketRequestWith, authorizeRequestWith, authorizeRequestWithExistingTagsWith,
-    authorizeRequestWithUnreadTags, filterStorageClass, getOpts, isReplicaTrusted, sendEvent, toAPIError,
+    authorizeRequestWithUnreadTags, filterStorageClass, getOpts, isReplicaTrusted, sendEventTo, toAPIError,
     AuthCtx, DecryptObjectInfo, ObjectInfoMetaCrypt,
 };
 use s3lite_services::internal::crypto::Type;
@@ -110,7 +110,7 @@ async fn stat(cx: &Cx, i: &GetObjectAttributesInput, opts: &ObjectOptions) -> (O
 async fn authorize_all(cx: &Cx, auth: &AuthCtx<'_>, actions: &[policy::Action; 2], read: (&ObjectInfo, Option<&Error>)) -> S3Result<()> {
     for action in actions {
         let code = match read.1 {
-            Some(err) => authorizeRequestWithUnreadTags(&cx.ctx, &cx.shim, action.clone(), err).await,
+            Some(err) => authorizeRequestWithUnreadTags(auth, &cx.ctx, &cx.shim, action.clone(), err).await,
             None => authorizeRequestWithExistingTagsWith(auth, &cx.ctx, &cx.shim, action.clone(), &read.0.UserTags).await,
         };
         if code != ErrNone {
@@ -254,5 +254,5 @@ fn part_entry(part: &ObjectPartInfo, size: i64) -> ObjectPart {
 /// The ObjectAccessed:Attributes event.
 async fn notify(cx: &Cx, bucket: &str, oi: &ObjectInfo) {
     let mut sink = Sink::default();
-    sendEvent(access_event(cx, bucket, event::ObjectAccessedAttributes, (oi, sink.writer())).await);
+    sendEventTo(cx.state, access_event(cx, bucket, event::ObjectAccessedAttributes, (oi, sink.writer())).await);
 }

@@ -152,7 +152,7 @@ impl siteResyncMetrics {
             return Ok(());
         }
         for peer in info.Sites.iter() {
-            if peer.DeploymentID == globalDeploymentID() {
+            if peer.DeploymentID == sm.repl.site_replication_sys.deployment_id() {
                 continue;
             }
             let rs = loadSiteResyncMetadata(&objAPI, &peer.DeploymentID).await?;

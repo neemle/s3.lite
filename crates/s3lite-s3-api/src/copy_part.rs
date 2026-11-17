@@ -157,7 +157,7 @@ impl Job {
 /// A trusted replication source may name the replica status; any other request loses the internal replication headers.
 async fn admit_replication(w: &mut Write) -> S3Result<()> {
     let replica = hasReplicaStatus(&w.shim.Header);
-    if replica && !replicationPermissionAllowed(&w.cx.ctx, &w.shim, &w.bucket, &w.key, policy::ReplicateObjectAction).await {
+    if replica && !replicationPermissionAllowed(&w.cx.auth(), &w.cx.ctx, &w.shim, ObjRef { bucket: &w.bucket, object: &w.key }, policy::ReplicateObjectAction).await {
         return Err(from_code(ErrAccessDenied));
     }
     w.apply_trust();

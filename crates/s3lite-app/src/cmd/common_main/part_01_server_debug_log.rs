@@ -109,9 +109,9 @@ pub fn consoleSrvServerEnv(endpoint: &str, isTLS: bool, port: &str) -> (String, 
 
 pub fn sysConfigToConsoleFeatures(app: App) {
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("CONSOLE_PBKDF_SALT", globalDeploymentID()) };
+    unsafe { std::env::set_var("CONSOLE_PBKDF_SALT", app.rt.deployment_id()) };
     // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", globalDeploymentID()) };
+    unsafe { std::env::set_var("CONSOLE_PBKDF_PASSPHRASE", app.rt.deployment_id()) };
     let (consoleServer, skipVerify) = consoleSrvServerEnv(&app.rt.srv_endpoint.read(), app.rt.is_tls.load(Ordering::SeqCst), &app.rt.srv_port.read());
     // FIXME: Audit that the environment access only happens in single-threaded code.
     unsafe { std::env::set_var("CONSOLE_S3LITE_SERVER", consoleServer) };

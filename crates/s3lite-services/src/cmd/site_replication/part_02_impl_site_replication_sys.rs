@@ -56,7 +56,7 @@ impl SiteReplicationSys {
                 PeerSite: v.clone(),
                 DeploymentID: info.deployment_id.clone(),
                 Empty: buckets.is_empty(),
-                selfSite: info.deployment_id == globalDeploymentID(),
+                selfSite: info.deployment_id == self.deployment_id(),
                 Replicated: false,
             });
         }
@@ -97,7 +97,7 @@ impl SiteReplicationSys {
             }
         }
         if selfIdx == -1 {
-            return Err(errSRBackendIssue(anyhow!("global deployment ID {} mismatch, expected one of {:?}", globalDeploymentID(), deploymentIDsSet)));
+            return Err(errSRBackendIssue(anyhow!("global deployment ID {} mismatch, expected one of {:?}", self.deployment_id(), deploymentIDsSet)));
         }
         let selfIdx = selfIdx as usize;
         if !currDeploymentIDsSet.IsEmpty() {
@@ -290,7 +290,7 @@ impl SiteReplicationSys {
     pub async fn PeerJoinReq(&self, repl: &ReplState, arg: admin_types::SRPeerJoinReq) -> Result<()> {
         let mut ourName = String::new();
         for (d, p) in arg.Peers.iter() {
-            if *d == globalDeploymentID() {
+            if *d == self.deployment_id() {
                 ourName = p.Name.clone();
                 break;
             }

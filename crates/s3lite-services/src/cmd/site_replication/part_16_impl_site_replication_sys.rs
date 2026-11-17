@@ -257,7 +257,7 @@ impl SiteReplicationSys {
             }
 
             // Dont apply the self state to self
-            if *dID == globalDeploymentID() {
+            if *dID == self.deployment_id() {
                 continue;
             }
 

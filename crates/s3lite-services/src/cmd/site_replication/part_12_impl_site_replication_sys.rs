@@ -52,7 +52,7 @@ impl SiteReplicationSys {
                 Some(Box::new(|| {
                     async {
                         let srInfo = self.SiteReplicationMetaInfo(repl, objAPI, opts.clone()).await?;
-                        sris.lock()[depIdx[&globalDeploymentID()]] = srInfo;
+                        sris.lock()[depIdx[&self.deployment_id()]] = srInfo;
                         Ok::<(), anyhow::Error>(())
                     }
                     .boxed()

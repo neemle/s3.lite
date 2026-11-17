@@ -113,12 +113,12 @@ pub fn ilmExpiryRefused(reason: &str) -> bool {
 // reportILMExpiryNotDone reports an ILM expiry of oi that ended with err. It
 // reports nothing and returns false when err says the version is already
 // gone; the caller reports that as it did before.
-pub fn reportILMExpiryNotDone(ilm: &IlmState, ctx: &Ctx, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc, err: Option<&Error>, logID: &str, traceFn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
+pub fn reportILMExpiryNotDone(app: &AppState, ctx: &Ctx, oi: &ObjectInfo, lcEvent: lifecycle::Event, src: lcEventSrc, err: Option<&Error>, logID: &str, traceFn: &dyn Fn(&str, HashMap<String, String>, Option<&Error>)) -> bool {
     let (reason, counted) = ilmExpiryNotDone(err);
     if !counted {
         return false;
     }
-    ilm.ilm_incomplete.add(&reason);
+    app.ilm.ilm_incomplete.add(&reason);
     if ilmExpiryRefused(&reason) {
         traceFn(ILMExpiry, HashMap::from([("result".to_string(), "refused".to_string()), ("reason".to_string(), reason), ("version-id".to_string(), oi.VersionID.clone())]), err);
         return true;
@@ -128,7 +128,7 @@ pub fn reportILMExpiryNotDone(ilm: &IlmState, ctx: &Ctx, oi: &ObjectInfo, lcEven
     tags.insert("version-id".to_string(), oi.VersionID.clone());
     tags.insert("ilm-incomplete-reason".to_string(), reason);
     let err = err.unwrap();
-    auditLogInternal(&ctx.clone(), AuditLogOptions {
+    auditLogInternal(&app.rt, &ctx.clone(), AuditLogOptions {
         Event: ILMExpiry.to_string(),
         APIName: "ILMExpiry".to_string(),
         Bucket: oi.Bucket.clone(),

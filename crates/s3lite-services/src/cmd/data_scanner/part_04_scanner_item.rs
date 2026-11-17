@@ -103,6 +103,7 @@ impl scannerItem {
             });
 
             auditLogInternal(
+                &svc.rt,
                 &Ctx::default(),
                 AuditLogOptions {
                     Event: "scanner:manyversions".to_string(),
@@ -135,6 +136,7 @@ impl scannerItem {
             });
 
             auditLogInternal(
+                &svc.rt,
                 &Ctx::default(),
                 AuditLogOptions {
                     Event: "scanner:largeversions".to_string(),

@@ -20,7 +20,7 @@ use super::*;
 // updatedServiceAccountCredentials returns cr, the stored credential of
 // service account accessKey, with the edits of opts and a session token
 // signed again for them.
-pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
+pub fn updatedServiceAccountCredentials(auth: &AuthCtx, ctx: &Ctx, accessKey: &str, cr: auth::Credentials, opts: &updateServiceAccountOpts) -> Result<auth::Credentials> {
     let mut cr = cr;
     let currentSecretKey = cr.SecretKey.clone();
     if !opts.secretKey.is_empty() {
@@ -57,7 +57,7 @@ pub fn updatedServiceAccountCredentials(ctx: &Ctx, accessKey: &str, cr: auth::Cr
         return Err(anyhow::Error::msg("unknown account status value"));
     }
 
-    let mut m = match getClaimsFromTokenWithSecret(&cr.SessionToken, &currentSecretKey) {
+    let mut m = match getClaimsFromTokenWithSecretWith(auth, &cr.SessionToken, &currentSecretKey) {
         Err(err) => return Err(anyhow!("unable to get svc acc claims: {err}")),
         Ok(m) => m,
     };
@@ -171,7 +171,7 @@ impl IAMStoreSys {
             accessKeys[i].SecretKey = String::new();
             if accessKeys[i].IsTemp() {
                 let secret = getTokenSigningKey(&self.auth)?;
-                let claims = match getClaimsFromTokenWithSecret(&accessKeys[i].SessionToken, &secret) {
+                let claims = match getClaimsFromTokenWithSecretWith(&self.auth, &accessKeys[i].SessionToken, &secret) {
                     Err(_) => continue, // ignore invalid session tokens
                     Ok(c) => c,
                 };

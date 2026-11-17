@@ -464,7 +464,7 @@ pub async fn deleteObjectVersions(
                     };
                     let traceFn = app.ilm.lifecycle_sys.trace(oi.clone());
                     reportILMExpiryNotDone(
-                        &app.ilm, &GlobalContext, &oi,
+                        app, &GlobalContext, &oi,
                         lcEvent[i].clone(),
                         lcEventSrc_Scanner,
                         Some(err),
@@ -483,7 +483,7 @@ pub async fn deleteObjectVersions(
             let tags = newLifecycleAuditEvent(lcEventSrc_Scanner, lcEvent[i].clone()).Tags();
 
             // Send audit for the lifecycle delete operation
-            auditLogLifecycle(&GlobalContext, oi, ILMExpiry, tags, traceFn);
+            auditLogLifecycle(&app.rt, &GlobalContext, oi, (ILMExpiry, tags), traceFn);
 
             let mut evArgs = eventArgs {
                 EventName: event::ObjectRemovedDelete,
@@ -1140,7 +1140,7 @@ pub async fn getClusterMetaInfo(app: &'static AppState, ctx: &Ctx) -> Vec<u8> {
             ci.Info.NoOfBuckets = dataUsageInfo.BucketsCount;
             ci.Info.NoOfObjects = dataUsageInfo.ObjectsTotalCount;
 
-            ci.DeploymentID = globalDeploymentID();
+            ci.DeploymentID = app.rt.deployment_id();
             ci.ClusterName = format!("{}-servers-{}-disks-{}", ci.Info.NoOfServers, ci.Info.NoOfDrives, ci.Info.SrvVersion);
 
             tokio::select! {

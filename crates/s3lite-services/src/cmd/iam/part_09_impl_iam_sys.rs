@@ -82,7 +82,7 @@ impl IAMSys {
             // Finally, if there is no parent policy, check if a policy claim is
             // present.
             if svcPolicies.is_empty() {
-                let (policySet, _) = policy::GetPoliciesFromClaims(&args.Claims, &iamPolicyClaimNameOpenID());
+                let (policySet, _) = policy::GetPoliciesFromClaims(&args.Claims, &self.iamPolicyClaimNameOpenID());
                 svcPolicies = policySet.ToSlice();
             }
         }
@@ -173,7 +173,7 @@ impl IAMSys {
             if policies.is_empty() {
                 // If there is no parent policy mapping, we fall back to
                 // using policy claim from JWT.
-                let (policySet, ok) = args.GetPolicies(&iamPolicyClaimNameOpenID());
+                let (policySet, ok) = args.GetPolicies(&self.iamPolicyClaimNameOpenID());
                 if !ok {
                     // When claims are set, it should have a policy claim field.
                     return false;
@@ -201,7 +201,7 @@ impl IAMSys {
             };
             if availablePoliciesStr.is_empty() {
                 // all policies presented in the claim should exist
-                iamLogIf(&GlobalContext, Some(&anyhow!("expected policy ({:?}) missing from the JWT claim {}, rejecting the request", policies, iamPolicyClaimNameOpenID())), &[]);
+                iamLogIf(&GlobalContext, Some(&anyhow!("expected policy ({:?}) missing from the JWT claim {}, rejecting the request", policies, self.iamPolicyClaimNameOpenID())), &[]);
 
                 return false;
             }

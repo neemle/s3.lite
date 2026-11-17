@@ -5,7 +5,7 @@ use crate::delete_multi::{Batch, Slot};
 use crate::read::access_event;
 use crate::reply::Sink;
 use s3lite_kernel::domain::kernel::objnames::isDirObject;
-use s3lite_services::cmd::{scheduleReplicationDelete, sendEvent, DeletedObject, DeletedObjectReplicationInfo, ReplicateIncomingDelete};
+use s3lite_services::cmd::{scheduleReplicationDelete, sendEventTo, DeletedObject, DeletedObjectReplicationInfo, ReplicateIncomingDelete};
 use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::event;
 use s3lite_types::cmd::ObjectInfo;
@@ -111,7 +111,7 @@ async fn announce(batch: &Batch, done: &DeletedObject) {
         name = event::ObjectRemovedDeleteMarkerCreated;
     }
     let mut sink = Sink::default();
-    sendEvent(access_event(&batch.cx, &batch.bucket, name, (&oi, sink.writer())).await);
+    sendEventTo(batch.cx.state, access_event(&batch.cx, &batch.bucket, name, (&oi, sink.writer())).await);
 }
 
 /// Cleans up the transitioned objects of the deletes that succeeded from the remote tier.

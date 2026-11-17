@@ -399,7 +399,7 @@ fn set_node_names_hex(app: App) {
         if n.IsLocal {
             nodeName = app.rt.local_node_name.read().clone();
         }
-        let nodeNameSum = Sha256::digest((nodeName + &globalDeploymentID()).as_bytes());
+        let nodeNameSum = Sha256::digest((nodeName + &app.rt.deployment_id()).as_bytes());
         app.rt.node_names_hex.write().insert(hex::encode(nodeNameSum), ());
     }
 }

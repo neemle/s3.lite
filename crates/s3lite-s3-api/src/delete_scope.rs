@@ -6,7 +6,7 @@ use crate::delete::{target, Sweeper};
 use crate::delete_multi_run::Sweepers;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{EvalMetadataFn, EvalRetentionBypassFn, ObjectOptions};
-use s3lite_services::cmd::{checkReplicateDelete, enforceRetentionBypassForDelete, AppState, ObjectToDelete};
+use s3lite_services::cmd::{ AuthCtx,checkReplicateDelete, enforceRetentionBypassForDelete, AppState, ObjectToDelete};
 use s3lite_services::vendor::net_http as nh;
 use s3lite_types::cmd::{isErrObjectNotFound, ObjectInfo};
 use s3lite_types::reloc::replication::ReplicateDecision;
@@ -92,7 +92,7 @@ impl Scope {
         }
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
             let (scope, object) = (scope.clone(), object.clone());
-            Box::pin(async move { enforceRetentionBypassForDelete(&scope.ctx, &scope.shim, &scope.bucket, &object, &oi, gerr).await })
+            Box::pin(async move { enforceRetentionBypassForDelete(&AuthCtx::of(scope.state), &scope.ctx, &scope.shim, &scope.bucket, &object, &oi, gerr).await })
         })
     }
 
@@ -147,7 +147,7 @@ impl Scope {
         }
         let version = if guard.version.is_empty() { nullVersionID } else { guard.version.as_str() };
         let dobj = target(&self.key, version);
-        match enforceRetentionBypassForDelete(&self.ctx, &self.shim, &self.bucket, &dobj, &goi, gerr).await {
+        match enforceRetentionBypassForDelete(&AuthCtx::of(self.state), &self.ctx, &self.shim, &self.bucket, &dobj, &goi, gerr).await {
             Err(err) if !isErrObjectNotFound(&err) => Err(err),
             _ => Ok(()),
         }

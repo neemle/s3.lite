@@ -205,10 +205,6 @@ pub fn getSrvMode(rt: &RuntimeState) -> String {
     }
 }
 
-pub fn iamPolicyClaimNameOpenID() -> String {
-    app().iam.iam_sys.OpenIDConfig.read().GetIAMPolicyClaimName()
-}
-
 pub fn iamPolicyClaimNameSA() -> String {
     "sa-policy".to_string()
 }
@@ -236,14 +232,14 @@ pub struct AuditLogOptions {
 }
 
 // sends audit logs for internal subsystem activity
-pub fn auditLogInternal(ctx: &Ctx, mut opts: AuditLogOptions) {
+pub fn auditLogInternal(rt: &RuntimeState, ctx: &Ctx, mut opts: AuditLogOptions) {
     let ctx = ctx.clone();
     let ctx = &ctx;
     if logger::AuditTargets().is_empty() {
         return;
     }
 
-    let mut entry = audit::NewEntry(&globalDeploymentID());
+    let mut entry = audit::NewEntry(&rt.deployment_id());
     entry.Trigger = opts.Event.clone();
     entry.Event = opts.Event.clone();
     entry.Error = opts.Error.clone();

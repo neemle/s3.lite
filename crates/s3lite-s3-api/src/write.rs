@@ -5,7 +5,7 @@ use crate::access::Caller;
 use crate::ctx::Cx;
 use crate::errors::from_code;
 use s3lite_services::cmd::{
-    AppState, applyReplicationTrust, enforceBucketQuotaHard, evaluateReplicationTrust, extractReplicationMetadataFromMime, hasReplicationRequestHeaders,
+    AppState, ObjRef, applyReplicationTrust, enforceBucketQuotaHard, evaluateReplicationTrust, extractReplicationMetadataFromMime, hasReplicationRequestHeaders,
     isPutActionAllowedCallerWith, AuthCtx, PutCaller,
 };
 use s3lite_services::internal::auth;
@@ -85,7 +85,7 @@ impl Write {
     /// Decides whether the request may carry replication semantics; a probe of the replication settings may not write data.
     pub(crate) async fn evaluate_trust(&mut self) -> S3Result<()> {
         let (trusted, replica, err) =
-            evaluateReplicationTrust(&self.cx.ctx, &self.shim, &self.bucket, &self.key, policy::ReplicateObjectAction).await;
+            evaluateReplicationTrust(&self.cx.auth(), &self.cx.ctx, &self.shim, ObjRef { bucket: &self.bucket, object: &self.key }, policy::ReplicateObjectAction).await;
         if err != ErrNone {
             return Err(from_code(err));
         }
