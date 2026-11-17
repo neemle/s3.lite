@@ -469,6 +469,14 @@ impl iamCache {
 }
 
 impl iamCache {
+    /// A temporary (STS) credential of a disabled internal user is dead as long as the user is disabled; its parent can be
+    /// absent from the map (LDAP, OpenID, deleted: the revision index covers those), which is not a disabled parent.
+    pub fn parentDisabled(&self, cred: &s3lite_auth::auth::Credentials) -> bool {
+        cred.IsTemp()
+            && !cred.IsServiceAccount()
+            && self.iamUsersMap.get(&cred.ParentUser).is_some_and(|p| p.Credentials.Status == s3lite_auth::auth::AccountOff)
+    }
+
     pub fn userRevocation(&self, user: &str) -> iamRevision {
         let c = self;
         let mut r = match &c.revisions {

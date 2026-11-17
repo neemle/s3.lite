@@ -311,3 +311,43 @@ fn the_revision_index_vetoes_a_deleted_mapping_record() {
     c.iamUserPolicyMap.insert("devs".to_string(), newMappedPolicy("readonly"));
     assert!(c.cachedMappedPolicy("devs", regUser, false).1);
 }
+
+// ----------------------------------------------------------------------------------------------------------------
+// a session of a disabled parent user
+
+fn session_of(parent: &str) -> UserIdentity {
+    let mut u = user("sts-key");
+    u.Credentials.ParentUser = parent.to_string();
+    u.Credentials.SessionToken = "tok".to_string();
+    u.Credentials.Expiration = Timestamp::now() + std::time::Duration::from_hours(1);
+    u
+}
+
+#[test]
+fn a_session_of_a_disabled_parent_is_dead_until_the_parent_is_enabled_again() {
+    let mut c = newIamCache();
+    let mut parent = user("stsu");
+    c.iamUsersMap.insert("stsu".to_string(), parent.clone());
+    let session = session_of("stsu");
+    assert!(!c.parentDisabled(&session.Credentials));
+
+    parent.Credentials.Status = s3lite_auth::auth::AccountOff.to_string();
+    c.iamUsersMap.insert("stsu".to_string(), parent.clone());
+    assert!(c.parentDisabled(&session.Credentials));
+
+    parent.Credentials.Status = s3lite_auth::auth::AccountOn.to_string();
+    c.iamUsersMap.insert("stsu".to_string(), parent);
+    assert!(!c.parentDisabled(&session.Credentials));
+}
+
+#[test]
+fn only_a_session_of_a_known_internal_user_can_have_a_disabled_parent() {
+    let mut c = newIamCache();
+    let mut off = user("stsu");
+    off.Credentials.Status = s3lite_auth::auth::AccountOff.to_string();
+    c.iamUsersMap.insert("stsu".to_string(), off);
+    assert!(!c.parentDisabled(&session_of("ldap-user").Credentials), "a parent that is not an internal user");
+    let mut not_a_session = session_of("stsu");
+    not_a_session.Credentials.SessionToken.clear();
+    assert!(!c.parentDisabled(&not_a_session.Credentials), "an access key of the user is judged by its own status");
+}

@@ -265,7 +265,8 @@ impl IAMStoreSys {
         let u = u.unwrap_or_default();
         if ok && !u.Credentials.ParentUser.is_empty() {
             let r = cache.userRevocation(&u.Credentials.ParentUser);
-            if r.Deleted || !iamCredentialSurvivesRevocation(&u.Credentials, r.RevokedBefore.clone()) {
+            let revoked = r.Deleted || !iamCredentialSurvivesRevocation(&u.Credentials, r.RevokedBefore.clone());
+            if revoked || cache.parentDisabled(&u.Credentials) {
                 return (UserIdentity::default(), false);
             }
         }
