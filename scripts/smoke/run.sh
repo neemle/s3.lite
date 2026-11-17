@@ -104,6 +104,7 @@ scenario_admin() {
   sm_wait_ready ad || { sm_logs ad admin; FAILED=1; return; }
   local ep="http://$SMOKE_PREFIX-ad:9000"
   sm_py admin_cases.py "$ep" > "$SMOKE_OUT/admin_rest.txt" 2>&1; summary "admin/rest" "$SMOKE_OUT/admin_rest.txt"
+  sm_py iam_cases.py "$ep" > "$SMOKE_OUT/admin_iam.txt" 2>&1; summary "admin/iam" "$SMOKE_OUT/admin_iam.txt"
   docker kill -s TERM "$SMOKE_PREFIX-ad" >/dev/null; timeout 60 docker wait "$SMOKE_PREFIX-ad" >/dev/null
   finish ad admin
 }
