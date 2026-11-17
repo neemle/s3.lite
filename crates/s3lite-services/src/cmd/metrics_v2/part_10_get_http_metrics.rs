@@ -292,7 +292,7 @@ pub fn getClusterUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
 
         let mut clusterObjectSizesHistogram: HashMap<String, u64> = HashMap::new();
         let mut clusterVersionsHistogram: HashMap<String, u64> = HashMap::new();
-        for (_, usage) in dataUsageInfo.BucketsUsage.iter() {
+        for usage in dataUsageInfo.BucketsUsage.values() {
             clusterBuckets += 1;
             clusterSize += usage.Size;
             clusterObjectsCount += usage.ObjectsCount;

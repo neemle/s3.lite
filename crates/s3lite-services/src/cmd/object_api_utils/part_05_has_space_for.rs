@@ -26,7 +26,7 @@ pub fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) ->
     size *= 2;
     if size < 0 {
         // If no size, assume diskAssumeUnknownSize.
-        size = diskAssumeUnknownSize as i64;
+        size = diskAssumeUnknownSize;
     }
 
     let mut available: u64 = 0;
@@ -99,6 +99,6 @@ pub fn hasSpaceFor(rt: &RuntimeState, di: &[Option<DiskInfo>], mut size: i64) ->
     available -= size as u64;
 
     // wantLeft is how much space there at least must be left.
-    let wantLeft = ((totalSz as f64) * (1.0 - diskFillFraction as f64)) as u64;
+    let wantLeft = ((totalSz as f64) * (1.0 - diskFillFraction)) as u64;
     Ok(available > wantLeft)
 }

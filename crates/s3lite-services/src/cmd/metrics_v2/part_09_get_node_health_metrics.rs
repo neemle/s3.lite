@@ -277,7 +277,7 @@ pub fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
         }
 
         let lstats = app.notify.lambda_target_list.read().clone().unwrap().Stats();
-        for (_, st) in lstats.TargetStats.iter() {
+        for st in lstats.TargetStats.values() {
             metrics.push(MetricV2 {
                 Description: MetricDescription {
                     Namespace: srvNamespace.into(),

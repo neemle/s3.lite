@@ -35,7 +35,7 @@ impl SiteReplicationSys {
         }
         let info = match self.GetClusterInfo().await {
             Ok(i) => i,
-            Err(err) => return Err(errSRBackendIssue(err).into()),
+            Err(err) => return Err(errSRBackendIssue(err)),
         };
         let mut peerMap: HashMap<String, madmin::PeerInfo> = HashMap::new();
         let mut peerByID: HashMap<String, madmin::PeerInfo> = HashMap::with_capacity(info.Sites.len());
@@ -53,7 +53,7 @@ impl SiteReplicationSys {
         }
         for s in siteNames.iter() {
             let Some(pinfo) = peerMap.get(s) else {
-                return Err(errSRConfigMissingError(anyhow::Error::new(SrConfigError::MissingConfig)).into());
+                return Err(errSRConfigMissingError(anyhow::Error::new(SrConfigError::MissingConfig)));
             };
             rmvEndpoints.push(pinfo.Endpoint.clone());
             updatedPeers.remove(&pinfo.DeploymentID);
@@ -80,7 +80,7 @@ impl SiteReplicationSys {
                     let admClient = match self.getAdminClient(&pi.DeploymentID).await {
                         Ok(c) => c,
                         Err(err) => {
-                            return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", pi.Name, err)).into())));
+                            return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", pi.Name, err)))));
                         }
                     };
                     // set the requesting site's deploymentID for verification of peer request
@@ -91,7 +91,7 @@ impl SiteReplicationSys {
                             // ignore if peer is already removed.
                             return None;
                         }
-                        return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to update peer {}: {}", pi.Name, err)).into())));
+                        return Some((pi.DeploymentID.clone(), Err(errSRPeerResp(anyhow!("unable to update peer {}: {}", pi.Name, err)))));
                     }
                     None
                 }
@@ -109,7 +109,7 @@ impl SiteReplicationSys {
             if let Err(err) = err {
                 if !rreq.RemoveAll && !selfTgtsDeleted {
                     // TODO(port): Go also returns the partial status alongside this error
-                    return Err(errSRPeerResp(anyhow!("unable to update peer {}: {}", peerByID[dID].Name, err)).into());
+                    return Err(errSRPeerResp(anyhow!("unable to update peer {}: {}", peerByID[dID].Name, err)));
                 }
                 errdID = dID.clone();
             }
@@ -172,7 +172,7 @@ impl SiteReplicationSys {
         if !rreq.RequestingDepID.is_empty() {
             // validate if requesting site is still part of site replication
             let mut foundRequestor = false;
-            for (_, p) in snapshot.Peers.iter() {
+            for p in snapshot.Peers.values() {
                 if p.DeploymentID == rreq.RequestingDepID {
                     foundRequestor = true;
                     break;
@@ -188,7 +188,7 @@ impl SiteReplicationSys {
         let mut updatedPeers: HashMap<String, madmin::PeerInfo> = HashMap::new();
         let mut siteNames = rreq.SiteNames.clone();
 
-        for (_, p) in snapshot.Peers.iter() {
+        for p in snapshot.Peers.values() {
             peerMap.insert(p.Name.clone(), p.clone());
             if p.DeploymentID == globalDeploymentID() {
                 ourName = p.Name.clone();
@@ -222,14 +222,14 @@ impl SiteReplicationSys {
         }
 
         if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")).into());
+            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")));
         }
         Ok(())
     }
 
     /// RemoveRemoteTargetsForEndpoint removes replication targets corresponding to endpoint
     pub async fn RemoveRemoteTargetsForEndpoint(&self, repl: &ReplState, objectAPI: &Arc<dyn ObjectLayer>, endpoints: &[String], unlinkSelf: bool) -> Result<()> {
-        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
+        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", madmin::ReplicationService.as_ref());
         let mut m: HashMap<String, madmin::BucketTarget> = HashMap::new();
         for t in targets.iter() {
             for endpoint in endpoints.iter() {
@@ -245,7 +245,7 @@ impl SiteReplicationSys {
         }
         let buckets = match objectAPI.ListBuckets(&GlobalContext, BucketOptions::default()).await {
             Ok(b) => b,
-            Err(err) => return Err(errSRBackendIssue(err).into()),
+            Err(err) => return Err(errSRBackendIssue(err)),
         };
 
         for b in buckets.iter() {

@@ -59,7 +59,7 @@ impl erasureServerPools {
         loop {
             // A new instance for each try: a distributed unlock retries in the
             // background and could release a later try of the same instance.
-            let lk = z.NewNSLock(self.sys().meta(), &[&restoreOwnerResource(bucket, object, versionID)]);
+            let lk = z.NewNSLock(self.sys().meta(), [&restoreOwnerResource(bucket, object, versionID)]);
             let wait = timeout.clone().unwrap_or_else(|| self.deps.ilm.restore_lock_timeout.clone());
             let lkctx = match lk.GetLock(ctx, &wait).await {
                 Err(err) => {
@@ -209,7 +209,7 @@ impl erasureObjects {
 
                 // Slots follow the erasure distribution: the drive in slot s gets shard
                 // s+1 of every part, and the commit gives it erasure index s+1.
-                let dist: Vec<usize> = fi.Erasure.Distribution.iter().map(|d| *d as usize).collect();
+                let dist: Vec<usize> = fi.Erasure.Distribution.iter().map(|d| *d).collect();
                 let mut slots = shuffleDisks(&disks, &dist);
                 let r3: Result<()> = async {
                     for part in fi.Parts.iter() {

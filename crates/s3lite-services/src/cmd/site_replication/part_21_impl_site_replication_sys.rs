@@ -213,7 +213,7 @@ impl SiteReplicationSys {
         } else if rs.Status == ResyncCompleted || rs.Status == NoResync {
             return Err(errSRNoResync.clone().into());
         }
-        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", &madmin::ReplicationService.to_string());
+        let targets = repl.bucket_target_sys.ListTargets(&GlobalContext, "", madmin::ReplicationService.as_ref());
         // clear the remote target resetID set while initiating resync to stop replication
         for t in targets.iter() {
             if t.ResetID == rs.ResyncID {
@@ -266,7 +266,7 @@ impl SiteReplicationSys {
         repl.replication_pool.Get().await.unwrap().resyncer.cancelResyncID(&rs.ResyncID).await;
         rs.Status = ResyncCanceled;
         rs.LastUpdate = UTCNow();
-        for (_, status) in rs.BucketStatuses.iter_mut() {
+        for status in rs.BucketStatuses.values_mut() {
             if *status == ResyncPending || *status == ResyncStarted {
                 *status = ResyncCanceled;
             }

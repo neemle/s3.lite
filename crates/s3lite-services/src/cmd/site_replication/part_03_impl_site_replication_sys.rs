@@ -39,12 +39,12 @@ impl SiteReplicationSys {
 
             let admClient = match getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
                 Ok(c) => c,
-                Err(err) => return Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)).into()),
+                Err(err) => return Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err))),
             };
 
             let is = match admClient.SRPeerGetIDPSettings().await {
                 Ok(i) => i,
-                Err(err) => return Err(errSRPeerResp(anyhow!("unable to fetch IDP settings from {}: {}", v.Name, err)).into()),
+                Err(err) => return Err(errSRPeerResp(anyhow!("unable to fetch IDP settings from {}: {}", v.Name, err))),
             };
             s.push(is);
         }
@@ -52,7 +52,7 @@ impl SiteReplicationSys {
         for i in 1..s.len() {
             // reflect.DeepEqual
             if s[i] != s[0] {
-                return Err(errSRIAMConfigMismatch(&peers[0].Name, &peers[i].Name, s[0].clone(), s[i].clone()).into());
+                return Err(errSRIAMConfigMismatch(&peers[0].Name, &peers[i].Name, s[0].clone(), s[i].clone()));
             }
         }
 
@@ -121,7 +121,7 @@ impl SiteReplicationSys {
         info.Enabled = true;
         info.Name = state.Name.clone();
         info.Sites = Vec::with_capacity(state.Peers.len());
-        for (_, peer) in state.Peers.iter() {
+        for peer in state.Peers.values() {
             info.Sites.push(peer.clone());
         }
         info.Sites.sort_by(|a, b| a.Name.cmp(&b.Name));
@@ -316,12 +316,12 @@ pub fn enablePeerBucketVersioning(meta: &mut BucketMetadata, lockEnabled: bool) 
     let parsed = versioning::ParseConfig(&mut xmlReader);
     let Ok(mut config) = parsed else {
         meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
-        meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(&meta.clone(), bucketVersioningConfig, UTCNow());
+        meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(meta.clone(), bucketVersioningConfig, UTCNow());
         return Ok(());
     };
     if lockEnabled && (config.Suspended() || config.PrefixesExcluded()) {
         meta.VersioningConfigXML = enabledBucketVersioningConfig.to_vec();
-        meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(&meta.clone(), bucketVersioningConfig, UTCNow());
+        meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(meta.clone(), bucketVersioningConfig, UTCNow());
         return Ok(());
     }
     if config.Enabled() {
@@ -329,6 +329,6 @@ pub fn enablePeerBucketVersioning(meta: &mut BucketMetadata, lockEnabled: bool) 
     }
     config.Status = versioning::Enabled.to_string();
     meta.VersioningConfigXML = xml_Marshal(&config)?;
-    meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(&meta.clone(), bucketVersioningConfig, UTCNow());
+    meta.VersioningConfigUpdatedAt = localBucketConfigUpdatedAt(meta.clone(), bucketVersioningConfig, UTCNow());
     Ok(())
 }

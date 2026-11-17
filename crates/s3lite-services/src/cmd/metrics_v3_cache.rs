@@ -127,13 +127,13 @@ pub fn getDriveIOStatMetrics(ioStats: &madmin::DiskIOStats, duration: Duration) 
     let durationSecs = duration.as_secs_f64();
 
     m.readsPerSec = ioStats.ReadIOs as f64 / durationSecs;
-    m.readsKBPerSec = ioStats.ReadSectors as f64 * sectorSize as f64 / kib as f64 / durationSecs;
+    m.readsKBPerSec = ioStats.ReadSectors as f64 * sectorSize as f64 / kib / durationSecs;
     if ioStats.ReadIOs > 0 {
         m.readsAwait = ioStats.ReadTicks as f64 / ioStats.ReadIOs as f64;
     }
 
     m.writesPerSec = ioStats.WriteIOs as f64 / durationSecs;
-    m.writesKBPerSec = ioStats.WriteSectors as f64 * sectorSize as f64 / kib as f64 / durationSecs;
+    m.writesKBPerSec = ioStats.WriteSectors as f64 * sectorSize as f64 / kib / durationSecs;
     if ioStats.WriteIOs > 0 {
         m.writesAwait = ioStats.WriteTicks as f64 / ioStats.WriteIOs as f64;
     }
@@ -212,7 +212,7 @@ pub fn newCPUMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<madmi
             },
         ));
 
-        for (_, hm) in &m.ByHost {
+        for hm in m.ByHost.values() {
             if let Some(cpu) = &hm.Metrics.CPU {
                 v = cpu.clone();
                 break;
@@ -243,7 +243,7 @@ pub fn newMemoryMetricsCache(app: &'static AppState) -> Arc<cachevalue::Cache<ma
             },
         ));
 
-        for (_, hm) in &m.ByHost {
+        for hm in m.ByHost.values() {
             if let Some(mem) = &hm.Metrics.Mem
                 && !mem.Info.NodeCommon.Addr.is_empty() {
                     v = mem.Info.clone();

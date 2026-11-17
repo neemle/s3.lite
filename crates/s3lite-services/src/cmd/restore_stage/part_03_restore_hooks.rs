@@ -111,7 +111,7 @@ impl erasureObjects {
                 let bucket = bucket.clone();
                 let object = object.clone();
                 Box::pin(async move {
-                    let lk: Arc<dyn RWLocker> = er.NewNSLock(&bucket, &[&object]).into();
+                    let lk: Arc<dyn RWLocker> = er.NewNSLock(&bucket, &[&object]);
                     let lkctx = lk.GetLock(&ctx, &er.deps.operation_timeout).await?;
                     let lkctx2 = lkctx.clone();
                     Ok((lkctx, Box::new(move || lk.Unlock(lkctx2)) as Box<dyn FnOnce() + Send>))

@@ -38,7 +38,7 @@ impl erasureObjects {
         // retryWait (closure in Go)
         async fn retryWait(st: &mut streamState, ctx: &Ctx, o: &listPathOptions, rpc: &MetacachePeerRef) -> Result<()> {
             if contextCanceled(ctx) {
-                return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
+                return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
             }
             // A failed producer cannot publish another block. Check on the first
             // failure, then at most once per retry interval while it is still running.
@@ -55,7 +55,7 @@ impl erasureObjects {
             }
             tokio::select! {
                 _ = ctx.cancelled() => {
-                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
+                    return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
                 }
                 _ = tokio::time::sleep(delay) => {
                     return Ok(());
@@ -191,7 +191,7 @@ impl erasureObjects {
                 pw.finish(werr.err().map(s3lite_errkit::Shared::into_io)).await;
 
                 let (e, err) = handle.await.unwrap();
-                entries.o.extend(e.o.0.into_iter());
+                entries.o.extend(e.o.0);
                 if o.Limit > 0 && entries.len() as i32 > o.Limit {
                     entries.truncate(o.Limit as usize);
                     return (entries, None);

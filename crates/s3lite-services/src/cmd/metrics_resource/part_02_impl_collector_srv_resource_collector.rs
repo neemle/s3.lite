@@ -97,7 +97,7 @@ pub fn getResourceMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
                 if *subSys == driveSubsystem {
                     requireAvgMax = false;
                 }
-                for (_, m) in stats.iter() {
+                for m in stats.values() {
                     metrics.extend(prepareResourceMetrics(tele, m, subSys.clone(), requireAvgMax));
                 }
             }

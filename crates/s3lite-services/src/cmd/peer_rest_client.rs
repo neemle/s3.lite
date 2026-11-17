@@ -53,7 +53,7 @@ impl peerRESTClientRoot for peerRESTClient {
     // GetMetrics - fetch metrics from a remote node.
     async fn GetMetrics(&self, ctx: &grid::Ctx, t: madmin::MetricType, opts: collectMetricsOpts) -> Result<realtimeMetrics> {
         let mut values = url::Values::default();
-        values.Set(peerRESTMetricsTypes, &(t.0 as u64).to_string());
+        values.Set(peerRESTMetricsTypes, (t.0 as u64).to_string());
         for disk in opts.disks.iter() {
             values.Add(peerRESTDisk, disk);
         }
@@ -177,13 +177,13 @@ impl peerRESTClientRoot for peerRESTClient {
 
     async fn SpeedTest(&self, ctx: &grid::Ctx, opts: speedTestOpts) -> Result<SpeedTestResult> {
         let mut values = url::Values::default();
-        values.Set(peerRESTSize, &opts.objectSize.to_string());
-        values.Set(peerRESTConcurrent, &opts.concurrency.to_string());
-        values.Set(peerRESTDuration, &s3lite_time::duration_string(opts.duration));
+        values.Set(peerRESTSize, opts.objectSize.to_string());
+        values.Set(peerRESTConcurrent, opts.concurrency.to_string());
+        values.Set(peerRESTDuration, s3lite_time::duration_string(opts.duration));
         values.Set(peerRESTStorageClass, &opts.storageClass);
         values.Set(peerRESTBucket, &opts.bucketName);
-        values.Set(peerRESTEnableSha256, &opts.enableSha256.to_string());
-        values.Set(peerRESTEnableMultipart, &opts.enableMultipart.to_string());
+        values.Set(peerRESTEnableSha256, opts.enableSha256.to_string());
+        values.Set(peerRESTEnableMultipart, opts.enableMultipart.to_string());
         values.Set(peerRESTAccessKey, &opts.creds.AccessKey);
 
         let mut respBody = self.callWithContext(&grid::Ctx::default(), peerRESTMethodSpeedTest, Some(values), None, -1).await?;

@@ -314,7 +314,7 @@ pub fn getBatchJobsMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Ar
             return metrics;
         }
 
-        for (_, mj) in m.Aggregated.BatchJobs.as_ref().unwrap().Jobs.iter() {
+        for mj in m.Aggregated.BatchJobs.as_ref().unwrap().Jobs.values() {
             let jtype = toSnake(&mj.JobMetric.JobType);
             let mut objects: f64 = 0.0;
             let mut objectsFailed: f64 = 0.0;

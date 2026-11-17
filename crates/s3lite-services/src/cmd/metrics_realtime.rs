@@ -76,7 +76,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
         });
         match net::GetInterfaceNetStats(&app.infra.internode_interface.read()) {
             Err(err) => {
-                m.RealtimeMetrics.Errors.push(format!("{}: {}  (nicstats)", byHostName, err.to_string()));
+                m.RealtimeMetrics.Errors.push(format!("{}: {}  (nicstats)", byHostName, err));
             }
             Ok(netStats) => {
                 m.Aggregated.Metrics.Net.as_mut().unwrap().NetStats = netStats;
@@ -97,7 +97,7 @@ pub async fn collectLocalMetrics(app: &AppState, types: madmin::MetricType, opts
         });
         match host_stats::cpu_times() {
             Err(err) => {
-                m.RealtimeMetrics.Errors.push(format!("{}: {} (cpuTimes)", byHostName, err.to_string()));
+                m.RealtimeMetrics.Errors.push(format!("{}: {} (cpuTimes)", byHostName, err));
             }
             Ok(cm) => {
                 // not collecting per-cpu stats: the total of all CPUs

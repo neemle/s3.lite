@@ -35,7 +35,7 @@ impl SiteReplicationSys {
         if !*self.enabled.read() {
             return Err(errSRNotEnabled.clone().into());
         }
-        for (_, peer) in self.state.read().Peers.iter() {
+        for peer in self.state.read().Peers.values() {
             if ep == peer.Endpoint {
                 return Ok(peer.DeploymentID.clone());
             }
@@ -177,7 +177,7 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
     }
 
     let mut rules: Vec<lifecycle::Rule> = Vec::new();
-    for (_, rule) in rMap.iter() {
+    for rule in rMap.values() {
         rules.push(rule.clone());
     }
 
@@ -209,7 +209,7 @@ pub fn mergeExpiryWithLCConfig(bucket: &str, meta: &BucketMetadata, expLCCfg: Op
 
 pub fn ilmExpiryReplicationEnabled(sites: &HashMap<String, madmin::PeerInfo>) -> bool {
     let mut flag = true;
-    for (_, pi) in sites.iter() {
+    for pi in sites.values() {
         flag = flag && pi.ReplicateILMExpiry;
     }
     flag

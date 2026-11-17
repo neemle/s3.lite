@@ -34,22 +34,22 @@ impl SiteReplicationSys {
         for v in sites {
             let admClient = match getAdminClient(deps.repl, &v.Endpoint, &v.AccessKey, &v.SecretKey) {
                 Ok(c) => c,
-                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)).into())),
+                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)))),
             };
 
             let info = match admClient.ServerInfo().await {
                 Ok(i) => i,
-                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to fetch server info for {}: {}", v.Name, err)).into())),
+                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to fetch server info for {}: {}", v.Name, err)))),
             };
 
             let s3Client = match getS3Client(repl, v) {
                 Ok(c) => c,
-                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create s3 client for {}: {}", v.Name, err)).into())),
+                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to create s3 client for {}: {}", v.Name, err)))),
             };
 
             let buckets = match s3Client.ListBuckets(&GlobalContext).await {
                 Ok(b) => b,
-                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to list buckets for {}: {}", v.Name, err)).into())),
+                Err(err) => return (psi, Err(errSRPeerResp(anyhow!("unable to list buckets for {}: {}", v.Name, err)))),
             };
 
             psi.push(PeerSiteInfo {
@@ -71,7 +71,7 @@ impl SiteReplicationSys {
         let mut currDeploymentIDsSet = set::NewStringSet();
         let currSites = match self.GetClusterInfo().await {
             Ok(s) => s,
-            Err(err) => return Err(errSRBackendIssue(err).into()),
+            Err(err) => return Err(errSRBackendIssue(err)),
         };
         for v in &currSites.Sites {
             currDeploymentIDsSet.Add(v.DeploymentID.clone());
@@ -97,7 +97,7 @@ impl SiteReplicationSys {
             }
         }
         if selfIdx == -1 {
-            return Err(errSRBackendIssue(anyhow!("global deployment ID {} mismatch, expected one of {:?}", globalDeploymentID(), deploymentIDsSet)).into());
+            return Err(errSRBackendIssue(anyhow!("global deployment ID {} mismatch, expected one of {:?}", globalDeploymentID(), deploymentIDsSet)));
         }
         let selfIdx = selfIdx as usize;
         if !currDeploymentIDsSet.IsEmpty() {
@@ -107,7 +107,7 @@ impl SiteReplicationSys {
             }
             if currDeploymentIDsSet.Intersection(&deploymentIDsSet).len() != currDeploymentIDsSet.len() {
                 let diffSlc = getMissingSiteNames(&currDeploymentIDsSet, &deploymentIDsSet, &currSites.Sites);
-                return Err(errSRInvalidRequest(anyhow!("all existing replicated sites must be specified - missing {}", diffSlc.join(" "))).into());
+                return Err(errSRInvalidRequest(anyhow!("all existing replicated sites must be specified - missing {}", diffSlc.join(" "))));
             }
         }
 
@@ -117,11 +117,11 @@ impl SiteReplicationSys {
         // For this `add` API, either all clusters must be empty or the local
         // cluster must be the only one having some buckets.
         if localHasBuckets && !nonLocalPeerWithBuckets.is_empty() {
-            return Err(errSRInvalidRequest(anyhow!("only one cluster may have data when configuring site replication")).into());
+            return Err(errSRInvalidRequest(anyhow!("only one cluster may have data when configuring site replication")));
         }
 
         if !localHasBuckets && !nonLocalPeerWithBuckets.is_empty() {
-            return Err(errSRInvalidRequest(anyhow!("please send your request to the cluster containing data/buckets: {nonLocalPeerWithBuckets}")).into());
+            return Err(errSRInvalidRequest(anyhow!("please send your request to the cluster containing data/buckets: {nonLocalPeerWithBuckets}")));
         }
 
         // FIXME: Ideally, we also need to check if there are any global IAM
@@ -143,7 +143,7 @@ impl SiteReplicationSys {
             Err(err) if err_eq(&err, &IamError::NoSuchServiceAccount) => {
                 let (_, sk) = match auth::GenerateCredentials() {
                     Ok(v) => v,
-                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {err}")).into()),
+                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {err}"))),
                 };
                 secretKey = sk;
                 svcCred = match self.deps().iam.iam_sys
@@ -161,14 +161,14 @@ impl SiteReplicationSys {
                     .await
                 {
                     Ok((c, _)) => c,
-                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {err}")).into()),
+                    Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create local service account: {err}"))),
                 };
             }
             Ok((sa, _)) => {
                 svcCred = sa.Credentials;
                 secretKey = svcCred.SecretKey.clone();
             }
-            Err(err) => return Err(errSRBackendIssue(err).into()),
+            Err(err) => return Err(errSRBackendIssue(err)),
         }
 
         let currTime = Timestamp::now();
@@ -181,7 +181,7 @@ impl SiteReplicationSys {
         };
         // check if few peers exist already and ILM expiry replcation is set to true
         let mut replicateILMExpirySet = false;
-        for (_, pi) in self.cloneState().Peers.iter() {
+        for pi in self.cloneState().Peers.values() {
             if pi.ReplicateILMExpiry {
                 replicateILMExpirySet = true;
                 break;
@@ -224,13 +224,13 @@ impl SiteReplicationSys {
             let admClient = match admClient {
                 Ok(c) => c,
                 Err(err) => {
-                    peerAddErr = Some(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)).into());
+                    peerAddErr = Some(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)));
                     break;
                 }
             };
             joinReq.SvcAcctParent = v.AccessKey.clone();
             if let Err(err) = admClient.SRPeerJoin(joinReq.clone()).await {
-                peerAddErr = Some(errSRPeerResp(anyhow!("unable to link with peer {}: {}", v.Name, err)).into());
+                peerAddErr = Some(errSRPeerResp(anyhow!("unable to link with peer {}: {}", v.Name, err)));
                 break;
             }
             addedCount += 1;
@@ -319,7 +319,7 @@ impl SiteReplicationSys {
             }
         let sa = match r {
             Ok((sa, _)) => sa,
-            Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create service account on {ourName}: {err}")).into()),
+            Err(err) => return Err(errSRServiceAccount(anyhow!("unable to create service account on {ourName}: {err}"))),
         };
 
         let prevPeers = self.cloneState().Peers;
@@ -342,7 +342,7 @@ impl SiteReplicationSys {
             UpdatedAt: arg.UpdatedAt,
         };
         if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")).into());
+            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")));
         }
         if !repl.site_replicator_cred.IsValid() {
             repl.site_replicator_cred.Set(&sa.SecretKey);

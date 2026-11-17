@@ -96,7 +96,7 @@ impl erasureObjects {
             return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
         }
         let disks = er.getDisks();
-        let dist: Vec<usize> = r#gen.fi.Erasure.Distribution.iter().map(|d| *d as usize).collect();
+        let dist: Vec<usize> = r#gen.fi.Erasure.Distribution.iter().map(|d| *d).collect();
         if dist.len() != disks.len() || r#gen.revs.len() != disks.len() {
             return (None, Some(InvalidObjectState { Bucket: bucket.to_string(), Object: object.to_string(), ..Default::default() }.into()));
         }

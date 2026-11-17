@@ -135,7 +135,7 @@ pub const metricsContentType: &str = prom::TEXT_CONTENT_TYPE;
 /// Whether the request carries a bearer token that a metrics scrape may use: the token must be a prometheus token of
 /// a user that IAM allows to scrape. The error is the answer to give.
 pub async fn metricsAuthorize(r: &http::Request) -> std::result::Result<(), APIError> {
-    let denied = || toAdminAPIErr(&r.Context(), &anyhow::Error::new(AuthTokenError::Authentication));
+    let denied = || toAdminAPIErr(&r.Context(), anyhow::Error::new(AuthTokenError::Authentication));
     let (claims, groups, owner) = metricsRequestAuthenticate(r).await.map_err(|_| denied())?;
     let Some(claims) = claims.filter(|c| crate::cmd::jwt::issuer_is(&c.MapClaims, "prometheus")) else {
         return Err(denied());

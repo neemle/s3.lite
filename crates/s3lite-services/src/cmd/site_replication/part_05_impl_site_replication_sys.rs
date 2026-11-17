@@ -36,7 +36,7 @@ impl SiteReplicationSys {
     pub async fn PeerIAMUserChangeHandler(&self, change: Option<madmin::SRIAMUser>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(change) = change else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
         };
         // skip overwrite of local update if peer sent stale info
         if !change.IsDeleteReq && !timeIsZero(&updatedAt)
@@ -50,7 +50,7 @@ impl SiteReplicationSys {
             err = self.deps().iam.iam_sys.DeleteUser(&ctx, &change.AccessKey, true).await;
         } else {
             let userReq = match &change.UserReq {
-                None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into()),
+                None => return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument))),
                 Some(u) => u.clone(),
             };
             if !userReq.Status.is_empty() && userReq.SecretKey.is_empty() {
@@ -77,7 +77,7 @@ impl SiteReplicationSys {
     pub async fn PeerGroupInfoChangeHandler(&self, change: Option<madmin::SRGroupInfo>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(change) = change else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
         };
         let updReq = change.UpdateReq.clone();
         let mut err: Result<()> = Ok(());
@@ -119,7 +119,7 @@ impl SiteReplicationSys {
     pub async fn PeerSvcAccChangeHandler(&self, change: Option<madmin::SRSvcAccChange>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(change) = change else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
         };
         if let Some(create) = &change.Create {
             let mut sp: Option<policy::Policy> = None;
@@ -146,7 +146,7 @@ impl SiteReplicationSys {
                 claims: create.Claims.clone().into_iter().collect(),
                 name: create.Name.clone(),
                 description: create.Description.clone(),
-                expiration: create.Expiration.clone(),
+                expiration: create.Expiration,
                 preserveEmptyEmbeddedPolicy: svcAcctClaimsHaveEmbeddedPolicy(&create.Claims.clone().into_iter().collect()),
                 ..Default::default()
             };
@@ -176,7 +176,7 @@ impl SiteReplicationSys {
                 name: update.Name.clone(),
                 description: update.Description.clone(),
                 sessionPolicy: sp,
-                expiration: update.Expiration.clone(),
+                expiration: update.Expiration,
                 ..Default::default()
             };
 
@@ -202,7 +202,7 @@ impl SiteReplicationSys {
     pub async fn PeerPolicyMappingHandler(&self, mapping: Option<madmin::SRPolicyMapping>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(mapping) = mapping else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
         };
         // When LDAP is enabled, we verify that the user or group exists in LDAP and
         // use the normalized form of the entityName (which will be an LDAP DN).
@@ -256,7 +256,7 @@ impl SiteReplicationSys {
     pub async fn PeerSTSAccHandler(&self, stsCred: Option<madmin::SRSTSCredential>, updatedAt: Timestamp) -> Result<()> {
         let ctx = withIAMReplicationTime(&GlobalContext, updatedAt);
         let Some(stsCred) = stsCred else {
-            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)).into());
+            return Err(errSRInvalidRequest(sentinel!(RequestError::InvalidArgument)));
         };
         // skip overwrite of local update if peer sent stale info
         if !timeIsZero(&updatedAt)
@@ -266,7 +266,7 @@ impl SiteReplicationSys {
                 }
         let secretKey = match getTokenSigningKey() {
             Ok(k) => k,
-            Err(err) => return Err(errSRInvalidRequest(err).into()),
+            Err(err) => return Err(errSRInvalidRequest(err)),
         };
 
         // Verify the session token of the stsCred

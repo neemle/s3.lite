@@ -76,12 +76,12 @@ pub fn loadClusterReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricVa
     let qs = st.getNodeQueueStatsSummary();
 
     let qt = &qs.QStats;
-    m.Set(replicationAverageQueuedBytes, qt.Avg.Bytes as f64, &[]);
-    m.Set(replicationAverageQueuedCount, qt.Avg.Count as f64, &[]);
-    m.Set(replicationMaxQueuedBytes, qt.Max.Bytes as f64, &[]);
-    m.Set(replicationMaxQueuedCount, qt.Max.Count as f64, &[]);
-    m.Set(replicationLastMinuteQueuedBytes, qt.Curr.Bytes as f64, &[]);
-    m.Set(replicationLastMinuteQueuedCount, qt.Curr.Count as f64, &[]);
+    m.Set(replicationAverageQueuedBytes, qt.Avg.Bytes, &[]);
+    m.Set(replicationAverageQueuedCount, qt.Avg.Count, &[]);
+    m.Set(replicationMaxQueuedBytes, qt.Max.Bytes, &[]);
+    m.Set(replicationMaxQueuedCount, qt.Max.Count, &[]);
+    m.Set(replicationLastMinuteQueuedBytes, qt.Curr.Bytes, &[]);
+    m.Set(replicationLastMinuteQueuedCount, qt.Curr.Count, &[]);
 
     let qa = &qs.ActiveWorkers;
     m.Set(replicationAverageActiveWorkers, qa.Avg as f64, &[]);

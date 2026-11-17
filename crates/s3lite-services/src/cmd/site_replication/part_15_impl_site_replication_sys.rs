@@ -33,7 +33,7 @@ impl SiteReplicationSys {
         let deps = self.deps();
         let sites = match self.GetClusterInfo().await {
             Ok(s) => s,
-            Err(err) => return Err(errSRBackendIssue(err).into()),
+            Err(err) => return Err(errSRBackendIssue(err)),
         };
         if !sites.Enabled {
             return Err(errSRNotEnabled.clone().into());
@@ -46,8 +46,7 @@ impl SiteReplicationSys {
                 "a peer cluster, rather than the local cluster (endpoint={}, deployment-id={}) needs to be specified while setting a 'sync' replication mode",
                 peer.Endpoint,
                 peer.DeploymentID
-            ))
-            .into());
+            )));
         }
 
         for v in sites.Sites.iter() {
@@ -58,19 +57,19 @@ impl SiteReplicationSys {
                     break;
                 }
                 if peer.Endpoint == v.Endpoint && peer.SyncState.Empty() && !peer.DefaultBandwidth.IsSet {
-                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} entered for deployment id {} already configured in site replication", v.Endpoint, v.DeploymentID)).into());
+                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} entered for deployment id {} already configured in site replication", v.Endpoint, v.DeploymentID)));
                 }
                 let admClient = match self.getAdminClientWithEndpoint(&v.DeploymentID, &peer.Endpoint).await {
                     Ok(c) => c,
-                    Err(err) => return Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err)).into()),
+                    Err(err) => return Err(errSRPeerResp(anyhow!("unable to create admin client for {}: {}", v.Name, err))),
                 };
                 // check if endpoint is reachable
                 let info = match admClient.ServerInfo().await {
                     Ok(i) => i,
-                    Err(err) => return Err(errSRInvalidRequest(anyhow!("Endpoint {} not reachable: {}", peer.Endpoint, err)).into()),
+                    Err(err) => return Err(errSRInvalidRequest(anyhow!("Endpoint {} not reachable: {}", peer.Endpoint, err))),
                 };
                 if info.DeploymentID != v.DeploymentID {
-                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} does not belong to deployment expected: {} (found {}) ", peer.Endpoint, v.DeploymentID, info.DeploymentID)).into());
+                    return Err(errSRInvalidRequest(anyhow!("Endpoint {} does not belong to deployment expected: {} (found {}) ", peer.Endpoint, v.DeploymentID, info.DeploymentID)));
                 }
             }
         }
@@ -78,7 +77,7 @@ impl SiteReplicationSys {
         // if disable/enable ILM expiry replication, deployment id not needed.
         // check for below error only if other options being updated (e.g. endpoint, sync, bandwidth)
         if !opts.DisableILMExpiryReplication && !opts.EnableILMExpiryReplication && !found {
-            return Err(errSRInvalidRequest(anyhow!("{} not found in existing replicated sites", peer.DeploymentID)).into());
+            return Err(errSRInvalidRequest(anyhow!("{} not found in existing replicated sites", peer.DeploymentID)));
         }
         let mut successMsg = "Cluster replication configuration updated successfully with:".to_string();
         let mut state = self.cloneState();
@@ -107,8 +106,7 @@ impl SiteReplicationSys {
                         "invalid deployment id specified: expecting a peer deployment-id to be specified for restricting bandwidth from {}, found self {}",
                         peer.Name,
                         globalDeploymentID()
-                    ))
-                    .into());
+                    )));
                 }
                 pi.DefaultBandwidth = peer.DefaultBandwidth.clone();
                 pi.DefaultBandwidth.UpdatedAt = UTCNow();
@@ -119,7 +117,7 @@ impl SiteReplicationSys {
 
         // If ILM expiry replications enabled/disabled, set accordingly
         if opts.DisableILMExpiryReplication {
-            for (_, pi) in state.Peers.iter_mut() {
+            for pi in state.Peers.values_mut() {
                 if !pi.ReplicateILMExpiry {
                     return Ok(madmin::ReplicateEditStatus {
                         Status: madmin::ReplicateAddStatusPartial.to_string(),
@@ -132,7 +130,7 @@ impl SiteReplicationSys {
             successMsg = format!("{successMsg}\n- replicate-ilm-expiry: false");
         }
         if opts.EnableILMExpiryReplication {
-            for (_, pi) in state.Peers.iter_mut() {
+            for pi in state.Peers.values_mut() {
                 if pi.ReplicateILMExpiry {
                     return Ok(madmin::ReplicateEditStatus {
                         Status: madmin::ReplicateAddStatusPartial.to_string(),
@@ -173,11 +171,11 @@ impl SiteReplicationSys {
                 let admClient = match admClient {
                     Ok(c) => c,
                     Err(err) => {
-                        return Some((dID, errSRPeerResp(anyhow!("unable to create admin client for {}: {}", pi.Name, err)).into()));
+                        return Some((dID, errSRPeerResp(anyhow!("unable to create admin client for {}: {}", pi.Name, err))));
                     }
                 };
                 if let Err(err) = admClient.SRPeerEdit(pi.clone()).await {
-                    return Some((dID, errSRPeerResp(anyhow!("unable to update peer {}: {}", pi.Name, err)).into()));
+                    return Some((dID, errSRPeerResp(anyhow!("unable to update peer {}: {}", pi.Name, err))));
                 }
                 None::<(String, anyhow::Error)>
             });
@@ -307,7 +305,7 @@ impl SiteReplicationSys {
             }
         }
         if let Err(err) = self.saveToDisk(state).await {
-            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")).into());
+            return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {ourName}: {err}")));
         }
         Ok(())
     }
@@ -318,7 +316,7 @@ impl SiteReplicationSys {
         let mut state = self.cloneState();
         if arg.UpdatedAt > state.UpdatedAt {
             // update only the ReplicateILMExpiry flag for the peers from incoming request
-            for (_, peer) in arg.Peers.iter() {
+            for peer in arg.Peers.values() {
                 let mut currPeer = state.Peers.get(&peer.DeploymentID).cloned().unwrap_or_default();
                 currPeer.ReplicateILMExpiry = peer.ReplicateILMExpiry;
                 state.Peers.insert(peer.DeploymentID.clone(), currPeer);
@@ -326,7 +324,7 @@ impl SiteReplicationSys {
             state.UpdatedAt = arg.UpdatedAt;
             let name = state.Name.clone();
             if let Err(err) = self.saveToDisk(state).await {
-                return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {name}: {err}")).into());
+                return Err(errSRBackendIssue(anyhow!("unable to save cluster-replication state to drive on {name}: {err}")));
             }
         }
         Ok(())

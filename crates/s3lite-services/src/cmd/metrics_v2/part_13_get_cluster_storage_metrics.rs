@@ -246,9 +246,9 @@ pub fn getKMSMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> Arc<Metr
 // collectMetric converts a v2 metric into const samples (one per histogram bucket for histograms).
 pub fn collectMetric(metric: MetricV2, labels: Vec<String>, values: Vec<String>, out: &mut Vec<prom::Sample>) {
     let name = prom::fq_name(
-        &metric.Description.Namespace.to_string(),
-        &metric.Description.Subsystem.to_string(),
-        &metric.Description.Name.to_string(),
+        metric.Description.Namespace.as_ref(),
+        metric.Description.Subsystem.as_ref(),
+        metric.Description.Name.as_ref(),
     );
     let mut push = |kind: prom::Kind, value: f64, labels: &[String], values: &[String]| {
         let sample = prom::Sample::new(name.clone(), metric.Description.Help.clone(), kind, value)

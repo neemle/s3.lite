@@ -238,7 +238,7 @@ pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts)
                 ..Default::default()
             });
 
-            for (_, stat) in m.Metrics.iter() {
+            for stat in m.Metrics.values() {
                 ml.push(MetricV2 {
                     Description: getRepFailedBytesLastMinuteMD(clusterMetricNamespace),
                     Value: stat.Failed.LastMinute.Bytes as f64,
@@ -247,7 +247,7 @@ pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts)
                 });
                 ml.push(MetricV2 {
                     Description: getRepFailedOperationsLastMinuteMD(clusterMetricNamespace),
-                    Value: stat.Failed.LastMinute.Count as f64,
+                    Value: stat.Failed.LastMinute.Count,
                     VariableLabels: HashMap::from([("endpoint".to_string(), stat.Endpoint.clone())]),
                     ..Default::default()
                 });
@@ -259,7 +259,7 @@ pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts)
                 });
                 ml.push(MetricV2 {
                     Description: getRepFailedOperationsLastHourMD(clusterMetricNamespace),
-                    Value: stat.Failed.LastHour.Count as f64,
+                    Value: stat.Failed.LastHour.Count,
                     VariableLabels: HashMap::from([("endpoint".to_string(), stat.Endpoint.clone())]),
                     ..Default::default()
                 });
@@ -271,7 +271,7 @@ pub fn getReplicationSiteMetrics(app: &'static AppState, opts: MetricsGroupOpts)
                 });
                 ml.push(MetricV2 {
                     Description: getRepFailedOperationsTotalMD(clusterMetricNamespace),
-                    Value: stat.Failed.Totals.Count as f64,
+                    Value: stat.Failed.Totals.Count,
                     VariableLabels: HashMap::from([("endpoint".to_string(), stat.Endpoint.clone())]),
                     ..Default::default()
                 });

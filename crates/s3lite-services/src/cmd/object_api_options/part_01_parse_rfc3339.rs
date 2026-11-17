@@ -224,7 +224,7 @@ pub async fn getAndValidateAttributesOpts(buckets: &BucketsState, ctx: &Ctx, w: 
             ),
         };
 
-        writeResponse(w, apiErr.HTTPStatusCode, &encodeResponse(&errResp), mimeXML);
+        writeResponse(w, apiErr.HTTPStatusCode, encodeResponse(&errResp), mimeXML);
     }
 
     (opts, valid)

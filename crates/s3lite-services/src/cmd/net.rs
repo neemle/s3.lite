@@ -125,7 +125,7 @@ pub fn extractHostPort(hostAddr: &str) -> Result<(String, String)> {
 /// sameLocalAddrs - returns true if two addresses, even with different
 /// formats, point to the same machine, e.g:
 ///
-///	':9000' and 'http://localhost:9000/' will return true
+///    ':9000' and 'http://localhost:9000/' will return true
 pub fn sameLocalAddrs(addr1: &str, addr2: &str) -> Result<bool> {
     // Extract host & port from given parameters
     let (host1, port1) = extractHostPort(addr1)?;

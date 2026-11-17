@@ -35,7 +35,7 @@ impl TierConfigMgr {
     // appropriate locks.
     pub fn isTierNameInUse(&self, tierName: &str) -> (madmin::TierType, bool) {
         if let Some(t) = self.Tiers.read().get(tierName) {
-            return (t.Type.clone(), true);
+            return (t.Type, true);
         }
         (madmin::Unsupported, false)
     }
@@ -128,7 +128,7 @@ impl TierConfigMgr {
         let _g = self.RWMutex.read();
 
         let mut tierCfgs: Vec<madmin::TierConfig> = Vec::new();
-        for (_, tier) in self.Tiers.read().iter() {
+        for tier in self.Tiers.read().values() {
             // This makes a local copy of tier config before
             // passing a reference to it.
             let tier = tier.Clone();

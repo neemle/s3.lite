@@ -248,7 +248,7 @@ impl erasureServerPools {
     // share: the lock every write of the object takes.
     pub fn restoreLock(&self, bucket: &str, object: &str) -> Arc<dyn RWLocker> {
         let z = self;
-        z.NewObjectNSLock(bucket, object).into()
+        z.NewObjectNSLock(bucket, object)
     }
 }
 pub use s3lite_ports::cmd::engine_vocab::restoreRequestStatus;

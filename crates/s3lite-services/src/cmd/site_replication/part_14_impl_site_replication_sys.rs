@@ -55,14 +55,14 @@ impl SiteReplicationSys {
                         if isErrBucketNotFound(&err) {
                             return Ok(info);
                         }
-                        return Err(errSRBackendIssue(err).into());
+                        return Err(errSRBackendIssue(err));
                     }
                     Ok(bi) => buckets.push(bi),
                 }
             } else {
                 buckets = match objAPI.ListBuckets(&GlobalContext, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
                     Ok(b) => b,
-                    Err(err) => return Err(errSRBackendIssue(err).into()),
+                    Err(err) => return Err(errSRBackendIssue(err)),
                 };
             }
             info.Buckets = GoMap::make();
@@ -84,7 +84,7 @@ impl SiteReplicationSys {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                            return Err(errSRBackendIssue(err).into());
+                            return Err(errSRBackendIssue(err));
                         }
                         newBucketMetadata(&bucket)
                     }
@@ -153,7 +153,7 @@ impl SiteReplicationSys {
                     expLclCfg.ExpiryUpdatedAt = lc.ExpiryUpdatedAt;
                     let ilmConfigData = match expLclCfg.MarshalXMLBytes() {
                         Ok(d) => d,
-                        Err(err) => return Err(errSRBackendIssue(err).into()),
+                        Err(err) => return Err(errSRBackendIssue(err)),
                     };
 
                     let expLclCfgStr = base64::engine::general_purpose::STANDARD.encode(&ilmConfigData);
@@ -188,7 +188,7 @@ impl SiteReplicationSys {
                 // Replicate IAM policies on local to all peers.
                 allPolicies = match self.deps().iam.iam_sys.store().listPolicyDocs(&GlobalContext, "").await {
                     Ok(p) => p,
-                    Err(err) => return Err(errSRBackendIssue(err).into()),
+                    Err(err) => return Err(errSRBackendIssue(err)),
                 };
             }
             info.Policies = GoMap::make();
@@ -204,7 +204,7 @@ impl SiteReplicationSys {
             info.ILMExpiryRules = GoMap::make();
             let buckets = match objAPI.ListBuckets(&GlobalContext, BucketOptions { Deleted: opts.ShowDeleted, ..Default::default() }).await {
                 Ok(b) => b,
-                Err(err) => return Err(errSRBackendIssue(err).into()),
+                Err(err) => return Err(errSRBackendIssue(err)),
             };
 
             let mut allRules: HashMap<String, madmin::ILMExpiryRule> = HashMap::new();
@@ -219,7 +219,7 @@ impl SiteReplicationSys {
                     Ok(m) => m,
                     Err(err) => {
                         if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                            return Err(errSRBackendIssue(err).into());
+                            return Err(errSRBackendIssue(err));
                         }
                         newBucketMetadata(&bucket)
                     }
@@ -236,7 +236,7 @@ impl SiteReplicationSys {
                                 // copy the non transition details of the rule
                                 let ruleData = match lifecycle::xml_Marshal(&rule.CloneNonTransition(), "Rule").map(std::string::String::into_bytes) {
                                     Ok(d) => d,
-                                    Err(err) => return Err(errSRBackendIssue(err).into()),
+                                    Err(err) => return Err(errSRBackendIssue(err)),
                                 };
                                 allRules.insert(
                                     rule.ID.clone(),
@@ -267,13 +267,13 @@ impl SiteReplicationSys {
                 }
             } else {
                 if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
-                    return Err(errSRBackendIssue(stsErr).into());
+                    return Err(errSRBackendIssue(stsErr));
                 }
                 if let Err(usrErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
-                    return Err(errSRBackendIssue(usrErr).into());
+                    return Err(errSRBackendIssue(usrErr));
                 }
                 if let Err(svcErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, svcUser, false, &svcPolicyMap).await {
-                    return Err(errSRBackendIssue(svcErr).into());
+                    return Err(errSRBackendIssue(svcErr));
                 }
             }
             info.UserPolicies = GoMap::make();
@@ -303,15 +303,15 @@ impl SiteReplicationSys {
             } else {
                 let mut userAccounts: HashMap<String, UserIdentity> = HashMap::new();
                 if let Err(uerr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, regUser, &mut userAccounts).await {
-                    return Err(errSRBackendIssue(uerr).into());
+                    return Err(errSRBackendIssue(uerr));
                 }
 
                 if let Err(serr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, svcUser, &mut userAccounts).await {
-                    return Err(errSRBackendIssue(serr).into());
+                    return Err(errSRBackendIssue(serr));
                 }
 
                 if let Err(terr) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, stsUser, &mut userAccounts).await {
-                    return Err(errSRBackendIssue(terr).into());
+                    return Err(errSRBackendIssue(terr));
                 }
 
                 for (k, v) in userAccounts.iter() {
@@ -348,10 +348,10 @@ impl SiteReplicationSys {
                 }
             } else {
                 if let Err(stsErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, true, &groupPolicyMap).await {
-                    return Err(errSRBackendIssue(stsErr).into());
+                    return Err(errSRBackendIssue(stsErr));
                 }
                 if let Err(userErr) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, true, &groupPolicyMap).await {
-                    return Err(errSRBackendIssue(userErr).into());
+                    return Err(errSRBackendIssue(userErr));
                 }
             }
 
@@ -377,7 +377,7 @@ impl SiteReplicationSys {
                 //  get users/group info on local.
                 let groups = match self.deps().iam.iam_sys.store().listGroups(&GlobalContext).await {
                     Ok(g) => g,
-                    Err(errG) => return Err(errSRBackendIssue(errG).into()),
+                    Err(errG) => return Err(errSRBackendIssue(errG)),
                 };
                 let mut groupDescMap: HashMap<String, madmin::GroupDesc> = HashMap::with_capacity(groups.len());
                 for g in groups.iter() {
@@ -385,7 +385,7 @@ impl SiteReplicationSys {
                         Ok(gd) => {
                             groupDescMap.insert(g.clone(), gd);
                         }
-                        Err(errG) => return Err(errSRBackendIssue(errG).into()),
+                        Err(errG) => return Err(errSRBackendIssue(errG)),
                     }
                 }
                 info.GroupDescMap.extend(groupDescMap);

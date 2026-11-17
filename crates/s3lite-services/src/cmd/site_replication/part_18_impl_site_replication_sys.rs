@@ -249,7 +249,7 @@ impl SiteReplicationSys {
         }
 
         let mut replMismatch = false;
-        for (_, ss) in bs.iter() {
+        for ss in bs.values() {
             if ss.ReplicationCfgMismatch {
                 replMismatch = true;
                 break;
@@ -274,14 +274,14 @@ impl SiteReplicationSys {
                 arnTgtMap.insert(t.Arn.clone(), t.clone());
             }
         }
-        for (_, p) in state.Peers.iter() {
+        for p in state.Peers.values() {
             epDeplIDMap.insert(p.Endpoint.clone(), p.DeploymentID.clone());
         }
         // fix stale ARN's in replication config and endpoint mismatch between site config and
         // targets associated to this config.
         if let Some(rcfg) = &rcfg {
             for rule in rcfg.Rules.iter() {
-                if rule.Status != sreplication::Status::from(replication::Disabled.to_string()) {
+                if rule.Status != replication::Disabled.to_string() {
                     let isValidARN = arnTgtMap.contains_key(&rule.Destination.ARN); // detect stale ARN in replication config
                     let tgt = arnTgtMap.get(&rule.Destination.ARN).cloned().unwrap_or_default();
                     let epFound = epDeplIDMap.contains_key(&tgt.URL().to_string()); // detect end point change at site level

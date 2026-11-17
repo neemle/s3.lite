@@ -144,7 +144,7 @@ fn goStringBytes(s: &str) -> Vec<u8> {
             continue;
         }
         match it.peek().copied() {
-            Some(n) if n == '\u{FDD0}' => {
+            Some('\u{FDD0}') => {
                 it.next();
                 out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
             }

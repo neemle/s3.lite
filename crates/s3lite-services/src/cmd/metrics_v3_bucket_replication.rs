@@ -113,9 +113,9 @@ pub fn loadBucketReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricVal
                 for (arn, stat) in stats.Stats.iter() {
                     let labels = [bucketL, bucket.as_str(), targetArnL, arn.as_str()];
                     m.Set(bucketReplLastHrFailedBytes, stat.Failed.LastHour.Bytes as f64, &labels);
-                    m.Set(bucketReplLastHrFailedCount, stat.Failed.LastHour.Count as f64, &labels);
+                    m.Set(bucketReplLastHrFailedCount, stat.Failed.LastHour.Count, &labels);
                     m.Set(bucketReplLastMinFailedBytes, stat.Failed.LastMinute.Bytes as f64, &labels);
-                    m.Set(bucketReplLastMinFailedCount, stat.Failed.LastMinute.Count as f64, &labels);
+                    m.Set(bucketReplLastMinFailedCount, stat.Failed.LastMinute.Count, &labels);
                     m.Set(bucketReplProxiedDeleteTaggingRequestsTotal, s.ProxyStats.RmvTagTotal as f64, &labels);
                     m.Set(bucketReplProxiedGetRequestsFailures, s.ProxyStats.GetFailedTotal as f64, &labels);
                     m.Set(bucketReplProxiedGetRequestsTotal, s.ProxyStats.GetTotal as f64, &labels);
@@ -127,7 +127,7 @@ pub fn loadBucketReplicationMetrics(app: &AppState, ctx: &Ctx, m: &mut MetricVal
                     m.Set(bucketReplProxiedPutTaggingRequestsTotal, s.ProxyStats.PutTagTotal as f64, &labels);
                     m.Set(bucketReplSentCount, stat.ReplicatedCount as f64, &labels);
                     m.Set(bucketReplTotalFailedBytes, stat.Failed.Totals.Bytes as f64, &labels);
-                    m.Set(bucketReplTotalFailedCount, stat.Failed.Totals.Count as f64, &labels);
+                    m.Set(bucketReplTotalFailedCount, stat.Failed.Totals.Count, &labels);
                     m.Set(bucketReplProxiedDeleteTaggingRequestsFailures, s.ProxyStats.RmvTagFailedTotal as f64, &labels);
                     m.Set(bucketReplSentBytes, stat.ReplicatedSize as f64, &labels);
 

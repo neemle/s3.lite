@@ -101,7 +101,7 @@ impl MetricDescriptor {
     }
 
     pub fn toPromName(&self, namePrefix: &str) -> String {
-        prom::fq_name(namePrefix, "", &self.Name.to_string())
+        prom::fq_name(namePrefix, "", self.Name.as_ref())
     }
 
     pub fn toPromDesc(&self, namePrefix: &str, extraLabels: &HashMap<String, String>) -> prom::Desc {

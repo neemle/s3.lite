@@ -312,7 +312,7 @@ impl netPerfRX {
         let _g = n.RWMutex.write();
         n.activeConnections.fetch_sub(1, Ordering::SeqCst);
         // time.Time.IsZero
-        if msgp::timeIsGoZero(&*n.firstToDisconnect.lock()) {
+        if msgp::timeIsGoZero(&n.firstToDisconnect.lock()) {
             n.RXSample.store(n.RX.load(Ordering::SeqCst), Ordering::SeqCst);
             *n.firstToDisconnect.lock() = Timestamp::now();
         }
@@ -356,6 +356,6 @@ impl netperfReader {
 
 impl Read for &netperfReader {
     fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
-        netperfReader::Read(*self, b)
+        netperfReader::Read(self, b)
     }
 }

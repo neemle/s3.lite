@@ -50,14 +50,14 @@ impl SiteReplicationSys {
                 Ok(m) => m,
                 Err(err) => {
                     if !s3lite_errkit::has(&err, &ConfigError::NotFound) {
-                        return Err(errSRBackendIssue(err).into());
+                        return Err(errSRBackendIssue(err));
                     }
                     newBucketMetadata(&bucket)
                 }
             };
             if let Err(err) = ensureBucketMetadataCreated(&GlobalContext, &objAPI, &mut meta).await {
                 logBucketConfigReplication(&GlobalContext, &bucket, "initial-sync", "indeterminate", Timestamp::default(), meta.Created, &err.to_string());
-                return Err(errSRBackendIssue(err).into());
+                return Err(errSRBackendIssue(err));
             }
 
             let opts = MakeBucketOptions {
@@ -69,7 +69,7 @@ impl SiteReplicationSys {
             // Now call the MakeBucketHook on existing bucket - this will
             // create buckets and replication rules on peer clusters.
             if let Err(err) = self.MakeBucketHook(&bucket, opts).await {
-                return Err(errSRBucketConfigError(err).into());
+                return Err(errSRBucketConfigError(err));
             }
 
             // Versioning is bootstrapped by MakeBucketHook and then reconciled by
@@ -77,11 +77,11 @@ impl SiteReplicationSys {
             for file in [bucketPolicyConfig, bucketTaggingConfig, objectLockConfig, bucketSSEConfig, bucketQuotaConfigFile] {
                 let (event, send) = match initialBucketConfigReplicationEvent(repl, meta.clone(), file) {
                     Ok(v) => v,
-                    Err(err) => return Err(errSRBucketMetaError(err).into()),
+                    Err(err) => return Err(errSRBucketMetaError(err)),
                 };
                 if send
                     && let Err(err) = self.BucketMetaHook(event).await {
-                        return Err(errSRBucketMetaError(err).into());
+                        return Err(errSRBucketMetaError(err));
                     }
             }
 
@@ -89,7 +89,7 @@ impl SiteReplicationSys {
             let (corsEvent, ok) = newBucketCORSReplicationEvent(&bucket, &meta);
             if ok
                 && let Err(err) = self.BucketMetaHook(corsEvent).await {
-                    return Err(errSRBucketMetaError(err).into());
+                    return Err(errSRBucketMetaError(err));
                 }
 
             // Replicate ILM expiry rules if needed
@@ -106,7 +106,7 @@ impl SiteReplicationSys {
                 expLclCfg.ExpiryUpdatedAt = Some(currtime);
                 let ilmConfigData = match expLclCfg.MarshalXMLBytes() {
                     Ok(d) => d,
-                    Err(err) => return Err(errSRBucketMetaError(err).into()),
+                    Err(err) => return Err(errSRBucketMetaError(err)),
                 };
                 if !ilmConfigData.is_empty() {
                     let configStr = base64::engine::general_purpose::STANDARD.encode(&ilmConfigData);
@@ -120,7 +120,7 @@ impl SiteReplicationSys {
                         })
                         .await
                     {
-                        return Err(errSRBucketMetaError(err).into());
+                        return Err(errSRBucketMetaError(err));
                     }
                 }
             }
@@ -134,7 +134,7 @@ impl SiteReplicationSys {
             // Replicate IAM policies on local to all peers.
             let allPolicyDocs = match self.deps().iam.iam_sys.ListPolicyDocs(&GlobalContext, "").await {
                 Ok(d) => d,
-                Err(err) => return Err(errSRBackendIssue(err).into()),
+                Err(err) => return Err(errSRBackendIssue(err)),
             };
 
             for (pname, pdoc) in allPolicyDocs.iter() {
@@ -152,7 +152,7 @@ impl SiteReplicationSys {
                     })
                     .await
                 {
-                    return Err(errSRIAMError(err).into());
+                    return Err(errSRIAMError(err));
                 }
             }
         }
@@ -162,10 +162,10 @@ impl SiteReplicationSys {
         {
             let mut userAccounts: HashMap<String, UserIdentity> = HashMap::new();
             if let Err(err) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, regUser, &mut userAccounts).await {
-                return Err(errSRBackendIssue(err).into());
+                return Err(errSRBackendIssue(err));
             }
 
-            for (_, acc) in userAccounts.iter() {
+            for acc in userAccounts.values() {
                 if let Err(err) = self
                     .IAMChangeHook(madmin::SRIAMItem {
                         Type: madmin::SRIAMItemIAMUser.to_string(),
@@ -183,7 +183,7 @@ impl SiteReplicationSys {
                     })
                     .await
                 {
-                    return Err(errSRIAMError(err).into());
+                    return Err(errSRIAMError(err));
                 }
             }
         }
@@ -193,7 +193,7 @@ impl SiteReplicationSys {
         {
             let mut groups: HashMap<String, GroupInfo> = HashMap::new();
             if let Err(err) = self.deps().iam.iam_sys.store().loadGroups(&GlobalContext, &mut groups).await {
-                return Err(errSRBackendIssue(err).into());
+                return Err(errSRBackendIssue(err));
             }
 
             for (gname, group) in groups.iter() {
@@ -213,7 +213,7 @@ impl SiteReplicationSys {
                     })
                     .await
                 {
-                    return Err(errSRIAMError(err).into());
+                    return Err(errSRIAMError(err));
                 }
             }
         }
@@ -223,7 +223,7 @@ impl SiteReplicationSys {
             // Replicate policy mappings on local to all peers.
             let groupPolicyMap = MappedPolicyMap::new();
             if let Err(errG) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, unknownIAMUserType, true, &groupPolicyMap).await {
-                return Err(errSRBackendIssue(errG).into());
+                return Err(errSRBackendIssue(errG));
             }
 
             let entries = snapshot(&groupPolicyMap);
@@ -247,7 +247,7 @@ impl SiteReplicationSys {
                 }
             }
             if let Err(err) = err {
-                return Err(errSRIAMError(err).into());
+                return Err(errSRIAMError(err));
             }
         }
 
@@ -256,7 +256,7 @@ impl SiteReplicationSys {
         {
             let mut serviceAccounts: HashMap<String, UserIdentity> = HashMap::new();
             if let Err(err) = self.deps().iam.iam_sys.store().loadUsers(&GlobalContext, svcUser, &mut serviceAccounts).await {
-                return Err(errSRBackendIssue(err).into());
+                return Err(errSRBackendIssue(err));
             }
 
             for (user, acc) in serviceAccounts.iter() {
@@ -279,7 +279,7 @@ impl SiteReplicationSys {
                     })
                     .await
                 {
-                    return Err(errSRIAMError(err).into());
+                    return Err(errSRIAMError(err));
                 }
             }
         }
@@ -289,7 +289,7 @@ impl SiteReplicationSys {
             // Replicate policy mappings on local to all peers.
             let userPolicyMap = MappedPolicyMap::new();
             if let Err(errU) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, regUser, false, &userPolicyMap).await {
-                return Err(errSRBackendIssue(errU).into());
+                return Err(errSRBackendIssue(errU));
             }
             let entries = snapshot(&userPolicyMap);
             let mut err: Result<()> = Ok(());
@@ -312,7 +312,7 @@ impl SiteReplicationSys {
                 }
             }
             if let Err(err) = err {
-                return Err(errSRIAMError(err).into());
+                return Err(errSRIAMError(err));
             }
         }
 
@@ -321,7 +321,7 @@ impl SiteReplicationSys {
             // Replicate policy mappings on local to all peers.
             let stsPolicyMap = MappedPolicyMap::new();
             if let Err(errU) = self.deps().iam.iam_sys.store().loadMappedPolicies(&GlobalContext, stsUser, false, &stsPolicyMap).await {
-                return Err(errSRBackendIssue(errU).into());
+                return Err(errSRBackendIssue(errU));
             }
 
             let entries = snapshot(&stsPolicyMap);
@@ -345,7 +345,7 @@ impl SiteReplicationSys {
                 }
             }
             if let Err(err) = err {
-                return Err(errSRIAMError(err).into());
+                return Err(errSRIAMError(err));
             }
         }
 

@@ -42,10 +42,10 @@ pub fn logBucketConfigReplication(ctx: &Ctx, bucket: &str, file: &str, reason: &
 
 pub fn initialBucketConfigReplicationEvent(repl: &ReplState, mut meta: BucketMetadata, file: &str) -> Result<(madmin::SRBucketMeta, bool)> {
     let name = meta.Name.clone();
-    let created = meta.Created.clone();
+    let created = meta.Created;
     let lockEnabled = !meta.ObjectLockConfigXML.is_empty();
     let (data, at) = replicatedBucketConfig(&mut meta, file);
-    let state = newBucketConfigState(&name, file, data.unwrap().clone(), at.unwrap().clone(), created, lockEnabled)?;
+    let state = newBucketConfigState(&name, file, data.unwrap().clone(), *at.unwrap(), created, lockEnabled)?;
     if !state.candidate() || (state.data.is_empty() && !repl.site_replication_metadata_tombstones.load(Ordering::SeqCst)) {
         return Ok((madmin::SRBucketMeta::default(), false));
     }
@@ -57,27 +57,27 @@ pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &madmin::SRBuck
     let mut at = Timestamp::default();
     match file {
         bucketPolicyConfig => {
-            return newBucketConfigState(bucket, file, meta.Policy.clone(), meta.PolicyUpdatedAt.clone(), meta.CreatedAt.clone(), false);
+            return newBucketConfigState(bucket, file, meta.Policy.clone(), meta.PolicyUpdatedAt, meta.CreatedAt, false);
         }
         bucketTaggingConfig => {
             payload = meta.Tags.clone();
-            at = meta.TagConfigUpdatedAt.clone();
+            at = meta.TagConfigUpdatedAt;
         }
         bucketSSEConfig => {
             payload = meta.SSEConfig.clone();
-            at = meta.SSEConfigUpdatedAt.clone();
+            at = meta.SSEConfigUpdatedAt;
         }
         bucketQuotaConfigFile => {
             payload = meta.QuotaConfig.clone();
-            at = meta.QuotaConfigUpdatedAt.clone();
+            at = meta.QuotaConfigUpdatedAt;
         }
         bucketVersioningConfig => {
             payload = meta.Versioning.clone();
-            at = meta.VersioningConfigUpdatedAt.clone();
+            at = meta.VersioningConfigUpdatedAt;
         }
         objectLockConfig => {
             payload = meta.ObjectLockConfig.clone();
-            at = meta.ObjectLockConfigUpdatedAt.clone();
+            at = meta.ObjectLockConfigUpdatedAt;
         }
         _ => {}
     }
@@ -86,11 +86,11 @@ pub fn bucketConfigStateFromInfo(bucket: &str, file: &str, meta: &madmin::SRBuck
         data = base64::engine::general_purpose::STANDARD.decode(payload)?;
     }
     let lockEnabled = meta.ObjectLockConfig.as_ref().is_some_and(|v| !v.is_empty());
-    newBucketConfigState(bucket, file, data, at, meta.CreatedAt.clone(), lockEnabled)
+    newBucketConfigState(bucket, file, data, at, meta.CreatedAt, lockEnabled)
 }
 
 pub fn newBucketConfigReplicationEvent(bucket: &str, file: &str, state: &bucketConfigState) -> madmin::SRBucketMeta {
-    let mut event = madmin::SRBucketMeta { Bucket: bucket.to_string(), UpdatedAt: state.at.clone(), ..Default::default() };
+    let mut event = madmin::SRBucketMeta { Bucket: bucket.to_string(), UpdatedAt: state.at, ..Default::default() };
     let mut payload: Option<String> = None;
     if !state.data.is_empty() {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&state.data);
@@ -159,10 +159,10 @@ impl SiteReplicationSys {
         // deduplicate away an unusable peer state or a real heal RPC failure for
         // the same bucket and field.
         if found {
-            for (id, _) in info.Sites.iter() {
+            for id in info.Sites.keys() {
                 let present = info.BucketStats.get(bucket).is_some_and(|m| m.contains_key(id));
                 if !present {
-                    logBucketConfigReplication(ctx, bucket, file, "unreachable", latest.at.clone(), Timestamp::default(), &("peer ".to_string() + id + " did not report"));
+                    logBucketConfigReplication(ctx, bucket, file, "unreachable", latest.at, Timestamp::default(), &("peer ".to_string() + id + " did not report"));
                 }
             }
         }
@@ -178,20 +178,20 @@ impl SiteReplicationSys {
             // state that exists and still cannot be ordered.
             let currentOk = current.as_ref().cloned().unwrap_or_default();
             if current.is_err() || (!currentOk.valid && (!currentOk.data.is_empty() || !currentOk.at.is_zero())) {
-                logBucketConfigReplication(ctx, bucket, file, "indeterminate", currentOk.at.clone(), target.CreatedAt.clone(), &("unusable peer ".to_string() + id));
+                logBucketConfigReplication(ctx, bucket, file, "indeterminate", currentOk.at, target.CreatedAt, &("unusable peer ".to_string() + id));
             }
             // Invalid existing state still needs a diagnosis when no source can
             // be selected. Only propagation depends on having a valid source.
             if !found || target.CreatedAt.is_zero() {
                 continue;
             }
-            if latest.at.is_before(target.CreatedAt.clone()) {
-                logBucketConfigReplication(ctx, bucket, file, "before-created", latest.at.clone(), target.CreatedAt.clone(), &("peer ".to_string() + id));
+            if latest.at.is_before(target.CreatedAt) {
+                logBucketConfigReplication(ctx, bucket, file, "before-created", latest.at, target.CreatedAt, &("peer ".to_string() + id));
                 continue;
             }
             // Versioning can be normalized differently until Object Lock itself has
             // converged. Compare what this target would actually persist.
-            let incoming = match newBucketConfigState(bucket, file, latest.data.clone(), latest.at.clone(), target.CreatedAt.clone(),
+            let incoming = match newBucketConfigState(bucket, file, latest.data.clone(), latest.at, target.CreatedAt,
                 target.ObjectLockConfig.as_ref().is_some_and(|v| !v.is_empty())) {
                 Ok(i) if i.candidate() => i,
                 _ => continue,
@@ -200,7 +200,7 @@ impl SiteReplicationSys {
                 continue;
             }
             let err: Option<Error> = if *id == globalDeploymentID() {
-                let (_, e) = self.deps().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at.clone())).await;
+                let (_, e) = self.deps().buckets.bucket_metadata_sys.read().clone().unwrap().updateAndParseMetadata(ctx, bucket, file, latest.data.clone(), false, false, Some(latest.at)).await;
                 e
             } else {
                 match state.getAdminClient(self.deps(), id) {
@@ -211,7 +211,7 @@ impl SiteReplicationSys {
             if let Some(err) = err {
                 // A missing credential or unreachable peer must not abandon the other
                 // targets simply because it happened to be visited first in this map.
-                logBucketConfigReplication(ctx, bucket, file, "peer-error", latest.at.clone(), target.CreatedAt.clone(), &("peer ".to_string() + id + ": " + &err.to_string()));
+                logBucketConfigReplication(ctx, bucket, file, "peer-error", latest.at, target.CreatedAt, &("peer ".to_string() + id + ": " + &err.to_string()));
             }
         }
         Ok(())

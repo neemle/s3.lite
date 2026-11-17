@@ -257,7 +257,7 @@ pub async fn collectLocalResourceMetrics(app: &AppState) {
     let types = madmin::MetricsDisk | madmin::MetricNet | madmin::MetricsMem | madmin::MetricsCPU;
 
     let m = collectLocalMetrics(app, types, &collectMetricsOpts::default()).await;
-    for (_, hm) in m.ByHost.iter() {
+    for hm in m.ByHost.values() {
         if let Some(net) = &hm.Metrics.Net
             && !net.NetStats.Name.is_empty() {
                 let stats = &net.NetStats;

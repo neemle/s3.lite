@@ -379,7 +379,7 @@ impl localLocker {
             Reads: self.readers.load(Ordering::SeqCst) as i64,
             Writes: self.writers.load(Ordering::SeqCst) as i64,
             LockQueue: self.waitMutex.load(Ordering::SeqCst) as i64,
-            LastCleanup: self.lastCleanup.lock().clone(),
+            LastCleanup: *self.lastCleanup.lock(),
             ..Default::default()
         }
     }

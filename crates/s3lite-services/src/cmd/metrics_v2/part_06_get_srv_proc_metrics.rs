@@ -35,7 +35,7 @@ pub fn getSrvProcMetrics(app: &'static AppState) -> Arc<MetricsGroupV2> {
         let stat = match proc_self::stat() {
             Ok(stat) => stat,
             Err(err) => {
-                internalLogOnceIf(&ctx, err, &nodeMetricNamespace.to_string(), &[]);
+                internalLogOnceIf(&ctx, err, nodeMetricNamespace.as_ref(), &[]);
                 return metrics;
             }
         };

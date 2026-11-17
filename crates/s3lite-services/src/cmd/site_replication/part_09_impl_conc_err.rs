@@ -49,7 +49,7 @@ impl srState {
 
         // Get ordered list of keys of errMap
         let mut keys: Vec<String> = Vec::new();
-        for (d, _) in errMap.iter() {
+        for d in errMap.keys() {
             keys.push(d.clone());
         }
         keys.sort();
@@ -88,7 +88,7 @@ impl srState {
     /// must be a snapshot or remain protected by the caller throughout the call.
     pub async fn concDo(&self, repl: &ReplState, selfActionFn: Option<SelfActionFn<'_>>, peerActionFn: PeerActionFn<'_>, actionName: &str) -> Result<()> {
         let mut depIDs: Vec<String> = Vec::with_capacity(self.Peers.len());
-        for (d, _) in self.Peers.iter() {
+        for d in self.Peers.keys() {
             depIDs.push(d.clone());
         }
         let futs = depIDs.iter().map(|depID| {

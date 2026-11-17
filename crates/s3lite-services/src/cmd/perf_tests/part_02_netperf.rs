@@ -112,7 +112,7 @@ pub async fn siteNetperf(app: &'static AppState, ctx: &Ctx, duration: Duration) 
                     app,
                     &ctx,
                     &info.DeploymentID,
-                    &format!("{}{}{}", &*adminPathPrefix, &*adminAPIVersionPrefix, adminAPISiteReplicationDevNull),
+                    &format!("{}{}{}", *adminPathPrefix, *adminAPIVersionPrefix, adminAPISiteReplicationDevNull),
                     Box::new(netperfArcReader(r.clone())),
                 )
                 .await;

@@ -251,7 +251,7 @@ impl erasureObjects {
                     let mut readDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
                     let mut readMeta: Vec<FileInfo> = vec![FileInfo::default(); metadata.len()];
                     for (i, shard) in fi.Erasure.Distribution.iter().enumerate() {
-                        let shard = *shard as usize;
+                        let shard = *shard;
                         readDisks[i] = disks[shard - 1].clone();
                         readMeta[i] = metadata[shard - 1].clone();
                         readMeta[i].Erasure.Index = shard as _;

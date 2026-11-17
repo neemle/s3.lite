@@ -249,7 +249,7 @@ impl erasureServerPools {
         err?;
 
         if contextCanceled(ctx) {
-            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into());
+            return Err(anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)));
         }
 
         for i in 0..errsv.len() {

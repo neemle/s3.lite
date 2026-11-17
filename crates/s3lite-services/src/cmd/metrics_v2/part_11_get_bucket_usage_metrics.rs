@@ -183,7 +183,7 @@ pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
                         });
                         metrics.push(MetricV2 {
                             Description: getRepFailedOperationsLastMinuteMD(bucketMetricNamespace),
-                            Value: stat.Failed.LastMinute.Count as f64,
+                            Value: stat.Failed.LastMinute.Count,
                             VariableLabels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
                             ..Default::default()
                         });
@@ -195,7 +195,7 @@ pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
                         });
                         metrics.push(MetricV2 {
                             Description: getRepFailedOperationsLastHourMD(bucketMetricNamespace),
-                            Value: stat.Failed.LastHour.Count as f64,
+                            Value: stat.Failed.LastHour.Count,
                             VariableLabels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
                             ..Default::default()
                         });
@@ -207,7 +207,7 @@ pub fn getBucketUsageMetrics(app: &'static AppState, opts: MetricsGroupOpts) -> 
                         });
                         metrics.push(MetricV2 {
                             Description: getRepFailedOperationsTotalMD(bucketMetricNamespace),
-                            Value: stat.Failed.Totals.Count as f64,
+                            Value: stat.Failed.Totals.Count,
                             VariableLabels: HashMap::from([("bucket".to_string(), bucket.clone()), ("targetArn".to_string(), arn.clone())]),
                             ..Default::default()
                         });

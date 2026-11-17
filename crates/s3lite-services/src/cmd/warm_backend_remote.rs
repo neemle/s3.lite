@@ -25,8 +25,8 @@ pub const minPartSize: i64 = 1024 * 1024 * 128; // chosen by us to be optimal fo
 /// NOTE: Assumption here is that for any object to be uploaded to any S3 compatible
 /// object storage it will have the following parameters as constants.
 ///
-///	maxPartsCount - 10000
-///	maxMultipartPutObjectSize - 5TiB
+///    maxPartsCount - 10000
+///    maxMultipartPutObjectSize - 5TiB
 pub fn optimalPartSize(objectSize: i64) -> Result<i64> {
     let mut objectSize = objectSize;
     // object size is '-1' set it to 5TiB.
@@ -124,7 +124,7 @@ pub fn newWarmBackendSrv(repl: &ReplState, conf: madmin::TierSrv, tier: &str) ->
     let host = u.host_str().unwrap_or("");
     let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
     let client = s3c::New(&host, opts)?;
-    client.SetAppInfo(&format!("minio-tier-{tier}"), &ReleaseTag.to_string());
+    client.SetAppInfo(&format!("minio-tier-{tier}"), ReleaseTag);
 
     let core = s3c::Core { Client: client.clone() };
     Ok(warmBackendRemote {

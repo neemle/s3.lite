@@ -57,7 +57,7 @@ pub async fn getCompressedOffsets(
         if isEncrypted {
             let dec = match decryptHeaders {
                 Some(h) => oi.compressionIndexDecrypt(&oi.Parts[firstPartIdx].Index, h).await,
-                None => Ok(oi.Parts[firstPartIdx].Index.to_vec()),
+                None => Ok(oi.Parts[firstPartIdx].Index.clone()),
             };
             if let Ok(dec) = dec {
                 // Load Index

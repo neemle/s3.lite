@@ -30,7 +30,7 @@ pub const xfs: &str = "XFS";
 pub const ext4: &str = "EXT4";
 
 pub(super) fn walk_ctxErr(ctx: &Ctx) -> Error {
-    anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled)).into()
+    anyhow::Error::from(ctx.err().unwrap_or(s3lite_ctx::CtxError::Canceled))
 }
 
 // walkDirState holds the variables captured by the closures (objReturned, send, scanDir) in Go's xlStorage.WalkDir.

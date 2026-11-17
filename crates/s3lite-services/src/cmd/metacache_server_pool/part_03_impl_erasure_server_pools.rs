@@ -25,7 +25,7 @@ impl erasureServerPools {
             o.Transient = true;
             return (entries, Some(anyhow::Error::new(StorageError::DiskFull)));
         }
-        o.set = z.serverPools[o.pool as usize].getHashedSetIndex(&o.ID) as i32;
+        o.set = z.serverPools[o.pool as usize].getHashedSetIndex(&o.ID);
         let saver = z.serverPools[o.pool as usize].sets[o.set as usize].clone();
 
         // Disconnect from call above, but cancel on exit.

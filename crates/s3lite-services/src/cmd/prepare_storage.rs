@@ -172,7 +172,7 @@ pub async fn connectLoadInitFormats(deps: &ObjectLayerDeps, verboseLogging: bool
                     if deps.rt.endpoints.read().NEndpoints() > 1 {
                         logger::Info("Unable to use the drive %s: %v, will be retried", &[&endpoints[i].String(), err]);
                     } else {
-                        logger::Fatal(&anyhow::Error::new(RequestError::InvalidArgument), "Unable to use the drive %s: %v", &[&endpoints[i].String(), err]);
+                        logger::Fatal(anyhow::Error::new(RequestError::InvalidArgument), "Unable to use the drive %s: %v", &[&endpoints[i].String(), err]);
                     }
                 }
             }

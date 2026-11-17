@@ -226,7 +226,7 @@ pub async fn xlStorageNSScanner(app: &'static AppState, s: &Arc<xlStorage>, ctx:
             res.insert("size".to_string(), sizeS.totalSize.to_string());
             for (name, tier) in sizeS.tiers.iter() {
                 res.insert(format!("tier-size-{name}"), tier.TotalSize.to_string());
-                res.insert(format!("tier-versions-{name}"), (tier.NumVersions as i64).to_string());
+                res.insert(format!("tier-versions-{name}"), tier.NumVersions.to_string());
             }
             if sizeS.failedCount > 0 {
                 res.insert("repl-failed".to_string(), format!("{} versions, {} bytes", sizeS.failedCount, sizeS.failedSize));

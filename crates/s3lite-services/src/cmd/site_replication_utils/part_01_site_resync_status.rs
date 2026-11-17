@@ -341,7 +341,7 @@ pub fn siteResyncStatus(currSt: ResyncStatusType, m: &HashMap<String, ResyncStat
     let totBuckets = m.len();
     let mut cmpCount = 0usize;
     let mut failCount = 0usize;
-    for (_, st) in m.iter() {
+    for st in m.values() {
         match *st {
             ResyncCompleted => {
                 cmpCount += 1;

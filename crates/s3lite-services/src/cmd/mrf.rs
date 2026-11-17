@@ -135,7 +135,7 @@ impl mrfState {
             let Some(localDrive) = localDrive else { continue };
             let mut r = newReader().await;
             let err = localDrive
-                .CreateFile(&Ctx::background(), "".to_string(), StoragePath::new(sys.meta().to_string(), pathJoin(&[&healMRFDir, "list.bin"]).to_string()), FileSource { size: -1, reader: &mut r })
+                .CreateFile(&Ctx::background(), "".to_string(), StoragePath::new(sys.meta().to_string(), pathJoin(&[&healMRFDir, "list.bin"]).clone()), FileSource { size: -1, reader: &mut r })
                 .await;
             if err.is_ok() {
                 break;
@@ -191,7 +191,7 @@ impl mrfState {
                 continue;
             }
             // finally delete the file after processing mrf entries
-            let _ = localDrive.Delete(&GlobalContext, sys.meta().to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).to_string(), DeleteOptions::default()).await;
+            let _ = localDrive.Delete(&GlobalContext, sys.meta().to_string(), (pathJoin(&[&healMRFDir, "list.bin"])).clone(), DeleteOptions::default()).await;
             break;
         }
     }

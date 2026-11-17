@@ -330,7 +330,7 @@ pub const stsRequestBodyLimit: i64 = 10 * (1 << 20); // 10 MiB
 pub fn cloneDrives(drives: &PLRwLock<HashMap<String, Arc<dyn StorageAPI>>>) -> Vec<Option<Arc<dyn StorageAPI>>> {
     let drives = drives.read();
     let mut copyDrives: Vec<Option<Arc<dyn StorageAPI>>> = Vec::with_capacity(drives.len());
-    for (_, drive) in drives.iter() {
+    for drive in drives.values() {
         copyDrives.push(Some(drive.clone()));
     }
     copyDrives
@@ -891,7 +891,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
                 return Ok(());
             }
 
-            let serr = localDrive.StatVol(&ctx, bucket.to_string()).await;
+            let serr = localDrive.StatVol(&ctx, bucket.clone()).await;
             if let Err(serr) = serr {
                 if s3lite_errkit::has(&serr, &StorageError::DiskNotFound) {
                     beforeState.lock()[index] = madmin::DriveStateOffline.to_string();
@@ -946,11 +946,8 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
             let ctx = ctx.clone();
             let bucket = bucket.to_string();
             g.Go(async move {
-                let localDrive = match localDrive {
-                    None => return Err(StorageError::DiskNotFound.into()),
-                    Some(d) => d,
-                };
-                let _ = localDrive.DeleteVol(&ctx, bucket.to_string(), false).await;
+                let localDrive = localDrive.ok_or_else(|| anyhow::Error::from(StorageError::DiskNotFound))?;
+                let _ = localDrive.DeleteVol(&ctx, bucket.clone(), false).await;
                 Ok(())
             }, index);
         }
@@ -973,7 +970,7 @@ pub async fn healBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
             let errIndex = s3lite_errkit::share_slot(&mut errs[index]);
             g.Go(async move {
                 if beforeState.lock()[index] == madmin::DriveStateMissing {
-                    let err = localDrive.unwrap().MakeVol(&ctx, bucket.to_string()).await;
+                    let err = localDrive.unwrap().MakeVol(&ctx, bucket.clone()).await;
                     if err.is_ok() {
                         afterState.lock()[index] = madmin::DriveStateOk.to_string();
                     }
@@ -1013,10 +1010,10 @@ pub async fn getBucketInfoLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, o
         let bucketsInfo = bucketsInfo.clone();
         g.Go(async move {
             let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
-            let volInfo = match localDrive.StatVol(&ctx, bucket.to_string()).await {
+            let volInfo = match localDrive.StatVol(&ctx, bucket.clone()).await {
                 Err(err) => {
                     if opts.Deleted {
-                        let dvi = localDrive.StatVol(&ctx, (pathJoin(&[sys.meta(), bucketMetaPrefix, deletedBucketsPrefix, &bucket])).to_string()).await;
+                        let dvi = localDrive.StatVol(&ctx, (pathJoin(&[sys.meta(), bucketMetaPrefix, deletedBucketsPrefix, &bucket])).clone()).await;
                         match dvi {
                             Err(derr) => return Err(err),
                             Ok(dvi) => {
@@ -1066,7 +1063,7 @@ pub async fn makeBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, opts
         let opts = opts.clone();
         g.Go(async move {
             let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
-            let err = localDrive.MakeVol(&ctx, bucket.to_string()).await;
+            let err = localDrive.MakeVol(&ctx, bucket.clone()).await;
             if let Err(e) = &err
                 && opts.ForceCreate && s3lite_errkit::has(e, &StorageError::VolumeExists) {
                     // No need to return error when force create was
@@ -1095,7 +1092,7 @@ pub async fn deleteBucketLocal(drives: &LocalDrives, ctx: &Ctx, bucket: &str, op
         let opts = opts.clone();
         g.Go(async move {
             let Some(localDrive) = localDrive else { return Err(StorageError::DiskNotFound.into()) };
-            localDrive.DeleteVol(&ctx, bucket.to_string(), opts.Force).await
+            localDrive.DeleteVol(&ctx, bucket.clone(), opts.Force).await
         }, index);
     }
 

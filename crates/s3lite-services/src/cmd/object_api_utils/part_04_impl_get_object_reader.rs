@@ -35,7 +35,7 @@ pub fn compressionIndexEncrypter(
             data = input();
             fetched = true;
         }
-        metadataEncrypter(key.clone())("compression-index", &data)
+        metadataEncrypter(key)("compression-index", &data)
     })
 }
 

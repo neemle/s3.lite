@@ -16,7 +16,7 @@ pub const _rebalStatus_index: [u8; 6] = [0, 4, 11, 20, 27, 33];
 impl rebalStatus {
     pub fn String(&self) -> String {
         let i = self.0 as i64;
-        let idx = (i as i64 - 0) as i64;
+        let idx = (i as i64 - 0);
         if i < 0 || idx >= (_rebalStatus_index.len() as i64) - 1 {
             return "rebalStatus(".to_string() + &i.to_string() + ")";
         }

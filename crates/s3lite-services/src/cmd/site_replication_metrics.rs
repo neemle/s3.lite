@@ -197,7 +197,7 @@ impl SRStats {
     pub fn updateMovingAvg(&self) {
         let sr = self;
         let _l = sr.lock.write(); // defer sr.lock.Unlock()
-        for (_, s) in sr.M.read().iter() {
+        for s in sr.M.read().values() {
             s.XferRateLrg.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
             s.XferRateSml.as_ref().unwrap().measure.as_ref().unwrap().updateExponentialMovingAverage(Timestamp::now());
         }

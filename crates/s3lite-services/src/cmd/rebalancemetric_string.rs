@@ -16,7 +16,7 @@ pub const _rebalanceMetric_index: [u8; 6] = [0, 16, 31, 46, 67, 79];
 impl rebalanceMetric {
     pub fn String(&self) -> String {
         let i = self.0 as i64;
-        let idx = (i as i64 - 0) as i64;
+        let idx = (i as i64 - 0);
         if i < 0 || idx >= (_rebalanceMetric_index.len() as i64) - 1 {
             return "rebalanceMetric(".to_string() + &i.to_string() + ")";
         }

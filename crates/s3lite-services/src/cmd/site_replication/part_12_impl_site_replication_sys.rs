@@ -41,7 +41,7 @@ impl SiteReplicationSys {
         let sris = parking_lot::Mutex::new(vec![madmin::SRInfo::default(); state.Peers.len()]);
         let mut depIdx: HashMap<String, usize> = HashMap::with_capacity(state.Peers.len());
         let mut i = 0;
-        for (d, _) in state.Peers.iter() {
+        for d in state.Peers.keys() {
             depIdx.insert(d.clone(), i);
             i += 1;
         }
@@ -82,7 +82,7 @@ impl SiteReplicationSys {
             .await;
         let sris = sris.into_inner();
         if let Err(err) = errors_Unwrap(metaInfoConcErr) {
-            return Err(errSRBackendIssue(err).into());
+            return Err(errSRBackendIssue(err));
         }
 
         info.Enabled = true;
@@ -114,25 +114,25 @@ impl SiteReplicationSys {
 
         let mut allPolicies = set::NewStringSet();
         for sri in sris.iter() {
-            for (b, _) in sri.Buckets.iter() {
+            for b in sri.Buckets.keys() {
                 allBuckets.Add(b.clone());
             }
-            for (u, _) in sri.UserInfoMap.iter() {
+            for u in sri.UserInfoMap.keys() {
                 allUsers.Add(u.clone());
             }
-            for (g, _) in sri.GroupDescMap.iter() {
+            for g in sri.GroupDescMap.keys() {
                 allGroups.Add(g.clone());
             }
-            for (p, _) in sri.Policies.iter() {
+            for p in sri.Policies.keys() {
                 allPolicies.Add(p.clone());
             }
-            for (u, _) in sri.UserPolicies.iter() {
+            for u in sri.UserPolicies.keys() {
                 allUserWPolicies.Add(u.clone());
             }
-            for (g, _) in sri.GroupPolicies.iter() {
+            for g in sri.GroupPolicies.keys() {
                 allGroupWPolicies.Add(g.clone());
             }
-            for (r, _) in sri.ILMExpiryRules.iter() {
+            for r in sri.ILMExpiryRules.keys() {
                 allILMExpiryRules.Add(r.clone());
             }
         }
