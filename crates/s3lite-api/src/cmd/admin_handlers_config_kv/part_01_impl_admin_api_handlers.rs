@@ -12,7 +12,6 @@ use crate::internal::config::identity::openid;
 use crate::internal::config::identity::plugin as idplugin;
 use crate::internal::config::policy::plugin as polplugin;
 use crate::internal::config::storageclass;
-use crate::internal::config::subnet;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
@@ -83,10 +82,6 @@ impl adminAPIHandlers {
             return;
         }
 
-        // Check if subnet proxy being deleted and if so the value of proxy of subnet
-        // target of logger webhook configuration also should be deleted
-        let loggerWebhookProxyDeleted = setLoggerWebhookSubnetProxy(&subSys, &mut cfg);
-
         if let Err(err) = saveServerConfigWith(&self.app.cfg, &ctx, &*objectAPI, &cfg).await {
             writeErrorResponseJSON(&ctx, w, toAdminAPIErr(&ctx, err), &r.URL);
             return;
@@ -104,10 +99,6 @@ impl adminAPIHandlers {
         let dynamic = config::SubSystemsDynamic.Contains(&subSys);
         if dynamic {
             applyDynamic(self.app, &ctx, &*objectAPI, &cfg, &subSys, r, w).await;
-            if subSys == config::SubnetSubSys && loggerWebhookProxyDeleted {
-                // Logger webhook proxy deleted, apply the dynamic changes
-                applyDynamic(self.app, &ctx, &*objectAPI, &cfg, config::LoggerWebhookSubSys, r, w).await;
-            }
         }
     }
 }
@@ -159,7 +150,6 @@ pub struct setConfigResult {
     pub Cfg: config::Config,
     pub SubSys: String,
     pub Dynamic: bool,
-    pub LoggerWebhookCfgUpdated: bool,
 }
 
 impl adminAPIHandlers {
@@ -203,11 +193,6 @@ impl adminAPIHandlers {
 
         if result.Dynamic {
             applyDynamic(self.app, &ctx, &*objectAPI, &result.Cfg, &result.SubSys, r, w).await;
-            // If logger webhook config updated (proxy due to callhome), explicitly dynamically
-            // apply the config
-            if result.LoggerWebhookCfgUpdated {
-                applyDynamic(self.app, &ctx, &*objectAPI, &result.Cfg, config::LoggerWebhookSubSys, r, w).await;
-            }
         }
 
         writeSuccessResponseHeadersOnly(w);
@@ -232,10 +217,6 @@ pub async fn setConfigKV(app: &AppState, ctx: &Ctx, objectAPI: &dyn ObjectLayer,
     if let Err(verr) = validateConfig(app, &ctx, &result.Cfg, &result.SubSys).await {
         return Err(anyhow::Error::new(badConfigErr { Err: verr }));
     }
-
-    // Check if subnet proxy being set and if so set the same value to proxy of subnet
-    // target of logger webhook configuration
-    result.LoggerWebhookCfgUpdated = setLoggerWebhookSubnetProxy(&result.SubSys, &mut result.Cfg);
 
     // Update the actual server config on disk.
     saveServerConfigWith(&app.cfg, &ctx, objectAPI, &result.Cfg).await?;

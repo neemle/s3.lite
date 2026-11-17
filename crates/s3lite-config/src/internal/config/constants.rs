@@ -37,13 +37,6 @@ pub const EnvDNSWebhook: &str = "S3LITE_DNS_WEBHOOK_ENDPOINT";
 pub const EnvSiteName: &str = "S3LITE_SITE_NAME";
 pub const EnvSiteRegion: &str = "S3LITE_SITE_REGION";
 
-pub const EnvSrvSubnetLicense: &str = "S3LITE_SUBNET_LICENSE"; // Deprecated Dec 2021
-pub const EnvSrvSubnetAPIKey: &str = "S3LITE_SUBNET_API_KEY";
-pub const EnvSrvSubnetProxy: &str = "S3LITE_SUBNET_PROXY";
-
-pub const EnvSrvCallhomeEnable: &str = "S3LITE_CALLHOME_ENABLE";
-pub const EnvSrvCallhomeFrequency: &str = "S3LITE_CALLHOME_FREQUENCY";
-
 pub const EnvSrvServerURL: &str = "S3LITE_SERVER_URL";
 pub const EnvBrowserRedirect: &str = "S3LITE_BROWSER_REDIRECT"; // On by default
 pub const EnvBrowserRedirectURL: &str = "S3LITE_BROWSER_REDIRECT_URL";

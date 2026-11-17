@@ -1,6 +1,6 @@
-//! `callhome`, `compress`, `drive`, `heal`, `ilm`, `scanner`, `subnet` and `server`: defaults, overrides and errors.
+//! `compress`, `drive`, `heal`, `ilm`, `scanner` and `server`: defaults, overrides and errors.
 use crate::common::{clean, env_with, kvs};
-use s3lite_config::internal::config::{self, callhome, compress, drive, heal, ilm, scanner, subnet, KVS};
+use s3lite_config::internal::config::{self, compress, drive, heal, ilm, scanner, KVS};
 use s3lite_time::SignedDuration;
 use std::time::Duration;
 
@@ -10,38 +10,6 @@ fn with(base: &KVS, pairs: &[(&str, &str)]) -> KVS {
         k.Set(key, v);
     }
     k
-}
-
-// ---- callhome ----
-
-#[test]
-fn callhome_defaults_and_overrides() {
-    let _e = clean();
-    let c = callhome::LookupConfig(&callhome::DefaultKVS).unwrap();
-    assert!(!c.Enabled());
-    assert_eq!(c.FrequencyDur(), Duration::from_secs(24 * 3600));
-    let c = callhome::LookupConfig(&with(&callhome::DefaultKVS, &[("enable", "on"), ("frequency", "90s")])).unwrap();
-    assert!(c.Enabled());
-    assert_eq!(c.FrequencyDur(), Duration::from_secs(90));
-    drop(_e);
-    let _e = env_with(&[("S3LITE_CALLHOME_ENABLE", "on"), ("S3LITE_CALLHOME_FREQUENCY", "1h")]);
-    let c = callhome::LookupConfig(&callhome::DefaultKVS).unwrap();
-    assert!(c.Enabled());
-    assert_eq!(c.FrequencyDur(), Duration::from_secs(3600));
-}
-
-#[test]
-fn callhome_rejects_bad_input_and_updates() {
-    let _e = clean();
-    assert!(callhome::LookupConfig(&with(&callhome::DefaultKVS, &[("frequency", "often")])).is_err());
-    assert!(callhome::LookupConfig(&with(&callhome::DefaultKVS, &[("bogus", "1")])).is_err());
-    let mut c = callhome::Config::default();
-    assert_eq!(c.FrequencyDur(), callhome::callhomeCycleDefault, "zero means the default cycle");
-    c.Update(callhome::Config { Enable: true, Frequency: SignedDuration(-5) });
-    assert!(c.Enabled());
-    assert_eq!(c.FrequencyDur(), Duration::ZERO, "a negative frequency fires at once");
-    assert_eq!(serde_json::to_value(&c).unwrap()["enable"], true);
-    assert!(callhome::HelpCallhome.Lookup("frequency").1);
 }
 
 // ---- compress ----
@@ -344,65 +312,6 @@ fn scanner_deprecated_settings_are_validated() {
 
 fn scanner_kvs_deprecated() -> KVS {
     with(&scanner::DefaultKVS, &[("delay", "1"), ("max_wait", "1s")])
-}
-
-// ---- subnet ----
-
-#[test]
-fn subnet_is_disabled_but_parses_its_keys() {
-    let _e = clean();
-    let c = subnet::LookupConfig(&with(&subnet::DefaultKVS, &[("license", "  lic "), ("api_key", " key "), ("proxy", "http://proxy:3128")]), None).unwrap();
-    assert_eq!((c.License.as_str(), c.APIKey.as_str(), c.Proxy.as_str()), ("lic", "key", "http://proxy:3128"));
-    assert!(!c.Registered());
-    assert!(c.Upload("http://x", "f", b"data").unwrap_err().to_string().contains("disabled"));
-    assert!(c.Post("http://x", &serde_json::json!({})).unwrap_err().to_string().contains("disabled"));
-    assert_eq!(subnet::errSubnetDisabled().to_string(), "s3.lite SUBNET integration is disabled in s3.lite");
-    assert_eq!(subnet::LoggerWebhookName, "subnet");
-    assert!(subnet::HelpSubnet.Lookup("license").1);
-}
-
-#[test]
-fn subnet_rejects_bad_keys_and_proxy() {
-    let _e = clean();
-    assert!(subnet::LookupConfig(&with(&subnet::DefaultKVS, &[("bogus", "1")]), None).is_err());
-    assert!(subnet::LookupConfig(&with(&subnet::DefaultKVS, &[("proxy", "not a url")]), None).is_err());
-    drop(_e);
-    let _e = env_with(&[("S3LITE_SUBNET_API_KEY", "envkey"), ("S3LITE_SUBNET_LICENSE", "envlic"), ("S3LITE_SUBNET_PROXY", "http://envproxy:80")]);
-    let c = subnet::LookupConfig(&subnet::DefaultKVS, None).unwrap();
-    assert_eq!((c.APIKey.as_str(), c.License.as_str(), c.Proxy.as_str()), ("envkey", "envlic", "http://envproxy:80"));
-}
-
-#[test]
-fn subnet_transport_is_built_when_given() {
-    let _e = clean();
-    let client = reqwest::Client::new();
-    subnet::LookupConfig(&subnet::DefaultKVS, Some(client.clone())).unwrap();
-    let c = subnet::LookupConfig(&with(&subnet::DefaultKVS, &[("proxy", "http://proxy:3128")]), Some(client)).unwrap();
-    assert_eq!(c.Proxy, "http://proxy:3128");
-}
-
-#[test]
-fn subnet_update_and_apply_env_clear_console_variables() {
-    let _e = clean();
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("CONSOLE_SUBNET_LICENSE", "x") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("CONSOLE_SUBNET_API_KEY", "x") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("CONSOLE_SUBNET_PROXY", "x") };
-    // FIXME: Audit that the environment access only happens in single-threaded code.
-    unsafe { std::env::set_var("CONSOLE_SUBNET_URL", "x") };
-    let mut c = subnet::Config::default();
-    let mut n = subnet::Config::default();
-    (n.License, n.APIKey, n.Proxy) = ("l".into(), "k".into(), "p".into());
-    c.Update(n, false);
-    assert_eq!((c.License.as_str(), c.APIKey.as_str(), c.Proxy.as_str(), c.BaseURL.as_str()), ("l", "k", "p", ""));
-    c.ApplyEnv();
-    for v in ["CONSOLE_SUBNET_LICENSE", "CONSOLE_SUBNET_API_KEY", "CONSOLE_SUBNET_PROXY", "CONSOLE_SUBNET_URL"] {
-        assert!(std::env::var_os(v).is_none(), "{v}");
-    }
-    let json = serde_json::to_value(&c).unwrap();
-    assert_eq!(json["apiKey"], "k");
 }
 
 // ---- server ----

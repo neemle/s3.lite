@@ -12,7 +12,6 @@ use crate::internal::config::identity::openid;
 use crate::internal::config::identity::plugin as idplugin;
 use crate::internal::config::policy::plugin as polplugin;
 use crate::internal::config::storageclass;
-use crate::internal::config::subnet;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
 use crate::pkg::policy;
@@ -360,19 +359,3 @@ impl adminAPIHandlers {
     }
 }
 
-// setLoggerWebhookSubnetProxy - Sets the logger webhook's subnet proxy value to
-// one being set for subnet proxy
-pub fn setLoggerWebhookSubnetProxy(subSys: &str, cfg: &mut config::Config) -> bool {
-    if subSys == config::SubnetSubSys || subSys == config::LoggerWebhookSubSys {
-        let loggerWebhookSubnetProxy = cfg.get(config::LoggerWebhookSubSys).and_then(|m| m.get(subnet::LoggerWebhookName)).map(|k| k.Get(logger::Proxy)).unwrap_or_default();
-        let subnetProxy = cfg.get(config::SubnetSubSys).and_then(|m| m.get(config::Default)).map(|k| k.Get(logger::Proxy)).unwrap_or_default();
-        if loggerWebhookSubnetProxy != subnetProxy {
-            // subnetWebhookCfg.Set(...) (shares the underlying KVS with cfg in Go)
-            if let Some(subnetWebhookCfg) = cfg.get_mut(config::LoggerWebhookSubSys).and_then(|m| m.get_mut(subnet::LoggerWebhookName)) {
-                subnetWebhookCfg.Set(logger::Proxy, &subnetProxy);
-            }
-            return true;
-        }
-    }
-    false
-}

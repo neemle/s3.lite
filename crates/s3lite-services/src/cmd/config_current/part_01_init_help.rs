@@ -9,7 +9,6 @@ use crate::madmin;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::batch;
-use crate::internal::config::callhome;
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::drive;
@@ -26,7 +25,6 @@ use crate::internal::config::policy::opa;
 use crate::internal::config::policy::plugin as polplugin;
 use crate::internal::config::scanner;
 use crate::internal::config::storageclass;
-use crate::internal::config::subnet;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
@@ -52,8 +50,6 @@ pub fn initHelp(rt: &RuntimeState) {
         (config::AuditWebhookSubSys.to_string(), logger::DefaultAuditWebhookKVS.clone()),
         (config::AuditKafkaSubSys.to_string(), logger::DefaultAuditKafkaKVS.clone()),
         (config::ScannerSubSys.to_string(), scanner::DefaultKVS.clone()),
-        (config::SubnetSubSys.to_string(), subnet::DefaultKVS.clone()),
-        (config::CallhomeSubSys.to_string(), callhome::DefaultKVS.clone()),
         (config::DriveSubSys.to_string(), drive::DefaultKVS.clone()),
         (config::ILMSubSys.to_string(), ilm::DefaultKVS.clone()),
         (config::BatchSubSys.to_string(), batch::DefaultKVS.clone()),
@@ -75,20 +71,6 @@ pub fn initHelp(rt: &RuntimeState) {
 
     // Captures help for each sub-system
     let mut helpSubSys = config::HelpKVS(vec![
-        config::HelpKV {
-            Key: config::SubnetSubSys.to_string(),
-            Type: "string".to_string(),
-            Description: "legacy s3.lite SUBNET settings retained for compatibility; external integration is disabled in s3.lite".to_string(),
-            Optional: true,
-            ..Default::default()
-        },
-        config::HelpKV {
-            Key: config::CallhomeSubSys.to_string(),
-            Type: "string".to_string(),
-            Description: "legacy callhome settings retained for compatibility; diagnostic uploads are disabled in s3.lite".to_string(),
-            Optional: true,
-            ..Default::default()
-        },
         config::HelpKV {
             Key: config::DriveSubSys.to_string(),
             Description: "enable drive specific settings".to_string(),
@@ -292,8 +274,6 @@ pub fn initHelp(rt: &RuntimeState) {
         (config::NotifyWebhookSubSys.to_string(), notify::HelpWebhook.clone()),
         (config::NotifyESSubSys.to_string(), notify::HelpES.clone()),
         (config::LambdaWebhookSubSys.to_string(), lambda::HelpWebhook.clone()),
-        (config::SubnetSubSys.to_string(), subnet::HelpSubnet.clone()),
-        (config::CallhomeSubSys.to_string(), callhome::HelpCallhome.clone()),
         (config::DriveSubSys.to_string(), drive::HelpDrive.clone()),
         (config::BrowserSubSys.to_string(), browser::Help.clone()),
         (config::ILMSubSys.to_string(), ilm::Help.clone()),

@@ -12,7 +12,6 @@ use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::batch;
 use crate::internal::config::browser;
-use crate::internal::config::callhome;
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::drive;
@@ -23,7 +22,6 @@ use crate::internal::config::lambda;
 use crate::internal::config::notify;
 use crate::internal::config::scanner;
 use crate::internal::config::storageclass;
-use crate::internal::config::subnet;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
@@ -80,7 +78,7 @@ impl<'a> ConfigApplier<'a> {
     async fn apply_group(&self, a: &ApplyArgs<'_>, subSys: &str) -> Applied {
         match subSys {
             config::APISubSys | config::CompressionSubSys | config::StorageClassSubSys
-            | config::SubnetSubSys | config::CallhomeSubSys | config::DriveSubSys => self.apply_basic(a, subSys),
+            | config::DriveSubSys => self.apply_basic(a, subSys),
             config::HealSubSys | config::BatchSubSys | config::ScannerSubSys
             | config::ILMSubSys | config::BrowserSubSys => Ok(self.apply_workers(a, subSys)),
             config::LoggerWebhookSubSys | config::AuditWebhookSubSys | config::AuditKafkaSubSys => {
@@ -96,8 +94,6 @@ impl<'a> ConfigApplier<'a> {
             config::APISubSys => self.apply_api(a),
             config::CompressionSubSys => return self.apply_compress(a).map(|_| None),
             config::StorageClassSubSys => self.apply_storage_class(a),
-            config::SubnetSubSys => self.apply_subnet(a),
-            config::CallhomeSubSys => self.apply_callhome(a),
             _ => self.apply_drive(a),
         }
         Ok(None)
@@ -312,34 +308,6 @@ impl<'a> ConfigApplier<'a> {
             };
             if i == 0 {
                 self.app.cfg.storage_class.write().Update(sc);
-            }
-        }
-    }
-
-    fn apply_subnet(&self, a: &ApplyArgs<'_>) {
-        let transport = self.app.repl.remote_target_transport.read().as_ref().map(|_| reqwest::Client::new()) /* TODO(compile): subnet transport is a reqwest::Client, the global is a dyn net_http::RoundTripper */;
-        match subnet::LookupConfig(a.s.kv(config::SubnetSubSys, config::Default), transport) {
-            Err(err) => {
-                configLogIf(a.ctx, Some(&anyhow!("Unable to parse subnet configuration: {err}")), &[]);
-            }
-            Ok(subnetConfig) => {
-                self.app.cfg.subnet_config.write().Update(subnetConfig, self.app.rt.is_cicd.load(Ordering::SeqCst));
-                self.app.cfg.subnet_config.read().ApplyEnv(); // update environment settings for Console UI
-            }
-        }
-    }
-
-    fn apply_callhome(&self, a: &ApplyArgs<'_>) {
-        match callhome::LookupConfig(a.s.kv(config::CallhomeSubSys, config::Default)) {
-            Err(err) => {
-                configLogIf(a.ctx, Some(&anyhow!("Unable to load callhome config: {err}")), &[]);
-            }
-            Ok(mut callhomeCfg) => {
-                if callhomeCfg.Enable {
-                    configLogIf(a.ctx, Some(&anyhow!("callhome is configured but ignored: s3.lite does not upload diagnostics to s3.lite SUBNET")), &[]);
-                }
-                callhomeCfg.Enable = false;
-                self.app.cfg.callhome_config.write().Update(callhomeCfg);
             }
         }
     }

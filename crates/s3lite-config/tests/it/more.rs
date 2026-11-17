@@ -1,7 +1,7 @@
 //! Edge paths of the model that the main suites do not reach: missing sub-systems, overlapping env prefixes, help
 //! (de)serialization, parse helpers and small seams.
 use crate::common::{clean, env_with, kvs, MULTI, SECRETS};
-use s3lite_config::internal::config::{self, api, compress, drive, storageclass as sc, subnet, Config, HelpKV, HelpKVS, KVS};
+use s3lite_config::internal::config::{self, api, compress, drive, storageclass as sc, Config, HelpKV, HelpKVS, KVS};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -46,13 +46,6 @@ fn storage_class_defaults_without_settings() {
     let eight = sc::LookupConfig(&with(&sc::DefaultKVS, &[("rrs", "")]), 8).unwrap();
     assert_eq!((eight.Standard.Parity, eight.RRS.Parity), (4, 1));
     assert!(sc::validateParity(0, 0, 0).is_ok());
-}
-
-#[test]
-fn subnet_post_helpers_are_disabled() {
-    let c = subnet::Config::default();
-    let req = reqwest::Request::new(reqwest::Method::POST, "http://127.0.0.1:1/".parse().unwrap());
-    assert!(c.submitPost(&req).unwrap_err().to_string().contains("disabled"));
 }
 
 #[test]

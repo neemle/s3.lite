@@ -43,8 +43,6 @@ fn sub_system_names_match_madmin() {
         (cfg::HealSubSys, m::HealSubSys),
         (cfg::ScannerSubSys, m::ScannerSubSys),
         (cfg::CrawlerSubSys, m::CrawlerSubSys),
-        (cfg::SubnetSubSys, m::SubnetSubSys),
-        (cfg::CallhomeSubSys, m::CallhomeSubSys),
         (cfg::DriveSubSys, m::DriveSubSys),
         (cfg::BatchSubSys, m::BatchSubSys),
         (cfg::BrowserSubSys, m::BrowserSubSys),

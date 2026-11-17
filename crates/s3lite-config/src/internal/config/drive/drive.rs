@@ -21,7 +21,7 @@ pub static DefaultKVS: std::sync::LazyLock<config::KVS> = std::sync::LazyLock::n
     ])
 });
 
-// Config represents the subnet related configuration
+// Config represents the drive related configuration
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Config {
     // MaxTimeout - maximum timeout for a drive operation

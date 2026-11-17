@@ -5,14 +5,12 @@
 pub mod api;
 pub mod batch;
 pub mod browser;
-pub mod callhome;
 pub mod compress;
 pub mod drive;
 pub mod heal;
 pub mod ilm;
 pub mod scanner;
 pub mod storageclass;
-pub mod subnet;
 mod bool_flag;
 pub use bool_flag::*;
 mod certs;

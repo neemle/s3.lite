@@ -30,12 +30,12 @@
 //!   `DecryptLegacyPEM`, `EnsureCertAndKey`, `CertificateText`.
 //! * File shapes: `ServerConfig`, `ServerConfigV1`, `ServerConfigCommon`, `Opts`.
 //!
-//! ## `internal::config::{api, batch, browser, callhome, compress, drive, heal, ilm, scanner, storageclass, subnet}`
+//! ## `internal::config::{api, batch, browser, compress, drive, heal, ilm, scanner, storageclass}`
 //! Each has `DefaultKVS`, `Help`, a `Config` value and `LookupConfig(&KVS)` that applies the environment overrides
 //! (`S3LITE_API_REQUESTS_MAX`, ...) over the stored values over the defaults and validates the result. The runtime
 //! `Config` values of the dynamic sub-systems have their own lock (`Update`, accessors). `storageclass` also owns
 //! parity validation (`ValidateParity`, `DefaultParityBlocks`), `SetLogOnceHook` (see below) and `SetStorageClass`;
-//! `compress` owns `SetCompressionConfig`. `subnet` is parsed for compatibility only: it never contacts a service.
+//! `compress` owns `SetCompressionConfig`.
 //!
 //! ## `pkg`
 //! * [`quick`](pkg::quick): versioned JSON/YAML config files on disk (tab indented, HTML-escaped like Go, `.old`

@@ -2,7 +2,7 @@
 # Live smoke suite: boots the real s3lite binary in Docker and runs aws-cli v2 / boto3 against it.
 #   scripts/smoke/run.sh build                 build the debug binary into /cargo-target/$S3LITE_TARGET_SUBDIR (default smoke)
 #   scripts/smoke/run.sh single|chunked|tls|erasure|dist|stress|admin|all   run scenarios (output in .check/smoke_out/)
-#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|mixed|all2      wave 2 (admin calls are curl --aws-sigv4 REST calls; interop/mixed need SMOKE_MC=<dir with the Go reference server binary `minio`>, SKIP without)
+#   scripts/smoke/run.sh core|repl|pools|bitrot|restart|interop|mixed|all2      wave 2 (admin calls are curl --aws-sigv4 REST calls; interop/mixed need SMOKE_GO=<dir with the Go reference server binary `minio`>, SKIP without)
 #   scripts/smoke/run.sh clean                 remove containers, volumes and the network of the suite
 # env: S3LITE_TARGET_VOL (default silo-target-final), S3LITE_TARGET_SUBDIR (default smoke), SMOKE_PREFIX (default s3lite-smoke),
 #      SMOKE_RELEASE=1 uses the release binary, ROUNDS=<n> stress rounds, KEEP=1 keeps containers after a scenario.
@@ -272,18 +272,18 @@ scenario_restart() {
   finish rs restart
 }
 
-sm_go_server() { # name [-v vol:/path]... -- server-args ; the Go reference binary ($SMOKE_MC/minio) in an alpine container
+sm_go_server() { # name [-v vol:/path]... -- server-args ; the Go reference binary ($SMOKE_GO/minio) in an alpine container
   local name="$SMOKE_PREFIX-$1"; shift
   local vols=()
   while [ "$1" != "--" ]; do vols+=("$1" "$2"); shift 2; done; shift
   docker rm -f "$name" >/dev/null 2>&1
-  docker run -d --name "$name" --network "$SMOKE_NET" "${vols[@]}" -v "${SMOKE_MC:?}:/mcbin:ro" -e MINIO_ROOT_USER=$SMOKE_USER \
-    -e MINIO_ROOT_PASSWORD=$SMOKE_PASS "${SM_ENV[@]}" alpine /mcbin/minio "$@" >/dev/null
+  docker run -d --name "$name" --network "$SMOKE_NET" "${vols[@]}" -v "${SMOKE_GO:?}:/gobin:ro" -e MINIO_ROOT_USER=$SMOKE_USER \
+    -e MINIO_ROOT_PASSWORD=$SMOKE_PASS "${SM_ENV[@]}" alpine /gobin/minio "$@" >/dev/null
 }
 
 scenario_interop() {
   echo "### interop with the Go reference (upstream server built by go install): replication both ways, admin and S3 behaviour side by side"
-  [ -f "${SMOKE_MC:-/nonexistent}/minio" ] || { echo "SKIP interop: no ${SMOKE_MC:-<unset>}/minio (go install github.com/minio/minio@latest)"; return; }
+  [ -f "${SMOKE_GO:-/nonexistent}/minio" ] || { echo "SKIP interop: no ${SMOKE_GO:-<unset>}/minio (go install github.com/minio/minio@latest)"; return; }
   sm_net; SM_ENV=($KMS)
   local rs="$SMOKE_PREFIX-ir" go="$SMOKE_PREFIX-ig"
   docker volume create "$SMOKE_PREFIX-ird" >/dev/null; docker volume create "$SMOKE_PREFIX-igd" >/dev/null
@@ -302,7 +302,7 @@ scenario_interop() {
 
 scenario_mixed() {
   echo "### mixed cluster attempt: one Rust node and one Go node (upstream server from go install, not the Go oracle binary) in ONE erasure set"
-  [ -f "${SMOKE_MC:-/nonexistent}/minio" ] || { echo "SKIP mixed: no ${SMOKE_MC:-<unset>}/minio"; return; }
+  [ -f "${SMOKE_GO:-/nonexistent}/minio" ] || { echo "SKIP mixed: no ${SMOKE_GO:-<unset>}/minio"; return; }
   sm_net; SM_ENV=($KMS)
   local n1="$SMOKE_PREFIX-m1" n2="$SMOKE_PREFIX-m2" args="http://$SMOKE_PREFIX-m{1...2}/data{1...2}"
   docker volume create "$SMOKE_PREFIX-m1a" >/dev/null; docker volume create "$SMOKE_PREFIX-m1b" >/dev/null

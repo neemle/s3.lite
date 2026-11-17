@@ -235,9 +235,6 @@ pub const SrvLifecycleCfgUpdatedAt: &str = "X-Minio-LifecycleConfig-UpdatedAt";
 // SrvCompressed is returned when object is compressed
 pub const SrvCompressed: &str = "X-Minio-Compressed";
 
-// SUBNET related
-pub const SubnetAPIKey: &str = "x-subnet-api-key";
-
 // Common http query params S3 API
 pub const VersionID: &str = "versionId";
 

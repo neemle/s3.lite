@@ -46,8 +46,6 @@ pub const AuditKafkaSubSys: &str = "audit_kafka";
 pub const HealSubSys: &str = "heal";
 pub const ScannerSubSys: &str = "scanner";
 pub const CrawlerSubSys: &str = "crawler";
-pub const SubnetSubSys: &str = "subnet";
-pub const CallhomeSubSys: &str = "callhome";
 pub const DriveSubSys: &str = "drive";
 pub const BatchSubSys: &str = "batch";
 pub const BrowserSubSys: &str = "browser";
@@ -87,8 +85,6 @@ pub static SubSystems: std::sync::LazyLock<crate::pkg::set::StringSet> = std::sy
         HealSubSys.to_string(),
         ScannerSubSys.to_string(),
         CrawlerSubSys.to_string(),
-        SubnetSubSys.to_string(),
-        CallhomeSubSys.to_string(),
         DriveSubSys.to_string(),
         BatchSubSys.to_string(),
         BrowserSubSys.to_string(),

@@ -10,7 +10,6 @@ use crate::madmin;
 use crate::internal::config;
 use crate::internal::config::api;
 use crate::internal::config::batch;
-use crate::internal::config::callhome;
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::drive;
@@ -27,7 +26,6 @@ use crate::internal::config::policy::opa;
 use crate::internal::config::policy::plugin as polplugin;
 use crate::internal::config::scanner;
 use crate::internal::config::storageclass;
-use crate::internal::config::subnet;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
@@ -136,12 +134,6 @@ pub async fn validateSubSysConfig(app: &AppState, ctx: &Ctx, s: &config::Config,
                 &region,
             ).await;
             perr?;
-        }
-        config::SubnetSubSys => {
-            subnet::LookupConfig(s.kv(config::SubnetSubSys, config::Default), None)?;
-        }
-        config::CallhomeSubSys => {
-            callhome::LookupConfig(s.kv(config::CallhomeSubSys, config::Default))?;
         }
         config::DriveSubSys => {
             drive::LookupConfig(s.kv(config::DriveSubSys, config::Default))?;

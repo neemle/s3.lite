@@ -127,8 +127,6 @@ pub const AuditKafkaSubSys: &str = madmin::AuditKafkaSubSys;
 pub const HealSubSys: &str = madmin::HealSubSys;
 pub const ScannerSubSys: &str = madmin::ScannerSubSys;
 pub const CrawlerSubSys: &str = madmin::CrawlerSubSys;
-pub const SubnetSubSys: &str = madmin::SubnetSubSys;
-pub const CallhomeSubSys: &str = madmin::CallhomeSubSys;
 pub const DriveSubSys: &str = madmin::DriveSubSys;
 pub const BatchSubSys: &str = madmin::BatchSubSys;
 pub const BrowserSubSys: &str = madmin::BrowserSubSys;
@@ -195,8 +193,6 @@ pub static SubSystemsDynamic: LazyLock<set::StringSet> = LazyLock::new(|| {
         CompressionSubSys.to_string(),
         ScannerSubSys.to_string(),
         HealSubSys.to_string(),
-        SubnetSubSys.to_string(),
-        CallhomeSubSys.to_string(),
         DriveSubSys.to_string(),
         LoggerWebhookSubSys.to_string(),
         AuditWebhookSubSys.to_string(),
@@ -224,8 +220,6 @@ pub static SubSystemsSingleTargets: LazyLock<set::StringSet> = LazyLock::new(|| 
         IdentityPluginSubSys.to_string(),
         HealSubSys.to_string(),
         ScannerSubSys.to_string(),
-        SubnetSubSys.to_string(),
-        CallhomeSubSys.to_string(),
         DriveSubSys.to_string(),
         ILMSubSys.to_string(),
         BatchSubSys.to_string(),

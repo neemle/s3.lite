@@ -72,11 +72,9 @@ pub fn printStartupMessage(app: App, apiEndpoints: Vec<String>, err: Option<Erro
             tokio::spawn(async move { let _ = sys.Send(&GlobalContext, &msg).await; });
         }
 
-    if !app.cfg.subnet_config.read().Registered() {
-        let mut builder: Vec<u8> = Vec::new();
-        startupBanner(&mut builder);
-        logger::Startup(&String::from_utf8_lossy(&builder), &[]);
-    }
+    let mut builder: Vec<u8> = Vec::new();
+    startupBanner(&mut builder);
+    logger::Startup(&String::from_utf8_lossy(&builder), &[]);
 
     let strippedAPIEndpoints = stripStandardPorts(apiEndpoints, &app.rt.srv_host.read());
 

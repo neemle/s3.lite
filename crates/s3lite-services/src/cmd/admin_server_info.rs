@@ -102,7 +102,6 @@ pub async fn getLocalServerProperty(app: &AppState, endpointServerPools: Endpoin
         config::EnvSecretKey,
         config::EnvRootUser,
         config::EnvRootPassword,
-        config::EnvSrvSubnetAPIKey,
         kms::EnvKMSSecretKey,
     ].into_iter().collect();
     for (key, value) in std::env::vars() {

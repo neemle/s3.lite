@@ -1,6 +1,6 @@
 //! Shared helpers: the process environment and the config registries are global, so every test that reads the
 //! environment or registers defaults takes the kernel's env lock through [`env_with`].
-use s3lite_config::internal::config::{self, api, batch, browser, callhome, compress, drive, heal, ilm, scanner, storageclass, subnet};
+use s3lite_config::internal::config::{self, api, batch, browser, compress, drive, heal, ilm, scanner, storageclass};
 use s3lite_kernel::pkg::env;
 use std::collections::HashMap;
 use std::sync::Once;
@@ -56,8 +56,6 @@ fn register() {
             (config::RegionSubSys.to_string(), config::DefaultRegionKVS.clone()),
             (config::APISubSys.to_string(), api::DefaultKVS.clone()),
             (config::ScannerSubSys.to_string(), scanner::DefaultKVS.clone()),
-            (config::SubnetSubSys.to_string(), subnet::DefaultKVS.clone()),
-            (config::CallhomeSubSys.to_string(), callhome::DefaultKVS.clone()),
             (config::DriveSubSys.to_string(), drive::DefaultKVS.clone()),
             (config::ILMSubSys.to_string(), ilm::DefaultKVS.clone()),
             (config::BatchSubSys.to_string(), batch::DefaultKVS.clone()),
@@ -77,8 +75,6 @@ fn register() {
             (config::HealSubSys.to_string(), heal::Help.clone()),
             (config::BatchSubSys.to_string(), batch::Help.clone()),
             (config::ScannerSubSys.to_string(), scanner::Help.clone()),
-            (config::SubnetSubSys.to_string(), subnet::HelpSubnet.clone()),
-            (config::CallhomeSubSys.to_string(), callhome::HelpCallhome.clone()),
             (config::DriveSubSys.to_string(), drive::HelpDrive.clone()),
             (config::BrowserSubSys.to_string(), browser::Help.clone()),
             (config::ILMSubSys.to_string(), ilm::Help.clone()),
@@ -110,8 +106,6 @@ fn all_subsystems() -> Vec<&'static str> {
         config::SiteSubSys,
         config::RegionSubSys,
         config::ScannerSubSys,
-        config::SubnetSubSys,
-        config::CallhomeSubSys,
         config::DriveSubSys,
         config::ILMSubSys,
         config::BatchSubSys,

@@ -241,8 +241,6 @@ pub fn sysConfigToConsoleFeatures(app: App) {
         // FIXME: Audit that the environment access only happens in single-threaded code.
         unsafe { std::env::set_var("CONSOLE_SECURE_REFERRER_POLICY", &valueRefer) };
     }
-
-    app.cfg.subnet_config.read().ApplyEnv();
 }
 
 /// resetConsoleEnvironment preserves the embedded Console's supported resource

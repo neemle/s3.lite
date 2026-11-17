@@ -11,12 +11,10 @@ use crate::pkg::set;
 use crate::internal::config;
 use crate::internal::config::browser;
 use crate::internal::kms;
-use crate::internal::config::callhome;
 use crate::internal::config::compress;
 use crate::internal::config::dns;
 use crate::internal::config::drive;
 use crate::internal::config::storageclass;
-use crate::internal::config::subnet;
 use crate::internal::config::etcd;
 
 s3lite_state::state_struct! {
@@ -57,9 +55,6 @@ s3lite_state::state_struct! {
         /// and is 'true' when etcdConfig.PathPrefix is empty
         /// Was `static globalBucketFederation`.
         pub bucket_federation: AtomicBool = AtomicBool::new(false);
-        /// The global callhome config
-        /// Was `static globalCallhomeConfig`.
-        pub callhome_config: LazyLock<PLRwLock<callhome::Config>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// globalConfigSys server config system.
         /// Was `static globalConfigSys`.
         pub config_sys: Svc<ConfigSys> = Svc::new();
@@ -74,9 +69,6 @@ s3lite_state::state_struct! {
         pub site: LazyLock<PLRwLock<config::Site>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// Was `static globalStorageClass`.
         pub storage_class: LazyLock<PLRwLock<storageclass::Config>> = LazyLock::new(|| PLRwLock::new(Default::default()));
-        /// The global subnet config
-        /// Was `static globalSubnetConfig`.
-        pub subnet_config: LazyLock<PLRwLock<subnet::Config>> = LazyLock::new(|| PLRwLock::new(Default::default()));
         /// Auto-Encryption, if enabled, turns any non-SSE-C request
         /// into an SSE-S3 request. If enabled a valid, non-empty KMS
         /// configuration must be present.
