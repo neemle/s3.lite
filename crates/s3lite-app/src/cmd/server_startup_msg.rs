@@ -162,26 +162,11 @@ pub fn printServerCommonMsg(app: App, apiEndpoints: Vec<String>) {
     }
 
     printEventNotifiers(app);
-    printLambdaTargets(app);
 }
 
 // Prints startup message for Object API access, prints link to our SDK documentation.
 pub fn printObjectAPIMsg() {
     logger::Startup(&(color::Blue("\nDocs: ") + "https://s3.lite/docs/docs/"), &[]);
-}
-
-pub fn printLambdaTargets(app: App) {
-    let list = app.notify.lambda_target_list.read().clone();
-    let list = match list {
-        Some(l) if !l.Empty() => l,
-        _ => return,
-    };
-
-    let mut arnMsg = color::Blue("Object Lambda ARNs: ");
-    for arn in list.List(&app.cfg.site.read().Region()) {
-        arnMsg += &color::Bold(&format!("{arn} "));
-    }
-    logger::Startup(&(arnMsg + "\n"), &[]);
 }
 
 // Prints bucket notification configurations.

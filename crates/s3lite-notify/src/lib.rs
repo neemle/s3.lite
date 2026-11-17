@@ -3,9 +3,9 @@
 //! the log-once sink), `s3lite-http` (TLS client configuration, certificate manager), `s3lite-config` (the key/value
 //! configuration model), and `s3lite-kernel`.
 //!
-//! The tree mirrors the monolith (`internal::event::{target, targetlist}`, `internal::config::{notify, lambda}`), and
+//! The tree mirrors the monolith (`internal::event::{target, targetlist}`, `internal::config::notify`), and
 //! the application crate `s3lite-services` keeps every old path alive with glob re-exports (`pub use s3lite_notify::internal::event::*;`,
-//! `pub use s3lite_notify::internal::config::{lambda, notify};`).
+//! `pub use s3lite_notify::internal::config::notify;`).
 //!
 //! # Public contract
 //!
@@ -32,7 +32,7 @@
 //! queues (capacity 50000; a full queue counts a skipped event) for the workers started by `startSendWorkers(n)`, which
 //! stop with the list's context. `Stats().TargetStats[id].CurrentQueue` is the length of the target's queue store.
 //!
-//! ## Configuration (`internal::config::notify`, `internal::config::lambda`)
+//! ## Configuration (`internal::config::notify`)
 //! `DefaultNotificationKVS` (ten sub-systems, all off by default), `GetNotify<Kind>` (environment over stored value over
 //! default; a disabled target is skipped; values are validated), `checkValidNotificationKeysForSubSys` (unknown keys are
 //! rejected for enabled targets only), `fetchSubSysTargets` / `FetchEnabledTargets` (build the targets; one broken

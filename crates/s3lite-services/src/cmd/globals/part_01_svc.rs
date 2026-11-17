@@ -23,7 +23,6 @@ use crate::internal::config::identity::plugin as idplugin;
 use crate::internal::config::policy::plugin as polplugin;
 use crate::internal::config::storageclass;
 use crate::internal::http as xhttp;
-use crate::internal::config::lambda::event as levent;
 use crate::internal::event;
 use crate::internal::pubsub;
 use crate::admin_types;

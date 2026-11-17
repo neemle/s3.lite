@@ -64,7 +64,6 @@ pub const NotifyMySQLSubSys: &str = "notify_mysql";
 pub const NotifyPostgresSubSys: &str = "notify_postgres";
 pub const NotifyESSubSys: &str = "notify_elasticsearch";
 pub const NotifyRedisSubSys: &str = "notify_redis";
-pub const LambdaWebhookSubSys: &str = "lambda_webhook";
 
 // SubSystems - all supported sub-systems
 pub static SubSystems: std::sync::LazyLock<set::StringSet> = std::sync::LazyLock::new(|| {
@@ -103,7 +102,6 @@ pub static SubSystems: std::sync::LazyLock<set::StringSet> = std::sync::LazyLock
         NotifyPostgresSubSys.to_string(),
         NotifyESSubSys.to_string(),
         NotifyRedisSubSys.to_string(),
-        LambdaWebhookSubSys.to_string(),
     ])
 });
 

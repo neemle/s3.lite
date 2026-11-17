@@ -86,30 +86,6 @@ fn internode_and_replication_names() {
 }
 
 #[test]
-fn every_lambda_forward_header_carries_the_fwd_prefix() {
-    let all = [
-        x::AmzFwdHeaderAcceptRanges,
-        x::AmzFwdHeaderCacheControl,
-        x::AmzFwdHeaderContentDisposition,
-        x::AmzFwdHeaderContentEncoding,
-        x::AmzFwdHeaderContentLanguage,
-        x::AmzFwdHeaderContentRange,
-        x::AmzFwdHeaderContentType,
-        x::AmzFwdHeaderETag,
-        x::AmzFwdHeaderExpires,
-        x::AmzFwdHeaderLastModified,
-        x::AmzFwdHeaderStorageClass,
-        x::AmzFwdHeaderVersionID,
-    ];
-    for h in all {
-        assert!(h.starts_with("x-amz-fwd-header-"), "{h}");
-    }
-    assert_eq!(x::AmzRequestRoute, "x-amz-request-route");
-    assert_eq!(x::AmzRequestToken, "x-amz-request-token");
-    assert_eq!(x::AmzFwdStatus, "x-amz-fwd-status");
-}
-
-#[test]
 fn server_defaults() {
     assert_eq!(x::DefaultIdleTimeout.as_secs(), 30);
     assert_eq!(x::DefaultReadHeaderTimeout.as_secs(), 30);
@@ -120,14 +96,14 @@ fn server_defaults() {
 fn neutral_request_headers_are_copied_to_the_upstream_names() {
     use s3lite_gostd::vendor::net_textproto::MIMEHeader;
     let mut h = MIMEHeader::new();
-    h.Set("x-s3lite-extract", "true");
+    h.Set("x-s3lite-force-create", "true");
     h.Set("x-minio-force-delete", "false");
     h.Set("x-s3lite-force-delete", "true");
     x::alias_request_headers(&mut h);
-    assert_eq!(h.Get("x-minio-extract"), "true");
+    assert_eq!(h.Get(x::SrvForceCreate), "true");
     assert_eq!(h.Get(x::SrvForceDelete), "true", "the neutral spelling wins when both are sent");
-    assert_eq!(h.Get("x-s3lite-extract"), "true", "the neutral header stays: a signed request lists it");
-    assert!(!h.Has(x::SrvForceCreate), "an absent header stays absent");
+    assert_eq!(h.Get("x-s3lite-force-create"), "true", "the neutral header stays: a signed request lists it");
+    assert!(!h.Has("x-s3lite-extract"), "an absent header stays absent");
     for (neutral, upstream) in x::NEUTRAL_REQUEST_HEADERS {
         assert!(neutral.starts_with("x-s3lite-") && upstream.starts_with("x-minio-"), "{neutral} -> {upstream}");
     }

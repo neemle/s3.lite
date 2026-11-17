@@ -1,6 +1,6 @@
 [package]
 name = "s3lite-notify"
-description = "Event notification targets (webhook, amqp, mqtt, nats, mysql, postgres, redis, kafka, elasticsearch, nsq), the target list and the notify / lambda configuration; rank R4"
+description = "Event notification targets (webhook, amqp, mqtt, nats, mysql, postgres, redis, kafka, elasticsearch, nsq), the target list and the notify configuration; rank R4"
 license.workspace = true
 version.workspace = true
 edition.workspace = true

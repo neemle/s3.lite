@@ -185,14 +185,13 @@ fn constants_are_the_contract_with_mc() {
 
 #[test]
 fn sub_system_sets() {
-    assert_eq!(config::SubSystems.Len(), 35);
-    for s in ["api", "storage_class", "identity_openid", "notify_webhook", "lambda_webhook", "audit_kafka", "ilm"] {
+    assert_eq!(config::SubSystems.Len(), 34);
+    for s in ["api", "storage_class", "identity_openid", "notify_webhook", "audit_kafka", "ilm"] {
         assert!(config::SubSystems.Contains(s), "{s}");
     }
     assert!(config::SubSystemsDynamic.Contains("api") && !config::SubSystemsDynamic.Contains("site"));
     assert!(config::SubSystemsSingleTargets.Contains("site") && !config::SubSystemsSingleTargets.Contains("notify_webhook"));
     assert_eq!(config::NotifySubSystems.Len(), 10);
-    assert_eq!(config::LambdaSubSystems.Len(), 1);
     assert_eq!(config::LoggerSubSystems.Len(), 3);
     assert!(config::resolvableSubsystems.Contains("identity_openid"));
 }

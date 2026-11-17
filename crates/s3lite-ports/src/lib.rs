@@ -25,7 +25,7 @@
 //! | [`ports::iam`] | [`ports::iam::IAMStorageAPI`] | `IAMObjectStore`, `IAMEtcdStore` |
 //! | [`ports::iam`] | [`ports::iam::IamConfigWatcher`] (watching half, reached through `IAMStorageAPI::as_watcher`) | `IAMEtcdStore` |
 //! | [`ports::tier`] | [`ports::tier::WarmBackend`] | `warmBackendS3`, `warmBackendAzure`, `warmBackendGCS`, `warmBackendRemote` |
-//! | [`ports::events`] | `EventTarget`, `TargetStore` (defined in `s3lite-notify`), `Store` / `StoreTarget` (defined in `s3lite-logger`), `LambdaTarget` | the notification targets of `s3lite-notify`; `QueueStore` |
+//! | [`ports::events`] | `EventTarget`, `TargetStore` (defined in `s3lite-notify`), `Store` / `StoreTarget` (defined in `s3lite-logger`) | the notification targets of `s3lite-notify`; `QueueStore` |
 //! | [`ports::logging`] | `LogSink` (defined in `s3lite-logger`) | the targets of `s3lite-logsink` |
 //! | [`ports::kms`] | `KMS` facade (the private `conn` trait of `s3lite-crypto` is not nameable from outside) | `s3lite-crypto` (KES, MinKMS, static key) |
 //! | [`ports::dns`] | `DnsStore` (the `dns::Store` trait of `s3lite-etcd`) | `CoreDNS`, `OperatorDNS` in `s3lite-etcd` |

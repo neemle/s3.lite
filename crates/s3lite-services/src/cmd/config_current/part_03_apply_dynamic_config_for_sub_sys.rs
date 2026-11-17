@@ -20,7 +20,6 @@ use crate::internal::config::identity::openid;
 use crate::internal::config::identity::plugin as idplugin;
 use crate::internal::config::identity::tls as xtls;
 use crate::internal::config::ilm;
-use crate::internal::config::lambda;
 use crate::internal::config::notify;
 use crate::internal::config::policy::opa;
 use crate::internal::config::policy::plugin as polplugin;

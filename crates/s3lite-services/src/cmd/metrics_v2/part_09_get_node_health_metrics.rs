@@ -276,46 +276,6 @@ pub fn getNotificationMetrics(app: &'static AppState, opts: MetricsGroupOpts) ->
             }
         }
 
-        let lstats = app.notify.lambda_target_list.read().clone().unwrap().Stats();
-        for st in lstats.TargetStats.values() {
-            metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: lambdaSubsystem,
-                    Name: "active_requests".into(),
-                    Help: "Number of in progress requests".to_string(),
-                    Type: MetricTypeV2::default(),
-                },
-                VariableLabels: HashMap::from([("target_id".to_string(), st.ID.ID.clone()), ("target_name".to_string(), st.ID.Name.clone())]),
-                Value: st.ActiveRequests as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: lambdaSubsystem,
-                    Name: "total_requests".into(),
-                    Help: "Total number of requests sent since start".to_string(),
-                    Type: counterMetric,
-                },
-                VariableLabels: HashMap::from([("target_id".to_string(), st.ID.ID.clone()), ("target_name".to_string(), st.ID.Name.clone())]),
-                Value: st.TotalRequests as f64,
-                ..Default::default()
-            });
-            metrics.push(MetricV2 {
-                Description: MetricDescription {
-                    Namespace: srvNamespace.into(),
-                    Subsystem: lambdaSubsystem,
-                    Name: "failed_requests".into(),
-                    Help: "Total number of requests that failed to send since start".to_string(),
-                    Type: counterMetric,
-                },
-                VariableLabels: HashMap::from([("target_id".to_string(), st.ID.ID.clone()), ("target_name".to_string(), st.ID.Name.clone())]),
-                Value: st.FailedRequests as f64,
-                ..Default::default()
-            });
-        }
-
         // Audit and system:
         let audit = logger::CurrentStats();
         for (id, st) in audit.iter() {

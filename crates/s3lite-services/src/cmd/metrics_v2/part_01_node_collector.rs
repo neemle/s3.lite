@@ -52,7 +52,7 @@ pub fn init_metrics_v2(app: &'static AppState) {
     *tele.peer_metrics_groups.write() = vec![
         getGoMetrics(app),
         getHTTPMetrics(app, MetricsGroupOpts::default()),
-        getNotificationMetrics(app, MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
+        getNotificationMetrics(app, MetricsGroupOpts::default()),
         getSrvProcMetrics(app),
         getSrvVersionMetrics(app),
         getNetworkMetrics(app),
@@ -80,7 +80,7 @@ pub fn init_metrics_v2(app: &'static AppState) {
         getSrvVersionMetrics(app),
         getS3TTFBMetric(app),
         getTierMetrics(app),
-        getNotificationMetrics(app, MetricsGroupOpts { dependGlobalLambdaTargetList: true, ..Default::default() }),
+        getNotificationMetrics(app, MetricsGroupOpts::default()),
         getDistLockMetrics(app, MetricsGroupOpts { dependGlobalIsDistErasure: true, dependGlobalLockServer: true, ..Default::default() }),
         getIAMNodeMetrics(app, MetricsGroupOpts { dependGlobalAuthNPlugin: true, dependGlobalIAMSys: true, ..Default::default() }),
         getLocalStorageMetrics(app, MetricsGroupOpts { dependGlobalObjectAPI: true, ..Default::default() }),
@@ -148,7 +148,6 @@ pub const scannerSubsystem: MetricSubsystem = Cow::Borrowed("scanner");
 pub const iamSubsystem: MetricSubsystem = Cow::Borrowed("iam");
 pub const kmsSubsystem: MetricSubsystem = Cow::Borrowed("kms");
 pub const notifySubsystem: MetricSubsystem = Cow::Borrowed("notify");
-pub const lambdaSubsystem: MetricSubsystem = Cow::Borrowed("lambda");
 pub const auditSubsystem: MetricSubsystem = Cow::Borrowed("audit");
 pub const webhookSubsystem: MetricSubsystem = Cow::Borrowed("webhook");
 
@@ -332,6 +331,7 @@ pub struct MetricsGroupOpts {
     pub dependGlobalNotificationSys: bool,
     pub dependGlobalKMS: bool,
     pub bucketOnly: bool,
+    /// Kept for the msgp codec (the Go wire type has the field); nothing depends on a lambda target list any more.
     pub dependGlobalLambdaTargetList: bool,
     pub dependGlobalIAMSys: bool,
     pub dependGlobalLockServer: bool,

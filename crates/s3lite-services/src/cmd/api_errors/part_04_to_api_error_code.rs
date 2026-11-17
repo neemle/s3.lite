@@ -8,7 +8,6 @@ use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::internal::bucket::versioning;
 use crate::internal::config::dns;
-use crate::internal::config::lambda::event as levent;
 use crate::internal::crypto;
 use crate::internal::event;
 use crate::internal::hash;
@@ -300,10 +299,6 @@ pub fn toAPIErrorCode(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErr
             apiErr = ErrARNNotification;
         } else if isTyped::<event::ErrARNNotFound>(leaf) {
             apiErr = ErrARNNotification;
-        } else if isTyped::<levent::ErrInvalidARN>(leaf) {
-            apiErr = ErrLambdaARNInvalid;
-        } else if isTyped::<levent::ErrARNNotFound>(leaf) {
-            apiErr = ErrLambdaARNNotFound;
         } else if isTyped::<event::ErrUnknownRegion>(leaf) {
             apiErr = ErrRegionNotification;
         } else if isTyped::<event::ErrInvalidFilterName>(leaf) {

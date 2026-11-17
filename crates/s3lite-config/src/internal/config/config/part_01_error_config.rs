@@ -148,9 +148,6 @@ pub const NotifyWebhookSubSys: &str = consts::NotifyWebhookSubSys;
 
 // Add new constants here (similar to above) if you add new fields to config.
 
-// Lambda config constants.
-pub const LambdaWebhookSubSys: &str = consts::LambdaWebhookSubSys;
-
 /// NotifySubSystems - all notification sub-systems
 pub static NotifySubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
     set::CreateStringSet(vec![
@@ -164,13 +161,6 @@ pub static NotifySubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
         NotifyPostgresSubSys.to_string(),
         NotifyRedisSubSys.to_string(),
         NotifyWebhookSubSys.to_string(),
-    ])
-});
-
-/// LambdaSubSystems - all lambda sub-systems
-pub static LambdaSubSystems: LazyLock<set::StringSet> = LazyLock::new(|| {
-    set::CreateStringSet(vec![
-        LambdaWebhookSubSys.to_string(),
     ])
 });
 

@@ -19,7 +19,6 @@ use crate::internal::config::identity::openid;
 use crate::internal::config::identity::plugin as idplugin;
 use crate::internal::config::identity::tls as xtls;
 use crate::internal::config::ilm;
-use crate::internal::config::lambda;
 use crate::internal::config::notify;
 use crate::internal::config::policy::opa;
 use crate::internal::config::policy::plugin as polplugin;
@@ -57,10 +56,6 @@ pub fn initHelp(rt: &RuntimeState) {
     ]);
     // maps.Copy(kvs, notify.DefaultNotificationKVS)
     for (k, v) in notify::DefaultNotificationKVS.iter() {
-        kvs.insert(k.clone(), v.clone());
-    }
-    // maps.Copy(kvs, lambda.DefaultLambdaKVS)
-    for (k, v) in lambda::DefaultLambdaKVS.iter() {
         kvs.insert(k.clone(), v.clone());
     }
     if rt.is_erasure.load(Ordering::SeqCst) {
@@ -206,12 +201,6 @@ pub fn initHelp(rt: &RuntimeState) {
             ..Default::default()
         },
         config::HelpKV {
-            Key: config::LambdaWebhookSubSys.to_string(),
-            Description: "manage remote lambda functions".to_string(),
-            MultipleTargets: true,
-            ..Default::default()
-        },
-        config::HelpKV {
             Key: config::EtcdSubSys.to_string(),
             Description: "persist IAM assets externally to etcd".to_string(),
             ..Default::default()
@@ -273,7 +262,6 @@ pub fn initHelp(rt: &RuntimeState) {
         (config::NotifyRedisSubSys.to_string(), notify::HelpRedis.clone()),
         (config::NotifyWebhookSubSys.to_string(), notify::HelpWebhook.clone()),
         (config::NotifyESSubSys.to_string(), notify::HelpES.clone()),
-        (config::LambdaWebhookSubSys.to_string(), lambda::HelpWebhook.clone()),
         (config::DriveSubSys.to_string(), drive::HelpDrive.clone()),
         (config::BrowserSubSys.to_string(), browser::Help.clone()),
         (config::ILMSubSys.to_string(), ilm::Help.clone()),

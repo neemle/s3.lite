@@ -25,7 +25,7 @@
 //!   `ParseTrustedProxies`, the UI errors `Err*` with `ErrorToErr` / `FmtError`.
 //! * Registries (process-wide, written once at start-up by the server): `RegisterDefaultKVS` / `DefaultKVS`,
 //!   `RegisterHelpSubSys` / `HelpSubSysMap`, `RegisterHelpDeprecatedSubSys`; the sub-system name sets `SubSystems`,
-//!   `SubSystemsDynamic`, `SubSystemsSingleTargets`, `NotifySubSystems`, `LambdaSubSystems`, `LoggerSubSystems`.
+//!   `SubSystemsDynamic`, `SubSystemsSingleTargets`, `NotifySubSystems`, `LoggerSubSystems`.
 //! * TLS material: `ParsePublicCertFile`, `LoadX509KeyPair` (legacy encrypted PEM keys via `S3LITE_CERT_PASSWD`),
 //!   `DecryptLegacyPEM`, `EnsureCertAndKey`, `CertificateText`.
 //! * File shapes: `ServerConfig`, `ServerConfigV1`, `ServerConfigCommon`, `Opts`.
@@ -45,7 +45,7 @@
 //!   `SetColor`, `Colorize`); `Fatal*` exits the process with status 1.
 //!
 //! # What stayed in the root crate, and why
-//! `internal::config::{dns, etcd, identity, lambda, notify, policy}` and `internal::config::crypto` import higher
+//! `internal::config::{dns, etcd, identity, notify, policy}` and `internal::config::crypto` import higher
 //! crates (HTTP, the logger, KMS, events, the identity providers, etcd) and move with them in later waves; they use
 //! this crate through the re-export of `s3lite-services` (`crate::internal::config::...`). `config::crypto` needs the KMS, so it stays
 //! with `s3lite-crypto`'s wave.

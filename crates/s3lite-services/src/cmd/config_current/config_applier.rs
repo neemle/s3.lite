@@ -18,7 +18,6 @@ use crate::internal::config::drive;
 use crate::internal::config::etcd;
 use crate::internal::config::heal;
 use crate::internal::config::ilm;
-use crate::internal::config::lambda;
 use crate::internal::config::notify;
 use crate::internal::config::scanner;
 use crate::internal::config::storageclass;
@@ -253,17 +252,6 @@ impl<'a> ConfigApplier<'a> {
             Err(e) => {
                 *self.app.notify.notify_target_list.write() = None;
                 configLogIf(ctx, Some(&anyhow!("Unable to initialize notification target(s): {e}")), &[]);
-            }
-        }
-
-        bootstrapTraceMsg(self.app, "initialize the lambda targets");
-        match lambda::FetchEnabledTargets(&GlobalContext.to_token(), s, transport.clone()).await {
-            Ok(l) => {
-                *self.app.notify.lambda_target_list.write() = Some(Arc::new(l));
-            }
-            Err(e) => {
-                *self.app.notify.lambda_target_list.write() = None;
-                configLogIf(ctx, Some(&anyhow!("Unable to initialize lambda target(s): {e}")), &[]);
             }
         }
     }

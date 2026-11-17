@@ -679,9 +679,9 @@ modules = [
 [crates.s3lite-adapter-notify]
 zone = "outbound"
 cargo = "s3lite-notify"
-description = "webhook amqp kafka mqtt ... targets, lambda webhook, FS queue store"
+description = "webhook amqp kafka mqtt ... targets, FS queue store"
 modules = [
-  "internal::config::lambda", "internal::config::notify", "internal::event::target",
+  "internal::config::notify", "internal::event::target",
 ]
 
 [crates.s3lite-adapter-logsink]
@@ -1539,7 +1539,7 @@ s3lite-msgp = [
   "msgp",
 ]
 s3lite-notify = [
-  "internal::config::lambda", "internal::config::notify", "internal::event::target",
+  "internal::config::notify", "internal::event::target",
 ]
 s3lite-policy = [
   "domain::policy", "pkg::policy",

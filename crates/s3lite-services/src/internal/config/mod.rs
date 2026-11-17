@@ -8,7 +8,7 @@ pub use s3lite_config::internal::config::*;
 
 pub use s3lite_etcd::internal::config::{dns, etcd};
 pub use s3lite_idp::internal::config::identity;
-pub use s3lite_notify::internal::config::{lambda, notify};
+pub use s3lite_notify::internal::config::notify;
 pub use s3lite_idp::internal::config::policy;
 mod crypto;
 pub use crypto::*;

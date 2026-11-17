@@ -8,7 +8,6 @@ use crate::internal::bucket::object::lock as objectlock;
 use crate::internal::bucket::replication;
 use crate::internal::bucket::versioning;
 use crate::internal::config::dns;
-use crate::internal::config::lambda::event as levent;
 use crate::internal::crypto;
 use crate::internal::event;
 use crate::internal::hash;

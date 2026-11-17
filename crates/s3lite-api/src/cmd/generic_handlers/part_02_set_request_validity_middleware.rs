@@ -236,7 +236,7 @@ pub fn addCustomHeadersMiddleware(rt: &'static RuntimeState, h: http::Handler) -
 }
 
 // aliasRequestHeadersMiddleware accepts the neutral `x-s3lite-*` spelling of the client-facing request headers
-// (x-s3lite-extract, x-s3lite-force-delete, x-s3lite-force-create): the value is copied to the upstream name the handlers read.
+// (x-s3lite-force-delete, x-s3lite-force-create): the value is copied to the upstream name the handlers read.
 pub fn aliasRequestHeadersMiddleware(h: http::Handler) -> http::Handler {
     http::HandlerFunc::new(move |w: http::ResponseWriterHandle, mut r: http::Request| {
         xhttp::alias_request_headers(&mut r.Header);

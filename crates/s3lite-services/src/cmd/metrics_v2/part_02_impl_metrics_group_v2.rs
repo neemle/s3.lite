@@ -61,10 +61,6 @@ impl MetricsGroupV2 {
                         && app.cfg.kms.read().is_none() {
                             return Ok(vec![]);
                         }
-                    if metricsGroupOpts.dependGlobalLambdaTargetList
-                        && app.notify.lambda_target_list.read().is_none() {
-                            return Ok(vec![]);
-                        }
                     if metricsGroupOpts.dependGlobalIAMSys
                         && app.iam.iam_sys.read().is_none() {
                             return Ok(vec![]);

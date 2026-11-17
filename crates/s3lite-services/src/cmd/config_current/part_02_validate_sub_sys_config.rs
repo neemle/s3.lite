@@ -20,7 +20,6 @@ use crate::internal::config::identity::openid;
 use crate::internal::config::identity::plugin as idplugin;
 use crate::internal::config::identity::tls as xtls;
 use crate::internal::config::ilm;
-use crate::internal::config::lambda;
 use crate::internal::config::notify;
 use crate::internal::config::policy::opa;
 use crate::internal::config::policy::plugin as polplugin;
@@ -168,10 +167,6 @@ pub async fn validateSubSysConfig(app: &AppState, ctx: &Ctx, s: &config::Config,
     if config::NotifySubSystems.Contains(subSys) {
         let ctxTargets = ctx.value::<config::TargetsFromConfig>().map(|t| t.0);
         notify::TestSubSysNotificationTargets(&ctx.to_token(), ctxTargets, s, subSys, cfgHTTPClient(rt)).await?;
-    }
-
-    if config::LambdaSubSystems.Contains(subSys) {
-        lambda::TestSubSysLambdaTargets(&GlobalContext.to_token(), s, subSys, cfgHTTPClient(rt)).await?;
     }
 
     Ok(())

@@ -15,8 +15,6 @@ mod front;
 pub use front::*;
 mod headers;
 pub use headers::*;
-mod lambda_headers;
-pub use lambda_headers::*;
 mod listener;
 pub use listener::*;
 mod request_recorder;

@@ -240,8 +240,7 @@ pub const WebhookEventPayloadCount: &str = "x-minio-webhook-payload-count";
 // The client-facing request headers that are also accepted under a neutral `x-s3lite-` spelling, as (neutral, upstream).
 // Only inputs a client chooses to send are listed: the replication, peer and storage headers carry wire semantics between
 // nodes and sites and keep their upstream names (see the spec node of the environment and header names).
-pub const NEUTRAL_REQUEST_HEADERS: [(&str, &str); 3] = [
-    ("x-s3lite-extract", "x-minio-extract"),
+pub const NEUTRAL_REQUEST_HEADERS: [(&str, &str); 2] = [
     ("x-s3lite-force-delete", SrvForceDelete),
     ("x-s3lite-force-create", SrvForceCreate),
 ];

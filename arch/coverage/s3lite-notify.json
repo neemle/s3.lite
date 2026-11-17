@@ -4,21 +4,21 @@
  "gate": null,
  "lines": {
   "covered": 2466,
-  "total": 6264,
-  "percent": 39.3678,
-  "uncovered": 3798
+  "total": 5649,
+  "percent": 43.6537,
+  "uncovered": 3183
  },
  "functions": {
   "covered": 163,
-  "total": 564,
-  "percent": 28.9007,
-  "uncovered": 401
+  "total": 484,
+  "percent": 33.6777,
+  "uncovered": 321
  },
  "regions": {
   "covered": 1432,
-  "total": 4435,
-  "percent": 32.2886,
-  "uncovered": 3003
+  "total": 4089,
+  "percent": 35.0208,
+  "uncovered": 2657
  },
  "branches": {
   "covered": 0,
@@ -27,66 +27,6 @@
   "uncovered": 0
  },
  "files": {
-  "crates/s3lite-notify/src/internal/config/lambda/config.rs": {
-   "lines": [0, 8],
-   "functions": [0, 1],
-   "regions": [0, 1],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/event/arn.rs": {
-   "lines": [0, 33],
-   "functions": [0, 3],
-   "regions": [0, 16],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/event/errors.rs": {
-   "lines": [0, 18],
-   "functions": [0, 6],
-   "regions": [0, 6],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/event/targetid.rs": {
-   "lines": [0, 39],
-   "functions": [0, 8],
-   "regions": [0, 26],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/event/targetidset.rs": {
-   "lines": [0, 33],
-   "functions": [0, 6],
-   "regions": [0, 20],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/event/targetlist.rs": {
-   "lines": [0, 85],
-   "functions": [0, 14],
-   "regions": [0, 55],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/help.rs": {
-   "lines": [0, 43],
-   "functions": [0, 1],
-   "regions": [0, 1],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/parse.rs": {
-   "lines": [0, 164],
-   "functions": [0, 13],
-   "regions": [0, 114],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/target/lazyinit.rs": {
-   "lines": [0, 24],
-   "functions": [0, 4],
-   "regions": [0, 16],
-   "branches": [0, 0]
-  },
-  "crates/s3lite-notify/src/internal/config/lambda/target/webhook.rs": {
-   "lines": [0, 168],
-   "functions": [0, 24],
-   "regions": [0, 91],
-   "branches": [0, 0]
-  },
   "crates/s3lite-notify/src/internal/config/notify/config.rs": {
    "lines": [0, 26],
    "functions": [0, 1],
