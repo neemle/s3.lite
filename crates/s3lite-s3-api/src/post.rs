@@ -5,7 +5,7 @@
 //! encryption, SSE, compression, checksums, object lock, events), announced as ObjectCreated:Post.
 //!
 //! s3s 0.17.0 hands the operation only the form fields it has a typed slot for (no `tagging`, no `x-amz-security-token`, no
-//! MinIO extension fields; spec node "W11 s3s: POST object"): `post_fields` captures the text fields of the form in front
+//! legacy extension fields; spec node "W11 s3s: POST object"): `post_fields` captures the text fields of the form in front
 //! of s3s and they overlay the typed ones.
 use crate::access::{check_form_region, identify};
 use crate::call::SharedCall;
@@ -24,7 +24,7 @@ use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::BTreeMap;
 
 /// The form fields (lower-case names) that are request headers of the write; `x-amz-meta-*`, the SSE parameters and the
-/// checksums are matched by prefix. Anything else of the form (object lock, ACL, website redirect, MinIO internals) is not
+/// checksums are matched by prefix. Anything else of the form (object lock, ACL, website redirect, legacy internals) is not
 /// a header of the write.
 const HEADER_FIELDS: [&str; 11] = [
     "content-type",
@@ -41,7 +41,7 @@ const HEADER_FIELDS: [&str; 11] = [
 ];
 const HEADER_PREFIXES: [&str; 4] = ["x-amz-meta-", "x-minio-meta-", "x-amz-server-side-encryption", "x-amz-checksum-"];
 
-/// The MinIO fan-out form (several objects from one upload) is dropped.
+/// The legacy fan-out form (several objects from one upload) is dropped.
 const FANOUT_FIELD: &str = "x-minio-fanout-list";
 
 pub(crate) async fn post_object(mut req: S3Request<PostObjectInput>) -> S3Result<S3Response<PostObjectOutput>> {

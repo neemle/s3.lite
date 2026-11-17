@@ -343,12 +343,9 @@ fn new_http_server(app: App, handler: s3lite_api::vendor::net_http::Handler, sur
     httpServer
 }
 
-/// The S3 surface is answered by the s3s service in front of the old router; `S3LITE_S3S=on` turns it on (off until the
-/// slice of the s3s adapter passes the smoke suites, then the default flips and the variable becomes the kill switch).
+/// The S3 surface is answered by the s3s service in front of the old router (which still serves the shapes slice.rs does
+/// not claim yet).
 fn install_s3s_front(app: App, httpServer: &mut xhttp::Server) {
-    if !std::env::var("S3LITE_S3S").is_ok_and(|v| v == "on") {
-        return;
-    }
     httpServer.UseFrontService(s3lite_s3_api::front(app));
 }
 

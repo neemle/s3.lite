@@ -1,5 +1,5 @@
 //! The text fields of a POST object form. s3s parses the form but hands the operation only the fields it has a typed slot
-//! for (no `tagging`, no `x-amz-security-token`, no MinIO extension fields, and the parsed policy is lost on the way, see
+//! for (no `tagging`, no `x-amz-security-token`, no legacy extension fields, and the parsed policy is lost on the way, see
 //! the spec node "W11 s3s: POST object"). The fields precede the file in the body: the front reads the head of the body up
 //! to the file part, parks the text fields in the request extensions and replays the bytes to s3s untouched.
 use bytes::{Bytes, BytesMut};
