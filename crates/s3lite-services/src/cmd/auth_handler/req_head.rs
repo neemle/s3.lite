@@ -1,18 +1,12 @@
 //! The head of a request as plain data: method, target, headers, host, peer address, TLS flag. It is what the policy
 //! condition values and the signature checks of the admin, KMS and STS surfaces read of a request, so they need no
-//! net/http-style request (`vendor::net_http::Request`): the S3 front and the REST kit build it from the `http` types of
-//! their own request.
-//!
-//! The authorization helpers of the S3 adapter that still take the shim request go through [`ReqHead::from_shim`]; the node
-//! proxy, which forwards the shim request, is reached from [`ReqHead::to_shim`] by the entry points of `auth_head`. The
-//! signature of a request is verified by `sigv4_verify` (admin, STS) and by s3s (S3), neither reads the shim request.
+//! net/http-style request: the S3 front and the REST kit build it from the `http` types of their own request. The signature
+//! of a request is verified by `sigv4_verify` (admin, STS) and by s3s (S3).
 use super::super::*;
 use crate::prelude::*;
 use crate::internal::handlers;
 use crate::internal::http as xhttp;
-use crate::vendor::net_http as nh;
-use crate::vendor::net_textproto::HeaderValueBytes;
-use ::http::{HeaderMap, HeaderName, HeaderValue, Method, Uri};
+use ::http::{HeaderMap, Method, Uri};
 use s3lite_ctx::Ctx;
 use s3lite_urlkit as url;
 
@@ -31,6 +25,8 @@ pub struct ReqHead {
     pub secure: bool,
     /// The declared body length: 0 for a request without body, -1 when it is not known.
     pub content_length: i64,
+    /// The target parsed: the decoded path (`url.Path`), the raw path when it differs, the raw query.
+    pub url: url::URL,
     form: url::Values,
     query_ok: bool,
 }
@@ -46,25 +42,8 @@ impl ReqHead {
         let declared = headers.get(::http::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok());
         let content_length = declared.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0);
         let (form, err) = url::ParseQueryPartial(uri.query().unwrap_or_default());
-        ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, form, query_ok: err.is_none() }
-    }
-
-    /// The head of a request that is only known as the shim request (the helpers of the old S3 stack): its form values are
-    /// the ones the shim carries, the query when it carries none.
-    pub fn from_shim(r: &nh::Request) -> ReqHead {
-        let pairs = r.Header.iter().flat_map(|(name, values)| values.iter().map(move |value| (name, value)));
-        let mut headers = HeaderMap::new();
-        for (name, value) in pairs {
-            if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()), HeaderValue::from_bytes(&HeaderValueBytes(value))) {
-                headers.append(name, value);
-            }
-        }
-        let (queried, err) = url::ParseQueryPartial(&r.URL.RawQuery);
-        let form = if r.Form.is_empty() { queried } else { r.Form.clone() };
-        let target = if r.RequestURI.is_empty() { r.URL.RequestURI() } else { r.RequestURI.clone() };
-        let method = Method::from_bytes(r.Method.as_bytes()).unwrap_or(Method::GET);
-        let content_length = r.ContentLength;
-        ReqHead { method, target, headers, host: r.Host.clone(), remote_addr: r.RemoteAddr.clone(), secure: r.TLS.is_some(), content_length, form, query_ok: err.is_none() }
+        let url = url::ParseRequestURI(&target).unwrap_or_default();
+        ReqHead { method: method.clone(), target, headers: headers.clone(), host, remote_addr: remote_addr.to_string(), secure, content_length, url, form, query_ok: err.is_none() }
     }
 
     /// The declared body length of the request (the REST kit knows it better than the header says).
@@ -76,6 +55,16 @@ impl ReqHead {
     /// The first value of a header as text ("" when it is absent or not text).
     pub fn header(&self, name: &str) -> &str {
         self.headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("")
+    }
+
+    /// The first value of a header as a Go string ("" when it is absent): any byte of a value is kept.
+    pub fn value(&self, name: &str) -> String {
+        xhttp::hdr::get(&self.headers, name)
+    }
+
+    /// What the source-address helpers (`handlers::GetSourceIP` and the like) read of the request.
+    pub fn source(&self) -> s3lite_http::internal::handlers::SourceReq<'_> {
+        s3lite_http::internal::handlers::SourceReq { headers: &self.headers, remote: &self.remote_addr, tls: self.secure, host: &self.host }
     }
 
     /// The path of the request (the target without its query).
@@ -93,23 +82,9 @@ impl ReqHead {
         &self.form
     }
 
-    /// The headers the way the policy code reads them: canonical names, one entry per name with all its values.
-    pub fn go_header(&self) -> nh::Header {
-        let mut header = nh::Header::new();
-        for (name, value) in &self.headers {
-            header.AddBytes(name.as_str(), value.as_bytes());
-        }
-        header
-    }
-
     /// The type of the authorization the request carries.
     pub fn auth_type(&self) -> authType {
-        self.auth_type_of(&self.go_header())
-    }
-
-    /// The type of the authorization, given the headers of the request as `go_header` makes them.
-    pub fn auth_type_of(&self, header: &nh::Header) -> authType {
-        classifyAuthType(self.method.as_str(), header, self.query_ok.then_some(&self.form))
+        classifyAuthType(self.method.as_str(), &self.headers, self.query_ok.then_some(&self.form))
     }
 
     /// The session token of the request: the header, else the query parameter.
@@ -123,29 +98,14 @@ impl ReqHead {
     /// The address of the client as the logs name it: the one the forwarding headers claim when they are trusted, else the
     /// peer (an IPv6 address in brackets).
     pub fn source_ip(&self) -> String {
-        handlers::GetSourceIP(&nh::Request { Header: self.go_header(), RemoteAddr: self.remote_addr.clone(), ..Default::default() })
-    }
-
-    /// The request as the node proxy forwards it (head only) with the context of the call.
-    pub fn to_shim(&self, ctx: &Ctx) -> nh::Request {
-        let mut url = url::ParseRequestURI(&self.target).unwrap_or_default();
-        url.Host = self.host.clone();
-        let mut r = nh::Request::new(self.method.as_str(), url);
-        for (name, value) in &self.headers {
-            r.Header.AddBytes(name.as_str(), value.as_bytes());
-        }
-        r.Host = self.host.clone();
-        r.RequestURI = self.target.clone();
-        r.RemoteAddr = self.remote_addr.clone();
-        r.ContentLength = self.content_length;
-        r.SetContext(ctx.clone());
-        r
+        handlers::GetSourceIP(&self.source())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ::http::{HeaderName, HeaderValue};
 
     fn head(method: &str, target: &str, headers: &[(&str, &str)]) -> ReqHead {
         let mut map = HeaderMap::new();
@@ -161,14 +121,6 @@ mod tests {
         let h = head("GET", "/b/k?versionId=7&prefix=a%2Fb", &[("host", "s3.example:9000")]);
         assert_eq!((h.path(), h.raw_query(), h.host.as_str()), ("/b/k", "versionId=7&prefix=a%2Fb", "s3.example:9000"));
         assert_eq!((h.form().Get("versionId"), h.form().Get("prefix")), ("7".to_string(), "a/b".to_string()));
-    }
-
-    #[test]
-    fn shim_round_trip_keeps_headers_and_form() {
-        let h = head("PUT", "/b/k?x=1", &[("host", "h"), ("x-amz-meta-a", "v1"), ("x-amz-meta-a", "v2"), ("content-length", "5")]);
-        let back = ReqHead::from_shim(&h.to_shim(&Ctx::background()));
-        assert_eq!(back.headers.get_all("x-amz-meta-a").iter().count(), 2);
-        assert_eq!((back.method.as_str(), back.content_length, back.form().Get("x")), ("PUT", 5, "1".to_string()));
     }
 
     #[test]

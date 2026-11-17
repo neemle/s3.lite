@@ -1,14 +1,12 @@
-//! The record of one request through the front: its id and clock, the request as the legacy helpers see it (headers, query,
+//! The record of one request through the front: its id and clock, the head of the request (headers, query,
 //! host; never the body) and what the access hook learned about it (the operation, the caller). The envelope layer creates
 //! it before s3s sees the request and finishes it when the response body ended; the access hook (`IamAccess::check`) or an
 //! operation that authenticates by itself (POST object) fills in the identity in between.
-use crate::ctx::{conn_of, new_ctx, shim_request, Prepared, RequestId};
+use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use s3lite_ctx::Ctx;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_kernel::domain::kernel::objnames::{path2BucketObject, sysReservedBucket};
 use s3lite_services::cmd::{getResource, mustGetRequestID, AppState, ReqHead};
-use s3lite_services::internal::http as xhttp;
-use s3lite_services::vendor::net_http as nh;
 use s3lite_time::Timestamp;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
@@ -25,7 +23,6 @@ pub(crate) struct Call {
     pub started: Timestamp,
     pub clock: Instant,
     pub state: &'static AppState,
-    pub shim: nh::Request,
     pub head: Arc<ReqHead>,
     prepared: OnceLock<Prepared>,
     tracked: OnceLock<Tracked>,
@@ -33,16 +30,13 @@ pub(crate) struct Call {
 
 impl Call {
     pub(crate) fn begin(state: &'static AppState, req: &axum::extract::Request) -> Call {
-        let mut shim = shim_request(req.method(), req.uri(), req.headers(), &conn_of(req.extensions()));
-        xhttp::alias_request_headers(&mut shim.Header); // the neutral x-s3lite-* spelling reaches the helpers under the upstream name
-        let head = Arc::new(ReqHead::from_shim(&shim));
+        let head = Arc::new(head_of(req.method(), req.uri(), req.headers(), &conn_of(req.extensions())));
         let started = UTCNow();
         Call {
             id: mustGetRequestID(started),
             started,
             clock: Instant::now(),
             state,
-            shim,
             head,
             prepared: OnceLock::new(),
             tracked: OnceLock::new(),
@@ -70,9 +64,9 @@ impl Call {
         if let Some(p) = self.prepared.get() {
             return p.ctx.clone();
         }
-        let path = self.shim.URL.Path.trim_start_matches('/');
+        let path = self.head.url.Path.trim_start_matches('/');
         let (bucket, object) = path.split_once('/').unwrap_or((path, ""));
-        new_ctx(self.state, "Unknown", (bucket, object), &self.shim, Some(self.id.clone()))
+        new_ctx(self.state, "Unknown", (bucket, object), &self.head, Some(self.id.clone()))
     }
 
     /// The operation name for the records of a request.
@@ -83,8 +77,8 @@ impl Call {
     /// The bucket and the object the request names (path style, or virtual-host style under one of the configured domains).
     pub(crate) fn target(&self) -> (String, String) {
         let domains = self.state.rt.domain_names.read().clone();
-        let path = &self.shim.URL.Path;
-        let resource = getResource(path, &self.shim.Host, &domains).unwrap_or_else(|_| path.clone());
+        let path = &self.head.url.Path;
+        let resource = getResource(path, &self.head.host, &domains).unwrap_or_else(|_| path.clone());
         path2BucketObject(&resource)
     }
 
@@ -135,9 +129,9 @@ mod tests {
         let mut tls = ConnMeta::detached();
         tls.tls = Some(Default::default());
         let call = begin(Some(tls));
-        assert!(call.head.secure && call.shim.TLS.is_some());
+        assert!(call.head.secure);
         let plain = begin(Some(ConnMeta::detached()));
-        assert!(!plain.head.secure && plain.shim.TLS.is_none());
+        assert!(!plain.head.secure);
         assert!(!begin(None).head.secure);
     }
 

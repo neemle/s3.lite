@@ -7,18 +7,17 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::encrypt;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use chrono::{DateTime, Utc};
 use super::*;
 
-pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
     let (mut mtimeStr, mut retaintimeStr, mut lholdtimeStr, mut tagtimeStr, mut etag) = (String::new(), String::new(), String::new(), String::new(), String::new());
     if trustedReplication {
-        mtimeStr = hdr.Get(xhttp::SrvSourceMTime).trim().to_string();
-        retaintimeStr = hdr.Get(xhttp::SrvSourceObjectRetentionTimestamp).trim().to_string();
-        lholdtimeStr = hdr.Get(xhttp::SrvSourceObjectLegalHoldTimestamp).trim().to_string();
-        tagtimeStr = hdr.Get(xhttp::SrvSourceTaggingTimestamp).trim().to_string();
-        etag = hdr.Get(xhttp::SrvSourceETag).trim().to_string();
+        mtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceMTime).trim().to_string();
+        retaintimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceObjectRetentionTimestamp).trim().to_string();
+        lholdtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceObjectLegalHoldTimestamp).trim().to_string();
+        tagtimeStr = xhttp::hdr::get(hdr, xhttp::SrvSourceTaggingTimestamp).trim().to_string();
+        etag = xhttp::hdr::get(hdr, xhttp::SrvSourceETag).trim().to_string();
     }
     let mut mtime = Timestamp::default();
     if !mtimeStr.is_empty() {
@@ -52,8 +51,8 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
 
     let metadata = metadata.unwrap_or_default();
 
-    if crypto::S3KMS.IsRequested(&hdr.to_header_map()) {
-        let (keyID, context) = crypto::S3KMS.ParseHTTP(Some(&hdr.to_header_map()))?;
+    if crypto::S3KMS.IsRequested(hdr) {
+        let (keyID, context) = crypto::S3KMS.ParseHTTP(Some(hdr))?;
         // kms.Context implements encoding.TextMarshaler, so handing it to the
         // SDK's interface{} parameter would serialize the context as a JSON
         // string, which the receiving ParseHTTP rejects; a nil Context is a
@@ -96,15 +95,15 @@ pub fn putOptsFromHeaders(ctx: &Ctx, hdr: &http::Header, metadata: Option<HashMa
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the target side and source side metadata
-pub async fn copyDstOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
-    hash::GetContentChecksum(&r.Header.to_header_map())?;
+pub async fn copyDstOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+    hash::GetContentChecksum(&r.headers)?;
     putOptsFromReq(buckets, ctx, r, obj, metadata).await
 }
 
 // get ObjectOptions for Copy calls with encryption headers provided on the source side
-pub fn copySrcOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub fn copySrcOpts(ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
     // default case of passing encryption headers to backend
-    let (mut opts, err) = getDefaultOpts(&r.Header, false, None);
+    let (mut opts, err) = getDefaultOpts(&r.headers, false, None);
     if let Some(err) = err {
         return Err(err);
     }
@@ -113,12 +112,12 @@ pub fn copySrcOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> 
 }
 
 // get ObjectOptions for CompleteMultipart calls
-pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub fn completeMultipartOpts(ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
     let trustedReplication = isTrustedReplication(ctx);
     let mut mtimeStr = String::new();
     if trustedReplication {
-        mtimeStr = r.Header.Get(xhttp::SrvSourceMTime).trim().to_string();
+        mtimeStr = xhttp::hdr::get(&r.headers, xhttp::SrvSourceMTime).trim().to_string();
     }
     let mut mtime = Timestamp::default();
     if !mtimeStr.is_empty() {
@@ -135,7 +134,7 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
         };
     }
 
-    opts.wantChecksumType = r.Header.Get(xhttp::AmzChecksumType);
+    opts.wantChecksumType = xhttp::hdr::get(&r.headers, xhttp::AmzChecksumType);
     match opts.wantChecksumType.as_str() {
         "" | xhttp::AmzChecksumTypeComposite | xhttp::AmzChecksumTypeFullObject => {}
         _ => {
@@ -143,20 +142,20 @@ pub fn completeMultipartOpts(ctx: &Ctx, r: &http::Request, bucket: &str, object:
         }
     }
 
-    opts.WantChecksum = hash::GetContentChecksum(&r.Header.to_header_map())?;
+    opts.WantChecksum = hash::GetContentChecksum(&r.headers)?;
     opts.MTime = mtime;
     opts.UserDefined = HashMap::new();
     // Transfer SSEC key in opts.EncryptFn
-    if crypto::SSEC.IsRequested(&r.Header.to_header_map())
+    if crypto::SSEC.IsRequested(&r.headers)
         && let Ok(key) = ParseSSECustomerRequest(r) {
             // Set EncryptFn to return SSEC key
             opts.EncryptFn = Some(Arc::new(move |baseKey: &str, data: &[u8]| -> Vec<u8> { key.clone() }));
         }
     if trustedReplication {
         opts.ReplicationRequest = true;
-        opts.UserDefined.insert(format!("{ReservedMetadataPrefix}Actual-Object-Size"), r.Header.Get(xhttp::SrvReplicationActualObjectSize));
-        if !r.Header.Get(ReplicationSsecChecksumHeader).is_empty() {
-            opts.UserDefined.insert(ReplicationSsecChecksumHeader.to_string(), r.Header.Get(ReplicationSsecChecksumHeader));
+        opts.UserDefined.insert(format!("{ReservedMetadataPrefix}Actual-Object-Size"), xhttp::hdr::get(&r.headers, xhttp::SrvReplicationActualObjectSize));
+        if !xhttp::hdr::get(&r.headers, ReplicationSsecChecksumHeader).is_empty() {
+            opts.UserDefined.insert(ReplicationSsecChecksumHeader.to_string(), xhttp::hdr::get(&r.headers, ReplicationSsecChecksumHeader));
         }
     }
     Ok(opts)

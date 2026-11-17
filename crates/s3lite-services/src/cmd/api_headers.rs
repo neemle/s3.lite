@@ -10,7 +10,6 @@ use crate::s3_client::pkg::tags;
 use s3lite_xmlio as xxml;
 use super::mime_words::{BEncoding, QEncoding};
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use s3lite_xmlio as xml;
 use chrono::{DateTime, Utc};
 
@@ -21,29 +20,19 @@ pub fn mustGetRequestID(t: Timestamp) -> String {
 }
 
 // Write http common headers
-pub fn setCommonHeaders(w: &mut dyn xhttp::ResponseWriter, region: &str) {
+pub fn setCommonHeaders(w: &mut ::http::HeaderMap, region: &str) {
     // Set the "Server" http header.
-    w.Header().Set(xhttp::ServerInfo, SrvStoreName);
+    xhttp::hdr::set(w, xhttp::ServerInfo, SrvStoreName);
 
     // Set `x-amz-bucket-region` only if region is set on the server
     // by default s3.lite uses an empty region.
     if region != "" {
-        w.Header().Set(xhttp::AmzBucketRegion, region);
+        xhttp::hdr::set(w, xhttp::AmzBucketRegion, region);
     }
-    w.Header().Set(xhttp::AcceptRanges, "bytes");
+    xhttp::hdr::set(w, xhttp::AcceptRanges, "bytes");
 
     // Remove sensitive information
-    removeSensitive(w.Header());
-}
-
-// crypto::RemoveSensitiveHeaders on a shim header: the names it removes from the converted map are deleted from `h`.
-fn removeSensitive(h: &mut http::Header) {
-    let mut map = h.to_header_map();
-    let before: Vec<::http::HeaderName> = map.keys().cloned().collect();
-    crypto::RemoveSensitiveHeaders(&mut map);
-    for name in before.iter().filter(|n| !map.contains_key(*n)) {
-        h.Del(name.as_str());
-    }
+    crypto::RemoveSensitiveHeaders(w);
 }
 
 // Encodes the response headers into XML format.
@@ -89,9 +78,9 @@ pub fn encodeResponseJSON<T: Serialize>(response: &T) -> Vec<u8> {
 }
 
 // Write parts count
-pub fn setPartsCountHeaders(w: &mut dyn xhttp::ResponseWriter, objInfo: &ObjectInfo) {
+pub fn setPartsCountHeaders(w: &mut ::http::HeaderMap, objInfo: &ObjectInfo) {
     if objInfo.ETag.contains("-") && objInfo.Parts.len() > 0 {
-        w.Header().insert(xhttp::AmzMpPartsCount.to_string(), vec![objInfo.Parts.len().to_string()]);
+        xhttp::hdr::set(w, xhttp::AmzMpPartsCount, &objInfo.Parts.len().to_string());
     }
 }
 
@@ -104,30 +93,30 @@ pub struct HeaderEnv<'a> {
 }
 
 // Write object header
-pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut dyn xhttp::ResponseWriter, objInfo: ObjectInfo, rs: Option<HTTPRangeSpec>, opts: ObjectOptions) -> Result<()> {
+pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut ::http::HeaderMap, objInfo: ObjectInfo, rs: Option<HTTPRangeSpec>, opts: ObjectOptions) -> Result<()> {
     let mut rs = rs;
     // set common headers
     setCommonHeaders(w, &env.app.cfg.site.read().Region());
 
     // Set last modified time.
     let lastModified = objInfo.ModTime.to_http_date();
-    w.Header().Set(xhttp::LastModified, &lastModified);
+    xhttp::hdr::set(w, xhttp::LastModified, &lastModified);
 
     // Set Etag if available.
     if objInfo.ETag != "" {
-        w.Header().insert(xhttp::ETag.to_string(), vec![format!("\"{}\"", objInfo.ETag)]);
+        xhttp::hdr::set(w, xhttp::ETag, &format!("\"{}\"", objInfo.ETag));
     }
 
     if objInfo.ContentType != "" {
-        w.Header().Set(xhttp::ContentType, &objInfo.ContentType);
+        xhttp::hdr::set(w, xhttp::ContentType, &objInfo.ContentType);
     }
 
     if objInfo.ContentEncoding != "" {
-        w.Header().Set(xhttp::ContentEncoding, &objInfo.ContentEncoding);
+        xhttp::hdr::set(w, xhttp::ContentEncoding, &objInfo.ContentEncoding);
     }
 
     if !objInfo.Expires.is_zero() {
-        w.Header().Set(xhttp::Expires, &objInfo.Expires.to_http_date());
+        xhttp::hdr::set(w, xhttp::Expires, &objInfo.Expires.to_http_date());
     }
 
     // Both the count and the optional values require permission to read tags.
@@ -135,10 +124,10 @@ pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut dyn xhttp::ResponseWr
         let tags = tags::ParseObjectTags(&objInfo.UserTags).ok();
         if let Some(tags) = tags
             && tags.Count() > 0 {
-                w.Header().insert(xhttp::AmzTagCount.to_string(), vec![tags.Count().to_string()]);
+                xhttp::hdr::set(w, xhttp::AmzTagCount, &tags.Count().to_string());
                 if opts.Tagging {
                     // This is s3.lite only extension to return back tags along with the count.
-                    w.Header().insert(xhttp::AmzObjectTagging.to_string(), vec![objInfo.UserTags.clone()]);
+                    xhttp::hdr::set(w, xhttp::AmzObjectTagging, &objInfo.UserTags);
                 }
             }
     }
@@ -200,13 +189,13 @@ pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut dyn xhttp::ResponseWr
                     v = QEncoding.EncodeGoStr("UTF-8", &v);
                 }
             }
-            w.Header().insert(k.to_lowercase(), vec![v.clone()]);
+            xhttp::hdr::set(w, &k.to_lowercase(), &v);
             isSet = true;
             break;
         }
 
         if !isSet {
-            w.Header().Set(k, &v);
+            xhttp::hdr::set(w, k, &v);
         }
     }
 
@@ -222,29 +211,29 @@ pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut dyn xhttp::ResponseWr
     (start, rangeLen) = rs.GetOffsetLength(totalObjectSize)?;
 
     // Set content length.
-    w.Header().Set(xhttp::ContentLength, &rangeLen.to_string());
+    xhttp::hdr::set(w, xhttp::ContentLength, &rangeLen.to_string());
     if rs.is_some() {
         let contentRange = format!("bytes {}-{}/{}", start, start + rangeLen - 1, totalObjectSize);
-        w.Header().Set(xhttp::ContentRange, &contentRange);
+        xhttp::hdr::set(w, xhttp::ContentRange, &contentRange);
     }
 
     // Set the relevant version ID as part of the response header.
     if objInfo.VersionID != "" && objInfo.VersionID != nullVersionID {
-        w.Header().insert(xhttp::AmzVersionID.to_string(), vec![objInfo.VersionID.clone()]);
+        xhttp::hdr::set(w, xhttp::AmzVersionID, &objInfo.VersionID);
     }
 
     if objInfo.ReplicationStatus.String() != "" {
-        w.Header().insert(xhttp::AmzBucketReplicationStatus.to_string(), vec![objInfo.ReplicationStatus.String()]);
+        xhttp::hdr::set(w, xhttp::AmzBucketReplicationStatus, &objInfo.ReplicationStatus.String());
     }
 
     if objInfo.IsRemote() {
         // Check if object is being restored. For more information on x-amz-restore header see
         // https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html#API_HeadObject_ResponseSyntax
-        w.Header().insert(xhttp::AmzStorageClass.to_string(), vec![filterStorageClass(&env.app.life, env.ctx, &objInfo.TransitionedObject.Tier)]);
+        xhttp::hdr::set(w, xhttp::AmzStorageClass, &filterStorageClass(&env.app.life, env.ctx, &objInfo.TransitionedObject.Tier));
     }
 
     if let Ok(lc) = env.app.ilm.lifecycle_sys.Get(&objInfo.Bucket).await {
-        http::set_headers(w, |h| lc.SetPredictionHeaders(h, &objInfo.ToLifecycleOpts()));
+        lc.SetPredictionHeaders(w, &objInfo.ToLifecycleOpts());
     }
 
     if let Some(v) = objInfo.UserDefined.get(&format!("{}compression", ReservedMetadataPrefix)) {
@@ -252,7 +241,7 @@ pub async fn setObjectHeaders(env: &HeaderEnv<'_>, w: &mut dyn xhttp::ResponseWr
         if let Some(i) = v.rfind('/') {
             v = v[i + 1..].to_string();
         }
-        w.Header().insert(xhttp::SrvCompressed.to_string(), vec![v]);
+        xhttp::hdr::set(w, xhttp::SrvCompressed, &v);
     }
 
     Ok(())

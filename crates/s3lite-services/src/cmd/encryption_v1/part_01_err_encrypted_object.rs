@@ -10,8 +10,6 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::pathx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
 use crate::sio;
 use crate::internal::crypto;
@@ -150,28 +148,28 @@ pub async fn DecryptETags(ctx: &CancellationToken, k: Option<&kms::KMS>, objects
 
 // ParseSSECopyCustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
-pub fn ParseSSECopyCustomerRequest(h: &http::Header, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
-    if crypto::S3.IsEncrypted(metadata) && crypto::SSECopy.IsRequested(&h.to_header_map()) {
+pub fn ParseSSECopyCustomerRequest(h: &::http::HeaderMap, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
+    if crypto::S3.IsEncrypted(metadata) && crypto::SSECopy.IsRequested(h) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod));
     }
-    let k = crypto::SSECopy.ParseHTTP(&h.to_header_map())?;
+    let k = crypto::SSECopy.ParseHTTP(h)?;
     Ok(k[..].to_vec())
 }
 
 // ParseSSECustomerRequest parses the SSE-C header fields of the provided request.
 // It returns the client provided key on success.
-pub fn ParseSSECustomerRequest(r: &Request) -> Result<Vec<u8>> {
-    ParseSSECustomerHeader(&r.Header)
+pub fn ParseSSECustomerRequest(r: &ReqHead) -> Result<Vec<u8>> {
+    ParseSSECustomerHeader(&r.headers)
 }
 
 // ParseSSECustomerHeader parses the SSE-C header fields and returns
 // the client provided key on success.
-pub fn ParseSSECustomerHeader(header: &http::Header) -> Result<Vec<u8>> {
-    if crypto::S3.IsRequested(&header.to_header_map()) && crypto::SSEC.IsRequested(&header.to_header_map()) {
+pub fn ParseSSECustomerHeader(header: &::http::HeaderMap) -> Result<Vec<u8>> {
+    if crypto::S3.IsRequested(header) && crypto::SSEC.IsRequested(header) {
         return Err(anyhow::Error::new(crypto::SseError::IncompatibleEncryptionMethod)); // Go also returns the (nil) key here
     }
 
-    let k = crypto::SSEC.ParseHTTP(&header.to_header_map())?;
+    let k = crypto::SSEC.ParseHTTP(header)?;
     Ok(k[..].to_vec())
 }
 

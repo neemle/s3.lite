@@ -161,22 +161,11 @@ pub(super) fn standard_headers(resp: &mut Response, app: &AppState, requestID: &
     }
 }
 
-/// The audit entry of a finished call (the loggers still take the shim request and writer): the claims of the call with the
-/// keys to leave out, and when the call started.
-pub(super) fn audit(ctx: &Ctx, shim: &crate::vendor::net_http::Request, (claims, filter): (HashMap<String, serde_json::Value>, &[&str]), resp: &Response, (started, clock): (Timestamp, Instant)) {
-    let mut w = crate::vendor::net_http::BufferedResponseWriter {
-        HeaderMap: crate::vendor::net_http::Header::new(),
-        Code: i32::from(resp.status().as_u16()),
-        Body: Vec::new(),
-        wroteHeader: true,
-        Flushed: false,
-    };
-    for (k, v) in resp.headers() {
-        w.HeaderMap.AddBytes(k.as_str(), v.as_bytes());
-    }
+/// The audit entry of a finished call: the claims of the call with the keys to leave out, and when the call started.
+pub(super) fn audit(ctx: &Ctx, head: &ReqHead, (claims, filter): (HashMap<String, serde_json::Value>, &[&str]), resp: &Response, (started, clock): (Timestamp, Instant)) {
     let output = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok()).unwrap_or(-1);
     let info = logger::ResponseInfo { StatusCode: resp.status().as_u16(), OutputBytes: output, HeaderBytes: 0, StartTime: started, TTFB: clock.elapsed() };
-    logger::AuditLogWith(ctx, Some(&w), Some(shim), (claims, filter), Some(info));
+    logger::AuditLogWith(ctx, Some((head, resp.headers())), (claims, filter), Some(info));
 }
 
 /// Like [`native`], for the routes that need the object layer: they answer ServerNotInitialized before the handler runs (the
@@ -208,7 +197,7 @@ where
             let api = name.rsplit('.').next().unwrap_or(name);
             let api = api.strip_suffix("Handler").unwrap_or(api);
             let ctx = request_context(app, api, &r, &vars, &requestID);
-            let shim = logger_request(&r, &vars, &ctx);
+            let head = r.head();
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let claims = mustGetClaimsFromHeadWith(&AuthCtx::of(app), &call.head);
             let mut resp = match f(call).await {
@@ -216,27 +205,14 @@ where
             };
             standard_headers(&mut resp, app, &requestID);
             let mut resp = named(name, resp);
-            audit(&ctx, &shim, (claims, &[]), &resp, (started, clock));
+            audit(&ctx, &head, (claims, &[]), &resp, (started, clock));
             resp
         })
     })
 }
 
-/// The request as the loggers read it (they still take the shim request): the head, with the route variables and the context
-/// of the call.
-pub(super) fn logger_request(r: &RestReq, vars: &StdHashMap<String, String>, ctx: &Ctx) -> crate::vendor::net_http::Request {
-    let mut shim = r.to_shim();
-    shim.muxVars = vars.clone().into_iter().collect();
-    shim.SetContext(ctx.clone());
-    shim
-}
-
 /// The request context of a call: the request info (API name, request id, caller address, host, bucket and object of the
 /// route) that the loggers and the audit read.
 pub(super) fn request_context(app: &AppState, name: &str, r: &RestReq, vars: &StdHashMap<String, String>, requestID: &str) -> Ctx {
-    let mut shim = r.to_shim();
-    shim.muxVars = vars.clone().into_iter().collect();
-    let mut w = crate::vendor::net_http::BufferedResponseWriter { HeaderMap: crate::vendor::net_http::Header::new(), Code: 0, Body: Vec::new(), wroteHeader: false, Flushed: false };
-    w.HeaderMap.Set(crate::internal::http::AmzRequestID, requestID);
-    newContext(app, &mut shim, &mut w, name)
+    newContext(app, &r.ctx, &r.head(), &vars.clone().into_iter().collect(), (name, requestID))
 }

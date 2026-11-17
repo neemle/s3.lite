@@ -1,13 +1,15 @@
 //! UploadPart: one part of a multipart upload through the same compress / hash / encrypt chain as PutObject. The upload
 //! decides the treatment (its metadata says whether the object is compressed or encrypted); the client may only add the
 //! SSE-C key.
+use s3lite_services::cmd::ReqHead;
+use http::HeaderMap;
 use crate::chain::{ArcHashRead, Chain};
 use crate::convert::etag;
 use crate::errors::from_code;
 use crate::put::{body_reader, checked_size, hashed, payload_sha256, trailer_slot, HashMode, Input, Pipeline, Trailers};
 use crate::put::{compressed, Compression};
 use crate::put_enc;
-use crate::reply::{set_headers, Sink};
+use crate::reply::Sink;
 use crate::write::Write;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_ports::ports::object::{PartRef, UploadRef};
@@ -20,7 +22,6 @@ use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::hash::sha256;
 use s3lite_services::internal::{crypto, etag as etagpkg, hash, http as xhttp};
 use s3lite_services::sio;
-use s3lite_services::vendor::net_http::ResponseWriter;
 use s3lite_types::cmd::{MultipartInfo, ObjectInfo, PartInfo};
 use s3lite_types::reloc::api_errors::{ErrInvalidCopySource, ErrInvalidDigest, ErrInvalidMaxParts, ErrInvalidPart, ErrSSEMultipartEncrypted};
 use s3lite_types::reloc::readers::NewPutObjReader;
@@ -55,7 +56,7 @@ impl PartJob {
     async fn prepare(req: &S3Request<UploadPartInput>) -> S3Result<PartJob> {
         let i = &req.input;
         let mut w = Write::open("PutObjectPart", req, &i.bucket, &i.key)?;
-        let md5 = precheck(&w.shim)?;
+        let md5 = precheck(&w.head)?;
         let size = checked_size(i.content_length)?;
         check_part_number(i.part_number)?;
         w.enforce_quota(size).await?;
@@ -69,7 +70,7 @@ impl PartJob {
 
     /// The body through the compressor (when the upload is compressed) and the hash reader.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
-        let sha256 = payload_sha256(self.w.state, &self.w.shim);
+        let sha256 = payload_sha256(self.w.state, &self.w.head);
         let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256 };
         let (input, comp) = if self.is_compressed() { self.compress(input)? } else { (input, Compression::none()) };
         self.index = comp.index;
@@ -91,7 +92,7 @@ impl PartJob {
     fn compress(&mut self, input: Input) -> S3Result<(Input, Compression)> {
         let w = &self.w;
         let plain = hash::NewReader(&w.cx.ctx, input.reader, input.size, &input.md5, &input.sha256, input.actual).map_err(|e| w.fail(&e))?;
-        plain.AddChecksum(&w.shim.Header.to_header_map(), Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
+        plain.AddChecksum(&w.head.headers, Some(self.trailers.clone()), false).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
         self.prepare_checksum(&plain)?;
         let plain = Arc::new(plain);
         self.checksum = Some(plain.clone());
@@ -110,11 +111,11 @@ impl PartJob {
         if !crypto::IsEncrypted(&meta).1 {
             return Ok(key);
         }
-        if !crypto::SSEC.IsRequested(&self.w.shim.Header.to_header_map()) && crypto::SSEC.IsEncrypted(&meta) && !self.w.trust.replica {
+        if !crypto::SSEC.IsRequested(&self.w.head.headers) && crypto::SSEC.IsEncrypted(&meta) && !self.w.trust.replica {
             return Err(from_code(ErrSSEMultipartEncrypted));
         }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        self.opts = putOptsFromReq(&self.w.state.buckets, &self.w.cx.ctx, &self.w.shim, target, Some(meta.clone())).await.map_err(|e| self.w.fail(&e))?;
+        self.opts = putOptsFromReq(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(meta.clone())).await.map_err(|e| self.w.fail(&e))?;
         if !self.w.trust.replica || !crypto::SSEC.IsEncrypted(&meta) {
             key = self.object_key(&meta).await?;
             self.wrap_encryptor(pipe, &key)?;
@@ -140,7 +141,7 @@ impl PartJob {
         let sealed = if pipe.size >= 0 { ObjectInfo { Size: pipe.size, ..Default::default() }.EncryptedSize() } else { -1 };
         let stream = Chain::wrap(reader, pipe.hash.clone()).boxed();
         let encrypted = hash::NewReader(&self.w.cx.ctx, stream, sealed, "", "", pipe.actual).map_err(|e| self.w.fail(&e))?;
-        encrypted.AddChecksum(&self.w.shim.Header.to_header_map(), Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
+        encrypted.AddChecksum(&self.w.head.headers, Some(self.trailers.clone()), true).map_err(|_| from_code(s3lite_types::reloc::api_errors::ErrInvalidChecksum))?;
         pipe.hash = Arc::new(encrypted);
         pipe.preader.WithEncryption(pipe.hash.clone(), key).map_err(|e| self.w.fail(&e))?;
         self.opts.EncryptFn = Some(metadataEncrypter(key.clone()));
@@ -157,17 +158,17 @@ impl PartJob {
 
     async fn reply(self, part: PartInfo, key: &crypto::ObjectKey) -> S3Result<S3Response<UploadPartOutput>> {
         let mut sink = Sink::default();
-        let shown = self.shown_etag(&part.ETag, key, sink.writer());
-        sink.writer().Header().Set(xhttp::ETag, &format!("\"{shown}\""));
+        let shown = self.shown_etag(&part.ETag, key, &mut sink.headers);
+        xhttp::hdr::set(&mut sink.headers, xhttp::ETag, &format!("\"{shown}\""));
         let trailer = self.trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        set_headers(sink.writer(), |h| hash::TransferChecksumHeader(h, &self.w.shim.Header.to_header_map(), Some(&trailer)));
+        { let h = &mut sink.headers; hash::TransferChecksumHeader(h, &self.w.head.headers, Some(&trailer)); }
         let mut resp = S3Response::new(UploadPartOutput { e_tag: etag(&shown), ..Default::default() });
         sink.apply(&mut resp);
         Ok(resp)
     }
 
     /// The ETag the client sees; the SSE headers of the upload go to `out`.
-    fn shown_etag(&self, stored: &str, key: &crypto::ObjectKey, out: &mut dyn ResponseWriter) -> String {
+    fn shown_etag(&self, stored: &str, key: &crypto::ObjectKey, out: &mut HeaderMap) -> String {
         let mut oi = ObjectInfo { ETag: stored.to_string(), UserDefined: self.info.UserDefined.clone(), ..Default::default() };
         put_enc::echo(&self.w, &mut oi, key, out);
         oi.ETag
@@ -175,11 +176,11 @@ impl PartJob {
 }
 
 /// Copy source and Content-MD5 are validated before the body is read; returns the declared MD5 (hex).
-fn precheck(shim: &s3lite_services::vendor::net_http::Request) -> S3Result<String> {
-    if shim.Header.contains_key(xhttp::AmzCopySource) {
+fn precheck(head: &ReqHead) -> S3Result<String> {
+    if head.headers.contains_key(xhttp::AmzCopySource) {
         return Err(from_code(ErrInvalidCopySource));
     }
-    etagpkg::FromContentMD5(&shim.Header.to_header_map()).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
+    etagpkg::FromContentMD5(&head.headers.clone()).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
 }
 
 pub(crate) fn check_part_number(part: i32) -> S3Result<()> {
@@ -194,8 +195,8 @@ pub(crate) fn check_part_number(part: i32) -> S3Result<()> {
 
 /// The upload record; an SSE-C upload is addressed with the client key.
 async fn multipart_info(w: &Write, upload_id: &str) -> S3Result<(ObjectOptions, MultipartInfo)> {
-    let opts = if crypto::SSEC.IsRequested(&w.shim.Header.to_header_map()) {
-        getOpts(&w.state.buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key).await.map_err(|e| w.fail(&e))?
+    let opts = if crypto::SSEC.IsRequested(&w.head.headers) {
+        getOpts(&w.state.buckets, &w.cx.ctx, &w.head, &w.bucket, &w.key).await.map_err(|e| w.fail(&e))?
     } else {
         ObjectOptions::default()
     };
@@ -224,8 +225,8 @@ fn seal_index(job: &mut PartJob, key: &crypto::ObjectKey) {
 
 /// The object key of an encrypted upload: unsealed with the client key (SSE-C) or the KMS (SSE-S3).
 pub(crate) async fn object_key(w: &Write, meta: &std::collections::HashMap<String, String>) -> S3Result<crypto::ObjectKey> {
-    let client = if crypto::SSEC.IsRequested(&w.shim.Header.to_header_map()) {
-        ParseSSECustomerRequest(&w.shim).map_err(|e| w.fail(&e))?
+    let client = if crypto::SSEC.IsRequested(&w.head.headers) {
+        ParseSSECustomerRequest(&w.head).map_err(|e| w.fail(&e))?
     } else {
         Vec::new()
     };

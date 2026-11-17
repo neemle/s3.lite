@@ -60,7 +60,7 @@ pub(crate) async fn get_object_attributes(
 
 /// The options of the object layer plus the validated paging and attribute list of the request.
 async fn attribute_options(cx: &Cx, i: &GetObjectAttributesInput) -> S3Result<(ObjectOptions, HashSet<String>)> {
-    let mut opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
+    let mut opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.head, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
     opts.MaxParts = i.max_parts.unwrap_or(0);
     if opts.MaxParts < 0 {
         return Err(cx.deny(ErrInvalidMaxParts));
@@ -92,7 +92,7 @@ fn actions_for(version_id: &str) -> [policy::Action; 2] {
 }
 
 async fn authenticate(cx: &Cx, auth: &AuthCtx<'_>, action: policy::Action) -> S3Result<()> {
-    match authorizeRequestWith(auth, &cx.ctx, &cx.shim, action).await {
+    match authorizeRequestWith(auth, &cx.ctx, &cx.head, action).await {
         ErrNone => Ok(()),
         code => Err(cx.deny(code)),
     }
@@ -110,8 +110,8 @@ async fn stat(cx: &Cx, i: &GetObjectAttributesInput, opts: &ObjectOptions) -> (O
 async fn authorize_all(cx: &Cx, auth: &AuthCtx<'_>, actions: &[policy::Action; 2], read: (&ObjectInfo, Option<&Error>)) -> S3Result<()> {
     for action in actions {
         let code = match read.1 {
-            Some(err) => authorizeRequestWithUnreadTags(auth, &cx.ctx, &cx.shim, action.clone(), err).await,
-            None => authorizeRequestWithExistingTagsWith(auth, &cx.ctx, &cx.shim, action.clone(), &read.0.UserTags).await,
+            Some(err) => authorizeRequestWithUnreadTags(auth, &cx.ctx, &cx.head, action.clone(), err).await,
+            None => authorizeRequestWithExistingTagsWith(auth, &cx.ctx, &cx.head, action.clone(), &read.0.UserTags).await,
         };
         if code != ErrNone {
             return Err(cx.deny(code));
@@ -124,7 +124,7 @@ async fn authorize_all(cx: &Cx, auth: &AuthCtx<'_>, actions: &[policy::Action; 2
 /// and reaches the caller, who may read the object, as it is.
 async fn refuse(cx: &Cx, auth: &AuthCtx<'_>, err: &Error) -> S3Error {
     let api = toAPIError(&cx.ctx, err);
-    let listing = authorizeBucketRequestWith(auth, &cx.ctx, &cx.shim, policy::ListBucketAction).await;
+    let listing = authorizeBucketRequestWith(auth, &cx.ctx, &cx.head, policy::ListBucketAction).await;
     if api.HTTPStatusCode < 500 && listing != ErrNone {
         return from_code(ErrAccessDenied);
     }
@@ -134,14 +134,14 @@ async fn refuse(cx: &Cx, auth: &AuthCtx<'_>, err: &Error) -> S3Error {
 /// Decryption of the info, the conditional headers, and the SSE-C key check (only a caller authorized to replicate the
 /// object may read SSE-C attributes without presenting the customer key).
 async fn check_object(cx: &Cx, i: &GetObjectAttributesInput, oi: &mut ObjectInfo, opts: &ObjectOptions) -> S3Result<()> {
-    if let (_, Some(err)) = DecryptObjectInfo(&cx.state.cfg, oi, Some(&cx.shim)).await {
+    if let (_, Some(err)) = DecryptObjectInfo((&cx.state.cfg, &cx.ctx), oi, Some(&cx.head)).await {
         return Err(cx.fail(&err));
     }
     if let Some(verdict) = precond::verdict(cx, oi, opts) {
         return Err(verdict);
     }
     if crypto::SSEC.IsEncrypted(&oi.UserDefined) && !isReplicaTrusted(&cx.ctx) {
-        crypto::SSEC.UnsealObjectKey(&cx.shim.Header.to_header_map(), &oi.UserDefined, &i.bucket, &i.key).map_err(|e| cx.fail(&e))?;
+        crypto::SSEC.UnsealObjectKey(&cx.head.headers, &oi.UserDefined, &i.bucket, &i.key).map_err(|e| cx.fail(&e))?;
     }
     Ok(())
 }
@@ -160,7 +160,7 @@ async fn describe(
     out.e_tag = if has(ObjectAttributes::ETAG) { etag(&oi.ETag) } else { None };
     out.object_size = has(ObjectAttributes::OBJECT_SIZE).then(|| oi.GetActualSize().unwrap_or_default());
     out.storage_class = has(ObjectAttributes::STORAGE_CLASS).then(|| StorageClass::from(filterStorageClass(&cx.state.life, &cx.ctx, &oi.StorageClass)));
-    oi.decryptPartsChecksums(&cx.state.cfg, &cx.shim.Header).await;
+    oi.decryptPartsChecksums(&cx.state.cfg, &cx.head.headers).await;
     if has(ObjectAttributes::OBJECT_PARTS) {
         out.object_parts = Some(parts_attr(cx, &oi, &opts)?);
     }
@@ -170,7 +170,7 @@ async fn describe(
 
 /// AWS reports the checksum without the "-<parts>" suffix of multipart objects.
 async fn checksum_attr(cx: &Cx, oi: &ObjectInfo) -> Option<Checksum> {
-    let sums = oi.decryptChecksums(&cx.state.cfg, 0, &cx.shim.Header).await.0.unwrap_or_default();
+    let sums = oi.decryptChecksums(&cx.state.cfg, 0, &cx.head.headers).await.0.unwrap_or_default();
     if sums.is_empty() {
         return None;
     }
@@ -254,5 +254,5 @@ fn part_entry(part: &ObjectPartInfo, size: i64) -> ObjectPart {
 /// The ObjectAccessed:Attributes event.
 async fn notify(cx: &Cx, bucket: &str, oi: &ObjectInfo) {
     let mut sink = Sink::default();
-    sendEventTo(cx.state, access_event(cx, bucket, event::ObjectAccessedAttributes, (oi, sink.writer())).await);
+    sendEventTo(cx.state, access_event(cx, bucket, event::ObjectAccessedAttributes, (oi, &mut sink.headers)).await);
 }

@@ -37,14 +37,13 @@ pub(crate) fn require<T>(cx: &Cx, req: &S3Request<T>) -> S3Result<()> {
 }
 
 fn promise(cx: &Cx) -> Promise {
-    let header = &cx.shim.Header;
-    let md5 = header.Get(xhttp::ContentMD5);
-    let map = header.to_header_map();
+    let map = &cx.head.headers;
+    let md5 = xhttp::hdr::get(map, xhttp::ContentMD5);
     if !md5.is_empty() {
         let decoded = base64::engine::general_purpose::STANDARD.decode(&md5);
         return decoded.map_or(Promise::Missing, |want| Promise::Digest(Box::new(Md5::new()), want));
     }
-    let Ok(Some(cs)) = hash::GetContentChecksum(&map) else {
+    let Ok(Some(cs)) = hash::GetContentChecksum(map) else {
         return Promise::Missing;
     };
     if !cs.Type.IsSet() {

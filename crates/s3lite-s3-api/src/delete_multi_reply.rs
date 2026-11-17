@@ -111,7 +111,7 @@ async fn announce(batch: &Batch, done: &DeletedObject) {
         name = event::ObjectRemovedDeleteMarkerCreated;
     }
     let mut sink = Sink::default();
-    sendEventTo(batch.cx.state, access_event(&batch.cx, &batch.bucket, name, (&oi, sink.writer())).await);
+    sendEventTo(batch.cx.state, access_event(&batch.cx, &batch.bucket, name, (&oi, &mut sink.headers)).await);
 }
 
 /// Cleans up the transitioned objects of the deletes that succeeded from the remote tier.

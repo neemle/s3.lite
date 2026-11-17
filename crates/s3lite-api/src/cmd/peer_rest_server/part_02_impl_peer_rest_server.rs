@@ -19,19 +19,6 @@ use crate::internal::logger;
 use crate::internal::pubsub;
 use super::*;
 
-/// `std::io::Write` view of a response writer: the destination of the gob encoder (admin handlers still write
-/// through the net/http shim).
-pub struct ResponseIo<'a>(pub &'a mut dyn xhttp::ResponseWriter);
-
-impl std::io::Write for ResponseIo<'_> {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.Write(b).map_err(std::io::Error::other)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 impl peerRESTServer {
     // GetLocksHandler - returns list of lock from the server.
     pub async fn GetLocksHandler(&self, _: &mut grid::MSS) -> (localLockMap, Option<grid::RemoteErr>) {

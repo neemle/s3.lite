@@ -12,7 +12,6 @@ use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
 use crate::s3_client::pkg::tags;
 use crate::internal::bucket::versioning;
-use crate::vendor::net_http as http;
 use crate::internal::http as xhttp;
 use crate::internal::ioutil as xioutil;
 use crate::pkg::env;
@@ -47,7 +46,7 @@ impl BatchJobExpire {
             return Err(batchExpireJobError {
                 Code: "InvalidArgument".to_string(),
                 Description: "Unsupported batch expire API version".to_string(),
-                HTTPStatusCode: http::StatusBadRequest as i64,
+                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
 
@@ -55,7 +54,7 @@ impl BatchJobExpire {
             return Err(batchExpireJobError {
                 Code: "InvalidArgument".to_string(),
                 Description: "Bucket argument missing".to_string(),
-                HTTPStatusCode: http::StatusBadRequest as i64,
+                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
 
@@ -64,7 +63,7 @@ impl BatchJobExpire {
                 return Err(batchExpireJobError {
                     Code: "NoSuchSourceBucket".to_string(),
                     Description: "The specified source bucket does not exist".to_string(),
-                    HTTPStatusCode: http::StatusNotFound as i64,
+                    HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                 }.into());
             }
             return Err(err);
@@ -74,7 +73,7 @@ impl BatchJobExpire {
             return Err(batchExpireJobError {
                 Code: "InvalidArgument".to_string(),
                 Description: "Too many rules. Batch expire job can't have more than 100 rules".to_string(),
-                HTTPStatusCode: http::StatusBadRequest as i64,
+                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
 
@@ -83,7 +82,7 @@ impl BatchJobExpire {
                 return Err(batchExpireJobError {
                     Code: "InvalidArgument".to_string(),
                     Description: format!("Invalid batch expire rule: {err}"),
-                    HTTPStatusCode: http::StatusBadRequest as i64,
+                    HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
                 }.into());
             }
         }
@@ -92,7 +91,7 @@ impl BatchJobExpire {
             return Err(batchExpireJobError {
                 Code: "InvalidArgument".to_string(),
                 Description: format!("Invalid batch expire retry configuration: {err}"),
-                HTTPStatusCode: http::StatusBadRequest as i64,
+                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
             }.into());
         }
         Ok(())

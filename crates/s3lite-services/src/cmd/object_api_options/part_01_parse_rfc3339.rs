@@ -7,7 +7,6 @@ use crate::internal::hash;
 use crate::internal::http as xhttp;
 use crate::s3_client::pkg::encrypt;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use chrono::{DateTime, Utc};
 use super::*;
 
@@ -16,23 +15,23 @@ pub(super) fn parseRFC3339(s: &str) -> Result<Timestamp> {
     Ok(Timestamp(DateTime::parse_from_rfc3339(s)?.with_timezone(&Utc)))
 }
 
-pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<HashMap<String, String>>) -> (ObjectOptions, Option<Error>) {
+pub fn getDefaultOpts(header: &::http::HeaderMap, copySource: bool, metadata: Option<HashMap<String, String>>) -> (ObjectOptions, Option<Error>) {
     let mut clientKey: [u8; 32];
     let mut sse: encrypt::ServerSide;
     let mut err: Option<Error> = None;
 
     let mut opts = ObjectOptions { UserDefined: metadata.clone().unwrap_or_default(), ..Default::default() };
     // TODO(port): header[xhttp.SrvSourceProxyRequest] key-presence check
-    let v = header.Values(xhttp::SrvSourceProxyRequest);
+    let v = xhttp::hdr::values(header, xhttp::SrvSourceProxyRequest);
     if !v.is_empty() {
         opts.ProxyHeaderSet = true;
         opts.ProxyRequest = v.join("") == "true";
     }
-    opts.Speedtest = !header.Get(globalObjectPerfUserMetadata).is_empty();
+    opts.Speedtest = !xhttp::hdr::get(header, globalObjectPerfUserMetadata).is_empty();
 
     if copySource {
-        if crypto::SSECopy.IsRequested(&header.to_header_map()) {
-            clientKey = match crypto::SSECopy.ParseHTTP(&header.to_header_map()) {
+        if crypto::SSECopy.IsRequested(header) {
+            clientKey = match crypto::SSECopy.ParseHTTP(header) {
                 Ok(k) => k,
                 Err(e) => return (opts, Some(e)),
             };
@@ -46,8 +45,8 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
         return (opts, err);
     }
 
-    if crypto::SSEC.IsRequested(&header.to_header_map()) {
-        clientKey = match crypto::SSEC.ParseHTTP(&header.to_header_map()) {
+    if crypto::SSEC.IsRequested(header) {
+        clientKey = match crypto::SSEC.ParseHTTP(header) {
             Ok(k) => k,
             Err(e) => return (opts, Some(e)),
         };
@@ -58,7 +57,7 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
         opts.ServerSideEncryption = Some(sse);
         return (opts, err);
     }
-    if crypto::S3.IsRequested(&header.to_header_map()) || metadata.as_ref().is_some_and(|m| crypto::S3.IsEncrypted(m)) {
+    if crypto::S3.IsRequested(header) || metadata.as_ref().is_some_and(|m| crypto::S3.IsEncrypted(m)) {
         opts.ServerSideEncryption = Some(encrypt::NewSSE());
     }
 
@@ -66,11 +65,11 @@ pub fn getDefaultOpts(header: &http::Header, copySource: bool, metadata: Option<
 }
 
 // get ObjectOptions for GET calls from encryption headers
-pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
 
     let mut partNumber: i32 = 0;
-    let pn = r.Form.Get(xhttp::PartNumber);
+    let pn = r.form().Get(xhttp::PartNumber);
     if !pn.is_empty() {
         partNumber = pn.parse::<i32>()?;
         if isMaxPartID(partNumber) {
@@ -81,7 +80,7 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
         }
     }
 
-    let vid = r.Form.Get(xhttp::VersionID).trim().to_string();
+    let vid = r.form().Get(xhttp::VersionID).trim().to_string();
     if !vid.is_empty() && vid != nullVersionID
         && let Err(_) = uuid::Uuid::parse_str(&vid) {
             return Err(InvalidVersionID {
@@ -93,7 +92,7 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
         }
 
     // default case of passing encryption headers to backend
-    let (o, err) = getDefaultOpts(&r.Header, false, None);
+    let (o, err) = getDefaultOpts(&r.headers, false, None);
     opts = o;
     if let Some(err) = err {
         return Err(err);
@@ -103,14 +102,14 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
     opts.ReplicationRequest = isTrustedReplication(ctx);
 
     if opts.ReplicationRequest {
-        let delMarker = parseBoolHeader(bucket, object, &r.Header, xhttp::SrvSourceDeleteMarker)?;
+        let delMarker = parseBoolHeader(bucket, object, &r.headers, xhttp::SrvSourceDeleteMarker)?;
         opts.DeleteMarker = delMarker;
     }
 
-    let replReadyCheck = parseBoolHeader(bucket, object, &r.Header, xhttp::SrvCheckDMReplicationReady)?;
+    let replReadyCheck = parseBoolHeader(bucket, object, &r.headers, xhttp::SrvCheckDMReplicationReady)?;
     opts.CheckDMReplicationReady = replReadyCheck;
 
-    opts.Tagging = r.Header.Get(xhttp::AmzTagDirective) == accessDirective;
+    opts.Tagging = xhttp::hdr::get(&r.headers, xhttp::AmzTagDirective) == accessDirective;
     opts.Versioned = buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
     opts.VersionSuspended = buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
     Ok(opts)
@@ -119,8 +118,8 @@ pub async fn getOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
 
 
 
-pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName: &str) -> Result<bool> {
-    let value = h.Get(headerName).trim().to_string();
+pub fn parseBoolHeader(bucket: &str, object: &str, h: &::http::HeaderMap, headerName: &str) -> Result<bool> {
+    let value = xhttp::hdr::get(h, headerName).trim().to_string();
     if !value.is_empty() {
         match value.as_str() {
             "true" => return Ok(true),
@@ -138,11 +137,11 @@ pub fn parseBoolHeader(bucket: &str, object: &str, h: &http::Header, headerName:
     Ok(false)
 }
 
-pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = getOpts(buckets, ctx, r, bucket, object).await?;
 
     let mut deletePrefix = false;
-    let d = r.Header.Get(xhttp::SrvForceDelete);
+    let d = xhttp::hdr::get(&r.headers, xhttp::SrvForceDelete);
     if !d.is_empty() {
         match crate::domain::kernel::parse::parse_bool(&d) {
             Ok(b) => deletePrefix = b,
@@ -166,10 +165,10 @@ pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
     }
 
     if isTrustedReplication(ctx) {
-        let delMarker = parseBoolHeader(bucket, object, &r.Header, xhttp::SrvSourceDeleteMarker)?;
+        let delMarker = parseBoolHeader(bucket, object, &r.headers, xhttp::SrvSourceDeleteMarker)?;
         opts.DeleteMarker = delMarker;
 
-        let mtime = r.Header.Get(xhttp::SrvSourceMTime).trim().to_string();
+        let mtime = xhttp::hdr::get(&r.headers, xhttp::SrvSourceMTime).trim().to_string();
         if !mtime.is_empty() {
             match parseRFC3339(&mtime) {
                 Ok(t) => opts.MTime = t,
@@ -188,12 +187,12 @@ pub async fn delOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucke
 }
 
 // get ObjectOptions for PUT calls from encryption headers and metadata
-pub async fn putOptsFromReq(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
+pub async fn putOptsFromReq(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, obj: ObjRef<'_>, metadata: Option<HashMap<String, String>>) -> Result<ObjectOptions> {
     let ObjRef { bucket, object } = obj;
-    putOpts(buckets, ctx, bucket, object, &r.Form.Get(xhttp::VersionID), &r.Header, metadata, isTrustedReplication(ctx)).await
+    putOpts(buckets, ctx, bucket, object, &r.form().Get(xhttp::VersionID), &r.headers, metadata, isTrustedReplication(ctx)).await
 }
 
-pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &http::Header, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
+pub async fn putOpts(buckets: &BucketsState, ctx: &Ctx, bucket: &str, object: &str, vid: &str, hdrs: &::http::HeaderMap, metadata: Option<HashMap<String, String>>, trustedReplication: bool) -> Result<ObjectOptions> {
     let versioned = buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
     let versionSuspended = buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
 

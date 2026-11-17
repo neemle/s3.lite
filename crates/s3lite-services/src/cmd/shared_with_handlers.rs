@@ -68,20 +68,9 @@ use crate::s3_client::pkg::credentials;
 use crate::s3_client::pkg::encrypt;
 use crate::s3_client::pkg::set;
 use crate::s3_client::pkg::tags;
-use crate::vendor::gzhttp;
 use s3lite_rt::io;
-use crate::vendor::mux;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http as nethttp;
-use crate::vendor::net_http;
-use crate::vendor::net_textproto as textproto;
 use s3lite_urlkit as url;
 use s3lite_xmlio as xml;
-use crate::vendor::net_http::Handler;
-use crate::vendor::net_http::HandlerFunc;
-use crate::vendor::net_http::HeaderMap;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http::StatusBadRequest;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use std::sync::LazyLock;
@@ -1187,14 +1176,28 @@ pub struct ProxyCtx<'a> {
     pub ctx: &'a Ctx,
 }
 
-pub async fn proxyRequestByToken(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, token: &str, returnErr: bool) -> (String, bool, bool) {
-    let mut proxied = false;
-    let mut success = false;
+/// A reply of another node, as the proxy collected it.
+pub struct ProxiedReply {
+    pub status: i32,
+    pub headers: ::http::HeaderMap,
+    pub body: Vec<u8>,
+}
+
+/// What proxying a request to another node came to: whether it was sent there, whether that worked, and the reply of the
+/// other node (with `returnErr` the error of a failed proxying is a reply as well).
+#[derive(Default)]
+pub struct Proxied {
+    pub proxied: bool,
+    pub success: bool,
+    pub reply: Option<ProxiedReply>,
+}
+
+pub async fn proxyRequestByToken(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), token: &str, returnErr: bool) -> (String, Proxied) {
     let (subToken, nodeIndex) = parseRequestToken(token);
-    if nodeIndex >= 0 {
-        (proxied, success) = proxyRequestByNodeIndex(pc, w, r, nodeIndex, returnErr).await;
+    if nodeIndex < 0 {
+        return (subToken, Proxied::default());
     }
-    (subToken, proxied, success)
+    (subToken, proxyRequestByNodeIndex(pc, call, nodeIndex, returnErr).await)
 }
 
 pub fn parseRequestToken(token: &str) -> (String, i32) {
@@ -1219,20 +1222,13 @@ pub fn parseRequestToken(token: &str) -> (String, i32) {
 pub static etagRegex: LazyLock<Regex> = LazyLock::new(|| Regex::new("\"*?([^\"]*?)\"*?$").unwrap());
 
 
-pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut Request, index: i32, returnErr: bool) -> (bool, bool) {
-    let proxied = false;
-    let success = false;
-    if pc.rt.proxy_endpoints.read().is_empty() {
-        return (proxied, success);
-    }
-    if index < 0 || index as usize >= pc.rt.proxy_endpoints.read().len() {
-        return (proxied, success);
-    }
-    let ep = pc.rt.proxy_endpoints.read()[index as usize].clone();
-    if ep.IsLocal {
-        return (proxied, success);
-    }
-    return (true, proxyRequest(pc, w, r, ep, returnErr).await);
+pub async fn proxyRequestByNodeIndex(pc: &ProxyCtx<'_>, call: (&ReqHead, &Bytes), index: i32, returnErr: bool) -> Proxied {
+    let endpoint = usize::try_from(index).ok().and_then(|i| pc.rt.proxy_endpoints.read().get(i).cloned());
+    let Some(ep) = endpoint.filter(|ep| !ep.IsLocal) else {
+        return Proxied::default();
+    };
+    let (success, reply) = proxyRequest(pc, call.0, call.1, ep, returnErr).await;
+    Proxied { proxied: true, success, reply }
 }
 
 // IsDocker - returns if the environment s3.lite is running in docker or

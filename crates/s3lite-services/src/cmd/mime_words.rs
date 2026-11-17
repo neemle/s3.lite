@@ -132,8 +132,7 @@ impl WordEncoder {
     }
 }
 
-// goStringBytes reverses msgp::GoStringFromBytes (same algorithm as net_textproto::HeaderValueBytes; shims do not depend on
-// each other).
+// goStringBytes reverses msgp::GoStringFromBytes (the same algorithm as msgp::GoStringToBytes).
 fn goStringBytes(s: &str) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::with_capacity(s.len());
     let mut it = s.chars().peekable();

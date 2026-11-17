@@ -371,7 +371,7 @@ impl objectIO for erasureObjects {
     fn store_sys_dirs(&self) -> &SysDirs {
         self.sys()
     }
-    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: crate::vendor::net_http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
+    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         erasureObjects::GetObjectNInfo(self, bucket, object, rs.as_ref(), &h, opts).await
     }
     async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {

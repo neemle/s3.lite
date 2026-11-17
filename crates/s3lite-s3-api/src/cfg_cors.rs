@@ -39,7 +39,7 @@ pub(crate) async fn put_bucket_cors(req: S3Request<PutBucketCorsInput>) -> S3Res
 
 /// A document is there and fits the limit.
 fn check_length(cx: &Cx) -> S3Result<()> {
-    match cx.shim.ContentLength {
+    match cx.head.content_length {
         n if n <= 0 => Err(cx.deny(ErrMissingContentLength)),
         n if n > maxBucketCorsSize => Err(cx.deny(ErrEntityTooLarge)),
         _ => Ok(()),

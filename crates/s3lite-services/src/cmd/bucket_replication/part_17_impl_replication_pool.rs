@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -350,7 +349,7 @@ pub struct validateReplicationDestinationOptions {
     pub checkReadyErr: dashmap::DashMap<String, Option<Arc<Error>>>, // sync.Map
 }
 
-pub async fn getCRCMeta(cfg: &'static ConfigState, oi: &ObjectInfo, partNum: i32, h: Option<&http::Header>) -> (HashMap<String, String>, bool) {
+pub async fn getCRCMeta(cfg: &'static ConfigState, oi: &ObjectInfo, partNum: i32, h: Option<&::http::HeaderMap>) -> (HashMap<String, String>, bool) {
     let mut meta: HashMap<String, String> = HashMap::new();
     let hdr = h.cloned().unwrap_or_default();
     let (cs, isMP) = oi.decryptChecksums(cfg, partNum, &hdr).await;

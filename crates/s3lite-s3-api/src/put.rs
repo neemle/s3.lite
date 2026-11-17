@@ -1,12 +1,14 @@
 //! PutObject: validation, authorization with the request tags, replication trust, default bucket encryption, the
 //! compress/hash/encrypt reader chain, preconditions, object lock, replication scheduling, the write and its reply.
+use s3lite_services::cmd::ReqHead;
+use http::HeaderMap;
 use crate::chain::{Chain, CloseGuard, IndexFn, index_fn};
 use crate::convert::etag;
 use crate::errors::from_code;
 use crate::put_enc;
 use crate::put_pre::{install, Mode, Verdict};
 use crate::put_reply::{announce, put_headers, replicate, stamp_request_id};
-use crate::reply::{set_headers, Sink};
+use crate::reply::Sink;
 use crate::write::Write;
 use futures::{StreamExt, TryStreamExt};
 use s3lite_ports::cmd::object_api_interface::{GetObjectInfoFn, ObjectOptions};
@@ -23,7 +25,6 @@ use s3lite_services::internal::crypto::Type as _;
 use s3lite_services::internal::{crypto, etag as etagpkg, event, hash, http as xhttp};
 use s3lite_services::pkg::policy;
 use s3lite_services::s3_client::pkg::tags;
-use s3lite_services::vendor::net_http as nh;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::api_errors::{
     ErrEntityTooLarge, ErrInvalidChecksum, ErrInvalidCopySource, ErrInvalidDigest, ErrInvalidStorageClass,
@@ -96,13 +97,13 @@ impl Job {
         if req.input.write_offset_bytes.is_some() {
             return Err(from_code(ErrNotImplemented)); // append writes are an S3 Express feature
         }
-        let md5 = precheck(&w.shim)?;
+        let md5 = precheck(&w.head)?;
         let size = checked_size(req.input.content_length)?;
         let mut metadata = metadata_of(&mut w)?;
         w.allowed(policy::PutObjectAction, metadata.get(xhttp::AmzObjectTagging).map(String::as_str)).await?;
         w.admit(size).await?;
         w.replica_metadata(&mut metadata)?;
-        let raw_ssec = isRawSSECReplica(&w.shim.Header, w.trust.replica);
+        let raw_ssec = isRawSSECReplica(&w.head.headers, w.trust.replica);
         if !raw_ssec {
             w.apply_default_encryption().await;
         }
@@ -113,11 +114,11 @@ impl Job {
 
     /// The body through the optional compressor and the hash reader that verifies size, MD5, SHA-256 and checksums.
     fn pipeline(&mut self, body: Box<dyn hash::AnyReader>) -> S3Result<Pipeline> {
-        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(self.w.state, &self.w.shim) };
+        let input = Input { reader: body, size: self.size, actual: self.size, md5: self.md5.clone(), sha256: payload_sha256(self.w.state, &self.w.head) };
         let (input, comp) = if self.compress() { compress(&self.w, input, &mut self.metadata, &self.trailers)? } else { (input, Compression::none()) };
         self.opts.IndexCB = comp.index;
         self.opts.WantChecksum = comp.checksum;
-        let mode = HashMode { ignore_checksum_value: false, kms: crypto::S3KMS.IsRequested(&self.w.shim.Header.to_header_map()) };
+        let mode = HashMode { ignore_checksum_value: false, kms: crypto::S3KMS.IsRequested(&self.w.head.headers) };
         let hash = hashed(&self.w, input, mode, &self.trailers)?;
         if hash.Size() >= 0 {
             self.opts.WantChecksum = hash.Checksum();
@@ -127,7 +128,7 @@ impl Job {
     }
 
     fn compress(&self) -> bool {
-        !self.raw_ssec && isCompressible(&self.w.state.cfg, &self.w.shim.Header, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
+        !self.raw_ssec && isCompressible(&self.w.state.cfg, &self.w.head.headers, &self.w.key) && self.size > MIN_COMPRESSIBLE_SIZE
     }
 
     /// If-Match / If-None-Match and the replica "already stored" check, evaluated by the object layer under its lock.
@@ -184,13 +185,13 @@ impl Job {
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
         let mut shown = oi.clone();
-        put_enc::echo(&self.w, &mut shown, &key, sink.writer());
+        put_enc::echo(&self.w, &mut shown, &key, &mut sink.headers);
         let mopts = getMustReplicateOptions(&self.metadata, "", replication::StatusType(String::new()), replication::ObjectReplicationType, &self.opts);
         replicate(&self.w, &shown, mopts).await;
         put_headers(&mut sink, &shown, &self.w).await;
         announce(&self.w, self.origin.event, self.origin.api, &shown, &mut sink).await;
         let trailer = self.trailers.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        set_headers(sink.writer(), |h| hash::TransferChecksumHeader(h, &self.w.shim.Header.to_header_map(), Some(&trailer)));
+        { let h = &mut sink.headers; hash::TransferChecksumHeader(h, &self.w.head.headers, Some(&trailer)); }
         self.after_write(&oi, sweeper);
         let mut resp = S3Response::new(PutObjectOutput { e_tag: etag(&shown.ETag), ..Default::default() });
         sink.apply(&mut resp);
@@ -213,15 +214,15 @@ impl Job {
 }
 
 /// Copy-source, storage class and Content-MD5 are rejected before anything is read; returns the declared MD5 (hex).
-fn precheck(shim: &nh::Request) -> S3Result<String> {
-    if shim.Header.contains_key(xhttp::AmzCopySource) {
+fn precheck(head: &ReqHead) -> S3Result<String> {
+    if head.headers.contains_key(xhttp::AmzCopySource) {
         return Err(from_code(ErrInvalidCopySource));
     }
-    let class = shim.Header.Get(xhttp::AmzStorageClass);
+    let class = head.value(xhttp::AmzStorageClass);
     if !class.is_empty() && !storageclass::IsValid(&class) {
         return Err(from_code(ErrInvalidStorageClass));
     }
-    etagpkg::FromContentMD5(&shim.Header.to_header_map()).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
+    etagpkg::FromContentMD5(&head.headers.clone()).map(|e| e.String()).map_err(|_| from_code(ErrInvalidDigest))
 }
 
 pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
@@ -234,7 +235,7 @@ pub(crate) fn checked_size(content_length: Option<i64>) -> S3Result<i64> {
 
 /// The user metadata and system headers to store; the object tagging header must hold valid tags.
 pub(crate) fn metadata_of(w: &mut Write) -> S3Result<HashMap<String, String>> {
-    let metadata = extractMetadataFromReq(&w.cx.ctx, &mut w.shim).map_err(|e| w.fail(&e))?;
+    let metadata = extractMetadataFromReq(&w.cx.ctx, &mut w.head).map_err(|e| w.fail(&e))?;
     let tagging = metadata.get(xhttp::AmzObjectTagging).cloned().unwrap_or_default();
     if !tagging.is_empty() {
         tags::ParseObjectTags(&tagging).map_err(|e| w.fail(&e))?;
@@ -244,7 +245,7 @@ pub(crate) fn metadata_of(w: &mut Write) -> S3Result<HashMap<String, String>> {
 
 async fn put_opts(w: &Write, metadata: &mut HashMap<String, String>) -> S3Result<ObjectOptions> {
     let target = ObjRef { bucket: &w.bucket, object: &w.key };
-    let opts = putOptsFromReq(&w.state.buckets, &w.cx.ctx, &w.shim, target, Some(metadata.clone())).await.map_err(|e| w.fail(&e))?;
+    let opts = putOptsFromReq(&w.state.buckets, &w.cx.ctx, &w.head, target, Some(metadata.clone())).await.map_err(|e| w.fail(&e))?;
     if opts.ReplicationRequest && !opts.ReplicationSourceTaggingTimestamp.is_zero() {
         let key = format!("{}{}", s3lite_types::reloc::reserved::ReservedMetadataPrefixLower, s3lite_types::reloc::replication::TaggingTimestamp);
         metadata.insert(key, opts.ReplicationSourceTaggingTimestamp.to_rfc3339_nano());
@@ -289,14 +290,14 @@ fn compress(w: &Write, input: Input, metadata: &mut HashMap<String, String>, tra
     metadata.insert(format!("{prefix}compression"), s3lite_types::reloc::misc::compressionAlgorithmV2.to_string());
     metadata.insert(format!("{prefix}actual-size"), input.size.to_string());
     let actual = hash::NewReader(&w.cx.ctx, input.reader, input.size, &input.md5, &input.sha256, input.actual).map_err(|e| w.fail(&e))?;
-    actual.AddChecksum(&w.shim.Header.to_header_map(), Some(trailers.clone()), false).map_err(|_| from_code(ErrInvalidChecksum))?;
+    actual.AddChecksum(&w.head.headers, Some(trailers.clone()), false).map_err(|_| from_code(ErrInvalidChecksum))?;
     Ok(compressed(w, Arc::new(actual), input.size))
 }
 
 /// The compressor over the verified plaintext reader; what it hands on is of unknown size.
 pub(crate) fn compressed(w: &Write, actual: Arc<hash::Reader>, size: i64) -> (Input, Compression) {
     let checksum = actual.Checksum();
-    let wants_encryption = crypto::Requested(&w.shim.Header.to_header_map());
+    let wants_encryption = crypto::Requested(&w.head.headers);
     let (s2c, cb) = newS2CompressReader(Box::new(hash::ArcReaderIo(actual.clone())), size, wants_encryption);
     let s2c: Arc<dyn s3lite_rt::io::ReadCloser> = Arc::from(s2c);
     let stream = Chain::wrap(Box::new(crate::chain::CloserRead(s2c.clone())), actual).boxed();
@@ -320,21 +321,21 @@ pub(crate) fn hashed(w: &Write, input: Input, mode: HashMode, trailers: &Trailer
         MD5Hex: input.md5,
         SHA256Hex: input.sha256,
         ActualSize: input.actual,
-        ForceMD5: force_md5(w.state, &w.shim.Header, mode.kms),
+        ForceMD5: force_md5(w.state, &w.head.headers, mode.kms),
         ..Default::default()
     };
     let reader = hash::NewReaderWithOpts(&w.cx.ctx, input.reader, opts).map_err(|e| w.fail(&e))?;
     if input.size >= 0 || mode.ignore_checksum_value {
-        reader.AddChecksum(&w.shim.Header.to_header_map(), Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ErrInvalidChecksum))?;
+        reader.AddChecksum(&w.head.headers, Some(trailers.clone()), mode.ignore_checksum_value).map_err(|_| from_code(ErrInvalidChecksum))?;
     }
     Ok(Arc::new(reader))
 }
 
 /// A random UUID replaces the MD5 ETag for SSE-KMS and SSE-C requests (and outside strict S3 compatibility) unless the
 /// client asked for MD5 verification.
-fn force_md5(state: &AppState, h: &nh::Header, kms: bool) -> Vec<u8> {
-    let random = kms || crypto::SSEC.IsRequested(&h.to_header_map()) || !state.rt.server_ctxt.read().StrictS3Compat;
-    if !etagpkg::ContentMD5Requested(&h.to_header_map()) && random { mustGetUUIDBytes() } else { Vec::new() }
+fn force_md5(state: &AppState, h: &HeaderMap, kms: bool) -> Vec<u8> {
+    let random = kms || crypto::SSEC.IsRequested(h) || !state.rt.server_ctxt.read().StrictS3Compat;
+    if !etagpkg::ContentMD5Requested(h) && random { mustGetUUIDBytes() } else { Vec::new() }
 }
 
 /// The SHA-256 of the empty body, which broken clients declare for a body they send.
@@ -343,10 +344,10 @@ const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 /// The SHA-256 the client declared for the payload (the query of a presigned request first, then the header); none when it
 /// declared none, an unsigned or a streaming payload (s3s verifies the chunk signatures itself), or the hash of the empty
 /// body with a body, which a deployment without strict S3 compatibility lets pass.
-pub(crate) fn payload_sha256(state: &AppState, shim: &nh::Request) -> String {
-    let queried = shim.Form.contains_key("X-Amz-Credential").then(|| shim.Form.Get("X-Amz-Content-Sha256")).filter(|v| !v.is_empty());
-    let declared = queried.unwrap_or_else(|| shim.Header.Get("X-Amz-Content-Sha256"));
-    let broken_client = declared == EMPTY_SHA256 && shim.ContentLength > 0 && !state.rt.server_ctxt.read().StrictS3Compat;
+pub(crate) fn payload_sha256(state: &AppState, head: &ReqHead) -> String {
+    let queried = head.form().contains_key("X-Amz-Credential").then(|| head.form().Get("X-Amz-Content-Sha256")).filter(|v| !v.is_empty());
+    let declared = queried.unwrap_or_else(|| head.value("X-Amz-Content-Sha256"));
+    let broken_client = declared == EMPTY_SHA256 && head.content_length > 0 && !state.rt.server_ctxt.read().StrictS3Compat;
     if declared.starts_with("STREAMING-") || declared == "UNSIGNED-PAYLOAD" || broken_client { String::new() } else { declared }
 }
 

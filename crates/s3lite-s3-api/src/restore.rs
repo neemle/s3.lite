@@ -67,7 +67,7 @@ pub(crate) async fn restore_object(req: S3Request<RestoreObjectInput>) -> S3Resu
     let Some(typed) = &i.restore_request else {
         return Err(cx.deny(ErrEmptyRequestBody));
     };
-    let mut opts = postRestoreOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
+    let mut opts = postRestoreOpts(&cx.state.buckets, &cx.ctx, &cx.head, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
     // Preserve a failed restore read even before the request body is parsed.
     opts.Transition.RestoreRequest = Some(Arc::new(RestoreObjectRequest::default()));
     let mut info = transitioned(&cx, i, &opts).await?;
@@ -168,9 +168,9 @@ async fn access_event(cx: &Cx, bucket: &str, info: &ObjectInfo) -> eventArgs {
     eventArgs {
         BucketName: bucket.to_string(),
         Object: info.clone(),
-        ReqParams: event_params(cx.state, &cx.ctx, &cx.shim),
-        UserAgent: cx.shim.UserAgent(),
-        Host: handlers::GetSourceIP(&cx.shim),
+        ReqParams: event_params(cx.state, &cx.ctx, &cx.head),
+        UserAgent: cx.head.value("User-Agent"),
+        Host: handlers::GetSourceIP(&cx.head.source()),
         ..Default::default()
     }
 }
@@ -222,7 +222,7 @@ async fn select(job: &Job) -> anyhow::Result<()> {
 fn segment_reader(job: &Job) -> anyhow::Result<s3select::ObjectReadSeekCloser> {
     let size = job.info.GetActualSize()?;
     let state = job.cx.state;
-    let (bucket, key, info, header) = (job.bucket.clone(), job.key.clone(), job.info.clone(), job.cx.shim.Header.clone());
+    let (bucket, key, info, header) = (job.bucket.clone(), job.key.clone(), job.info.clone(), job.cx.head.headers.clone());
     let opener = move |offset: i64| -> anyhow::Result<Box<dyn s3lite_services::internal::ioutil::IoReadCloser + Send>> {
         let rs = s3lite_types::cmd::HTTPRangeSpec { IsSuffixLength: false, Start: offset, End: -1 };
         let opts = ObjectOptions { VersionID: info.VersionID.clone(), ..Default::default() };

@@ -1,6 +1,8 @@
 //! PORT OF go-src/cmd/jwt.go (139 lines)
 #![allow(unused, dead_code)] #![warn(unused_must_use)]
 use super::*;
+use s3lite_ctx::Ctx;
+use crate::internal::http as xhttp;
 use crate::prelude::*;
 
 use std::sync::LazyLock;
@@ -8,7 +10,6 @@ use std::sync::LazyLock;
 use crate::internal::auth;
 use crate::internal::jwt as xjwt;
 use crate::pkg::policy;
-use crate::vendor::net_http as http;
 
 pub const jwtAlgorithm: &str = "Bearer";
 
@@ -29,8 +30,8 @@ pub fn authenticateNode(accessKey: &str, secretKey: &str) -> Result<String> {
 
 /// The bearer token of the Authorization header: the value without a leading "Bearer " (any case), `None` when the
 /// header is absent or empty.
-pub fn authorization_token(req: &http::Request) -> Option<String> {
-    bearer_token(&req.Header.Get("Authorization"))
+pub fn authorization_token(req: &ReqHead) -> Option<String> {
+    bearer_token(&xhttp::hdr::get(&req.headers, "Authorization"))
 }
 
 /// The bearer token of an Authorization header value: the value without a leading "Bearer " (any case), `None` when
@@ -55,7 +56,7 @@ pub fn issuer_is(claims: &serde_json::Map<String, serde_json::Value>, want: &str
 // metricsSigningKey - the secret a metrics bearer token has to be signed with: the root secret for the root access key,
 // else the (enabled, unexpired) credentials of the user the token names. A token that does not parse gets an error
 // here and the parser rejects it (the answer is AuthTokenError::Authentication either way).
-async fn metricsSigningKeyWith(auth: &AuthCtx<'_>, token: &str, req: &http::Request) -> Result<Vec<u8>> {
+async fn metricsSigningKeyWith(auth: &AuthCtx<'_>, ctx: &Ctx, token: &str) -> Result<Vec<u8>> {
     let mut peek = xjwt::NewMapClaims();
     let mut buf = vec![0u8; xjwt::base64BufferSize];
     xjwt::ParseUnverifiedMapClaims(token.as_bytes(), &mut peek, &mut buf)?;
@@ -70,7 +71,7 @@ async fn metricsSigningKeyWith(auth: &AuthCtx<'_>, token: &str, req: &http::Requ
         }
         return Ok(auth.iam.active_cred.read().SecretKey.clone().into_bytes());
     }
-    let (u, ok) = auth.iam.iam_sys.GetUser(&req.Context(), &accessKey).await;
+    let (u, ok) = auth.iam.iam_sys.GetUser(ctx, &accessKey).await;
     if !ok {
         // Credentials will be invalid but for disabled return a different error in such a scenario.
         return Err(if u.Credentials.Status == auth::AccountOff { AuthTokenError::AccessKeyDisabled.into() } else { AuthTokenError::InvalidAccessKeyID.into() });
@@ -86,14 +87,14 @@ async fn metricsSigningKeyWith(auth: &AuthCtx<'_>, token: &str, req: &http::Requ
 // Check if the request is authenticated.
 // Returns nil if the request is authenticated. AuthTokenError::NoAuthToken if token missing.
 // Returns AuthTokenError::Authentication for all other errors.
-pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Request) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
+pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, ctx: &Ctx, req: &ReqHead) -> Result<(Option<xjwt::MapClaims>, Vec<String>, bool)> {
     let Some(token) = authorization_token(req) else {
         return Err(AuthTokenError::NoAuthToken.into());
     };
     let mut claims = xjwt::NewMapClaims();
     // The parser's key lookup is a sync callback: the (async) lookup runs first, from the token's unverified access
     // key, and the callback hands its result over. The signature is still checked with that key.
-    let lookedUp = parking_lot::Mutex::new(Some(metricsSigningKeyWith(auth, &token, req).await));
+    let lookedUp = parking_lot::Mutex::new(Some(metricsSigningKeyWith(auth, ctx, &token).await));
     if let Err(err) = xjwt::ParseWithClaims(&token, &mut claims, Some(&|_claims: &xjwt::MapClaims| -> Result<Vec<u8>> {
         lookedUp.lock().take().unwrap_or_else(|| Err(AuthTokenError::Authentication.into()))
     })) {
@@ -103,13 +104,13 @@ pub async fn metricsRequestAuthenticateWith(auth: &AuthCtx<'_>, req: &http::Requ
     let mut groups: Vec<String> = Vec::new();
     if auth.iam.active_cred.read().AccessKey != claims.AccessKey {
         // Check if the access key is part of users credentials.
-        let (u, ok) = auth.iam.iam_sys.GetUser(&req.Context(), &claims.AccessKey).await;
+        let (u, ok) = auth.iam.iam_sys.GetUser(ctx, &claims.AccessKey).await;
         if !ok {
             return Err(AuthTokenError::InvalidAccessKeyID.into());
         }
         let ucred = u.Credentials;
         // get embedded claims
-        let (eclaims, s3Err) = sigv4_verify::check_claims_from_token(auth, &req.Context(), &getSessionToken(req), &ucred);
+        let (eclaims, s3Err) = sigv4_verify::check_claims_from_token(auth, ctx, &getSessionToken(req), &ucred);
         if s3Err != ErrNone {
             return Err(AuthTokenError::Authentication.into());
         }

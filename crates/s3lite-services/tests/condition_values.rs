@@ -131,13 +131,6 @@ fn groups_come_from_the_claim_else_from_the_credentials() {
 }
 
 #[test]
-fn the_shim_request_and_the_plain_head_give_the_same_values() {
-    let h = head("GET", "/b/k?versionId=v9&prefix=x", &[("host", "h"), ("authorization", "AWS4-HMAC-SHA256 Credential=a/b"), ("x-amz-meta-k", "v")], false);
-    let via_shim = ReqHead::from_shim(&h.to_shim(&s3lite_ctx::Ctx::background()));
-    assert_eq!(values(&h, &user("a")), values(&via_shim, &user("a")));
-}
-
-#[test]
 fn sts_values_carry_the_duration() {
     let mut form = s3lite_urlkit::Values::new();
     form.Set("DurationSeconds", "900");

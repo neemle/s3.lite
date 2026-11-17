@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
-use crate::vendor::net_http as http;
 use xxhash_rust::xxh3::xxh3_64;
 use crate::admin_types;
 use crate::s3_client::pkg::tags;
@@ -240,7 +239,7 @@ pub fn auditTierActions(tiers: &'static TiersState, ctx: &Ctx, tier: &str, bytes
 }
 
 // getTransitionedObjectReader returns a reader from the transitioned tier.
-pub async fn getTransitionedObjectReader(cfg: &'static ConfigState, tiers: &'static TiersState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
+pub async fn getTransitionedObjectReader(cfg: &'static ConfigState, tiers: &'static TiersState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &::http::HeaderMap, oi: &ObjectInfo, opts: ObjectOptions) -> Result<GetObjectReader> {
     let tgtClient = match tiers.tier_config_mgr.getDriver(ctx, &oi.TransitionedObject.Tier).await {
         Ok(c) => c,
         Err(err) => return Err(anyhow!("transition storage class not configured: {err}")),

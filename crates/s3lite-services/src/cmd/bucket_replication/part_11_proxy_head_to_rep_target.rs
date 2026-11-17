@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -187,7 +186,7 @@ pub struct taggingProxyTarget {
 
 /// authorizeTaggingProxy authorizes one proxied tagging read result (the tags read from a replica, or the
 /// read error) against the requesting principal for `action`.
-async fn authorizeTaggingProxy(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, what: (crate::pkg::policy::Action, &str), existingTags: &str, readErr: Option<&Error>) -> APIErrorCode {
+async fn authorizeTaggingProxy(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (crate::pkg::policy::Action, &str), existingTags: &str, readErr: Option<&Error>) -> APIErrorCode {
     if let Some(readErr) = readErr
         && !isRemoteTaggingNotFound(Some(readErr)) {
             return authorizeVersionedRequestWithUnreadTags(auth, ctx, r, what, readErr).await;
@@ -198,7 +197,7 @@ async fn authorizeTaggingProxy(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request,
 /// readTaggingProxyTargets authorizes all present replicas before returning any
 /// tags or allowing any mutation. Missing replicas may simply lag replication;
 /// unreadable replicas must still fail closed.
-pub async fn readTaggingProxyTargets(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
+pub async fn readTaggingProxyTargets(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Vec<taggingProxyTarget>, proxyResult, APIErrorCode) {
     let repl = auth.repl;
     let mut targets: Vec<taggingProxyTarget> = Vec::new();
     for target in proxyTargets.Targets.iter() {
@@ -287,7 +286,7 @@ pub async fn readTaggingProxyTargets(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str
 
 /// proxyTaggingToRepTarget proxies tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyTaggingToRepTarget(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
+pub async fn proxyTaggingToRepTarget(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, tags_: Option<&tags::Tags>, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (proxyResult, APIErrorCode) {
     let repl = auth.repl;
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (proxyResult::default(), ErrNone);
@@ -328,7 +327,7 @@ pub async fn proxyTaggingToRepTarget(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str
 
 /// proxyGetTaggingToRepTarget proxies get tagging requests to remote targets for
 /// active-active replicated setups.
-pub async fn proxyGetTaggingToRepTarget(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &http::Request, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
+pub async fn proxyGetTaggingToRepTarget(auth: &AuthCtx<'_>, ctx: &Ctx, bucket: &str, object: &str, opts: &ObjectOptions, proxyTargets: &admin_types::BucketTargets, r: &ReqHead, action: crate::pkg::policy::Action) -> (Option<tags::Tags>, proxyResult, APIErrorCode) {
     let repl = auth.repl;
     if opts.ProxyRequest || (opts.ProxyHeaderSet && !opts.ProxyRequest) {
         return (None, proxyResult::default(), ErrNone);

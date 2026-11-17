@@ -24,8 +24,6 @@ use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::pkg::certs;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
-use crate::vendor::mux;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::domain::kernel::pathx;
 use s3lite_tlskit::{ClientAuth, ServerTlsConfig, TlsVersion};
@@ -115,31 +113,28 @@ pub fn updateReqContext(ctx: &Ctx, objects: &[ObjectV]) -> Ctx {
     ctx.clone()
 }
 
-// Returns context with ReqInfo details set in the context.
-pub fn newContext(app: &AppState, r: &mut http::Request, w: &mut dyn xhttp::ResponseWriter, api: &str) -> Ctx {
-    let reqID = w.Header().Get(xhttp::AmzRequestID);
-
-    let vars = mux::Vars(r);
+// Returns context with ReqInfo details set in the context: the request info of a call of the head with the route variables
+// (`bucket`, `object`); `api` is the name of the API, `reqID` the id of the request.
+pub fn newContext(app: &AppState, base: &Ctx, head: &ReqHead, vars: &HashMap<String, String>, call: (&str, &str)) -> Ctx {
+    let (api, reqID) = call;
     let bucket = vars.get("bucket").cloned().unwrap_or_default();
     let object = likelyUnescapeGeneric(&vars.get("object").cloned().unwrap_or_default(), url::PathUnescape);
     let reqInfo = logger::ReqInfo {
         DeploymentID: app.rt.deployment_id(),
-        RequestID: reqID,
-        RemoteHost: handlers::GetSourceIP(r),
-        Host: getHostName(&app.rt, &r.Host),
+        RequestID: reqID.to_string(),
+        RemoteHost: handlers::GetSourceIP(&head.source()),
+        Host: getHostName(&app.rt, &head.host),
         SiteRegion: app.cfg.site.read().Region(),
-        UserAgent: r.UserAgent(),
+        UserAgent: head.value("User-Agent"),
         API: api.to_string(),
         BucketName: bucket.into(),
         ObjectName: object.into(),
-        VersionID: r.Form.Get(xhttp::VersionID).trim().to_string().into(),
+        VersionID: head.form().Get(xhttp::VersionID).trim().to_string().into(),
         ..Default::default()
     };
 
-    logger::SetReqInfo(&r.Context(), Arc::new(reqInfo))
+    logger::SetReqInfo(base, Arc::new(reqInfo))
 }
-
-
 
 // Suffix returns the longest common suffix of the provided strings
 pub fn lcpSuffix(strs: &[String]) -> String {
@@ -258,7 +253,7 @@ pub fn auditLogInternal(rt: &RuntimeState, ctx: &Ctx, mut opts: AuditLogOptions)
         reqInfo.PopulateTagsMap(Some(&mut opts.Tags));
     }
     let ctx = logger::SetAuditEntry(ctx, Arc::new(entry));
-    logger::AuditLog(&ctx, None, None, HashMap::new(), &[]);
+    logger::AuditLog(&ctx);
 }
 
 pub fn newTLSConfig(getCert: Option<certs::GetCertificateFunc>) -> Option<ServerTlsConfig> {

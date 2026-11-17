@@ -10,11 +10,9 @@ use crate::internal::logger;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use super::*;
 
-pub async fn canReturnObjectTagsHeader(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, versionID: &str, existingTags: &str) -> bool {
+pub async fn canReturnObjectTagsHeader(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, versionID: &str, existingTags: &str) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return false;
@@ -36,7 +34,7 @@ pub async fn canReturnObjectTagsHeader(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Reques
         return true;
     }
     !reqInfo.Cred.read().AccessKey.is_empty() &&
-        sigv4_verify::signed_header_names(&ReqHead::from_shim(r)).is_some() &&
+        sigv4_verify::signed_header_names(r).is_some() &&
         authorizeRequestWithExistingTagsWith(auth, ctx, r, policy::ReplicateTagsAction, existingTags).await == ErrNone
 }
 
@@ -50,16 +48,16 @@ pub async fn canReturnObjectTagsHeader(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Reques
 // policies and return the storage error if normal authorization accepts one.
 // If no candidate passes, keep AccessDenied. This is not an exhaustive policy
 // solver. For any other error, NoSuchKey among them, the tags stay empty.
-pub async fn authorizeRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+pub async fn authorizeRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     
     let s3Err = authorizeRequestWith(auth, ctx, r, action).await;
-    if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http::StatusInternalServerError {
+    if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
         return s3Err;
     }
     authorizeRequestWithTagCandidates(auth, ctx, r, action, s3Err).await
 }
 
-pub async fn authorizeRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
+pub async fn authorizeRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, s3Err: APIErrorCode) -> APIErrorCode {
     for existingTags in policyExistingObjectTagsWith(auth, ctx, r, action).await.iter() {
         if authorizeRequestWithExistingTagsWith(auth, ctx, r, action, existingTags).await == ErrNone {
             return ErrNone;
@@ -80,7 +78,7 @@ pub const maxExistingTagCandidates: usize = 64;
 // as far as the same tags allow, keeps the Deny statements that test tags from
 // matching. The tag sets are only candidates; the regular authorization
 // decides what they allow.
-pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action) -> Vec<String> {
+pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> Vec<String> {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return Vec::new();
@@ -104,7 +102,7 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
             Ok(p) => p,
             Err(err) => return Vec::new(),
         };
-        let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), &reqInfo.Region.get(), &auth::AnonymousCredentials());
+        let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
         let mut fromSet: Vec<HashMap<String, String>> = Vec::new();
         for st in p.Statements.iter() {
             let mut matchSt = st.clone();
@@ -116,7 +114,7 @@ pub async fn policyExistingObjectTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
         }
         allows.push(fromSet);
     } else if auth.iam.authz_plugin().is_none() && auth.iam.iam_sys.Initialized() {
-        let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), "", &reqInfo.Cred.get());
+        let values = getConditionValues(auth.iam, r, "", &reqInfo.Cred.get());
         let policySets = auth.iam.iam_sys.unreadTagPolicySets(&reqInfo.Cred.get()).await;
         for policies in policySets.iter() {
             let mut fromSet: Vec<HashMap<String, String>> = Vec::new();

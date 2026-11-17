@@ -10,7 +10,6 @@ use chrono::{DateTime, Utc};
 use std::sync::LazyLock;
 use tokio::sync::mpsc;
 use parking_lot::RwLock as RWMutex;
-use crate::vendor::net_http as http;
 use super::*;
 
 impl allHealState {
@@ -176,7 +175,7 @@ impl allHealState {
                 errMsg = "Heal is already running on the given path ".to_string() +
                     "(use force-start option to stop and start afresh). " +
                     &format!("The heal was started by IP {} at {}, token is {}",
-                        h.clientAddress, h.startTime.format(http::TimeFormat), h.clientToken);
+                        h.clientAddress, h.startTime.to_http_date(), h.clientToken);
                 return (Vec::new(), errorCodes.ToAPIErr(ErrHealAlreadyRunning), errMsg);
             }
         }

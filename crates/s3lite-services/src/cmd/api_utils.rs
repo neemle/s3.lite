@@ -5,7 +5,6 @@ use super::*;
 use crate::domain::kernel::pathx;
 use crate::internal::handlers;
 use crate::prelude::*;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 
 pub const maxObjectList: i64 = 1000; // Limit number of objects in a listObjectsResponse/listObjectsVersionsResponse.
@@ -95,24 +94,24 @@ pub fn s3EncodeName(name: &str, encodingType: &str) -> String {
 
 // getObjectLocation gets the fully qualified URL of an object (`secure`: the server speaks TLS, for a request that carries no
 // scheme of its own).
-pub fn getObjectLocation(r: &http::Request, secure: bool, domains: &[String], bucket: &str, object: &str) -> String {
+pub fn getObjectLocation(r: &ReqHead, secure: bool, domains: &[String], bucket: &str, object: &str) -> String {
     // unit tests do not have host set.
-    if r.Host == "" {
-        return pathx::clean(&r.URL.Path);
+    if r.host == "" {
+        return pathx::clean(&r.url.Path);
     }
-    let mut proto = handlers::GetSourceScheme(r);
+    let mut proto = handlers::GetSourceScheme(&r.source());
     if proto == "" {
         proto = getURLScheme(secure);
     }
     let mut u = url::URL {
-        Host: r.Host.clone(),
+        Host: r.host.clone(),
         Path: pathx::join(&[SlashSeparator, bucket, object]),
         Scheme: proto,
         ..Default::default()
     };
     // If domain is set then we need to use bucket DNS style.
     for domain in domains.iter() {
-        if r.Host.starts_with(&format!("{}.{}", bucket, domain)) {
+        if r.host.starts_with(&format!("{}.{}", bucket, domain)) {
             u.Path = pathx::join(&[SlashSeparator, object]);
             break;
         }

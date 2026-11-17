@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 use const_format::concatcp;
-use crate::vendor::net_http::{Header, HeaderMap};
 use std::sync::LazyLock;
 use rand::{RngExt, Rng, SeedableRng};
 use crate::internal::config::compress;
@@ -31,7 +30,7 @@ pub async fn getCompressedOffsets(
     cfg: &'static ConfigState,
     oi: &ObjectInfo,
     offset: i64,
-    decryptHeaders: Option<&HeaderMap>,
+    decryptHeaders: Option<&::http::HeaderMap>,
 ) -> (i64, i64, usize, i64, u32) {
     let mut compressedOffset: i64 = 0;
     let mut partSkip: i64;
@@ -140,7 +139,7 @@ pub async fn NewGetObjectReaderFromReader(
 // registered for calling after usage of the reader.
 // NOTE: the function is async (decryption setup awaits); callers must `.await` the result.
 pub type ObjReaderFn = Box<
-    dyn FnMut(Box<dyn tokio::io::AsyncRead + Send + Unpin>, &HeaderMap, Vec<Box<dyn FnOnce() + Send>>) -> futures::future::BoxFuture<'static, Result<GetObjectReader>> + Send,
+    dyn FnMut(Box<dyn tokio::io::AsyncRead + Send + Unpin>, &::http::HeaderMap, Vec<Box<dyn FnOnce() + Send>>) -> futures::future::BoxFuture<'static, Result<GetObjectReader>> + Send,
 >;
 
 // block_on_sync drives a future to completion from sync code (sync-over-async bridge).
@@ -191,7 +190,7 @@ pub async fn NewGetObjectReader(
     mut rs: Option<HTTPRangeSpec>,
     oi: ObjectInfo,
     opts: &ObjectOptions,
-    h: &HeaderMap,
+    h: &::http::HeaderMap,
 ) -> Result<(ObjReaderFn, i64, i64)> {
     if let Some(f) = opts.CheckPrecondFn.as_ref()
         && f(oi.clone()).await {
@@ -259,7 +258,7 @@ pub async fn NewGetObjectReader(
             }
         }
         let oi = oi.clone();
-        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
@@ -268,7 +267,7 @@ pub async fn NewGetObjectReader(
                 if isEncrypted {
                     let copySource = !h
                         .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
-                        .and_then(|v| v.first().map(std::string::String::as_str))
+                        .and_then(|v| v.to_str().ok())
                         .unwrap_or("").is_empty();
                     // Attach decrypter on inputReader
                     match DecryptBlocksRequestR(cfg, Box::new(SyncIoReader(inputReader)), &h, seqNum, firstPart, &oi, copySource).await {
@@ -342,13 +341,13 @@ pub async fn NewGetObjectReader(
         // encrypted bytes. The header parameter is used to
         // provide encryption parameters.
         let oi = oi.clone();
-        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, h: &::http::HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let h = h.clone();
             let mut oi = oi.clone();
             let fut: futures::future::BoxFuture<'static, Result<GetObjectReader>> = Box::pin(async move {
                 let copySource = !h
                     .get(xhttp::AmzServerSideEncryptionCopyCustomerAlgorithm)
-                    .and_then(|v| v.first().map(std::string::String::as_str))
+                    .and_then(|v| v.to_str().ok())
                     .unwrap_or("").is_empty();
 
                 // Attach decrypter on inputReader
@@ -386,7 +385,7 @@ pub async fn NewGetObjectReader(
         off = o;
         length = l;
         let oi = oi.clone();
-        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
+        Box::new(move |inputReader: Box<dyn tokio::io::AsyncRead + Send + Unpin>, _: &::http::HeaderMap, cFns: Vec<Box<dyn FnOnce() + Send>>| {
             let r = GetObjectReader {
                 ObjInfo: oi.clone(),
                 Reader: inputReader,

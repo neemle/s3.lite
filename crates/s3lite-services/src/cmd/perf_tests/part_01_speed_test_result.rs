@@ -8,7 +8,6 @@ use std::time::Instant;
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -218,7 +217,7 @@ pub async fn selfSpeedTest(app: &AppState, ctx: &Ctx, opts: speedTestOpts) -> Re
                 let r = match r {
                     Err(err) => {
                         if let Some(errResp) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err)
-                            && errResp.StatusCode == http::StatusNotFound {
+                            && errResp.StatusCode == http_status(::http::StatusCode::NOT_FOUND) {
                                 continue;
                             }
                         if !contextCanceled(&downloadsCtx) && !s3lite_ctx::is_canceled(&err) {

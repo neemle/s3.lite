@@ -261,7 +261,7 @@ impl erasureObjects {
     // GetObjectNInfo - returns object info and an object
     // Read(Closer). When err != nil, the returned reader is always nil.
     // TODO(port): Go sometimes returns a non-nil *GetObjectReader (with ObjInfo only) together with an error.
-    pub async fn GetObjectNInfo(&self, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &crate::vendor::net_http::Header, mut opts: ObjectOptions) -> Result<GetObjectReader> {
+    pub async fn GetObjectNInfo(&self, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &::http::HeaderMap, mut opts: ObjectOptions) -> Result<GetObjectReader> {
         if !opts.NoAuditLog {
             auditObjectErasureSet(&GlobalContext, "GetObject", object, self);
         }

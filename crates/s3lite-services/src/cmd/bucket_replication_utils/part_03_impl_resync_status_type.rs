@@ -10,7 +10,6 @@ use crate::admin_types;
 use crate::internal::bucket::replication;
 use crate::internal::crypto;
 use crate::internal::http as xhttp;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use super::*;
 
@@ -107,8 +106,8 @@ pub fn newBucketResyncStatus(bucket: &str) -> BucketReplicationResyncStatus {
 pub static contentRangeRegexp: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").unwrap());
 
 /// parse size from content-range header
-pub fn parseSizeFromContentRange(h: &http::Header) -> Result<i64> {
-    let cr = h.Get(xhttp::ContentRange);
+pub fn parseSizeFromContentRange(h: &::http::HeaderMap) -> Result<i64> {
+    let cr = xhttp::hdr::get(h, xhttp::ContentRange);
     if cr.is_empty() {
         return Err(anyhow!("Content-Range not set"));
     }

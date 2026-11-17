@@ -61,14 +61,14 @@ impl Target {
 
     async fn proxy_get(&self, targets: &s3lite_services::admin_types::BucketTargets) -> S3Result<Tags> {
         let (cx, action) = (&self.cx, policy::GetObjectTaggingAction);
-        let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (action, &self.opts.VersionID)).await;
+        let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.head, (action, &self.opts.VersionID)).await;
         if allowed != ErrNone {
             return Err(cx.deny(allowed));
         }
         let stats = currentReplicationStats(&cx.state.repl);
         stats.incProxy(&self.bucket, getObjectTaggingAPI, false);
         let (tags, result, code) =
-            proxyGetTaggingToRepTarget(&cx.auth(), &cx.ctx, &self.bucket, &self.key, &self.opts, targets, &cx.shim, action).await;
+            proxyGetTaggingToRepTarget(&cx.auth(), &cx.ctx, &self.bucket, &self.key, &self.opts, targets, &cx.head, action).await;
         if code != ErrNone {
             return Err(cx.deny(code));
         }
@@ -86,7 +86,7 @@ impl Target {
 
     async fn authorize_tags(&self, tags: &Tags) -> S3Result<()> {
         let (cx, version) = (&self.cx, &self.opts.VersionID);
-        match authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectTaggingAction, version), &tags.String()).await {
+        match authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.head, (policy::GetObjectTaggingAction, version), &tags.String()).await {
             ErrNone => Ok(()),
             code => Err(cx.deny(code)),
         }

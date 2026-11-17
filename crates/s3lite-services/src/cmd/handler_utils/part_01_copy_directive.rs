@@ -4,8 +4,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_textproto as textproto;
 use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::handlers;
@@ -99,9 +97,8 @@ pub static userMetadataKeyPrefixes: LazyLock<Vec<String>> = LazyLock::new(|| vec
 ]);
 
 // extractMetadataFromReq extracts metadata from HTTP header and HTTP queryString.
-pub fn extractMetadataFromReq(ctx: &Ctx, r: &mut http::Request) -> Result<HashMap<String, String>> {
-    // NOTE(port): textproto.MIMEHeader(r.Form) conversions; Form/Header assumed to deref to HashMap<String, Vec<String>>
-    let mut metadata = extractMetadata(ctx, &[&textproto::MIMEHeader::from(&r.Form), &textproto::MIMEHeader::from(&r.Header)])?;
+pub fn extractMetadataFromReq(ctx: &Ctx, r: &ReqHead) -> Result<HashMap<String, String>> {
+    let mut metadata = extractMetadata(ctx, &[&r.form().0, &xhttp::hdr::go_map(&r.headers)])?;
 
     // Keep the metadata consumed by object operations in lock-step with policy
     // conditions: an explicitly present header wins, otherwise use the query
@@ -117,27 +114,27 @@ pub fn extractMetadataFromReq(ctx: &Ctx, r: &mut http::Request) -> Result<HashMa
 // getRequestHeaderOrQueryValue returns the effective value of a request field.
 // Header presence takes precedence even when its value is empty. Query lookup
 // remains case-insensitive for compatibility with extractMetadataFromReq.
-pub fn getRequestHeaderOrQueryValue(r: &http::Request, name: &str) -> (String, bool) {
-    headerOrQueryValue(&r.Header, &r.Form, name)
+pub fn getRequestHeaderOrQueryValue(r: &ReqHead, name: &str) -> (String, bool) {
+    headerOrQueryValue(&xhttp::hdr::go_map(&r.headers), r.form(), name)
 }
 
 // The effective value of a request field given its headers and form values (see getRequestHeaderOrQueryValue).
-pub fn headerOrQueryValue(header: &http::Header, form: &s3lite_urlkit::Values, name: &str) -> (String, bool) {
-    if let (Some(values), true) = getRequestValues(header, name, &http::CanonicalHeaderKey(name)) {
+pub fn headerOrQueryValue(header: &xhttp::hdr::GoMap, form: &s3lite_urlkit::Values, name: &str) -> (String, bool) {
+    if let (Some(values), true) = getRequestValues(header, name, &xhttp::hdr::canonical_key(name)) {
         return (values.join(","), true);
     }
-    if let (Some(values), true) = getRequestValues(&http::Header::from(form), name, &name.to_lowercase()) {
+    if let (Some(values), true) = getRequestValues(&form.0, name, &name.to_lowercase()) {
         return (values.join(","), true);
     }
     (String::new(), false)
 }
 
-pub fn getRequestValues(values: &http::Header, name: &str, preferred: &str) -> (Option<Vec<String>>, bool) {
+pub fn getRequestValues(values: &xhttp::hdr::GoMap, name: &str, preferred: &str) -> (Option<Vec<String>>, bool) {
     if let Some(value) = values.get(preferred) {
         return (Some(value.clone()), true);
     }
 
-    let (canonical, lower) = (http::CanonicalHeaderKey(name), name.to_lowercase());
+    let (canonical, lower) = (xhttp::hdr::canonical_key(name), name.to_lowercase());
     for key in [canonical, lower] {
         if key == preferred {
             continue;
@@ -161,7 +158,7 @@ pub fn getRequestValues(values: &http::Header, name: &str, preferred: &str) -> (
     (None, false)
 }
 
-pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&textproto::MIMEHeader]) -> Result<HashMap<String, String>> {
+pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&xhttp::hdr::GoMap]) -> Result<HashMap<String, String>> {
     let mut metadata: HashMap<String, String> = HashMap::new();
 
     for hdr in mimesHeader {
@@ -205,16 +202,16 @@ pub fn extractMetadata(ctx: &Ctx, mimesHeader: &[&textproto::MIMEHeader]) -> Res
 }
 
 // extractMetadata extracts metadata from map values.
-pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
+pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
     let Some(v) = v else {
         bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     };
 
-    let mut nv: textproto::MIMEHeader = textproto::MIMEHeader::with_capacity(v.len());
+    let mut nv = xhttp::hdr::GoMap::with_capacity(v.len());
     for (k, kv) in v.iter() {
         // Canonicalize all headers, to remove any duplicates.
-        nv.insert(http::CanonicalHeaderKey(k), kv.clone());
+        nv.insert(xhttp::hdr::canonical_key(k), kv.clone());
     }
 
     // Save ordinary object metadata. Replication-only headers are restored only
@@ -223,7 +220,7 @@ pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: 
         if replicationToInternalHeaders.contains_key(supportedHeader) {
             continue;
         }
-        if let Some(value) = nv.get(&http::CanonicalHeaderKey(supportedHeader)) {
+        if let Some(value) = nv.get(&xhttp::hdr::canonical_key(supportedHeader)) {
             m.insert(supportedHeader.clone(), value.join(","));
         }
     }
@@ -233,7 +230,7 @@ pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: 
             if !stringsHasPrefixFold(key, prefix) {
                 continue;
             }
-            if let Some(value) = nv.get(&http::CanonicalHeaderKey(key)) {
+            if let Some(value) = nv.get(&xhttp::hdr::canonical_key(key)) {
                 m.insert(key.clone(), value.join(","));
                 break;
             }
@@ -244,23 +241,23 @@ pub fn extractMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: 
 
 // extractReplicationMetadataFromMime restores replication-only metadata after the
 // caller has validated that the request is a trusted replication write.
-pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEHeader>, m: &mut HashMap<String, String>) -> Result<()> {
+pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&xhttp::hdr::GoMap>, m: &mut HashMap<String, String>) -> Result<()> {
     let Some(v) = v else {
         bugLogIf(ctx, anyhow::Error::new(RequestError::InvalidArgument), &[]);
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     };
 
-    let mut nv: textproto::MIMEHeader = textproto::MIMEHeader::with_capacity(v.len());
+    let mut nv = xhttp::hdr::GoMap::with_capacity(v.len());
     for (k, kv) in v.iter() {
         // Canonicalize all headers, to remove any duplicates.
-        nv.insert(http::CanonicalHeaderKey(k), kv.clone());
+        nv.insert(xhttp::hdr::canonical_key(k), kv.clone());
     }
 
     // Ordinary object metadata belongs to the caller. Re-extracting it would
     // undo normalization (such as removing aws-chunked) or copy an outer
     // Snowball archive's metadata onto its individual entries.
     for (header, internalHeader) in replicationToInternalHeaders.iter() {
-        if let Some(value) = nv.get(&http::CanonicalHeaderKey(header)) {
+        if let Some(value) = nv.get(&xhttp::hdr::canonical_key(header)) {
             m.insert(internalHeader.clone(), value.join(","));
         }
     }
@@ -269,7 +266,7 @@ pub fn extractReplicationMetadataFromMime(ctx: &Ctx, v: Option<&textproto::MIMEH
 
 // Extract request params to be sent with event notification: the caller (the credentials the request was authenticated with,
 // empty for an anonymous one), the region of the site and the source of the request.
-pub fn extractReqParams(cred: &auth::Credentials, region: String, r: &http::Request) -> HashMap<String, String> {
+pub fn extractReqParams(cred: &auth::Credentials, region: String, r: &ReqHead, ctx: &Ctx) -> HashMap<String, String> {
     let mut principalID = cred.AccessKey.clone();
     if !cred.ParentUser.is_empty() {
         principalID = cred.ParentUser.clone();
@@ -279,26 +276,26 @@ pub fn extractReqParams(cred: &auth::Credentials, region: String, r: &http::Requ
     let mut m: HashMap<String, String> = HashMap::from([
         ("region".to_string(), region),
         ("principalId".to_string(), principalID),
-        ("sourceIPAddress".to_string(), handlers::GetSourceIP(r)),
+        ("sourceIPAddress".to_string(), handlers::GetSourceIP(&r.source())),
         // Add more fields here.
     ]);
-    let rangeField = r.Header.Get(xhttp::Range);
+    let rangeField = xhttp::hdr::get(&r.headers, xhttp::Range);
     if !rangeField.is_empty() {
         m.insert("range".to_string(), rangeField);
     }
 
-    if isTrustedReplication(&r.Context()) {
+    if isTrustedReplication(ctx) {
         m.insert(xhttp::SrvSourceReplicationRequest.to_string(), String::new());
     }
     m
 }
 
 // Extract response elements to be sent with event notification.
-pub fn extractRespElements(w: &mut dyn xhttp::ResponseWriter) -> HashMap<String, String> {
+pub fn extractRespElements(h: &::http::HeaderMap) -> HashMap<String, String> {
     HashMap::from([
-        ("requestId".to_string(), w.Header().Get(xhttp::AmzRequestID)),
-        ("nodeId".to_string(), w.Header().Get(xhttp::AmzRequestHostID)),
-        ("content-length".to_string(), w.Header().Get(xhttp::ContentLength)),
+        ("requestId".to_string(), xhttp::hdr::get(h, xhttp::AmzRequestID)),
+        ("nodeId".to_string(), xhttp::hdr::get(h, xhttp::AmzRequestHostID)),
+        ("content-length".to_string(), xhttp::hdr::get(h, xhttp::ContentLength)),
         // Add more fields here.
     ])
 }

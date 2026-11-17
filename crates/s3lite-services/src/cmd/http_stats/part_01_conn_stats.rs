@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use parking_lot::RwLock as PLRwLock;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
-use crate::vendor::net_http as http;
 use crate::internal::http as xhttp;
 use super::*;
 
@@ -151,8 +150,8 @@ impl bucketHTTPStats {
         } else if code == 499 {
             // 499 is a good error, shall be counted as canceled.
             hstats.totalS3Canceled.Inc(api);
-        } else if code >= http::StatusBadRequest {
-            if code >= http::StatusInternalServerError {
+        } else if code >= http_status(::http::StatusCode::BAD_REQUEST) {
+            if code >= http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
                 hstats.totalS35xxErrors.Inc(api);
             } else {
                 hstats.totalS34xxErrors.Inc(api);

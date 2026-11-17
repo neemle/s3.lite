@@ -57,16 +57,16 @@ impl Job {
     async fn prepare(req: &S3Request<UploadPartCopyInput>) -> S3Result<Job> {
         let i = &req.input;
         let mut w = Write::open("CopyObjectPart", req, &i.bucket, &i.key)?;
-        if crypto::S3KMS.IsRequested(&w.shim.Header.to_header_map()) {
+        if crypto::S3KMS.IsRequested(&w.head.headers) {
             return Err(from_code(ErrNotImplemented)); // SSE-KMS is not supported on parts
         }
-        let src = Source::parse(&w.cx, &w.shim.Header.Get(xhttp::AmzCopySource), false)?;
+        let src = Source::parse(&w.cx, &w.head.value(xhttp::AmzCopySource), false)?;
         src.authorize_potential(&w.cx).await?;
         admit_replication(&mut w).await?;
         check_part_number(i.part_number)?;
         let (src_opts, dst_opts) = options(&w, &src).await?;
-        let h = &w.shim.Header;
-        let range = Range::parse(h.contains_key(xhttp::AmzCopySourceRange).then(|| h.Get(xhttp::AmzCopySourceRange)).as_deref());
+        let h = &w.head.headers;
+        let range = Range::parse(h.contains_key(xhttp::AmzCopySourceRange).then(|| xhttp::hdr::get(h, xhttp::AmzCopySourceRange)).as_deref());
         Ok(Job { w, src, src_opts, dst_opts, upload_id: i.upload_id.clone(), part_id: i.part_number, range })
     }
 
@@ -100,7 +100,7 @@ impl Job {
     async fn stage(&self, opened: &Opened, span: &Span, mi: &MultipartInfo) -> S3Result<(Stage, ObjectOptions)> {
         let mut stage = Stage::build(&self.w, &opened.reader, span, mi)?;
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        let mut dst = copyDstOpts(&self.w.state.buckets, &self.w.cx.ctx, &self.w.shim, target, Some(mi.UserDefined.clone()))
+        let mut dst = copyDstOpts(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(mi.UserDefined.clone()))
             .await
             .map_err(|e| self.w.fail(&e))?;
         dst.IndexCB = stage.index.take();
@@ -148,16 +148,16 @@ impl Job {
             return stored.to_string();
         }
         let mut scratch = ObjectInfo { ETag: stored.to_string(), UserDefined: mi.UserDefined.clone(), ..Default::default() };
-        put_enc::echo(&self.w, &mut scratch, key, sink.writer());
-        let sse_s3 = crypto::S3.IsRequested(&self.w.shim.Header.to_header_map()) || crypto::S3.IsEncrypted(&mi.UserDefined);
+        put_enc::echo(&self.w, &mut scratch, key, &mut sink.headers);
+        let sse_s3 = crypto::S3.IsRequested(&self.w.head.headers) || crypto::S3.IsEncrypted(&mi.UserDefined);
         tryDecryptETag(&key.0[..], stored, sse_s3)
     }
 }
 
 /// A trusted replication source may name the replica status; any other request loses the internal replication headers.
 async fn admit_replication(w: &mut Write) -> S3Result<()> {
-    let replica = hasReplicaStatus(&w.shim.Header);
-    if replica && !replicationPermissionAllowed(&w.cx.auth(), &w.cx.ctx, &w.shim, ObjRef { bucket: &w.bucket, object: &w.key }, policy::ReplicateObjectAction).await {
+    let replica = hasReplicaStatus(&w.head.headers);
+    if replica && !replicationPermissionAllowed(&w.cx.auth(), &w.cx.ctx, &w.head, ObjRef { bucket: &w.bucket, object: &w.key }, policy::ReplicateObjectAction).await {
         return Err(from_code(ErrAccessDenied));
     }
     w.apply_trust();

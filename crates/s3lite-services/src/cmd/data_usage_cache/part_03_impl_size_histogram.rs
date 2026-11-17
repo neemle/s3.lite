@@ -92,7 +92,7 @@ impl DataUsageCacheUsage for dataUsageCache {
 pub trait objectIO: Send + Sync {
     /// The system directory of the deployment the store belongs to.
     fn store_sys_dirs(&self) -> &SysDirs;
-    async fn GetObjectNInfo(&self, ctx: &CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: s3lite_gostd::vendor::net_http::Header, opts: ObjectOptions) -> Result<GetObjectReader>;
+    async fn GetObjectNInfo(&self, ctx: &CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader>;
     async fn PutObject(&self, ctx: &CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo>;
 }
 
@@ -124,12 +124,12 @@ impl DataUsageCacheIO for dataUsageCache {
             let _cancel = scopeguard::guard((), move |_| ctx2.cancel());
             // TODO(port): context.WithTimeout -> wrap the whole body in tokio::time::timeout
             let body = async {
-                let r = store.GetObjectNInfo(&ctx, store.store_sys_dirs().meta(), &pathJoin(&[bucketMetaPrefix, name]), None, s3lite_gostd::vendor::net_http::Header::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
+                let r = store.GetObjectNInfo(&ctx, store.store_sys_dirs().meta(), &pathJoin(&[bucketMetaPrefix, name]), None, ::http::HeaderMap::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
                 let mut r = match r {
                     Ok(r) => r,
                     Err(err) => {
                         if s3lite_errkit::find::<_, ObjectNotFound>(&err).is_some() || s3lite_errkit::find::<_, BucketNotFound>(&err).is_some() {
-                            let r = store.GetObjectNInfo(&ctx, store.store_sys_dirs().buckets(), name, None, s3lite_gostd::vendor::net_http::Header::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
+                            let r = store.GetObjectNInfo(&ctx, store.store_sys_dirs().buckets(), name, None, ::http::HeaderMap::new(), ObjectOptions { NoLock: true, ..Default::default() }).await;
                             let mut r = match r {
                                 Ok(r) => r,
                                 Err(err) => {

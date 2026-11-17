@@ -62,7 +62,7 @@ fn check_location(cx: &Cx, input: &CreateBucketInput) -> S3Result<()> {
 async fn require_lock_permissions(cx: &Cx) -> S3Result<()> {
     let auth = AuthCtx::of(cx.state);
     for action in [policy::PutBucketObjectLockConfigurationAction, policy::PutBucketVersioningAction] {
-        if authorizeRequestWith(&auth, &cx.ctx, &cx.shim, action).await != ErrNone {
+        if authorizeRequestWith(&auth, &cx.ctx, &cx.head, action).await != ErrNone {
             return Err(cx.deny(ErrAccessDenied));
         }
     }
@@ -72,18 +72,18 @@ async fn require_lock_permissions(cx: &Cx) -> S3Result<()> {
 /// The bucket event with the request and response elements the notification targets show.
 async fn announce(cx: &Cx, bucket: &str, name: event::Name) {
     let mut sink = Sink::default();
-    let w = sink.writer();
+    let w = &mut sink.headers;
     if let Some(info) = logger::GetReqInfo(&cx.ctx) {
-        w.Header().Set(xhttp::AmzRequestID, &info.RequestID);
+        xhttp::hdr::set(w, xhttp::AmzRequestID, &info.RequestID);
     }
-    w.Header().Set(xhttp::AmzRequestHostID, cx.state.rt.local_node_name_hex.read().clone());
+    xhttp::hdr::set(w, xhttp::AmzRequestHostID, cx.state.rt.local_node_name_hex.read().clone());
     sendEventTo(cx.state, eventArgs {
         EventName: name,
         BucketName: bucket.to_string(),
-        ReqParams: event_params(cx.state, &cx.ctx, &cx.shim),
+        ReqParams: event_params(cx.state, &cx.ctx, &cx.head),
         RespElements: extractRespElements(w),
-        UserAgent: cx.shim.UserAgent(),
-        Host: handlers::GetSourceIP(&cx.shim),
+        UserAgent: cx.head.value("User-Agent"),
+        Host: handlers::GetSourceIP(&cx.head.source()),
         ..Default::default()
     });
 }

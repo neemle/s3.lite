@@ -20,7 +20,6 @@ use s3lite_services::cmd::{ AppState,
 };
 use s3lite_services::internal::{crypto, event};
 use s3lite_services::pkg::policy;
-use s3lite_services::vendor::net_http as nh;
 use s3lite_types::cmd::{
     isErrBucketNotFound, isErrInvalidRange, isErrObjectNotFound, isErrPreconditionFailed, isErrReadQuorum,
     isErrVersionNotFound, objectInfoOfErr, ObjectInfo,
@@ -72,14 +71,14 @@ pub(crate) async fn get_object(req: S3Request<GetObjectInput>) -> S3Result<S3Res
 }
 
 async fn open(rd: &Read) -> anyhow::Result<GetObjectReader> {
-    let request = ReadRequest { rs: rd.rs.clone(), h: rd.cx.shim.Header.to_header_map() };
+    let request = ReadRequest { rs: rd.rs.clone(), h: rd.cx.head.headers.clone() };
     let target = ObjectRef::new(&rd.bucket, &rd.key);
     rd.cx.objects.GetObjectNInfo(&rd.cx.ctx, target, request, rd.opts.clone()).await
 }
 
 /// The object layer calls this with the stored info before it opens the data; true stops the read, the gate keeps why.
 fn precondition_fn(rd: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
-    let (cx, opts) = (Cx { ctx: rd.cx.ctx.clone(), shim: rd.cx.shim.clone(), head: rd.cx.head.clone(), objects: rd.cx.objects.clone(), state: rd.cx.state }, rd.opts.clone());
+    let (cx, opts) = (Cx { ctx: rd.cx.ctx.clone(), head: rd.cx.head.clone(), objects: rd.cx.objects.clone(), state: rd.cx.state }, rd.opts.clone());
     let cx = Arc::new(cx);
     Arc::new(move |oi: ObjectInfo| -> futures::future::BoxFuture<'static, bool> {
         let (cx, opts, gate) = (cx.clone(), opts.clone(), gate.clone());
@@ -94,11 +93,11 @@ fn precondition_fn(rd: &Read, gate: Arc<Gate>) -> CheckPreconditionFn {
 
 /// Authorization with the stored tags, decryption of the info and the conditional headers, in this order.
 async fn judge(cx: &Cx, opts: &ObjectOptions, mut oi: ObjectInfo) -> Option<S3Error> {
-    let code = authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &opts.VersionID), &oi.UserTags).await;
+    let code = authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.head, (policy::GetObjectAction, &opts.VersionID), &oi.UserTags).await;
     if code != ErrNone {
         return Some(cx.deny(code));
     }
-    if let (_, Some(err)) = DecryptObjectInfo(&cx.state.cfg, &mut oi, Some(&cx.shim)).await {
+    if let (_, Some(err)) = DecryptObjectInfo((&cx.state.cfg, &cx.ctx), &mut oi, Some(&cx.head)).await {
         return Some(from_err(&cx.ctx, &err));
     }
     precond::verdict(cx, &oi, opts)
@@ -124,14 +123,14 @@ async fn recover(rd: &Read, gate: &Gate, err: Error) -> S3Result<(GetObjectReade
 async fn proxy_get(rd: &Read) -> (Option<GetObjectReader>, proxyResult) {
     let (state, cx) = (rd.cx.state, &rd.cx);
     let targets = getProxyTargets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
-    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &rd.opts.VersionID)).await;
+    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.head, (policy::GetObjectAction, &rd.opts.VersionID)).await;
     if targets.Empty() || allowed != ErrNone {
         return (None, proxyResult::default());
     }
     let stats = currentReplicationStats(&state.repl);
     stats.incProxy(&rd.bucket, getObjectAPI, false);
     let rs = rd.rs.as_ref();
-    let (reader, proxy, failure) = proxyGetToReplicationTarget(&state.cfg, &state.repl, &cx.ctx, &rd.bucket, &rd.key, rs, cx.shim.Header.clone(), rd.opts.clone(), &targets).await;
+    let (reader, proxy, failure) = proxyGetToReplicationTarget(&state.cfg, &state.repl, &cx.ctx, &rd.bucket, &rd.key, rs, cx.head.headers.clone(), rd.opts.clone(), &targets).await;
     let failed = failure.is_some();
     if let Some(failure) = failure {
         stats.incProxy(&rd.bucket, getObjectAPI, true);
@@ -202,13 +201,13 @@ async fn respond(mut rd: Read, gate: &Gate, gr: GetObjectReader, proxied: bool) 
     let mut oi = stored;
     rd.filter_lock(&mut oi).await;
     let mut sink = Sink::default();
-    encryption_headers(&rd, sink.writer(), &mut oi).await;
-    rd.object_headers(sink.writer(), &oi).await?;
+    encryption_headers(&rd, &mut sink.headers, &mut oi).await;
+    rd.object_headers(&mut sink.headers, &oi).await?;
     let part_request = rd.rs.is_some() || rd.opts.PartNumber > 0;
     if part_request {
-        sink.writer().WriteHeader(206);
+        sink.status = Some(::http::StatusCode::PARTIAL_CONTENT);
     }
-    let args = rd.event_args(event::ObjectAccessedGet, &oi, sink.writer()).await;
+    let args = rd.event_args(event::ObjectAccessedGet, &oi, &mut sink.headers).await;
     let body = match reader.take() {
         Some(gr) => Some(open_body(&rd.cx, pump(rd.cx.state, gr, args)).await?),
         None => None,
@@ -230,11 +229,11 @@ async fn admit(rd: &Read, gate: &Gate, stored: &ObjectInfo, proxied: bool) -> S3
 }
 
 /// SSE response headers of an encrypted object; the stored ETag of an SSE-C/KMS object is replaced by the one S3 shows.
-async fn encryption_headers(rd: &Read, w: &mut dyn nh::ResponseWriter, oi: &mut ObjectInfo) {
+async fn encryption_headers(rd: &Read, w: &mut HeaderMap, oi: &mut ObjectInfo) {
     let (_, encrypted) = crypto::IsEncrypted(&oi.UserDefined);
     if encrypted {
-        sse_headers(w, &rd.cx.shim.Header, oi);
-        oi.ETag = getDecryptedETag(&rd.cx.state.cfg, &rd.cx.shim.Header, oi, false).await;
+        sse_headers(w, &rd.cx.head.headers, oi);
+        oi.ETag = getDecryptedETag(&rd.cx.state.cfg, &rd.cx.head.headers, oi, false).await;
     }
 }
 

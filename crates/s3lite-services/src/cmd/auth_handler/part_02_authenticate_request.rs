@@ -14,17 +14,16 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use super::*;
 
 
-pub async fn authorizeRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
+pub async fn authorizeRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> APIErrorCode {
     authorizeRequestWithExistingTagsWith(auth, ctx, r, action, "").await
 }
 
 // authorizeBucketRequest authorizes a bucket action, such as s3:ListBucket,
 // on the bucket of a request made for one of its objects.
-pub async fn authorizeBucketRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action) -> APIErrorCode {
+pub async fn authorizeBucketRequestWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action) -> APIErrorCode {
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
         return ErrAccessDenied;
@@ -64,12 +63,12 @@ pub fn actionUsesObjectVersion(action: policy::Action) -> bool {
     )
 }
 
-pub async fn authorizeRequestWithExistingTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, existingTags: &str) -> APIErrorCode {
+pub async fn authorizeRequestWithExistingTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, existingTags: &str) -> APIErrorCode {
     authorizeRequestWithTagsWith(auth, ctx, r, action, TagCtx { existing: existingTags, request: None }).await
 }
 
-pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
-    authorizeHeadWithTags(auth, ctx, &ReqHead::from_shim(r), action, tags).await
+pub async fn authorizeRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> APIErrorCode {
+    authorizeHeadWithTags(auth, ctx, r, action, tags).await
 }
 
 // authorizeHeadWith: authorizeRequestWith for a request given as plain data.
@@ -182,7 +181,7 @@ pub async fn authorizeHeadWithTags(auth: &AuthCtx<'_>, ctx: &Ctx, head: &ReqHead
 // contract for trusted replication: DeleteObject and ReplicateDelete must be
 // allowed, while an explicit DeleteObjectVersion deny still blocks a named
 // version. Ordinary S3 requests never use this compatibility path.
-pub async fn authorizeReplicationDeleteWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request) -> APIErrorCode {
+pub async fn authorizeReplicationDeleteWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead) -> APIErrorCode {
     let s3Err = authorizeRequestWith(auth, ctx, r, policy::DeleteObjectAction).await;
     if s3Err != ErrNone {
         return s3Err;
@@ -196,7 +195,7 @@ pub async fn authorizeReplicationDeleteWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &h
         return ErrNone;
     }
     let cred = reqInfo.Cred.get();
-    let mut values = getConditionValuesWithTags(auth.iam, &ReqHead::from_shim(r), "", &cred, TagCtx::default());
+    let mut values = getConditionValuesWithTags(auth.iam, r, "", &cred, TagCtx::default());
     values.insert("versionid".to_string(), vec![reqInfo.VersionID.get()]);
     if !auth.iam.iam_sys.IsAllowed(policy::Args {
         AccountName: cred.AccessKey.clone(),

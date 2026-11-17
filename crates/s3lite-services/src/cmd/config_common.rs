@@ -5,12 +5,11 @@ use crate::prelude::*;
 use crate::internal::hash;
 use s3lite_ctx::Ctx;
 use s3lite_rt::io;
-use crate::vendor::net_http as http;
 
 // ConfigError::NotFound lives in crate s3lite-etcd (re-exported by cmd::etcd).
 
 pub async fn readConfigWithMetadata(ctx: &Ctx, store: &dyn objectIO, configFile: &str, opts: ObjectOptions) -> Result<(Vec<u8>, ObjectInfo)> {
-    let mut r = match store.GetObjectNInfo(&ctx.to_token(), store.store_sys_dirs().meta(), configFile, None, http::Header::default(), opts).await {
+    let mut r = match store.GetObjectNInfo(&ctx.to_token(), store.store_sys_dirs().meta(), configFile, None, ::http::HeaderMap::new(), opts).await {
         Ok(r) => r,
         Err(err) => {
             if isErrObjectNotFound(&err) {
@@ -43,9 +42,9 @@ impl<T: ObjectLayer + ?Sized> objectIO for T {
     fn store_sys_dirs(&self) -> &SysDirs {
         ObjectLayer::sys_dirs(self)
     }
-    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
+    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         let ctx = Ctx::from(ctx);
-        ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h: h.to_header_map() }, opts).await
+        ObjectLayer::GetObjectNInfo(self, &ctx, ObjectRef::new(bucket, object), ReadRequest { rs, h }, opts).await
     }
     async fn PutObject(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, data: &mut PutObjReader, opts: ObjectOptions) -> Result<ObjectInfo> {
         let ctx = Ctx::from(ctx);

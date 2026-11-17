@@ -30,7 +30,7 @@ pub(crate) async fn check(w: &Write, info: &GetObjectInfoFn, replica: bool) -> S
     let retention = w.allowed_code(policy::PutObjectRetentionAction).await;
     let hold = w.allowed_code(policy::PutObjectLegalHoldAction).await;
     let (mode, date, hold, err) =
-        checkPutObjectLockAllowed(&w.state.buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key, info, retention, hold, replica).await;
+        checkPutObjectLockAllowed(&w.state.buckets, &w.cx.ctx, &w.head, &w.bucket, &w.key, info, retention, hold, replica).await;
     if err != ErrNone {
         return Err(from_code(err));
     }

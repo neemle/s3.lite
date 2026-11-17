@@ -7,8 +7,6 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
 use crate::sio;
 use crate::internal::crypto;
@@ -21,17 +19,17 @@ use super::*;
 
 #[async_trait::async_trait]
 pub trait ObjectInfoMetaCrypt {
-    fn metadataDecrypter(&self, cfg: &'static ConfigState, h: &http::Header) -> objectMetaDecryptFn;
-    async fn decryptPartsChecksums(&mut self, cfg: &'static ConfigState, h: &http::Header);
-    async fn decryptChecksum(&self, cfg: &'static ConfigState, h: &http::Header) -> Result<Vec<u8>>;
-    async fn metadataEncryptFn(&self, cfg: &ConfigState, headers: &http::Header) -> Result<Option<objectMetaEncryptFn>>;
-    async fn decryptChecksums(&self, cfg: &'static ConfigState, part: i32, h: &http::Header) -> (Option<HashMap<String, String>>, bool);
+    fn metadataDecrypter(&self, cfg: &'static ConfigState, h: &::http::HeaderMap) -> objectMetaDecryptFn;
+    async fn decryptPartsChecksums(&mut self, cfg: &'static ConfigState, h: &::http::HeaderMap);
+    async fn decryptChecksum(&self, cfg: &'static ConfigState, h: &::http::HeaderMap) -> Result<Vec<u8>>;
+    async fn metadataEncryptFn(&self, cfg: &ConfigState, headers: &::http::HeaderMap) -> Result<Option<objectMetaEncryptFn>>;
+    async fn decryptChecksums(&self, cfg: &'static ConfigState, part: i32, h: &::http::HeaderMap) -> (Option<HashMap<String, String>>, bool);
 }
 
 #[async_trait::async_trait]
 impl ObjectInfoMetaCrypt for ObjectInfo {
     // metadataDecrypter reverses metadataEncrypter.
-    fn metadataDecrypter(&self, cfg: &'static ConfigState, h: &http::Header) -> objectMetaDecryptFn {
+    fn metadataDecrypter(&self, cfg: &'static ConfigState, h: &::http::HeaderMap) -> objectMetaDecryptFn {
         let o = self.clone();
         let h = h.clone();
         Arc::new(move |baseKey: String, input: Vec<u8>| {
@@ -42,10 +40,10 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
                     return Ok(input);
                 }
                 let mut key: Vec<u8> = Vec::new();
-                if crypto::SSECopy.IsRequested(&h.to_header_map()) {
-                    let sseCopyKey = crypto::SSECopy.ParseHTTP(&h.to_header_map())?;
+                if crypto::SSECopy.IsRequested(&h) {
+                    let sseCopyKey = crypto::SSECopy.ParseHTTP(&h)?;
                     key = sseCopyKey[..].to_vec();
-                } else if let Ok(k) = crypto::SSEC.ParseHTTP(&h.to_header_map()) {
+                } else if let Ok(k) = crypto::SSEC.ParseHTTP(&h) {
                     key = k[..].to_vec();
                 }
                 decryptSealedMetaWith(cfg, &o, &key, &baseKey, &input).await
@@ -56,7 +54,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // decryptPartsChecksums will attempt to decrypt and decode part checksums, and save
     // only the decrypted part checksum values on ObjectInfo directly.
     // if part > 0, and we have the checksum for the part that will be returned.
-    async fn decryptPartsChecksums(&mut self, cfg: &'static ConfigState, h: &http::Header) {
+    async fn decryptPartsChecksums(&mut self, cfg: &'static ConfigState, h: &::http::HeaderMap) {
         let o = self;
         let mut data = o.Checksum.clone();
         if data.is_empty() {
@@ -85,7 +83,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
 
     // decryptChecksum will attempt to decrypt the ObjectInfo.Checksum, returns the decrypted value
     // An error is only returned if it was encrypted and the decryption failed.
-    async fn decryptChecksum(&self, cfg: &'static ConfigState, h: &http::Header) -> Result<Vec<u8>> {
+    async fn decryptChecksum(&self, cfg: &'static ConfigState, h: &::http::HeaderMap) -> Result<Vec<u8>> {
         let o = self;
         let mut data = o.Checksum.clone();
         if data.is_empty() {
@@ -101,12 +99,12 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
 
     // metadataEncryptFn provides an encryption function for metadata.
     // Will return nil, nil if unencrypted.
-    async fn metadataEncryptFn(&self, cfg: &ConfigState, headers: &http::Header) -> Result<Option<objectMetaEncryptFn>> {
+    async fn metadataEncryptFn(&self, cfg: &ConfigState, headers: &::http::HeaderMap) -> Result<Option<objectMetaEncryptFn>> {
         let o = self;
         let (kind, _) = crypto::IsEncrypted(&o.UserDefined);
         if kindIs(kind, &crypto::SSEC) {
-            if crypto::SSECopy.IsRequested(&headers.to_header_map()) {
-                let key = crypto::SSECopy.ParseHTTP(&headers.to_header_map())?;
+            if crypto::SSECopy.IsRequested(headers) {
+                let key = crypto::SSECopy.ParseHTTP(headers)?;
                 let objectEncryptionKey = decryptObjectMetaWith(cfg, &key[..], &o.Bucket, &o.Name, &o.UserDefined).await?;
                 if objectEncryptionKey.len() == 32 {
                     let mut key = crypto::ObjectKey([0u8; 32]);
@@ -131,7 +129,7 @@ impl ObjectInfoMetaCrypt for ObjectInfo {
     // decryptChecksums will attempt to decode checksums and return it/them if set.
     // if part > 0, and we have the checksum for the part that will be returned.
     // Returns whether the checksum (main part 0) is a multipart checksum.
-    async fn decryptChecksums(&self, cfg: &'static ConfigState, part: i32, h: &http::Header) -> (Option<HashMap<String, String>>, bool) {
+    async fn decryptChecksums(&self, cfg: &'static ConfigState, part: i32, h: &::http::HeaderMap) -> (Option<HashMap<String, String>>, bool) {
         let o = self;
         let mut data = o.Checksum.clone();
         if data.is_empty() {

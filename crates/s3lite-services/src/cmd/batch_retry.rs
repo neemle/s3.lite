@@ -7,8 +7,6 @@ use std::time::Instant;
 use crate::internal::auth;
 use crate::internal::http as xhttp;
 use crate::pkg::policy;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 
 // An unavailable dependency is not an authorization decision. It stops the
 // current attempt without turning an outage into either an allow or a denial.
@@ -248,7 +246,7 @@ pub fn batchServiceUnavailable(err: &Error) -> APIError {
     APIError {
         Code: "ServiceUnavailable".to_string(),
         Description: err.to_string(),
-        HTTPStatusCode: http::StatusServiceUnavailable,
+        HTTPStatusCode: http_status(::http::StatusCode::SERVICE_UNAVAILABLE),
         ..Default::default()
     }
 }

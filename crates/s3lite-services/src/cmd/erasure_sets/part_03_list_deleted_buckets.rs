@@ -2,7 +2,6 @@
 use super::super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::internal::dsync;
 use crate::internal::logger;
@@ -53,7 +52,7 @@ pub async fn listDeletedBuckets(ctx: &Ctx, storageDisks: &[Option<Arc<dyn Storag
 
 impl erasureSets {
     // GetObjectNInfo - returns object info and locked object ReadCloser
-    pub async fn GetObjectNInfo(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
+    pub async fn GetObjectNInfo(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: &::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         let s = self;
         let set = s.getHashedSet(object);
         set.GetObjectNInfo(bucket, object, rs, h, opts).await
@@ -378,7 +377,7 @@ impl objectIO for erasureSets {
     fn store_sys_dirs(&self) -> &SysDirs {
         self.sys()
     }
-    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
+    async fn GetObjectNInfo(&self, ctx: &tokio_util::sync::CancellationToken, bucket: &str, object: &str, rs: Option<HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         let ctx = Ctx::from(ctx);
         erasureSets::GetObjectNInfo(self, &ctx, bucket, object, rs.as_ref(), &h, opts).await
     }

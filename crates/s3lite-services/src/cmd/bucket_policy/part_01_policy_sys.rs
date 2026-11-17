@@ -3,7 +3,6 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::sync::LazyLock;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::s3_client::pkg::tags;
@@ -144,7 +143,7 @@ pub static internalConditionKeys: LazyLock<HashSet<String>> = LazyLock::new(|| {
         // what covers object lock, stored as Object-Lock-Mode and read as
         // s3:object-lock-mode.
         keys.insert(name.clone());
-        keys.insert(http::CanonicalHeaderKey(&name));
+        keys.insert(xhttp::hdr::canonical_key(&name));
     }
     keys
 });

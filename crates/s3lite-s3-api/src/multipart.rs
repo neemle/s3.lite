@@ -70,15 +70,15 @@ impl Init {
     async fn prepare(req: &S3Request<CreateMultipartUploadInput>) -> S3Result<Init> {
         let i = &req.input;
         let mut w = Write::open("NewMultipartUpload", req, &i.bucket, &i.key)?;
-        let (tags, present) = s3lite_services::cmd::getRequestHeaderOrQueryValue(&w.shim, xhttp::AmzObjectTagging);
+        let (tags, present) = s3lite_services::cmd::getRequestHeaderOrQueryValue(&w.head, xhttp::AmzObjectTagging);
         w.allowed(policy::PutObjectAction, present.then_some(tags.as_str())).await?;
         w.evaluate_trust().await?;
         w.apply_trust();
-        let raw_ssec = isRawSSECReplica(&w.shim.Header, w.trust.replica);
+        let raw_ssec = isRawSSECReplica(&w.head.headers, w.trust.replica);
         if !raw_ssec {
             w.apply_default_encryption().await;
         }
-        let class = w.shim.Header.Get(xhttp::AmzStorageClass);
+        let class = w.head.value(xhttp::AmzStorageClass);
         if !class.is_empty() && !storageclass::IsValid(&class) {
             return Err(from_code(ErrInvalidStorageClass));
         }
@@ -87,12 +87,12 @@ impl Init {
 
     /// The encryption metadata of the upload (sealed key, algorithm); the parts and the completion read it back.
     async fn encryption(&mut self) -> S3Result<()> {
-        if !crypto::Requested(&self.w.shim.Header.to_header_map()) {
+        if !crypto::Requested(&self.w.head.headers) {
             return Ok(());
         }
         put_enc::check_combination(&self.w)?;
         if !self.raw_ssec {
-            setEncryptionMetadata(&self.w.state.cfg, &self.w.shim, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|e| self.w.fail(&e))?;
+            setEncryptionMetadata(&self.w.state.cfg, &self.w.head, &self.w.bucket, &self.w.key, &mut self.sse).await.map_err(|e| self.w.fail(&e))?;
         }
         // completion has to know the object was written as a multipart upload
         self.sse.insert(format!("{ReservedMetadataPrefix}Encrypted-Multipart"), String::new());
@@ -120,10 +120,10 @@ impl Init {
         if !self.w.trust.replica {
             return Ok(Default::default());
         }
-        let h = &self.w.shim.Header;
-        let stamp = |name: &str| s3lite_time::Timestamp::parse_rfc3339(h.Get(name).trim()).unwrap_or_default();
+        let h = &self.w.head.headers;
+        let stamp = |name: &str| s3lite_time::Timestamp::parse_rfc3339(xhttp::hdr::get(h, name).trim()).unwrap_or_default();
         let source = (stamp(xhttp::SrvSourceObjectRetentionTimestamp), stamp(xhttp::SrvSourceObjectLegalHoldTimestamp));
-        let version = self.w.shim.Form.Get(xhttp::VersionID).trim().to_string();
+        let version = self.w.head.form().Get(xhttp::VersionID).trim().to_string();
         let stored = crate::put_lock::stored(&self.w, info, !version.is_empty(), &version).await?;
         Ok((stored, source))
     }
@@ -132,12 +132,12 @@ impl Init {
     async fn options(&mut self) -> S3Result<Verdict> {
         self.metadata.extend(self.sse.drain());
         crypto::RemoveSensitiveEntries(&mut self.metadata);
-        if !self.raw_ssec && isCompressible(&self.w.state.cfg, &self.w.shim.Header, &self.w.key) {
+        if !self.raw_ssec && isCompressible(&self.w.state.cfg, &self.w.head.headers, &self.w.key) {
             let algorithm = s3lite_types::reloc::misc::compressionAlgorithmV2.to_string();
             self.metadata.insert(format!("{ReservedMetadataPrefix}compression"), algorithm);
         }
         let target = ObjRef { bucket: &self.w.bucket, object: &self.w.key };
-        let built = putOptsFromReq(&self.w.state.buckets, &self.w.cx.ctx, &self.w.shim, target, Some(self.metadata.clone())).await;
+        let built = putOptsFromReq(&self.w.state.buckets, &self.w.cx.ctx, &self.w.head, target, Some(self.metadata.clone())).await;
         self.opts = built.map_err(|e| self.w.fail(&e))?;
         self.opts.UserDefined.extend(self.metadata.clone());
         self.tag_timestamp();
@@ -158,7 +158,7 @@ impl Init {
 
     /// The checksum algorithm the client announced for the whole upload (`x-amz-checksum-algorithm`, `-type`).
     fn want_checksum(&mut self) -> S3Result<()> {
-        let h = &self.w.shim.Header.to_header_map();
+        let h = &self.w.head.headers;
         if hash::GetContentChecksum(h).is_err() {
             return Err(from_code(ErrInvalidChecksum));
         }
@@ -225,7 +225,7 @@ impl Complete {
         let info = object_info_fn(&w);
         let none = s3lite_types::reloc::api_errors::ErrNone;
         let (_, _, _, err) = s3lite_services::cmd::checkPutObjectLockAllowed(
-            &w.state.buckets, &w.cx.ctx, &w.shim, &w.bucket, &w.key, &info, none, none, w.trust.trusted,
+            &w.state.buckets, &w.cx.ctx, &w.head, &w.bucket, &w.key, &info, none, none, w.trust.trusted,
         )
         .await;
         if err != none {
@@ -233,7 +233,7 @@ impl Complete {
         }
         let (versioned, suspended) = versioning(&w).await;
         let sweeper = sweeper(&w, &info, (versioned, suspended)).await;
-        let mut opts = completeMultipartOpts(&w.cx.ctx, &w.shim, &w.bucket, &w.key).map_err(|e| w.fail(&e))?;
+        let mut opts = completeMultipartOpts(&w.cx.ctx, &w.head, &w.bucket, &w.key).map_err(|e| w.fail(&e))?;
         (opts.Versioned, opts.VersionSuspended) = (versioned, suspended);
         // a replicated completion carries the internal marker: the object layer re-orders its object lock under the write lock
         opts.ReplicaLockReconcile = w.trust.trusted;
@@ -250,7 +250,7 @@ impl Complete {
             return Err(refused);
         }
         let oi = done.map_err(|e| self.w.fail(&e))?;
-        self.opts.EncryptFn = oi.metadataEncryptFn(&self.w.state.cfg, &self.w.shim.Header).await.map_err(|e| self.w.fail(&e))?;
+        self.opts.EncryptFn = oi.metadataEncryptFn(&self.w.state.cfg, &self.w.head.headers).await.map_err(|e| self.w.fail(&e))?;
         let mut sink = Sink::default();
         stamp_request_id(&mut sink, &self.w);
         put_headers(&mut sink, &oi, &self.w).await;
@@ -272,7 +272,7 @@ impl Complete {
     async fn output(&self, oi: &ObjectInfo) -> CompleteMultipartUploadOutput {
         let domains = self.w.state.rt.domain_names.read().clone();
         let secure = self.w.state.rt.is_tls.load(Ordering::SeqCst);
-        let location = getObjectLocation(&self.w.shim, secure, &domains, &self.w.bucket, &self.w.key);
+        let location = getObjectLocation(&self.w.head, secure, &domains, &self.w.bucket, &self.w.key);
         let mut out = CompleteMultipartUploadOutput {
             bucket: Some(self.w.bucket.clone()),
             key: Some(self.w.key.clone()),
@@ -280,7 +280,7 @@ impl Complete {
             e_tag: etag(&oi.ETag),
             ..Default::default()
         };
-        let (checksums, _) = oi.decryptChecksums(&self.w.state.cfg, 0, &self.w.shim.Header).await;
+        let (checksums, _) = oi.decryptChecksums(&self.w.state.cfg, 0, &self.w.head.headers).await;
         fill_checksums(&mut out, &checksums.unwrap_or_default());
         out
     }
@@ -327,8 +327,8 @@ fn to_part(p: &CompletedPart) -> CompletePart {
 
 /// Retention and governance headers do not belong to the completion; they must not reach the lock check.
 fn refuse_lock_headers(w: &Write) -> S3Result<()> {
-    let h = &w.shim.Header;
-    if objectlock::IsObjectLockRequested(&h.to_header_map()) || objectlock::IsObjectLockGovernanceBypassSet(&h.to_header_map()) {
+    let h = &w.head.headers;
+    if objectlock::IsObjectLockRequested(h) || objectlock::IsObjectLockGovernanceBypassSet(h) {
         return Err(from_code(ErrInvalidRequest));
     }
     Ok(())

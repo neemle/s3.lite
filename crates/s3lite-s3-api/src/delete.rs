@@ -2,6 +2,7 @@
 //! options (versioning, force delete, If-Match), the callbacks the object layer evaluates under its lock (replication
 //! decision, retention and governance bypass, tier sweeper), the delete itself, then the event, the replication of the
 //! delete and the sweep of the tiered copy.
+use http::HeaderMap;
 use crate::ctx::Cx;
 use crate::delete_scope::Scope;
 use crate::errors::from_api;
@@ -19,7 +20,6 @@ use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::config::dns;
 use s3lite_services::internal::{event, http as xhttp, logger};
 use s3lite_services::pkg::policy;
-use s3lite_services::vendor::net_http as nh;
 use s3lite_types::cmd::{isErrBucketNotFound, isErrObjectNotFound, isErrVersionNotFound, ObjectInfo};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::api_errors::{ErrNone, ErrReplicationPermissionCheckError};
@@ -37,8 +37,8 @@ pub(crate) async fn delete_object(req: S3Request<DeleteObjectInput>) -> S3Result
     let (cx, replica) = admit(&req, &i.bucket, &i.key).await?;
     refuse_dns_failure(&cx, &i.bucket).await?;
     refuse_force_delete_on_lock(&cx, &i.bucket).await?;
-    let mut opts = delOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
-    install_if_match(&mut opts, (cx.state, &cx.shim.Header));
+    let mut opts = delOpts(&cx.state.buckets, &cx.ctx, &cx.head, &i.bucket, &i.key).await.map_err(|e| cx.fail(&e))?;
+    install_if_match(&mut opts, (cx.state, &cx.head.headers));
     let sweeper = new_sweeper(&i.bucket, &i.key, &opts);
     let scope = Scope::new(&cx, &i.bucket, &i.key);
     opts.SetEvalMetadataFn(scope.metadata_fn(&opts, replica, sweeper.clone()));
@@ -59,19 +59,19 @@ struct Run<'a> {
 /// context and the request. True for a trusted replica.
 async fn admit<T>(req: &S3Request<T>, bucket: &str, key: &str) -> S3Result<(Cx, bool)> {
     let mut cx = Cx::of("DeleteObject", req, bucket, key)?;
-    let (trusted, replica, err) = evaluateReplicationTrust(&cx.auth(), &cx.ctx, &cx.shim, ObjRef { bucket, object: key }, policy::ReplicateDeleteAction).await;
+    let (trusted, replica, err) = evaluateReplicationTrust(&cx.auth(), &cx.ctx, &cx.head, ObjRef { bucket, object: key }, policy::ReplicateDeleteAction).await;
     if err != ErrNone {
         return Err(cx.deny(err));
     }
     authorize(&cx, trusted).await?;
-    if cx.shim.Header.contains_key(xhttp::SrvSourceReplicationCheck) {
+    if cx.head.headers.contains_key(xhttp::SrvSourceReplicationCheck) {
         // requests to just validate replication settings and permissions are not allowed to delete data
         return Err(cx.deny(ErrReplicationPermissionCheckError));
     }
-    if hasReplicationRequestHeaders(&cx.shim.Header) {
-        let (ctx, shim) = applyReplicationTrust(&cx.ctx, &cx.shim, trusted, replica);
+    if hasReplicationRequestHeaders(&cx.head.headers) {
+        let (ctx, head) = applyReplicationTrust(&cx.ctx, &cx.head, trusted, replica);
         cx.ctx = ctx;
-        cx.shim = shim;
+        cx.head = Arc::new(head);
     }
     Ok((cx, replica))
 }
@@ -80,10 +80,10 @@ async fn admit<T>(req: &S3Request<T>, bucket: &str, key: &str) -> S3Result<(Cx, 
 async fn authorize(cx: &Cx, trusted: bool) -> S3Result<()> {
     let auth = AuthCtx::of(cx.state);
     let code = if trusted {
-        authorizeReplicationDeleteWith(&auth, &cx.ctx, &cx.shim).await
+        authorizeReplicationDeleteWith(&auth, &cx.ctx, &cx.head).await
     } else {
         let version = logger::GetReqInfo(&cx.ctx).map(|info| info.VersionID.get()).unwrap_or_default();
-        authorizeRequestWith(&auth, &cx.ctx, &cx.shim, deleteObjectAction(&version)).await
+        authorizeRequestWith(&auth, &cx.ctx, &cx.head, deleteObjectAction(&version)).await
     };
     if code == ErrNone { Ok(()) } else { Err(cx.deny(code)) }
 }
@@ -100,7 +100,7 @@ async fn refuse_dns_failure(cx: &Cx, bucket: &str) -> S3Result<()> {
 /// Checked before `delOpts` reads the bucket versioning: unavailable bucket metadata must fail the request before a
 /// force delete can reach the object layer.
 async fn refuse_force_delete_on_lock(cx: &Cx, bucket: &str) -> S3Result<()> {
-    let wanted = cx.shim.Header.Get(xhttp::SrvForceDelete);
+    let wanted = cx.head.value(xhttp::SrvForceDelete);
     if !s3lite_kernel::domain::kernel::parse::parse_bool(&wanted).unwrap_or(false) {
         return Ok(());
     }
@@ -115,8 +115,8 @@ async fn refuse_force_delete_on_lock(cx: &Cx, bucket: &str) -> S3Result<()> {
 
 /// If-Match conditional delete: the object layer evaluates the callback against the version that will be removed while it
 /// holds the delete lock, so the object cannot change between the ETag check and the delete.
-fn install_if_match(opts: &mut ObjectOptions, (state, header): (&'static AppState, &nh::Header)) {
-    let wanted = header.Get(xhttp::IfMatch);
+fn install_if_match(opts: &mut ObjectOptions, (state, header): (&'static AppState, &HeaderMap)) {
+    let wanted = xhttp::hdr::get(header, xhttp::IfMatch);
     if wanted.is_empty() {
         return;
     }
@@ -131,7 +131,7 @@ fn install_if_match(opts: &mut ObjectOptions, (state, header): (&'static AppStat
 
 /// A delete marker has no ETag to match, `*` needs a live object, a concrete ETag is compared with the public one (derived
 /// from the stored suffix for SSE-C/KMS objects, so a satisfiable condition is never refused for a missing key).
-pub(crate) async fn if_match_failed(cfg: &'static ConfigState, header: &nh::Header, wanted: &str, oi: &ObjectInfo) -> bool {
+pub(crate) async fn if_match_failed(cfg: &'static ConfigState, header: &HeaderMap, wanted: &str, oi: &ObjectInfo) -> bool {
     if oi.DeleteMarker {
         return true;
     }
@@ -187,7 +187,7 @@ async fn missing(run: &Run<'_>, err: &Error, opts: &ObjectOptions) -> S3Result<S
     }
     let oi = ObjectInfo { Name: run.key.to_string(), VersionID: opts.VersionID.clone(), ..Default::default() };
     let mut sink = Sink::default();
-    let args = access_event(run.cx, run.bucket, event::ObjectRemovedNoOP, (&oi, sink.writer())).await;
+    let args = access_event(run.cx, run.bucket, event::ObjectRemovedNoOP, (&oi, &mut sink.headers)).await;
     sendEventTo(run.cx.state, args);
     Ok(S3Response::new(DeleteObjectOutput::default()))
 }
@@ -206,7 +206,7 @@ fn deleted_output(oi: &ObjectInfo) -> DeleteObjectOutput {
 async fn announce(run: &Run<'_>, oi: &ObjectInfo) {
     let name = if oi.DeleteMarker { event::ObjectRemovedDeleteMarkerCreated } else { event::ObjectRemovedDelete };
     let mut sink = Sink::default();
-    sendEventTo(run.cx.state, access_event(run.cx, run.bucket, name, (oi, sink.writer())).await);
+    sendEventTo(run.cx.state, access_event(run.cx, run.bucket, name, (oi, &mut sink.headers)).await);
 }
 
 /// A delete (marker) or version purge that the replication rules selected is queued for the targets.

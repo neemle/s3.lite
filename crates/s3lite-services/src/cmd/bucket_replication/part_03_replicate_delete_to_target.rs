@@ -8,7 +8,6 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::encrypt;
@@ -237,7 +236,7 @@ impl<'a> caseInsensitiveMap<'a> {
         for k in [
             key.to_string(),
             key.to_lowercase(),
-            http::CanonicalHeaderKey(key),
+            xhttp::hdr::canonical_key(key),
         ] {
             if let Some(v) = m.get(&k) {
                 return (v.clone(), true);

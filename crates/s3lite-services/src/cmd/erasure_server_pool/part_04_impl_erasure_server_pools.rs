@@ -255,7 +255,7 @@ impl erasureServerPools {
         Ok(())
     }
 
-    pub async fn GetObjectNInfo(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: crate::vendor::net_http::Header, opts: ObjectOptions) -> Result<GetObjectReader> {
+    pub async fn GetObjectNInfo(&self, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions) -> Result<GetObjectReader> {
         let mut ctx = ctx.clone();
         let mut opts = opts;
         checkGetObjArgs(&ctx, self.sys(), bucket, object)?;

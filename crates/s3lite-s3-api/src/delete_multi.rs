@@ -77,10 +77,10 @@ pub(crate) async fn delete_objects(req: S3Request<DeleteObjectsInput>) -> S3Resu
 /// A checksum of the body is required, and so is its length.
 fn precheck(cx: &Cx) -> S3Result<()> {
     require_checksum(cx)?;
-    if cx.shim.ContentLength <= 0 {
+    if cx.head.content_length <= 0 {
         return Err(cx.deny(ErrMissingContentLength));
     }
-    if cx.shim.ContentLength > MAX_BODY {
+    if cx.head.content_length > MAX_BODY {
         return Err(cx.deny(ErrEntityTooLarge));
     }
     Ok(())
@@ -88,7 +88,7 @@ fn precheck(cx: &Cx) -> S3Result<()> {
 
 /// The body of the request must come with a Content-MD5 or a checksum header.
 pub(crate) fn require_checksum(cx: &Cx) -> S3Result<()> {
-    if validateLengthAndChecksum(&mut cx.shim.clone()) { Ok(()) } else { Err(cx.deny(ErrMissingContentMD5)) }
+    if validateLengthAndChecksum(&mut cx.head.clone()) { Ok(()) } else { Err(cx.deny(ErrMissingContentMD5)) }
 }
 
 /// The objects of the request; a name that starts with a slash is the name without it.
@@ -161,7 +161,7 @@ impl Batch {
             info.set_version_id(object.VersionID.clone());
         }
         let action = deleteObjectAction(&object.VersionID);
-        match authorizeRequestWith(&AuthCtx::of(self.cx.state), &self.cx.ctx, &self.cx.shim, action).await {
+        match authorizeRequestWith(&AuthCtx::of(self.cx.state), &self.cx.ctx, &self.cx.head, action).await {
             ErrNone => Ok(()),
             code => Err(failure(&errorCodes.ToAPIErr(code), object, None)),
         }

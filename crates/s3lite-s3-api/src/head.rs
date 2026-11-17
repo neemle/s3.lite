@@ -63,7 +63,7 @@ async fn stat(rd: &Read) -> (ObjectInfo, Option<Error>) {
 async fn proxy_head(rd: &Read, oi: &mut ObjectInfo) -> proxyResult {
     let (state, cx) = (rd.cx.state, &rd.cx);
     let targets = getProxyTargets(state, &cx.ctx, &rd.bucket, &rd.key, &rd.opts).await;
-    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &rd.opts.VersionID)).await;
+    let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.head, (policy::GetObjectAction, &rd.opts.VersionID)).await;
     if targets.Empty() || allowed != ErrNone {
         return proxyResult::default();
     }
@@ -115,20 +115,20 @@ async fn replication_ready(rd: &Read) -> bool {
 /// The success path: conditional headers, SSE and object headers, the status and the access event.
 async fn respond(mut rd: Read, mut oi: ObjectInfo) -> S3Result<S3Response<HeadObjectOutput>> {
     rd.filter_lock(&mut oi).await;
-    if let (_, Some(err)) = DecryptObjectInfo(&rd.cx.state.cfg, &mut oi, Some(&rd.cx.shim)).await {
+    if let (_, Some(err)) = DecryptObjectInfo((&rd.cx.state.cfg, &rd.cx.ctx), &mut oi, Some(&rd.cx.head)).await {
         return Err(rd.cx.fail(&err));
     }
     if let Some(verdict) = precond::verdict(&rd.cx, &oi, &rd.opts) {
         return Err(verdict);
     }
     let mut sink = Sink::default();
-    sse_headers(sink.writer(), &rd.cx.shim.Header, &oi);
+    sse_headers(&mut sink.headers, &rd.cx.head.headers, &oi);
     check_customer_key(&rd, &oi)?;
-    rd.object_headers(sink.writer(), &oi).await?;
+    rd.object_headers(&mut sink.headers, &oi).await?;
     if rd.rs.is_some() || rd.opts.PartNumber > 0 {
-        sink.writer().WriteHeader(206);
+        sink.status = Some(::http::StatusCode::PARTIAL_CONTENT);
     }
-    let args = rd.event_args(event::ObjectAccessedHead, &oi, sink.writer()).await;
+    let args = rd.event_args(event::ObjectAccessedHead, &oi, &mut sink.headers).await;
     sendEventTo(rd.cx.state, args);
     Ok(reply(sink))
 }
@@ -139,7 +139,7 @@ fn check_customer_key(rd: &Read, oi: &ObjectInfo) -> S3Result<()> {
     if !crypto::SSEC.IsEncrypted(&oi.UserDefined) || isReplicaTrusted(&cx.ctx) {
         return Ok(());
     }
-    crypto::SSEC.UnsealObjectKey(&cx.shim.Header.to_header_map(), &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
+    crypto::SSEC.UnsealObjectKey(&cx.head.headers, &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
     Ok(())
 }
 

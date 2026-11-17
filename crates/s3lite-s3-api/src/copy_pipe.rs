@@ -52,7 +52,7 @@ impl Job {
     /// The data stages: hash reader over the source, then either the in-place key rotation or the (re)compression and
     /// (re)encryption into the destination.
     pub(crate) async fn build(&mut self, lock: &Lock, opened: &Opened) -> S3Result<Built> {
-        self.compress = isCompressible(&self.w.state.cfg, &self.w.shim.Header, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
+        self.compress = isCompressible(&self.w.state.cfg, &self.w.head.headers, &self.w.key) && self.actual > MIN_COMPRESSIBLE_SIZE;
         let first = self.first_reader(lock, &opened.reader)?;
         let mut preader = NewPutObjReader(first.clone());
         let enc = self.encryption_plan()?;
@@ -81,27 +81,27 @@ impl Job {
 
     /// What the request and the source say about encryption; contradictions are refused.
     fn encryption_plan(&self) -> S3Result<EncPlan> {
-        let (h, ud) = (&self.w.shim.Header, &self.info.UserDefined);
-        if !crypto::IsEncrypted(ud).1 && crypto::SSECopy.IsRequested(&h.to_header_map()) {
+        let (h, ud) = (&self.w.head.headers, &self.info.UserDefined);
+        if !crypto::IsEncrypted(ud).1 && crypto::SSECopy.IsRequested(h) {
             return Err(self.w.fail(&anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
-        if crypto::SSEC.IsEncrypted(ud) && !crypto::SSECopy.IsRequested(&h.to_header_map()) && !self.w.trust.replica {
+        if crypto::SSEC.IsEncrypted(ud) && !crypto::SSECopy.IsRequested(h) && !self.w.trust.replica {
             return Err(from_code(ErrInvalidSSECustomerAlgorithm));
         }
-        let source_ssec = crypto::SSEC.IsEncrypted(ud) && crypto::SSECopy.IsRequested(&h.to_header_map());
+        let source_ssec = crypto::SSEC.IsEncrypted(ud) && crypto::SSECopy.IsRequested(h);
         let source = source_ssec || crypto::S3KMS.IsEncrypted(ud) || crypto::S3.IsEncrypted(ud);
-        let target_ssec = crypto::SSEC.IsRequested(&h.to_header_map());
-        let target = target_ssec || crypto::S3.IsRequested(&h.to_header_map()) || crypto::S3KMS.IsRequested(&h.to_header_map());
-        let new_key = if target_ssec { ParseSSECustomerRequest(&self.w.shim).map_err(|e| self.w.fail(&e))? } else { Vec::new() };
+        let target_ssec = crypto::SSEC.IsRequested(h);
+        let target = target_ssec || crypto::S3.IsRequested(h) || crypto::S3KMS.IsRequested(h);
+        let new_key = if target_ssec { ParseSSECustomerRequest(&self.w.head).map_err(|e| self.w.fail(&e))? } else { Vec::new() };
         let (new_key_id, kms_ctx) = self.kms_parameters()?;
         Ok(EncPlan { source, target, source_ssec, target_ssec, new_key, new_key_id, kms_ctx })
     }
 
     fn kms_parameters(&self) -> S3Result<(String, kms::Context)> {
-        if !crypto::S3KMS.IsRequested(&self.w.shim.Header.to_header_map()) {
+        if !crypto::S3KMS.IsRequested(&self.w.head.headers) {
             return Ok((String::new(), kms::Context::default()));
         }
-        let (id, context) = crypto::S3KMS.ParseHTTP(Some(&self.w.shim.Header.to_header_map())).map_err(|e| self.w.fail(&e))?;
+        let (id, context) = crypto::S3KMS.ParseHTTP(Some(&self.w.head.headers)).map_err(|e| self.w.fail(&e))?;
         Ok((id, context.unwrap_or_default()))
     }
 
@@ -109,7 +109,7 @@ impl Job {
     /// stores new data (another pool, a checksum the client asks for, a new storage class) re-encrypts instead.
     async fn rotate_in_place(&mut self, lock: &Lock, enc: &EncPlan) -> S3Result<Option<HashMap<String, String>>> {
         let opts = self.copy_src_opts();
-        let wants_checksum = hash::NewChecksumHeader(&self.w.shim.Header.to_header_map()).IsSet();
+        let wants_checksum = hash::NewChecksumHeader(&self.w.head.headers).IsSet();
         let rewrites = copyRewritesObjectData(self.info.metadataOnly, &opts, &self.dst_opts);
         let possible = self.same && enc.source_ssec && enc.target_ssec && !self.class_changed && !self.info.Legacy && !rewrites;
         if !(possible && (self.w.trust.replica || !wants_checksum)) {
@@ -125,7 +125,7 @@ impl Job {
     }
 
     async fn rewrap_key(&self, lock: &Lock, enc: &EncPlan) -> S3Result<HashMap<String, String>> {
-        let old_key = ParseSSECopyCustomerRequest(&self.w.shim.Header, &self.info.UserDefined).map_err(|e| self.w.fail(&e))?;
+        let old_key = ParseSSECopyCustomerRequest(&self.w.head.headers, &self.info.UserDefined).map_err(|e| self.w.fail(&e))?;
         let mut meta: HashMap<String, String> =
             self.info.UserDefined.iter().filter(|(k, _)| has_internal_prefix(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
         let (bucket, object) = (&self.src.bucket, &self.src.object);
@@ -168,11 +168,11 @@ impl Job {
     /// The checksum the destination carries: the one the client asks for, the source's (a multipart one is recomputed over
     /// the whole object), or CRC-64NVME like S3 gives every copied object.
     async fn choose_checksum(&mut self, first: &hash::Reader) {
-        let asked = hash::NewChecksumHeader(&self.w.shim.Header.to_header_map());
+        let asked = hash::NewChecksumHeader(&self.w.head.headers);
         if asked.IsSet() {
             return self.recompute(first, asked.Base());
         }
-        let stored = self.info.decryptChecksum(&self.w.state.cfg, &self.w.shim.Header).await.unwrap_or_else(|err| {
+        let stored = self.info.decryptChecksum(&self.w.state.cfg, &self.w.head.headers).await.unwrap_or_else(|err| {
             let id = format!("copy-object-decrypt-checksums-{}{}", self.src.bucket, self.src.object);
             encLogOnceIf(&self.w.cx.ctx, anyhow::anyhow!("Unable to decryptChecksum for object: {}: {err}", self.src.object), &id, &[]);
             Vec::new()
@@ -225,7 +225,7 @@ impl Job {
         (current, preader): (&Arc<hash::Reader>, &mut PutObjReader),
         size: i64,
     ) -> S3Result<Arc<hash::Reader>> {
-        let (kind, _) = crypto::IsRequested(&self.w.shim.Header.to_header_map());
+        let (kind, _) = crypto::IsRequested(&self.w.head.headers);
         let token = lock.ctx.to_token();
         let content = Box::new(ArcHashRead(current.clone()));
         let (w, key) = (&self.w, &enc.new_key);

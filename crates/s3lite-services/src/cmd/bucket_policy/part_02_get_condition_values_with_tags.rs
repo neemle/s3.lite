@@ -4,7 +4,6 @@ use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::sync::LazyLock;
 use s3lite_kernel::domain::kernel::gojson;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::s3_client::pkg::policy as s3clientpolicy;
 use crate::s3_client::pkg::tags;
@@ -40,7 +39,7 @@ pub fn getConditionValuesWithTags(iam: &IamState, head: &ReqHead, lc: &str, cred
 /// authorization of the request and the values so far.
 struct ConditionValues<'a> {
     head: &'a ReqHead,
-    header: http::Header,
+    header: xhttp::hdr::GoMap,
     kind: authType,
     now: s3lite_time::Timestamp,
     args: HashMap<String, Vec<String>>,
@@ -48,8 +47,8 @@ struct ConditionValues<'a> {
 
 impl<'a> ConditionValues<'a> {
     fn new(head: &'a ReqHead) -> Self {
-        let header = head.go_header();
-        let kind = head.auth_type_of(&header);
+        let header = xhttp::hdr::go_map(&head.headers);
+        let kind = head.auth_type();
         ConditionValues { head, header, kind, now: UTCNow(), args: HashMap::new() }
     }
 
@@ -58,18 +57,16 @@ impl<'a> ConditionValues<'a> {
     }
 
     fn authorized(&self) -> bool {
-        !self.header.Get(xhttp::Authorization).is_empty()
+        !xhttp::hdr::go_get(&self.header, xhttp::Authorization).is_empty()
     }
 
     fn add_time_and_transport(&mut self) {
         self.set("CurrentTime", self.now.to_rfc3339_opts(SecondsFormat::Secs, true));
         self.set("EpochTime", self.now.timestamp().to_string());
         self.set("SecureTransport", self.head.secure.to_string());
-        let source = http::Request { Header: std::mem::take(&mut self.header), RemoteAddr: self.head.remote_addr.clone(), ..Default::default() };
-        self.set("SourceIp", handlers::GetSourceIPRaw(&source));
-        self.header = source.Header;
-        self.set("UserAgent", self.header.Get("User-Agent"));
-        self.set("Referer", self.header.Get("Referer"));
+        self.set("SourceIp", handlers::GetSourceIPRaw(&self.head.source()));
+        self.set("UserAgent", xhttp::hdr::go_get(&self.header, "User-Agent"));
+        self.set("Referer", xhttp::hdr::go_get(&self.header, "Referer"));
     }
 
     fn add_identity(&mut self, iam: &IamState, cred: &auth::Credentials) {
@@ -94,7 +91,7 @@ impl<'a> ConditionValues<'a> {
     fn add_version(&mut self) {
         let mut vid = self.head.form().Get(xhttp::VersionID).trim().to_string();
         if vid.is_empty()
-            && let Ok(u) = url::Parse(&self.header.Get(xhttp::AmzCopySource)) {
+            && let Ok(u) = url::Parse(&xhttp::hdr::go_get(&self.header, xhttp::AmzCopySource)) {
             vid = u.Query().Get(xhttp::VersionID).trim().to_string();
         }
         if !vid.is_empty() {
@@ -132,14 +129,14 @@ impl<'a> ConditionValues<'a> {
     // presigned query value takes precedence over the header, and a repeated header contributes only its first value.
     // Exposing every raw header value instead let a request satisfy a policy with a value the verifier never checked.
     fn add_content_sha256(&mut self) {
-        if self.header.get(xhttp::AmzContentSha256).is_some() {
+        if xhttp::hdr::go_has(&self.header, xhttp::AmzContentSha256) {
             self.set(xhttp::AmzContentSha256, declared_payload_sha256(self.head.form(), &self.header));
-            self.header.Del(xhttp::AmzContentSha256);
+            xhttp::hdr::go_remove(&mut self.header, xhttp::AmzContentSha256);
         }
     }
 
     fn add_tags(&mut self, tags: TagCtx<'_>) {
-        let userTags = tags.request.map_or_else(|| self.header.Get(xhttp::AmzObjectTagging), str::to_string);
+        let userTags = tags.request.map_or_else(|| xhttp::hdr::go_get(&self.header, xhttp::AmzObjectTagging), str::to_string);
         if !userTags.is_empty()
             && let Ok(tag) = tags::ParseObjectTags(&userTags) {
             let tagMap = tag.ToMap();
@@ -158,10 +155,10 @@ impl<'a> ConditionValues<'a> {
 
     fn add_object_lock(&mut self) {
         for objLock in [xhttp::AmzObjectLockMode, xhttp::AmzObjectLockLegalHold, xhttp::AmzObjectLockRetainUntilDate] {
-            if let Some(values) = self.header.get(objLock) {
+            if let Some(values) = xhttp::hdr::go_values(&self.header, objLock) {
                 self.args.insert(objLock.strip_prefix("X-Amz-").unwrap_or(objLock).to_string(), values.clone());
             }
-            self.header.Del(objLock);
+            xhttp::hdr::go_remove(&mut self.header, objLock);
         }
     }
 
@@ -200,11 +197,11 @@ impl<'a> ConditionValues<'a> {
 
 // The payload hash the verification of the request is made against: the presigned query value (a presigned request is
 // unsigned-payload unless it says otherwise) or the first value of the header (the hash of the empty body without it).
-fn declared_payload_sha256(form: &url::Values, header: &http::Header) -> String {
+fn declared_payload_sha256(form: &url::Values, header: &xhttp::hdr::GoMap) -> String {
     let (default, value) = if form.contains_key(xhttp::AmzCredential) {
-        ("UNSIGNED-PAYLOAD", form.get(xhttp::AmzContentSha256).or_else(|| header.get(xhttp::AmzContentSha256)))
+        ("UNSIGNED-PAYLOAD", form.get(xhttp::AmzContentSha256).or_else(|| xhttp::hdr::go_values(header, xhttp::AmzContentSha256)))
     } else {
-        ("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", header.get(xhttp::AmzContentSha256))
+        ("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", xhttp::hdr::go_values(header, xhttp::AmzContentSha256))
     };
     value.and_then(|v| v.first()).map_or_else(|| default.to_string(), String::clone)
 }

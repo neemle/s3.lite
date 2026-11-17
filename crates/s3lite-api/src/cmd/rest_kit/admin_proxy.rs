@@ -5,7 +5,7 @@ use super::super::*;
 use axum::body::Body;
 use axum::response::Response;
 use bytes::Bytes;
-use http::{HeaderName, HeaderValue, StatusCode};
+use http::StatusCode;
 
 impl AdminCall {
     /// Sends the request to the node a token points to (`token` carries the index of the node after the key separator).
@@ -40,10 +40,6 @@ impl AdminCall {
 fn buffered_reply(reply: ProxiedReply) -> Response {
     let mut resp = Response::new(Body::from(reply.body));
     *resp.status_mut() = u16::try_from(reply.status).ok().and_then(|c| StatusCode::from_u16(c).ok()).unwrap_or(StatusCode::BAD_GATEWAY);
-    for (k, v) in &reply.headers {
-        if let (Ok(n), Ok(v)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(v)) {
-            resp.headers_mut().append(n, v);
-        }
-    }
+    resp.headers_mut().extend(reply.headers);
     resp
 }

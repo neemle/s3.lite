@@ -10,8 +10,6 @@ use crate::internal::logger;
 use crate::pkg::policy;
 use crate::pkg::policy::condition;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use super::*;
 
 // Copyright (c) 2026 Denis Babchuk
@@ -140,7 +138,7 @@ impl IAMSys {
     }
 }
 
-pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, tags: TagCtx<'_>) -> bool {
+pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, tags: TagCtx<'_>) -> bool {
     let TagCtx { existing: existingTags, request: requestTags } = tags;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -154,7 +152,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     let bucket = reqInfo.BucketName.get();
     let object = reqInfo.ObjectName.get();
     let versionID = reqInfo.VersionID.get();
-    let head = ReqHead::from_shim(r);
+    let head = r;
     let buildValues = |loc: &str, c: &auth::Credentials| -> HashMap<String, Vec<String>> {
         let mut values = getConditionValuesWithTags(auth.iam, &head, loc, c, tags);
         if actionUsesObjectVersion(action) {
@@ -235,7 +233,7 @@ pub async fn isActionExplicitlyDeniedWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Req
     false
 }
 
-pub async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), tags: TagCtx<'_>) -> APIErrorCode {
     let (baseAction, versionID) = what;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -258,19 +256,19 @@ pub async fn authorizeVersionedRequestWithTagsWith(auth: &AuthCtx<'_>, ctx: &Ctx
     authorizeRequestWithTagsWith(auth, ctx, r, baseAction, tags).await
 }
 
-pub async fn authorizeVersionedRequestWithExistingTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), existingTags: &str) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithExistingTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), existingTags: &str) -> APIErrorCode {
     authorizeVersionedRequestWithTagsWith(auth, ctx, r, what, TagCtx { existing: existingTags, request: None }).await
 }
 
-pub async fn authorizeVersionedRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithUnreadTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), readErr: impl std::borrow::Borrow<Error>) -> APIErrorCode {
     let s3Err = authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, "").await;
-    if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http::StatusInternalServerError {
+    if s3Err == ErrNone || toAPIError(ctx, readErr).HTTPStatusCode < http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) {
         return s3Err;
     }
     authorizeVersionedRequestWithTagCandidates(auth, ctx, r, what, s3Err).await
 }
 
-pub async fn authorizeVersionedRequestWithPotentialTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str)) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithPotentialTags(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str)) -> APIErrorCode {
     let s3Err = authorizeVersionedRequestWithExistingTags(auth, ctx, r, what, "").await;
     if s3Err == ErrNone {
         return ErrNone;
@@ -278,7 +276,7 @@ pub async fn authorizeVersionedRequestWithPotentialTags(auth: &AuthCtx<'_>, ctx:
     authorizeVersionedRequestWithTagCandidates(auth, ctx, r, what, s3Err).await
 }
 
-pub async fn authorizeVersionedRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, what: (policy::Action, &str), s3Err: APIErrorCode) -> APIErrorCode {
+pub async fn authorizeVersionedRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, what: (policy::Action, &str), s3Err: APIErrorCode) -> APIErrorCode {
     let (baseAction, versionID) = what;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -306,7 +304,7 @@ pub async fn authorizeVersionedRequestWithTagCandidates(auth: &AuthCtx<'_>, ctx:
 // canPotentiallyAllowAction reports whether the authenticated caller has any
 // grant capable of allowing action on bucket/object once condition values
 // (such as copied source tags on CopyObject) are resolved.
-pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, action: policy::Action, target: ObjRef<'_>) -> bool {
+pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, action: policy::Action, target: ObjRef<'_>) -> bool {
     let ObjRef { bucket, object } = target;
     let reqInfo = logger::GetReqInfo(ctx);
     if reqInfo.is_none() {
@@ -338,7 +336,7 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
             Ok(p) => p,
             Err(err) => return false,
         };
-        let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), &reqInfo.Region.get(), &auth::AnonymousCredentials());
+        let values = getConditionValues(auth.iam, r, &reqInfo.Region.get(), &auth::AnonymousCredentials());
         for st in p.Statements.iter() {
             if st.Effect != policy::Allow {
                 continue;
@@ -354,7 +352,7 @@ pub async fn canPotentiallyAllowActionWith(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Re
     if auth.iam.authz_plugin().is_some() || !auth.iam.iam_sys.Initialized() {
         return true;
     }
-    let values = getConditionValues(auth.iam, &ReqHead::from_shim(r), "", &cred);
+    let values = getConditionValues(auth.iam, r, "", &cred);
     for policies in auth.iam.iam_sys.policySetsForExplicitDeny(&cred).await {
         let mut setAllows = false;
         for p in policies.iter() {

@@ -1,6 +1,7 @@
 //! What the write operations (PutObject, CreateMultipartUpload, UploadPart, CompleteMultipartUpload) share: the request as
 //! the legacy helpers read it, the caller, the replication trust of the request, the PUT-style authorization (request tags,
 //! retention and legal-hold permissions) and the default bucket encryption.
+use s3lite_services::cmd::ReqHead;
 use crate::access::Caller;
 use crate::ctx::Cx;
 use crate::errors::from_code;
@@ -13,7 +14,6 @@ use s3lite_services::internal::crypto::{self, Type as _};
 use s3lite_services::internal::bucket::encryption as sse;
 use s3lite_services::internal::http as xhttp;
 use s3lite_services::pkg::policy;
-use s3lite_services::vendor::net_http as nh;
 use s3lite_kernel::domain::kernel::miscutil::UTCNow;
 use s3lite_services::internal::bucket::replication;
 use s3lite_types::reloc::api_errors::{APIErrorCode, ErrAccessDenied, ErrInsecureSSECustomerRequest, ErrNone, ErrReplicationPermissionCheckError};
@@ -35,7 +35,7 @@ pub(crate) struct Trust {
 pub(crate) struct Write {
     pub cx: Cx,
     /// The request as the option builders read it (default encryption and the replication trust act on this copy).
-    pub shim: nh::Request,
+    pub head: ReqHead,
     pub caller: Caller,
     pub bucket: String,
     pub key: String,
@@ -45,8 +45,8 @@ pub(crate) struct Write {
 }
 
 /// SSE-C keys travel in request headers: they are accepted over TLS only.
-fn refuse_insecure_ssec(state: &AppState, shim: &nh::Request) -> S3Result<()> {
-    let ssec = crypto::SSEC.IsRequested(&shim.Header.to_header_map()) || crypto::SSECopy.IsRequested(&shim.Header.to_header_map());
+fn refuse_insecure_ssec(state: &AppState, head: &ReqHead) -> S3Result<()> {
+    let ssec = crypto::SSEC.IsRequested(&head.headers) || crypto::SSECopy.IsRequested(&head.headers);
     if ssec && !state.rt.is_tls.load(Ordering::SeqCst) {
         return Err(from_code(ErrInsecureSSECustomerRequest));
     }
@@ -56,11 +56,11 @@ fn refuse_insecure_ssec(state: &AppState, shim: &nh::Request) -> S3Result<()> {
 impl Write {
     pub(crate) fn open<T>(api: &str, req: &S3Request<T>, bucket: &str, key: &str) -> S3Result<Write> {
         let cx = Cx::of(api, req, bucket, key)?;
-        let shim = cx.shim.clone();
+        let head = (*cx.head).clone();
         let state = cx.state;
-        refuse_insecure_ssec(state, &shim)?;
+        refuse_insecure_ssec(state, &head)?;
         let caller = req.extensions.get::<Caller>().cloned().unwrap_or_else(|| Caller { cred: auth::Credentials::default(), owner: false });
-        Ok(Write { cx, shim, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
+        Ok(Write { cx, head, caller, bucket: bucket.to_string(), key: key.to_string(), trust: Trust::default(), state })
     }
 
     pub(crate) fn fail(&self, err: &anyhow::Error) -> s3s::S3Error {
@@ -76,7 +76,7 @@ impl Write {
             cred: &self.caller.cred,
             owner: self.caller.owner,
         };
-        match isPutActionAllowedCallerWith(&AuthCtx::of(self.state), &self.shim, action, who).await {
+        match isPutActionAllowedCallerWith(&AuthCtx::of(self.state), &self.head, action, who).await {
             e if e == ErrNone => Ok(()),
             e => Err(from_code(e)),
         }
@@ -85,7 +85,7 @@ impl Write {
     /// Decides whether the request may carry replication semantics; a probe of the replication settings may not write data.
     pub(crate) async fn evaluate_trust(&mut self) -> S3Result<()> {
         let (trusted, replica, err) =
-            evaluateReplicationTrust(&self.cx.auth(), &self.cx.ctx, &self.shim, ObjRef { bucket: &self.bucket, object: &self.key }, policy::ReplicateObjectAction).await;
+            evaluateReplicationTrust(&self.cx.auth(), &self.cx.ctx, &self.head, ObjRef { bucket: &self.bucket, object: &self.key }, policy::ReplicateObjectAction).await;
         if err != ErrNone {
             return Err(from_code(err));
         }
@@ -94,7 +94,7 @@ impl Write {
     }
 
     pub(crate) fn refuse_replication_probe(&self) -> S3Result<()> {
-        if self.shim.Header.contains_key(xhttp::SrvSourceReplicationCheck) {
+        if self.head.headers.contains_key(xhttp::SrvSourceReplicationCheck) {
             return Err(from_code(ErrReplicationPermissionCheckError));
         }
         Ok(())
@@ -102,10 +102,10 @@ impl Write {
 
     /// Binds the context and the request to the trust decision (an untrusted request loses the internal headers).
     pub(crate) fn apply_trust(&mut self) {
-        if hasReplicationRequestHeaders(&self.shim.Header) {
-            let (ctx, shim) = applyReplicationTrust(&self.cx.ctx, &self.shim, self.trust.trusted, self.trust.replica);
+        if hasReplicationRequestHeaders(&self.head.headers) {
+            let (ctx, head) = applyReplicationTrust(&self.cx.ctx, &self.head, self.trust.trusted, self.trust.replica);
             self.cx.ctx = ctx;
-            self.shim = shim;
+            self.head = head;
         }
     }
 
@@ -132,7 +132,7 @@ impl Write {
             metadata.remove(xhttp::AmzBucketReplicationStatus);
             return Ok(());
         }
-        extractReplicationMetadataFromMime(&self.cx.ctx, Some(&self.shim.Header), metadata).map_err(|e| self.fail(&e))?;
+        extractReplicationMetadataFromMime(&self.cx.ctx, Some(&xhttp::hdr::go_map(&self.head.headers)), metadata).map_err(|e| self.fail(&e))?;
         let (prefix, replica) = (ReservedMetadataPrefixLower, replication::Replica.to_string());
         metadata.insert(xhttp::AmzBucketReplicationStatus.to_string(), replica.clone());
         metadata.insert(format!("{prefix}{ReplicaStatus}"), replica);
@@ -149,8 +149,6 @@ impl Write {
         let state = self.state;
         let config = state.buckets.bucket_sse_config_sys.Get(&self.bucket).await.unwrap_or(None);
         let opts = sse::ApplyOptions { AutoEncrypt: state.cfg.auto_encryption.load(Ordering::SeqCst), ..Default::default() };
-        let mut headers = self.shim.Header.to_header_map();
-        sse::BucketSSEConfig::Apply(config.as_ref(), &mut headers, opts);
-        self.shim.Header.set_from_header_map(&headers);
+        sse::BucketSSEConfig::Apply(config.as_ref(), &mut self.head.headers, opts);
     }
 }

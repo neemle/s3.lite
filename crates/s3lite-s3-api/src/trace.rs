@@ -4,8 +4,7 @@ use crate::call::Call;
 use crate::stats::Ended;
 use http::HeaderMap;
 use s3lite_services::admin_types;
-use s3lite_services::internal::logger;
-use s3lite_services::vendor::net_http::Header;
+use s3lite_services::internal::{handlers, http as xhttp};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -22,14 +21,14 @@ pub(crate) fn publish(call: &Call, resp_headers: &HeaderMap, ended: &Ended) {
 }
 
 fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> admin_types::TraceInfo {
-    let shim = &call.shim;
-    let mut req_headers = shim.Header.Clone();
-    req_headers.Set("Host", &shim.Host);
+    let head = &call.head;
+    let mut req_headers = head.headers.clone();
+    xhttp::hdr::set(&mut req_headers, "Host", &head.host);
     let in_bytes = header_bytes(&req_headers) + ended.in_bytes as isize;
     let latency = call.clock.elapsed();
-    let path = if shim.URL.RawPath.is_empty() { shim.URL.Path.clone() } else { shim.URL.RawPath.clone() };
+    let path = if head.url.RawPath.is_empty() { head.url.Path.clone() } else { head.url.RawPath.clone() };
     let http = admin_types::TraceHTTPStats {
-        ReqInfo: request_info(call, logger::header_map(&req_headers), &path),
+        ReqInfo: request_info(call, req_headers, &path),
         RespInfo: response_info(resp_headers, ended),
         CallStats: call_stats(in_bytes, ended, latency),
     };
@@ -47,13 +46,13 @@ fn info(call: &Call, resp_headers: &HeaderMap, ended: &Ended) -> admin_types::Tr
 }
 
 fn request_info(call: &Call, headers: HeaderMap, path: &str) -> admin_types::TraceRequestInfo {
-    let shim = &call.shim;
+    let head = &call.head;
     admin_types::TraceRequestInfo {
         Time: call.started,
         Proto: "HTTP/1.1".to_string(),
-        Method: shim.Method.clone(),
-        RawQuery: shim.URL.RawQuery.clone(),
-        Client: logger::SourceIP(shim),
+        Method: head.method.to_string(),
+        RawQuery: head.url.RawQuery.clone(),
+        Client: handlers::GetSourceIP(&head.source()),
         Headers: headers,
         Path: path.to_string(),
         ..Default::default()
@@ -79,14 +78,14 @@ fn call_stats(in_bytes: isize, ended: &Ended, latency: Duration) -> admin_types:
     }
 }
 
-fn header_bytes(h: &Header) -> isize {
-    h.iter().map(|(k, v)| (k.len() + v.len()) as isize).sum()
+fn header_bytes(h: &HeaderMap) -> isize {
+    h.iter().map(|(k, v)| (k.as_str().len() + v.len()) as isize).sum()
 }
 
 /// The node the request arrived at: the host of the request, the local node name in a distributed deployment.
 fn node_name(call: &Call) -> String {
     let rt = &call.state.rt;
-    let name = if rt.is_dist_erasure.load(Ordering::SeqCst) { rt.local_node_name.read().clone() } else { call.shim.Host.clone() };
+    let name = if rt.is_dist_erasure.load(Ordering::SeqCst) { rt.local_node_name.read().clone() } else { call.head.host.clone() };
     match name.rsplit_once(':') {
         Some((host, "443" | "80")) if !host.contains(':') || (host.starts_with('[') && host.ends_with(']')) => {
             host.trim_start_matches('[').trim_end_matches(']').to_string()

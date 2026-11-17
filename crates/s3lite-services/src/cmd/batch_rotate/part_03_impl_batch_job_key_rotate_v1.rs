@@ -5,7 +5,6 @@ use s3lite_ctx::Ctx;
 use std::borrow::Cow;
 use base64::Engine as _;
 use rand::RngExt as _;
-use crate::vendor::net_http as http;
 use crate::s3_client::pkg::tags;
 use crate::internal::crypto;
 use crate::internal::etag;
@@ -343,7 +342,7 @@ impl BatchJobKeyRotateV1 {
                 return Err(batchKeyRotationJobError {
                     Code: "NoSuchSourceBucket".to_string(),
                     Description: "The specified source bucket does not exist".to_string(),
-                    HTTPStatusCode: http::StatusNotFound as i64,
+                    HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                 }
                 .into());
             }

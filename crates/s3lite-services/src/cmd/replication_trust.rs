@@ -4,7 +4,6 @@ use super::*;
 use crate::prelude::*;
 use std::sync::LazyLock;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::internal::bucket::replication as objectreplication;
 use crate::internal::http as xhttp;
 use crate::internal::logger;
@@ -18,17 +17,17 @@ pub struct replicaTrust(pub bool);
 
 // hasReplicationMarker reports whether the internal replication marker has
 // its one accepted wire value. Header presence alone is never a trust signal.
-pub fn hasReplicationMarker(h: &http::Header) -> bool {
-    let values = h.get(&http::CanonicalHeaderKey(xhttp::SrvSourceReplicationRequest));
-    values.is_some_and(|values| values.len() == 1 && values[0] == "true")
+pub fn hasReplicationMarker(h: &::http::HeaderMap) -> bool {
+    let values = xhttp::hdr::values(h, xhttp::SrvSourceReplicationRequest);
+    values.len() == 1 && values[0] == "true"
 }
 
-pub fn hasReplicationMarkerHeader(h: &http::Header) -> bool {
-    h.get(&http::CanonicalHeaderKey(xhttp::SrvSourceReplicationRequest)).is_some()
+pub fn hasReplicationMarkerHeader(h: &::http::HeaderMap) -> bool {
+    h.contains_key(xhttp::SrvSourceReplicationRequest)
 }
 
-pub fn hasReplicaStatus(h: &http::Header) -> bool {
-    h.Get(xhttp::AmzBucketReplicationStatus) == objectreplication::Replica.String()
+pub fn hasReplicaStatus(h: &::http::HeaderMap) -> bool {
+    xhttp::hdr::get(h, xhttp::AmzBucketReplicationStatus) == objectreplication::Replica.String()
 }
 
 pub fn withReplicationTrust(ctx: &Ctx, trusted: bool, replicaTrusted: bool) -> Ctx {
@@ -50,7 +49,7 @@ pub fn isReplicaTrusted(ctx: &Ctx) -> bool {
 // existing authentication/signature path has succeeded and populated ReqInfo.
 // Replication peers are authenticated principals; an anonymous bucket-policy
 // grant must not turn client-controlled internal headers into trusted state.
-pub async fn replicationPermissionAllowed(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, target: ObjRef<'_>, action: policy::Action) -> bool {
+pub async fn replicationPermissionAllowed(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, target: ObjRef<'_>, action: policy::Action) -> bool {
     let reqInfo = logger::GetReqInfo(ctx);
     let Some(reqInfo) = reqInfo else { return false };
     if reqInfo.Cred.read().AccessKey.is_empty() || !replicationHeadersSigned(r) {
@@ -64,11 +63,11 @@ pub async fn replicationPermissionAllowed(auth: &AuthCtx<'_>, ctx: &Ctx, r: &htt
 // replicationHeadersSigned binds every internal control to the authenticated
 // header signature. Query grants and SigV2 requests cannot confer peer trust.
 // Call only after the request's signature has been verified.
-pub fn replicationHeadersSigned(r: &http::Request) -> bool {
-    let Some(signed) = sigv4_verify::signed_header_names(&ReqHead::from_shim(r)) else {
+pub fn replicationHeadersSigned(r: &ReqHead) -> bool {
+    let Some(signed) = sigv4_verify::signed_header_names(r) else {
         return false;
     };
-    replicationRequestHeaders.iter().all(|name| r.Header.get(&http::CanonicalHeaderKey(name)).is_none() || signed.contains(&name.to_lowercase()))
+    replicationRequestHeaders.iter().all(|name| !r.headers.contains_key(*name) || signed.contains(&name.to_lowercase()))
 }
 
 // evaluateReplicationTrust decides whether a request may carry replication
@@ -76,9 +75,9 @@ pub fn replicationHeadersSigned(r: &http::Request) -> bool {
 // without holding the replication permission is rejected. trusted reports that
 // the exact marker came from a permitted principal; replica additionally
 // requires the request to declare REPLICA status.
-pub async fn evaluateReplicationTrust(auth: &AuthCtx<'_>, ctx: &Ctx, r: &http::Request, target: ObjRef<'_>, action: policy::Action) -> (bool, bool, APIErrorCode) {
-    let rawReplica = hasReplicaStatus(&r.Header);
-    let markerExact = hasReplicationMarker(&r.Header);
+pub async fn evaluateReplicationTrust(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, target: ObjRef<'_>, action: policy::Action) -> (bool, bool, APIErrorCode) {
+    let rawReplica = hasReplicaStatus(&r.headers);
+    let markerExact = hasReplicationMarker(&r.headers);
     let mut permitted = false;
     if rawReplica || markerExact {
         permitted = replicationPermissionAllowed(auth, ctx, r, target, action).await;
@@ -129,50 +128,47 @@ pub static ssecReplicaSealHeaders: LazyLock<Vec<&'static str>> = LazyLock::new(|
 // source SSE-C seal. replicaTrusted must be the value evaluateReplicationTrust
 // returned for this request: the headers alone are client controlled and are
 // never a trust signal on their own.
-pub fn isRawSSECReplica(h: &http::Header, replicaTrusted: bool) -> bool {
+pub fn isRawSSECReplica(h: &::http::HeaderMap, replicaTrusted: bool) -> bool {
     if !replicaTrusted {
         return false;
     }
     for name in ssecReplicaSealHeaders.iter() {
-        if !h.Get(name).is_empty() {
+        if !xhttp::hdr::get(h, name).is_empty() {
             return true;
         }
     }
     false
 }
 
-pub fn stripReplicationRequestHeaders(h: &mut http::Header) {
+pub fn stripReplicationRequestHeaders(h: &mut ::http::HeaderMap) {
     for name in replicationRequestHeaders.iter() {
-        h.Del(name);
+        h.remove(*name);
     }
 }
 
-pub fn hasReplicationRequestHeaders(h: &http::Header) -> bool {
+pub fn hasReplicationRequestHeaders(h: &::http::HeaderMap) -> bool {
     for name in replicationRequestHeaders.iter() {
-        if h.get(&http::CanonicalHeaderKey(name)).is_some() {
+        if h.contains_key(*name) {
             return true;
         }
     }
     false
 }
 
-pub fn cloneRequestWithoutReplicationHeaders(ctx: &Ctx, r: &http::Request) -> http::Request {
-    let mut clone = r.Clone(ctx);
-    stripReplicationRequestHeaders(&mut clone.Header);
-    // A streaming body reader built from the original request fills r.Trailer
-    // as the body is consumed; the checksum reader must observe that same map.
-    clone.Trailer = r.Trailer.clone();
+pub fn cloneRequestWithoutReplicationHeaders(r: &ReqHead) -> ReqHead {
+    let mut clone = r.clone();
+    stripReplicationRequestHeaders(&mut clone.headers);
     clone
 }
 
 // applyReplicationTrust binds the handler context to the effective request.
 // The context marker is the authorization source of truth; header removal is
 // defense in depth for option builders and future call sites.
-pub fn applyReplicationTrust(ctx: &Ctx, r: &http::Request, trusted: bool, replicaTrusted: bool) -> (Ctx, http::Request) {
+pub fn applyReplicationTrust(ctx: &Ctx, r: &ReqHead, trusted: bool, replicaTrusted: bool) -> (Ctx, ReqHead) {
     let ctx = withReplicationTrust(ctx, trusted, replicaTrusted);
     if trusted {
-        return (ctx.clone(), r.WithContext(ctx));
+        return (ctx, r.clone());
     }
-    let clone = cloneRequestWithoutReplicationHeaders(&ctx, r);
+    let clone = cloneRequestWithoutReplicationHeaders(r);
     (ctx, clone)
 }

@@ -3,8 +3,6 @@
 use super::*;
 use crate::prelude::*;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http::{self, Request}; // net/http
-use crate::vendor::net_http::{StatusBadRequest, StatusNotFound, StatusForbidden, StatusServiceUnavailable, StatusConflict};
 use crate::kms_go::kes;
 use crate::admin_types;
 use crate::internal::auth;
@@ -42,21 +40,21 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
         apiErr = APIError {
             Code: "XMinioMalformedIAMPolicy".to_string(),
             Description: e.Error(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if let Some(e) = s3lite_errkit::find::<_, config::ErrConfigNotFound>(&err) {
         apiErr = APIError {
             Code: "XMinioConfigNotFoundError".to_string(),
             Description: e.Error(),
-            HTTPStatusCode: StatusNotFound,
+            HTTPStatusCode: http_status(::http::StatusCode::NOT_FOUND),
             ..Default::default()
         };
     } else if let Some(e) = s3lite_errkit::find::<_, config::ErrConfigGeneric>(&err) {
         apiErr = APIError {
             Code: "XMinioConfigError".to_string(),
             Description: e.Error(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if let Some(e) = s3lite_errkit::find::<_, AdminError>(&err) {
@@ -72,91 +70,91 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
         apiErr = APIError {
             Code: "XMinioDecommissionNotAllowed".to_string(),
             Description: e.Err.clone(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::TooManyPolicies) {
         apiErr = APIError {
             Code: "XMinioAdminInvalidRequest".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionAlreadyRunning) {
         apiErr = APIError {
             Code: "XMinioDecommissionNotAllowed".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionComplete) {
         apiErr = APIError {
             Code: "XMinioDecommissionNotAllowed".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::DecommissionRebalanceAlreadyRunning) {
         apiErr = APIError {
             Code: "XMinioDecommissionNotAllowed".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &PoolOpError::RebalanceDecommissionAlreadyRunning) {
         apiErr = APIError {
             Code: "XMinioRebalanceNotAllowed".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &ConfigError::NotFound) {
         apiErr = APIError {
             Code: "XMinioConfigError".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusNotFound,
+            HTTPStatusCode: http_status(::http::StatusCode::NOT_FOUND),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::IAMActionNotAllowed) {
         apiErr = APIError {
             Code: "XMinioIAMActionNotAllowed".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusForbidden,
+            HTTPStatusCode: http_status(::http::StatusCode::FORBIDDEN),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::IAMServiceAccountNotAllowed) {
         apiErr = APIError {
             Code: "XMinioIAMServiceAccountNotAllowed".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::IAMNotInitialized) {
         apiErr = APIError {
             Code: "XMinioIAMNotInitialized".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusServiceUnavailable,
+            HTTPStatusCode: http_status(::http::StatusCode::SERVICE_UNAVAILABLE),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::PolicyInUse) {
         apiErr = APIError {
             Code: "XMinioIAMPolicyInUse".to_string(),
             Description: "The policy cannot be removed, as it is in use".to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &IamError::SessionPolicyTooLarge) {
         apiErr = APIError {
             Code: "XMinioIAMServiceAccountSessionPolicyTooLarge".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &kes::ErrKeyExists) {
         apiErr = APIError {
             Code: "XMinioKMSKeyExists".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusConflict,
+            HTTPStatusCode: http_status(::http::StatusCode::CONFLICT),
             ..Default::default()
         };
 
@@ -165,42 +163,42 @@ pub fn toAdminAPIErr(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIErro
         apiErr = APIError {
             Code: "XMinioAdminTierNameEmpty".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::InvalidConfig) {
         apiErr = APIError {
             Code: "XMinioAdminTierInvalidConfig".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::InvalidConfigVersion) {
         apiErr = APIError {
             Code: "XMinioAdminTierInvalidConfigVersion".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &admin_types::TierConfigError::TypeUnsupported) {
         apiErr = APIError {
             Code: "XMinioAdminTierTypeUnsupported".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if errIsTierPermError(err) {
         apiErr = APIError {
             Code: "XMinioAdminTierInsufficientPermissions".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else if s3lite_errkit::has(&err, &*errTierInvalidConfig) {
         apiErr = APIError {
             Code: "XMinioAdminTierInvalidConfig".to_string(),
             Description: err.to_string(),
-            HTTPStatusCode: StatusBadRequest,
+            HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
             ..Default::default()
         };
     } else {

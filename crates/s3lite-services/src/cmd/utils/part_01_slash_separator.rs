@@ -24,7 +24,6 @@ use crate::pkg::certs;
 use crate::pkg::env;
 use crate::pkg::net as xnet;
 use crate::domain::kernel::units;
-use crate::vendor::net_http as http;
 use s3lite_xmlio as xml;
 use super::*;
 
@@ -252,49 +251,15 @@ pub fn goUUIDParseErr(s: &str) -> String {
     }
 }
 
-// Adapter so an http Body can be wrapped by hash::Checker (io.ReadCloser).
-pub struct BodyReadCloser(pub http::Body);
-
-impl Read for BodyReadCloser {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buf)
-    }
-}
-
-impl hash::Closer for BodyReadCloser {
-    fn Close(&mut self) -> Result<()> {
-        self.0.Close()
-    }
-}
-
-// validateLengthAndChecksum returns if a content checksum is set,
-// and will replace r.Body with a reader that checks the provided checksum
-pub fn validateLengthAndChecksum(r: &mut http::Request) -> bool {
-    let mdFive = r.Header.Get(xhttp::ContentMD5);
+// validateLengthAndChecksum returns if a content checksum is set: a Content-MD5 that decodes, or a checksum header that
+// parses (the body is checked against it by the one that reads it).
+pub fn validateLengthAndChecksum(r: &ReqHead) -> bool {
+    let mdFive = xhttp::hdr::get(&r.headers, xhttp::ContentMD5);
     if !mdFive.is_empty() {
         use base64::Engine;
-        let want = match base64::engine::general_purpose::STANDARD.decode(&mdFive) {
-            Ok(w) => w,
-            Err(err) => return false,
-        };
-        use md5::Digest;
-        let body = std::mem::take(&mut r.Body);
-        r.Body = http::Body::from_reader(hash::NewChecker(Box::new(BodyReadCloser(body)), Box::new(md5::Md5::new()), want, r.ContentLength));
-        return true;
+        return base64::engine::general_purpose::STANDARD.decode(&mdFive).is_ok();
     }
-    let cs = match hash::GetContentChecksum(&r.Header.to_header_map()) {
-        Ok(cs) => cs,
-        Err(err) => return false,
-    };
-    let Some(cs) = cs else { return false };
-    if !cs.Type.IsSet() {
-        return false;
-    }
-    if cs.Valid() && !cs.Type.Trailing() {
-        let body = std::mem::take(&mut r.Body);
-        r.Body = http::Body::from_reader(hash::NewChecker(Box::new(BodyReadCloser(body)), cs.Type.Hasher().unwrap(), cs.Raw.clone(), r.ContentLength));
-    }
-    true
+    matches!(hash::GetContentChecksum(&r.headers), Ok(Some(cs)) if cs.Type.IsSet())
 }
 
 // http://docs.aws.amazon.com/AmazonS3/latest/dev/UploadingObjects.html

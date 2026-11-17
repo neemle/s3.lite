@@ -229,7 +229,7 @@ impl erasureServerPools {
                                     let gr = set.GetObjectNInfo(&bucket,
                                         &encodeDirObject(&version.Name),
                                         None,
-                                        &crate::vendor::net_http::Header::new(),
+                                        &::http::HeaderMap::new(),
                                         ObjectOptions {
                                             VersionID: versionID.clone(),
                                             NoDecryption: true,

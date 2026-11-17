@@ -26,6 +26,7 @@ use s3lite_types::reloc::xl_consts::nullVersionID;
 use s3s::dto::{DeleteObjectTaggingInput, DeleteObjectTaggingOutput, PutObjectTaggingInput, PutObjectTaggingOutput, Tagging};
 use s3s::{S3Error, S3Request, S3Response, S3Result};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The request of a tagging write: its context, the target and the options of the object version.
 pub(crate) struct Target {
@@ -47,7 +48,7 @@ pub(crate) async fn put_object_tagging(req: S3Request<PutObjectTaggingInput>) ->
     let mut cx = Cx::of("PutObjectTagging", &req, &i.bucket, &i.key)?;
     let tags = object_tags(&cx, &i.tagging)?;
     // Set so that authorization policies can be applied on the object tags (derived from the body, after the signature check).
-    cx.shim.Header.Set(xhttp::AmzObjectTagging, &tags.String());
+    xhttp::hdr::set(&mut Arc::make_mut(&mut cx.head).headers, xhttp::AmzObjectTagging, &tags.String());
     let target = Target::open(cx, &i.bucket, &i.key).await?;
     let info = match target.locate(policy::PutObjectTaggingAction, Some(&tags)).await? {
         Found::Here(info) => info,
@@ -97,7 +98,7 @@ pub(crate) fn object_tags(cx: &Cx, tagging: &Tagging) -> S3Result<Tags> {
 
 impl Target {
     pub(crate) async fn open(cx: Cx, bucket: &str, key: &str) -> S3Result<Target> {
-        let opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, bucket, key).await.map_err(|e| cx.fail(&e))?;
+        let opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.head, bucket, key).await.map_err(|e| cx.fail(&e))?;
         Ok(Target { cx, bucket: bucket.to_string(), key: key.to_string(), opts })
     }
 
@@ -118,7 +119,7 @@ impl Target {
 
     async fn authorized(&self, action: policy::Action, info: ObjectInfo) -> S3Result<Found> {
         let (cx, version) = (&self.cx, &self.opts.VersionID);
-        match authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.shim, (action, version), &info.UserTags).await {
+        match authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.head, (action, version), &info.UserTags).await {
             ErrNone => Ok(Found::Here(info)),
             code => Err(cx.deny(code)),
         }
@@ -129,9 +130,9 @@ impl Target {
     pub(crate) async fn unreadable(&self, action: policy::Action, err: &Error) -> S3Error {
         let (cx, version) = (&self.cx, &self.opts.VersionID);
         let code = if isErrObjectNotFound(err) || isErrVersionNotFound(err) {
-            authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.shim, (action, version), "").await
+            authorizeVersionedRequestWithExistingTags(&cx.auth(), &cx.ctx, &cx.head, (action, version), "").await
         } else {
-            authorizeVersionedRequestWithUnreadTags(&cx.auth(), &cx.ctx, &cx.shim, (action, version), err).await
+            authorizeVersionedRequestWithUnreadTags(&cx.auth(), &cx.ctx, &cx.head, (action, version), err).await
         };
         if code == ErrNone { cx.fail(err) } else { cx.deny(code) }
     }
@@ -143,11 +144,11 @@ impl Target {
         if targets.Empty() {
             return Ok(false);
         }
-        let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (action, &self.opts.VersionID)).await;
+        let allowed = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.head, (action, &self.opts.VersionID)).await;
         if allowed != ErrNone {
             return Err(cx.deny(allowed));
         }
-        let (result, code) = proxyTaggingToRepTarget(&cx.auth(), &cx.ctx, &self.bucket, &self.key, tags, &self.opts, &targets, &cx.shim, action).await;
+        let (result, code) = proxyTaggingToRepTarget(&cx.auth(), &cx.ctx, &self.bucket, &self.key, tags, &self.opts, &targets, &cx.head, action).await;
         if code != ErrNone {
             return Err(cx.deny(code));
         }
@@ -198,7 +199,7 @@ impl Target {
 
     pub(crate) async fn announce(&self, name: event::Name, oi: &ObjectInfo) {
         let mut sink = Sink::default();
-        sendEventTo(self.cx.state, access_event(&self.cx, &self.bucket, name, (oi, sink.writer())).await);
+        sendEventTo(self.cx.state, access_event(&self.cx, &self.bucket, name, (oi, &mut sink.headers)).await);
     }
 
     /// 200 with the marker that a replication target did the work; the object version is not known here.

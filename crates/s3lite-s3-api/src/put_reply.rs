@@ -9,35 +9,34 @@ use s3lite_services::cmd::{RuntimeState,
 };
 use s3lite_services::internal::bucket::replication;
 use s3lite_services::internal::{event, handlers, hash, http as xhttp, logger};
-use s3lite_services::vendor::net_http as nh;
 use s3lite_types::cmd::ObjectInfo;
 use s3lite_types::reloc::xl_consts::nullVersionID;
 use std::sync::atomic::Ordering;
 
 /// `setPutObjHeaders`: ETag, version id, the lifecycle expiration prediction and the stored checksums.
 pub(crate) async fn put_headers(sink: &mut Sink, oi: &ObjectInfo, w: &Write) {
-    let (checksums, _) = oi.decryptChecksums(&w.state.cfg, 0, &w.shim.Header).await;
+    let (checksums, _) = oi.decryptChecksums(&w.state.cfg, 0, &w.head.headers).await;
     let checksums = checksums.unwrap_or_default();
-    let out = sink.writer();
+    let out = &mut sink.headers;
     if !oi.ETag.is_empty() {
-        out.Header().Set(xhttp::ETag, &format!("\"{}\"", oi.ETag));
+        xhttp::hdr::set(out, xhttp::ETag, &format!("\"{}\"", oi.ETag));
     }
     if !oi.VersionID.is_empty() && oi.VersionID != nullVersionID {
-        out.Header().Set(xhttp::AmzVersionID, &oi.VersionID);
+        xhttp::hdr::set(out, xhttp::AmzVersionID, &oi.VersionID);
     }
     if !oi.Bucket.is_empty()
         && !oi.Name.is_empty()
         && let Ok(lc) = w.state.ilm.lifecycle_sys.Get(&oi.Bucket).await
     {
-        crate::reply::set_headers(out, |h| lc.SetPredictionHeaders(h, &oi.ToLifecycleOpts()));
+        { let h = &mut *out; lc.SetPredictionHeaders(h, &oi.ToLifecycleOpts()); }
     }
-    crate::reply::set_headers(out, |h| hash::AddChecksumHeader(h, &checksums));
+    { let h = &mut *out; hash::AddChecksumHeader(h, &checksums); }
 }
 
 /// The request id the events carry as a response element (the front sets the same value on the reply).
 pub(crate) fn stamp_request_id(sink: &mut Sink, w: &Write) {
     if let Some(info) = logger::GetReqInfo(&w.cx.ctx) {
-        sink.writer().Header().Set(xhttp::AmzRequestID, &info.RequestID);
+        xhttp::hdr::set(&mut sink.headers, xhttp::AmzRequestID, &info.RequestID);
     }
 }
 
@@ -47,10 +46,10 @@ pub(crate) async fn announce(w: &Write, name: event::Name, api: &str, oi: &Objec
         EventName: name,
         BucketName: w.bucket.clone(),
         Object: oi.clone(),
-        ReqParams: event_params(w.state, &w.cx.ctx, &w.shim),
-        RespElements: extractRespElements(sink.writer()),
-        UserAgent: w.shim.UserAgent(),
-        Host: handlers::GetSourceIP(&w.shim),
+        ReqParams: event_params(w.state, &w.cx.ctx, &w.head),
+        RespElements: extractRespElements(&mut sink.headers),
+        UserAgent: w.head.value("User-Agent"),
+        Host: handlers::GetSourceIP(&w.head.source()),
     };
     sendEventTo(w.state, evt.clone());
     if oi.NumVersions > w.state.scanner.scanner_excess_object_versions.load(Ordering::SeqCst) as i32 {
@@ -70,7 +69,7 @@ fn audit_many_versions(rt: &RuntimeState, api: &str, oi: &ObjectInfo) {
             Bucket: oi.Bucket.clone(),
             Object: oi.Name.clone(),
             VersionID: oi.VersionID.clone(),
-            Status: nh::StatusText(nh::StatusOK).to_string(),
+            Status: "OK".to_string(),
             ..Default::default()
         },
     );

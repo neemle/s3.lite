@@ -6,7 +6,6 @@ use std::any::Any;
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use tokio::sync::mpsc;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::s3_client::pkg::tags;
 use crate::internal::amztime;
@@ -69,11 +68,11 @@ impl RestoreObjectRequestValidate for RestoreObjectRequest {
 }
 
 // postRestoreOpts returns ObjectOptions with version-id from the POST restore object request for a given bucket and object.
-pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &http::Request, bucket: &str, object: &str) -> Result<ObjectOptions> {
+pub async fn postRestoreOpts(buckets: &BucketsState, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &str) -> Result<ObjectOptions> {
     let mut opts = ObjectOptions::default();
     let versioned = buckets.bucket_versioning_sys.PrefixEnabled(bucket, object).await;
     let versionSuspended = buckets.bucket_versioning_sys.PrefixSuspended(bucket, object).await;
-    let vid = r.Form.Get(xhttp::VersionID).trim().to_string();
+    let vid = r.form().Get(xhttp::VersionID).trim().to_string();
     if !vid.is_empty() && vid != nullVersionID {
         if let Err(err) = uuid::Uuid::parse_str(&vid) {
             s3LogIf(ctx, Err::<(), Error>(anyhow!("{err}")), &[]);

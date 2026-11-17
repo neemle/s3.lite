@@ -5,8 +5,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use rand::RngExt as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::s3_client as s3c;
 use crate::s3_client::pkg::credentials;
@@ -144,12 +142,12 @@ pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mu
     let mut retention = false;
     let mut legalHold = false;
     let cfg = buckets.bucket_object_lock_sys.Get(bucket).await?;
-    let mut h = http::Header::default();
+    let mut h = ::http::HeaderMap::new();
     let entries: Vec<(String, String)> = meta.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     for (k, v) in entries {
         for name in [xhttp::AmzObjectLockMode, xhttp::AmzObjectLockRetainUntilDate, xhttp::AmzObjectLockLegalHold] {
             if k.to_lowercase() == name.to_lowercase() {
-                h.Set(name, &v);
+                xhttp::hdr::set(&mut h, name, &v);
                 meta.remove(&k);
             }
         }
@@ -157,9 +155,9 @@ pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mu
     if !cfg.LockEnabled {
         return Ok((false, false));
     }
-    if !h.Get(xhttp::AmzObjectLockMode).is_empty() || !h.Get(xhttp::AmzObjectLockRetainUntilDate).is_empty() {
+    if !xhttp::hdr::get(&h, xhttp::AmzObjectLockMode).is_empty() || !xhttp::hdr::get(&h, xhttp::AmzObjectLockRetainUntilDate).is_empty() {
         // A copied retention may have expired already.
-        let (mode, until) = objectlock::ParseObjectLockRetentionHeaders(&h.to_header_map(), true)?;
+        let (mode, until) = objectlock::ParseObjectLockRetentionHeaders(&h, true)?;
         meta.insert(xhttp::AmzObjectLockMode.to_lowercase(), mode.to_string());
         meta.insert(xhttp::AmzObjectLockRetainUntilDate.to_lowercase(), amztime::ISO8601Format(until.Time.unwrap_or_default()));
         retention = true;
@@ -171,8 +169,8 @@ pub async fn batchPullObjectLock(buckets: &BucketsState, bucket: &str, meta: &mu
             amztime::ISO8601Format(now + cfg.Validity),
         );
     }
-    if h.Has(xhttp::AmzObjectLockLegalHold) {
-        let hold = objectlock::ParseObjectLockLegalHoldHeaders(&h.to_header_map())?;
+    if h.contains_key(xhttp::AmzObjectLockLegalHold) {
+        let hold = objectlock::ParseObjectLockLegalHoldHeaders(&h)?;
         meta.insert(xhttp::AmzObjectLockLegalHold.to_lowercase(), hold.Status.to_string());
         legalHold = true;
     }

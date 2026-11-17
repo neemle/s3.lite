@@ -2,6 +2,7 @@
 //! code (`s3lite_msgp::GoStringFromBytes` keeps every byte, a plain text is unchanged), a name matches without regard to case.
 //! `http::HeaderMap` itself reads only visible ASCII as text, which user metadata is not.
 use http::{HeaderMap, HeaderName, HeaderValue};
+use std::collections::HashMap;
 use s3lite_msgp::{GoStringFromBytes, GoStringToBytes};
 
 /// The first value of the header ("" when it is absent).
@@ -25,17 +26,50 @@ fn entry(name: &str, value: &str) -> Option<(HeaderName, HeaderValue)> {
 }
 
 /// Makes `value` the only value of the header (a name or value HTTP cannot carry is left out).
-pub fn set(h: &mut HeaderMap, name: &str, value: &str) {
-    if let Some((name, value)) = entry(name, value) {
+pub fn set(h: &mut HeaderMap, name: impl AsRef<str>, value: impl AsRef<str>) {
+    if let Some((name, value)) = entry(name.as_ref(), value.as_ref()) {
         h.insert(name, value);
     }
 }
 
 /// Appends a value to the header (a name or value HTTP cannot carry is left out).
-pub fn add(h: &mut HeaderMap, name: &str, value: &str) {
-    if let Some((name, value)) = entry(name, value) {
+pub fn add(h: &mut HeaderMap, name: impl AsRef<str>, value: impl AsRef<str>) {
+    if let Some((name, value)) = entry(name.as_ref(), value.as_ref()) {
         h.append(name, value);
     }
+}
+
+/// The headers as Go's `http.Header` held them: names in their canonical spelling (`X-Amz-Meta-Key`), one entry per name with
+/// all its values as Go strings. For the code that matches or reports the names themselves (condition keys, user metadata).
+pub type GoMap = HashMap<String, Vec<String>>;
+
+/// The headers as a [`GoMap`].
+pub fn go_map(h: &HeaderMap) -> GoMap {
+    let mut out = GoMap::with_capacity(h.keys_len());
+    for (name, value) in h {
+        out.entry(canonical_key(name.as_str())).or_default().push(GoStringFromBytes(value.as_bytes()));
+    }
+    out
+}
+
+/// The first value of a name in a [`GoMap`] ("" when it is absent).
+pub fn go_get(m: &GoMap, name: &str) -> String {
+    m.get(&canonical_key(name)).and_then(|v| v.first()).cloned().unwrap_or_default()
+}
+
+/// All values of a name in a [`GoMap`], if it has the name.
+pub fn go_values<'a>(m: &'a GoMap, name: &str) -> Option<&'a Vec<String>> {
+    m.get(&canonical_key(name))
+}
+
+/// Does the [`GoMap`] have the name?
+pub fn go_has(m: &GoMap, name: &str) -> bool {
+    m.contains_key(&canonical_key(name))
+}
+
+/// Removes a name from a [`GoMap`].
+pub fn go_remove(m: &mut GoMap, name: &str) {
+    m.remove(&canonical_key(name));
 }
 
 /// The spelling of a header name in Go's `textproto.CanonicalMIMEHeaderKey`: `Content-Type`, `X-Amz-Meta-Key` (a name with a

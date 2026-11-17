@@ -14,7 +14,6 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use super::*;
 
@@ -56,12 +55,12 @@ use super::*;
 
 
 // Fetch the security token set by the client.
-pub fn getSessionToken(r: &http::Request) -> String {
-    let token = r.Header.Get(xhttp::AmzSecurityToken);
+pub fn getSessionToken(r: &ReqHead) -> String {
+    let token = xhttp::hdr::get(&r.headers, xhttp::AmzSecurityToken);
     if !token.is_empty() {
         return token;
     }
-    r.Form.Get(xhttp::AmzSecurityToken)
+    r.form().Get(xhttp::AmzSecurityToken)
 }
 
 

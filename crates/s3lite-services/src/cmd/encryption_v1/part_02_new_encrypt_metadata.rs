@@ -8,8 +8,6 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use crate::domain::kernel::pathx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
 use crate::sio;
 use crate::internal::crypto;
@@ -122,15 +120,15 @@ pub async fn newEncryptReader(cfg: &ConfigState, ctx: &CancellationToken, conten
 
 // set new encryption metadata from http request headers for SSE-C and generated key from KMS in the case of
 // SSE-S3
-pub async fn setEncryptionMetadata(cfg: &ConfigState, r: &Request, bucket: &str, object: &str, metadata: &mut HashMap<String, String>) -> Result<()> {
+pub async fn setEncryptionMetadata(cfg: &ConfigState, r: &ReqHead, bucket: &str, object: &str, metadata: &mut HashMap<String, String>) -> Result<()> {
     let mut key: Vec<u8> = Vec::new();
     let mut keyID = String::new();
     let mut kmsCtx = kms::Context::default();
-    let (kind, _) = crypto::IsRequested(&r.Header.to_header_map());
+    let (kind, _) = crypto::IsRequested(&r.headers);
     if kindIs(kind, &crypto::SSEC) {
         key = ParseSSECustomerRequest(r)?;
     } else if kindIs(kind, &crypto::S3KMS) {
-        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.Header.to_header_map()))?;
+        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.headers))?;
         keyID = k;
         kmsCtx = c.unwrap_or_default();
     }
@@ -141,9 +139,9 @@ pub async fn setEncryptionMetadata(cfg: &ConfigState, r: &Request, bucket: &str,
 // EncryptRequest takes the client provided content and encrypts the data
 // with the client provided key. It also marks the object as client-side-encrypted
 // and sets the correct headers.
-pub async fn EncryptRequest(cfg: &ConfigState, content: Box<dyn Read + Send>, r: &Request, target: ObjRef<'_>, metadata: &mut HashMap<String, String>) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
+pub async fn EncryptRequest(env: (&ConfigState, &Ctx), content: Box<dyn Read + Send>, r: &ReqHead, target: ObjRef<'_>, metadata: &mut HashMap<String, String>) -> Result<(Box<dyn Read + Send>, crypto::ObjectKey)> {
     let mut content = content;
-    if r.ContentLength > encryptBufferThreshold {
+    if r.content_length > encryptBufferThreshold {
         // The encryption reads in blocks of 64KB.
         // We add a buffer on bigger files to reduce the number of syscalls upstream.
         content = Box::new(std::io::BufReader::with_capacity(encryptBufferSize as usize, content));
@@ -151,17 +149,17 @@ pub async fn EncryptRequest(cfg: &ConfigState, content: Box<dyn Read + Send>, r:
 
     let mut key: Vec<u8> = Vec::new();
     let mut keyID = String::new();
-    let mut ctx = kms::Context::default();
-    let (kind, _) = crypto::IsRequested(&r.Header.to_header_map());
+    let mut kmsCtx = kms::Context::default();
+    let (kind, _) = crypto::IsRequested(&r.headers);
     if kindIs(kind, &crypto::SSEC) {
         key = ParseSSECustomerRequest(r)?;
     }
     if kindIs(kind, &crypto::S3KMS) {
-        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.Header.to_header_map()))?;
+        let (k, c) = crypto::S3KMS.ParseHTTP(Some(&r.headers))?;
         keyID = k;
-        ctx = c.unwrap_or_default();
+        kmsCtx = c.unwrap_or_default();
     }
-    newEncryptReader(cfg, &r.Context().to_token(), content, kind, &keyID, &key, target.bucket, target.object, metadata, ctx).await
+    newEncryptReader(env.0, &env.1.to_token(), content, kind, &keyID, &key, target.bucket, target.object, metadata, kmsCtx).await
 }
 
 pub async fn decryptObjectMetaWith(cfg: &ConfigState, key: &[u8], bucket: &str, object: &str, metadata: &HashMap<String, String>) -> Result<Vec<u8>> {
@@ -192,7 +190,7 @@ pub async fn decryptObjectMetaWith(cfg: &ConfigState, key: &[u8], bucket: &str, 
 
 // DecryptRequestWithSequenceNumberR - same as
 // DecryptRequestWithSequenceNumber but with a reader
-pub async fn DecryptRequestWithSequenceNumberR(cfg: &ConfigState, client: Box<dyn Read + Send>, h: &http::Header, bucket: &str, object: &str, seqNumber: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
+pub async fn DecryptRequestWithSequenceNumberR(cfg: &ConfigState, client: Box<dyn Read + Send>, h: &::http::HeaderMap, bucket: &str, object: &str, seqNumber: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
     if crypto::SSEC.IsEncrypted(metadata) {
         let key = ParseSSECustomerHeader(h)?;
         return newDecryptReader(cfg, client, &key, bucket, object, seqNumber, metadata).await;
@@ -202,9 +200,9 @@ pub async fn DecryptRequestWithSequenceNumberR(cfg: &ConfigState, client: Box<dy
 
 // DecryptCopyRequestR - same as DecryptCopyRequest, but with a
 // Reader
-pub async fn DecryptCopyRequestR(cfg: &ConfigState, client: Box<dyn Read + Send>, h: &http::Header, bucket: &str, object: &str, seqNumber: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
+pub async fn DecryptCopyRequestR(cfg: &ConfigState, client: Box<dyn Read + Send>, h: &::http::HeaderMap, bucket: &str, object: &str, seqNumber: u32, metadata: &HashMap<String, String>) -> Result<Box<dyn Read + Send>> {
     let mut key: Vec<u8> = Vec::new();
-    if crypto::SSECopy.IsRequested(&h.to_header_map()) {
+    if crypto::SSECopy.IsRequested(h) {
         key = ParseSSECopyCustomerRequest(h, metadata)?;
     }
     newDecryptReader(cfg, client, &key, bucket, object, seqNumber, metadata).await
@@ -212,15 +210,15 @@ pub async fn DecryptCopyRequestR(cfg: &ConfigState, client: Box<dyn Read + Send>
 
 // checkSSECReadKey authenticates a supplied SSE-C read key against the sealed
 // object key when a read has no data from which to build a decryptor.
-pub fn checkSSECReadKey(h: &http::Header, oi: &ObjectInfo, opts: &ObjectOptions) -> Result<()> {
+pub fn checkSSECReadKey(h: &::http::HeaderMap, oi: &ObjectInfo, opts: &ObjectOptions) -> Result<()> {
     if opts.NoDecryption || opts.Transition.RestoreRequest.is_some() || !crypto::SSEC.IsEncrypted(&oi.UserDefined) {
         return Ok(());
     }
-    if crypto::SSECopy.IsRequested(&h.to_header_map()) {
-        crypto::SSECopy.UnsealObjectKey(&h.to_header_map(), &oi.UserDefined, &oi.Bucket, &oi.Name)?;
+    if crypto::SSECopy.IsRequested(h) {
+        crypto::SSECopy.UnsealObjectKey(h, &oi.UserDefined, &oi.Bucket, &oi.Name)?;
         Ok(())
-    } else if crypto::SSEC.IsRequested(&h.to_header_map()) {
-        crypto::SSEC.UnsealObjectKey(&h.to_header_map(), &oi.UserDefined, &oi.Bucket, &oi.Name)?;
+    } else if crypto::SSEC.IsRequested(h) {
+        crypto::SSEC.UnsealObjectKey(h, &oi.UserDefined, &oi.Bucket, &oi.Name)?;
         Ok(())
     } else {
         Ok(())
@@ -241,7 +239,7 @@ pub fn newDecryptReaderWithObjectKey(client: Box<dyn Read + Send>, objectEncrypt
 
 // DecryptBlocksRequestR - same as DecryptBlocksRequest but with a
 // reader
-pub async fn DecryptBlocksRequestR(cfg: &ConfigState, inputReader: Box<dyn Read + Send>, h: &http::Header, seqNumber: u32, partStart: usize, oi: &ObjectInfo, copySource: bool) -> Result<Box<dyn Read + Send>> {
+pub async fn DecryptBlocksRequestR(cfg: &ConfigState, inputReader: Box<dyn Read + Send>, h: &::http::HeaderMap, seqNumber: u32, partStart: usize, oi: &ObjectInfo, copySource: bool) -> Result<Box<dyn Read + Send>> {
     let (bucket, object) = (&oi.Bucket, &oi.Name);
     // Single part case
     if !oi.isMultipart() {
@@ -273,11 +271,11 @@ pub async fn DecryptBlocksRequestR(cfg: &ConfigState, inputReader: Box<dyn Read 
     // one for the source and one for the target. This reader is the source.
     let mut ssecClientKey: Vec<u8> = Vec::new();
     if crypto::SSEC.IsEncrypted(&oi.UserDefined) {
-        if copySource && crypto::SSECopy.IsRequested(&h.to_header_map()) {
-            let key = crypto::SSECopy.ParseHTTP(&h.to_header_map())?;
+        if copySource && crypto::SSECopy.IsRequested(h) {
+            let key = crypto::SSECopy.ParseHTTP(h)?;
             ssecClientKey = key[..].to_vec();
         } else {
-            let key = crypto::SSEC.ParseHTTP(&h.to_header_map())?;
+            let key = crypto::SSEC.ParseHTTP(h)?;
             ssecClientKey = key[..].to_vec();
         }
     }

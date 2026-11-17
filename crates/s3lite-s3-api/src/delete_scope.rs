@@ -1,13 +1,13 @@
 //! The callbacks the object layer evaluates while it holds the delete lock (the stored version is read there): the
 //! replication decision with the tier sweeper state, and the retention / governance-bypass check. They outlive the call of
 //! the operation, so they own what they need (`Scope`).
+use s3lite_services::cmd::ReqHead;
 use crate::ctx::Cx;
 use crate::delete::{target, Sweeper};
 use crate::delete_multi_run::Sweepers;
 use s3lite_ctx::Ctx;
 use s3lite_ports::cmd::object_api_interface::{EvalMetadataFn, EvalRetentionBypassFn, ObjectOptions};
 use s3lite_services::cmd::{ AuthCtx,checkReplicateDelete, enforceRetentionBypassForDelete, AppState, ObjectToDelete};
-use s3lite_services::vendor::net_http as nh;
 use s3lite_types::cmd::{isErrObjectNotFound, ObjectInfo};
 use s3lite_types::reloc::replication::ReplicateDecision;
 use s3lite_types::reloc::xl_consts::nullVersionID;
@@ -18,7 +18,7 @@ use std::sync::{Arc, PoisonError};
 pub(crate) struct Scope {
     pub state: &'static AppState,
     pub ctx: Ctx,
-    pub shim: nh::Request,
+    pub head: ReqHead,
     pub bucket: String,
     pub key: String,
 }
@@ -48,7 +48,7 @@ impl Guard {
 
 impl Scope {
     pub(crate) fn new(cx: &Cx, bucket: &str, key: &str) -> Scope {
-        Scope { state: cx.state, ctx: cx.ctx.clone(), shim: cx.shim.clone(), bucket: bucket.to_string(), key: key.to_string() }
+        Scope { state: cx.state, ctx: cx.ctx.clone(), head: (*cx.head).clone(), bucket: bucket.to_string(), key: key.to_string() }
     }
 
     /// The replication decision of the delete and the transition state of the stored version for the sweeper.
@@ -92,7 +92,7 @@ impl Scope {
         }
         Arc::new(move |oi: ObjectInfo, gerr: Option<anyhow::Error>| {
             let (scope, object) = (scope.clone(), object.clone());
-            Box::pin(async move { enforceRetentionBypassForDelete(&AuthCtx::of(scope.state), &scope.ctx, &scope.shim, &scope.bucket, &object, &oi, gerr).await })
+            Box::pin(async move { enforceRetentionBypassForDelete(&AuthCtx::of(scope.state), &scope.ctx, &scope.head, &scope.bucket, &object, &oi, gerr).await })
         })
     }
 
@@ -147,7 +147,7 @@ impl Scope {
         }
         let version = if guard.version.is_empty() { nullVersionID } else { guard.version.as_str() };
         let dobj = target(&self.key, version);
-        match enforceRetentionBypassForDelete(&AuthCtx::of(self.state), &self.ctx, &self.shim, &self.bucket, &dobj, &goi, gerr).await {
+        match enforceRetentionBypassForDelete(&AuthCtx::of(self.state), &self.ctx, &self.head, &self.bucket, &dobj, &goi, gerr).await {
             Err(err) if !isErrObjectNotFound(&err) => Err(err),
             _ => Ok(()),
         }

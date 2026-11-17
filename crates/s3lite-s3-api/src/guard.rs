@@ -9,9 +9,9 @@ use axum::middleware::Next;
 use axum::response::Response;
 use s3lite_kernel::domain::kernel::net::ParseHost;
 use s3lite_kernel::domain::kernel::objnames::hasBadPathComponent;
-use s3lite_services::cmd::{stringsHasPrefixFold, userMetadataKeyPrefixes, validSSEReplicationHeaders};
+use s3lite_services::cmd::{stringsHasPrefixFold, userMetadataKeyPrefixes, validSSEReplicationHeaders, ReqHead};
 use s3lite_services::internal::crypto::{self, Type as _};
-use s3lite_services::vendor::net_http as nh;
+use s3lite_services::internal::http as xhttp;
 use s3lite_types::reloc::api_errors::{
     APIErrorCode, ErrInsecureSSECustomerRequest, ErrInvalidRequest, ErrInvalidResourceName, ErrMetadataTooLarge,
     ErrUnsupportedMetadata,
@@ -74,41 +74,42 @@ fn count(call: &Call, reject: &Reject) {
 
 /// Runs the checks in the order of the old chain; the first failure refuses the request.
 pub(crate) fn check(call: &Call) -> Result<(), Reject> {
-    let shim = &call.shim;
-    parsable_url(shim)?;
-    reserved_metadata(shim)?;
-    header_size(shim)?;
+    let head = &*call.head;
+    parsable_url(head)?;
+    reserved_metadata(head)?;
+    header_size(head)?;
     host(call)?;
-    path_components(shim)?;
-    multiple_auth(shim)?;
+    path_components(head)?;
+    multiple_auth(head)?;
     insecure_ssec(call)
 }
 
 /// Keys of the reserved metadata prefix are the server's own: a client must not set them (the SSE replication headers of an
 /// upstream peer name the other spelling and are the one exception; the old check let one of them excuse every other header
 /// of the request, this one only excuses itself).
-fn reserved_metadata(shim: &nh::Request) -> Result<(), Reject> {
-    let reserved = |key: &&String| !validSSEReplicationHeaders.contains_key(&*to_logical(key)) && has_internal_prefix(key);
-    if shim.Header.keys().any(|key| reserved(&key)) {
+fn reserved_metadata(head: &ReqHead) -> Result<(), Reject> {
+    let reserved = |key: &String| !validSSEReplicationHeaders.contains_key(&*to_logical(key)) && has_internal_prefix(key);
+    if head.headers.keys().any(|key| reserved(&xhttp::hdr::canonical_key(key.as_str()))) {
         return Err(Reject::of(ErrUnsupportedMetadata, Counter::None));
     }
     Ok(())
 }
 
-/// A request line the URL parser refused has no path in the shim: it is not served (the key s3s would read from it is
+/// A request line the URL parser refused has no path in the head: it is not served (the key s3s would read from it is
 /// not the one the checks below look at).
-fn parsable_url(shim: &nh::Request) -> Result<(), Reject> {
-    if shim.URL.Path.is_empty() {
+fn parsable_url(head: &ReqHead) -> Result<(), Reject> {
+    if head.url.Path.is_empty() {
         return Err(Reject::noted(ErrInvalidRequest, "the request URL is not valid".to_string()));
     }
     Ok(())
 }
 
 /// Headers larger than 8 KiB in all, user-defined metadata larger than 2 KiB.
-fn header_size(shim: &nh::Request) -> Result<(), Reject> {
+fn header_size(head: &ReqHead) -> Result<(), Reject> {
     let (mut size, mut user) = (0usize, 0usize);
-    for (key, values) in shim.Header.iter() {
-        let length = key.len() + values.iter().map(String::len).sum::<usize>();
+    for key in head.headers.keys() {
+        let key = key.as_str();
+        let length = key.len() + head.headers.get_all(key).iter().map(|v| v.len()).sum::<usize>();
         size += length;
         if userMetadataKeyPrefixes.iter().any(|prefix| stringsHasPrefixFold(key, prefix)) {
             user += length;
@@ -122,7 +123,7 @@ fn header_size(shim: &nh::Request) -> Result<(), Reject> {
 
 /// A host that does not parse (an empty one passes in a CI/CD test deployment).
 fn host(call: &Call) -> Result<(), Reject> {
-    let host = call.shim.Host.trim();
+    let host = call.head.host.trim();
     if host.is_empty() && call.state.rt.is_cicd.load(Ordering::SeqCst) {
         return Ok(());
     }
@@ -130,24 +131,24 @@ fn host(call: &Call) -> Result<(), Reject> {
 }
 
 /// `.` and `..` components in the path and in the values of the query (a delimiter may be `.` or `..`).
-fn path_components(shim: &nh::Request) -> Result<(), Reject> {
-    let bad_query = shim.Form.iter().any(|(k, values)| k != "delimiter" && values.iter().any(|v| hasBadPathComponent(v)));
-    if hasBadPathComponent(&shim.URL.Path) || bad_query {
+fn path_components(head: &ReqHead) -> Result<(), Reject> {
+    let bad_query = head.form().iter().any(|(k, values)| k != "delimiter" && values.iter().any(|v| hasBadPathComponent(v)));
+    if hasBadPathComponent(&head.url.Path) || bad_query {
         return Err(Reject::of(ErrInvalidResourceName, Counter::Invalid));
     }
     Ok(())
 }
 
 /// Two authentication types in one request (an Authorization header and a presigned query, say).
-fn multiple_auth(shim: &nh::Request) -> Result<(), Reject> {
-    let authorization = shim.Header.Get("Authorization");
+fn multiple_auth(head: &ReqHead) -> Result<(), Reject> {
+    let authorization = head.value("Authorization");
     let v4 = authorization.starts_with("AWS4-HMAC-SHA256");
-    let form_post = shim.Method == "POST" && shim.Header.Get("Content-Type").to_ascii_lowercase().starts_with("multipart/form-data");
+    let form_post = head.method == "POST" && head.value("Content-Type").to_ascii_lowercase().starts_with("multipart/form-data");
     let kinds = [
         !v4 && authorization.starts_with("AWS"),
-        shim.Form.contains_key("AWSAccessKeyId"),
+        head.form().contains_key("AWSAccessKeyId"),
         v4,
-        shim.Form.contains_key("X-Amz-Credential"),
+        head.form().contains_key("X-Amz-Credential"),
         authorization.starts_with("Bearer"),
         form_post,
     ];
@@ -160,8 +161,8 @@ fn multiple_auth(shim: &nh::Request) -> Result<(), Reject> {
 
 /// SSE-C keys travel in headers: a connection without TLS must not carry them.
 fn insecure_ssec(call: &Call) -> Result<(), Reject> {
-    let header = &call.shim.Header;
-    let requested = crypto::SSEC.IsRequested(&header.to_header_map()) || crypto::SSECopy.IsRequested(&header.to_header_map());
+    let header = &call.head.headers;
+    let requested = crypto::SSEC.IsRequested(header) || crypto::SSECopy.IsRequested(header);
     if requested && !call.state.rt.is_tls.load(Ordering::SeqCst) {
         return Err(Reject::of(ErrInsecureSSECustomerRequest, Counter::None));
     }

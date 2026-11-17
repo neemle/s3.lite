@@ -20,7 +20,6 @@ use crate::s3_client::pkg::tags;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
 use s3lite_xmlio as xml;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use super::*;
 
@@ -121,49 +120,49 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                 apiErr = APIError {
                     Code: "XMinioInvalidObjectName".to_string(),
                     Description: format!("{} ({})", errorCodes[&ErrInvalidObjectName].Description, e),
-                    HTTPStatusCode: http::StatusBadRequest,
+                    HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                     ..Default::default()
                 };
             } else if let Some(e) = s3lite_errkit::find::<_, versioning::Error>(&err) {
                 apiErr = APIError {
                     Code: "IllegalVersioningConfigurationException".to_string(),
                     Description: format!("Versioning configuration specified in the request is invalid. ({})", e),
-                    HTTPStatusCode: http::StatusBadRequest,
+                    HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                     ..Default::default()
                 };
             } else if let Some(e) = s3lite_errkit::find::<_, lifecycle::Error>(&err) {
                 apiErr = APIError {
                     Code: "InvalidArgument".to_string(),
                     Description: e.to_string(),
-                    HTTPStatusCode: http::StatusBadRequest,
+                    HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                     ..Default::default()
                 };
             } else if let Some(e) = s3lite_errkit::find::<_, replication::Error>(&err) {
                 apiErr = APIError {
                     Code: "MalformedXML".to_string(),
                     Description: e.to_string(),
-                    HTTPStatusCode: http::StatusBadRequest,
+                    HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                     ..Default::default()
                 };
             } else if let Some(e) = s3lite_errkit::find::<_, tags::Error>(&err) {
                 apiErr = APIError {
                     Code: e.Code(),
                     Description: e.to_string(),
-                    HTTPStatusCode: http::StatusBadRequest,
+                    HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                     ..Default::default()
                 };
             } else if let Some(e) = s3lite_errkit::find::<_, policy::Error>(&err) {
                 apiErr = APIError {
                     Code: "MalformedPolicy".to_string(),
                     Description: e.to_string(),
-                    HTTPStatusCode: http::StatusBadRequest,
+                    HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                     ..Default::default()
                 };
             } else if let Some(e) = s3lite_errkit::find::<_, crypto::Error>(&err) {
                 apiErr = APIError {
                     Code: "XMinioEncryptionError".to_string(),
                     Description: e.to_string(),
-                    HTTPStatusCode: http::StatusBadRequest,
+                    HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                     ..Default::default()
                 };
             } else if let Some(e) = s3lite_errkit::find::<_, s3c::ErrorResponse>(&err) {
@@ -177,7 +176,7 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                     apiErr = APIError {
                         Code: "NotImplemented".to_string(),
                         Description: e.Message.clone(),
-                        HTTPStatusCode: http::StatusNotImplemented,
+                        HTTPStatusCode: http_status(::http::StatusCode::NOT_IMPLEMENTED),
                         ..Default::default()
                     };
                 }
@@ -187,7 +186,7 @@ pub fn toAPIError(ctx: &Ctx, err: impl std::borrow::Borrow<Error>) -> APIError {
                     apiErr = APIError {
                         Code: "BadRequest".to_string(),
                         Description: err.to_string(),
-                        HTTPStatusCode: http::StatusBadRequest,
+                        HTTPStatusCode: http_status(::http::StatusCode::BAD_REQUEST),
                         ..Default::default()
                     };
                 } else {

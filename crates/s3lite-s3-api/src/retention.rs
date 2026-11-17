@@ -43,7 +43,7 @@ pub(crate) async fn put_object_retention(req: S3Request<PutObjectRetentionInput>
     }
     // The object-lock condition keys come from the body: decided before any bucket or object state is read.
     let action = policy::PutObjectRetentionAction;
-    if !isRetentionActionAllowed(&cx.state.iam, action, &i.bucket, &i.key, &retention, &cx.shim, &who.0, who.1).await {
+    if !isRetentionActionAllowed(&cx.state.iam, action, &i.bucket, &i.key, &retention, &cx.head, &who.0, who.1).await {
         return Err(cx.deny(ErrAccessDenied));
     }
     require_bucket(&cx, &i.bucket).await?;
@@ -125,7 +125,7 @@ fn retention_fn(target: &Target, retention: objectlock::ObjectRetention, who: (a
     Arc::new(move |mut oi: ObjectInfo, _gerr: Option<anyhow::Error>| {
         let (scope, opts, retention, who) = (scope.clone(), opts.clone(), retention.clone(), who.clone());
         Box::pin(async move {
-            let bypass = enforceRetentionBypassForPut(&scope.state.iam, &scope.ctx, &scope.shim, &oi, &retention, &who.0, who.1);
+            let bypass = enforceRetentionBypassForPut(&scope.state.iam, &scope.ctx, &scope.head, &oi, &retention, &who.0, who.1);
             if let Err(e) = bypass.await {
                 return (oi, ReplicateDecision::default(), Some(e));
             }

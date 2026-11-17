@@ -11,7 +11,6 @@ use crate::errors::{from_code, from_code_in};
 use s3lite_ctx::Ctx;
 use s3lite_services::cmd::{authorizeRequestWith, sigv4_verify, AppState, AuthCtx, ReqHead};
 use s3lite_services::internal::{auth, logger};
-use s3lite_services::vendor::net_http as nh;
 use s3s::access::{S3Access, S3AccessContext};
 use s3s::auth::{S3Auth, SecretKey};
 use s3s::path::S3Path;
@@ -95,7 +94,7 @@ impl S3Access for IamAccess {
             return Err(s3_error!(AccessDenied));
         }
         if op != "ListBuckets" && !SELF_AUTHORIZING.contains(&op.as_str()) {
-            authorize(self.state, &prepared.ctx, &prepared.shim, &op).await?;
+            authorize(self.state, &prepared.ctx, &prepared.head, &op).await?;
         }
         cx.extensions_mut().insert(caller);
         cx.extensions_mut().insert(prepared);
@@ -105,8 +104,8 @@ impl S3Access for IamAccess {
 
 /// The context of the operation: the request info carries the API name of the old handlers, the request id and the target.
 fn prepare(call: &Call, op: &str, target: (&str, &str)) -> Prepared {
-    let ctx = new_ctx(call.state, api_name(op), target, &call.shim, Some(call.id.clone()));
-    Prepared { ctx, shim: call.shim.clone(), head: call.head.clone(), state: call.state }
+    let ctx = new_ctx(call.state, api_name(op), target, &call.head, Some(call.id.clone()));
+    Prepared { ctx, head: call.head.clone(), state: call.state }
 }
 
 fn split(path: &S3Path) -> (String, String) {
@@ -131,7 +130,7 @@ pub(crate) async fn identify(state: &AppState, ctx: &Ctx, head: &ReqHead, access
 }
 
 /// The plain action(s) of the operation: any of them allows it.
-async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) -> S3Result<()> {
+async fn authorize(state: &AppState, ctx: &Ctx, head: &ReqHead, op: &str) -> S3Result<()> {
     let actions = actions_of(op);
     if actions.is_empty() {
         return Err(s3_error!(NotImplemented));
@@ -142,7 +141,7 @@ async fn authorize(state: &AppState, ctx: &Ctx, shim: &nh::Request, op: &str) ->
     let auth = AuthCtx::of(state);
     let mut verdict = ErrAccessDenied;
     for action in actions {
-        match authorizeRequestWith(&auth, ctx, shim, action).await {
+        match authorizeRequestWith(&auth, ctx, head, action).await {
             ErrNone => return Ok(()),
             denied => verdict = denied,
         }

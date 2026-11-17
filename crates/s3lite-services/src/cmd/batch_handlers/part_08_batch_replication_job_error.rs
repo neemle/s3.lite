@@ -4,8 +4,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use rand::RngExt as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::admin_types;
 use crate::s3_client as s3c;
@@ -83,7 +81,7 @@ impl BatchJobReplicateV1 {
                     return Err(batchReplicationJobError {
                         Code: "NoSuchSourceBucket".to_string(),
                         Description: format!("The specified bucket {localBkt} does not exist"),
-                        HTTPStatusCode: http::StatusNotFound as i64,
+                        HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                         ..Default::default()
                     }
                     .into());
@@ -164,7 +162,7 @@ impl BatchJobReplicateV1 {
                     return Err(batchReplicationJobError {
                         Code: "NoSuchTargetBucket".to_string(),
                         Description: "The specified target bucket does not exist".to_string(),
-                        HTTPStatusCode: http::StatusNotFound as i64,
+                        HTTPStatusCode: i64::from(::http::StatusCode::NOT_FOUND.as_u16()),
                         ..Default::default()
                     }
                     .into());
@@ -179,7 +177,7 @@ impl BatchJobReplicateV1 {
             return Err(batchReplicationJobError {
                 Code: "InvalidBucketState".to_string(),
                 Description: format!("The source '{}' has versioning enabled, target '{}' must have versioning enabled", r.Source.Bucket, r.Target.Bucket),
-                HTTPStatusCode: http::StatusBadRequest as i64,
+                HTTPStatusCode: i64::from(::http::StatusCode::BAD_REQUEST.as_u16()),
                 ..Default::default()
             }
             .into());

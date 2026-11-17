@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
 use const_format::concatcp;
-use crate::vendor::net_http::{Header, HeaderMap};
 use std::sync::LazyLock;
 use rand::{RngExt, Rng, SeedableRng};
 use crate::internal::config::compress;
@@ -73,7 +72,7 @@ pub fn getHostsSlice(records: &[dns::SrvRecord]) -> Vec<String> {
 // Disabling compression for encrypted enabled requests.
 // Using compression and encryption together enables room for side channel attacks.
 // Eliminate non-compressible objects by extensions/content-types.
-pub fn isCompressible(cfg: &ConfigState, header: &HeaderMap, object: &str) -> bool {
+pub fn isCompressible(cfg: &ConfigState, header: &::http::HeaderMap, object: &str) -> bool {
     let compress = {
         let _g = cfg.compress_config_mu.lock();
         cfg.compress_config.read().clone()
@@ -83,11 +82,11 @@ pub fn isCompressible(cfg: &ConfigState, header: &HeaderMap, object: &str) -> bo
 }
 
 // Eliminate the non-compressible objects.
-pub fn excludeForCompression(header: &HeaderMap, object: &str, cfg: &compress::Config) -> bool {
+pub fn excludeForCompression(header: &::http::HeaderMap, object: &str, cfg: &compress::Config) -> bool {
     let objStr = object;
     let contentType = header
         .get(xhttp::ContentType)
-        .and_then(|v| v.first().map(std::string::String::as_str))
+        .and_then(|v| v.to_str().ok())
         .unwrap_or("");
     if !cfg.Enabled {
         return true;
@@ -95,7 +94,7 @@ pub fn excludeForCompression(header: &HeaderMap, object: &str, cfg: &compress::C
 
     // SSE-C replication sends raw ciphertext without compression metadata.
     // Exclude new SSE-C data from compression; other modes follow allow_encryption.
-    if crypto::SSEC.IsRequested(&header.to_header_map()) || (crypto::Requested(&header.to_header_map()) && !cfg.AllowEncrypted) {
+    if crypto::SSEC.IsRequested(header) || (crypto::Requested(header) && !cfg.AllowEncrypted) {
         return true;
     }
 

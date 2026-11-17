@@ -4,8 +4,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use rand::RngExt as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http::Request;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 use crate::admin_types;
 use crate::s3_client as s3c;
@@ -214,7 +212,7 @@ impl BatchJobReplicateV1 {
                 }
                 if let Some(objErr) = obj.Err {
                     let sc = s3c::ToErrorResponse(&objErr).StatusCode;
-                    if sc == http::StatusUnauthorized || sc == http::StatusForbidden {
+                    if sc == http_status(::http::StatusCode::UNAUTHORIZED) || sc == http_status(::http::StatusCode::FORBIDDEN) {
                         stop(batchJobAuthzError { reason: format!("source listing denied: {objErr}") }.into());
                     } else {
                         stop(batchListingError(objErr).unwrap());

@@ -2,6 +2,7 @@
 //! policies could depend on), the read lock the engine keeps for the whole evaluation, the stored info with its tags, the
 //! request handed to the engine (the typed request of s3s is serialized back to the XML the engine parses), the SSE
 //! headers, and the evaluation on its own task whose frames reach the client as typed events.
+use http::HeaderMap;
 use crate::errors::from_err;
 use crate::frames::FrameDecoder;
 use crate::read::{sse_headers, Read};
@@ -21,7 +22,6 @@ use s3lite_services::internal::ioutil::IoReadCloser;
 use s3lite_services::internal::s3select::{self, NewObjectReadSeekCloser, NewS3Select, ObjectReadSeekCloser, S3Select};
 use s3lite_services::internal::{crypto, event};
 use s3lite_services::pkg::policy;
-use s3lite_services::vendor::net_http as nh;
 use s3lite_types::cmd::{HTTPRangeSpec, ObjectInfo};
 use s3lite_types::reloc::locking::LockContext;
 use s3lite_types::reloc::api_errors::{ErrNoSuchKey, ErrNone, ErrUnsupportedRangeHeader};
@@ -42,20 +42,20 @@ pub(crate) async fn select_object_content(
 ) -> S3Result<S3Response<SelectObjectContentOutput>> {
     let i = &req.input;
     let rd = Read::open("SelectObject", &req, (&i.bucket, &i.key), true).await?;
-    if !rd.cx.shim.Header.Get(xhttp::Range).is_empty() {
+    if !rd.cx.head.value(xhttp::Range).is_empty() {
         return Err(rd.cx.deny(ErrUnsupportedRangeHeader));
     }
     let held = Held::take(&rd).await?;
     let mut oi = stat(&rd, &held.ctx()).await?;
     rd.authorize_existing(&oi.UserTags).await?;
     rd.filter_lock(&mut oi).await;
-    if let (_, Some(err)) = DecryptObjectInfo(&rd.cx.state.cfg, &mut oi, Some(&rd.cx.shim)).await {
+    if let (_, Some(err)) = DecryptObjectInfo((&rd.cx.state.cfg, &rd.cx.ctx), &mut oi, Some(&rd.cx.head)).await {
         return Err(rd.cx.fail(&err));
     }
     let mut sink = Sink::default();
-    encryption_headers(&rd, &oi, sink.writer())?;
+    encryption_headers(&rd, &oi, &mut sink.headers)?;
     let engine = open_engine(&rd, &held.ctx(), &oi, &i.request)?;
-    let args = rd.event_args(event::ObjectAccessedGet, &oi, sink.writer()).await;
+    let args = rd.event_args(event::ObjectAccessedGet, &oi, &mut sink.headers).await;
     let mut resp = S3Response::new(SelectObjectContentOutput { payload: Some(evaluate(rd.cx.state, engine, held, args)) });
     sink.apply(&mut resp);
     Ok(resp)
@@ -99,7 +99,7 @@ async fn stat(rd: &Read, ctx: &Ctx) -> S3Result<ObjectInfo> {
 
 async fn read_failure(rd: &Read, err: &Error) -> S3Error {
     let cx = &rd.cx;
-    let code = authorizeVersionedRequestWithUnreadTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &rd.opts.VersionID), err).await;
+    let code = authorizeVersionedRequestWithUnreadTags(&cx.auth(), &cx.ctx, &cx.head, (policy::GetObjectAction, &rd.opts.VersionID), err).await;
     if code == ErrNone {
         return cx.fail(err);
     }
@@ -110,12 +110,12 @@ async fn read_failure(rd: &Read, err: &Error) -> S3Error {
 }
 
 /// SSE response headers; an SSE-C object is only read by a caller that holds its key.
-fn encryption_headers(rd: &Read, oi: &ObjectInfo, w: &mut dyn nh::ResponseWriter) -> S3Result<()> {
+fn encryption_headers(rd: &Read, oi: &ObjectInfo, w: &mut HeaderMap) -> S3Result<()> {
     let cx = &rd.cx;
     if crypto::SSEC.IsEncrypted(&oi.UserDefined) {
-        crypto::SSEC.UnsealObjectKey(&cx.shim.Header.to_header_map(), &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
+        crypto::SSEC.UnsealObjectKey(&cx.head.headers, &oi.UserDefined, &rd.bucket, &rd.key).map_err(|e| cx.fail(&e))?;
     }
-    sse_headers(w, &cx.shim.Header, oi);
+    sse_headers(w, &cx.head.headers, oi);
     Ok(())
 }
 
@@ -153,7 +153,7 @@ fn select_error(rd: &Read, err: &Error) -> S3Error {
 fn object_reader(rd: &Read, ctx: &Ctx, size: i64) -> ObjectReadSeekCloser {
     let (objects, ctx) = (rd.cx.objects.clone(), ctx.clone());
     let (bucket, key) = (rd.bucket.clone(), rd.key.clone());
-    let (header, opts) = (rd.cx.shim.Header.to_header_map(), rd.opts.clone());
+    let (header, opts) = (rd.cx.head.headers.clone(), rd.opts.clone());
     NewObjectReadSeekCloser(
         Box::new(move |offset: i64| {
             let rs = HTTPRangeSpec { IsSuffixLength: false, Start: offset, End: -1 };

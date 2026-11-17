@@ -8,8 +8,6 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use crate::kms_go::kes;
 use crate::sio;
 use crate::internal::crypto;
@@ -59,7 +57,7 @@ pub fn DecryptETag(key: &crypto::ObjectKey, object: &ObjectInfo) -> Result<Strin
 // For encrypted objects, the ETag sent by client if available
 // is stored in encrypted form in the backend. Decrypt the ETag
 // if ETag was previously encrypted.
-pub async fn getDecryptedETag(cfg: &ConfigState, headers: &http::Header, objInfo: &ObjectInfo, copySource: bool) -> String {
+pub async fn getDecryptedETag(cfg: &ConfigState, headers: &::http::HeaderMap, objInfo: &ObjectInfo, copySource: bool) -> String {
     let mut key: [u8; 32] = [0u8; 32];
     // If ETag is contentMD5Sum return it as is.
     if objInfo.ETag.len() == 32 {
@@ -70,8 +68,8 @@ pub async fn getDecryptedETag(cfg: &ConfigState, headers: &http::Header, objInfo
         return objInfo.ETag.clone();
     }
 
-    if crypto::SSECopy.IsRequested(&headers.to_header_map()) {
-        match crypto::SSECopy.ParseHTTP(&headers.to_header_map()) {
+    if crypto::SSECopy.IsRequested(headers) {
+        match crypto::SSECopy.ParseHTTP(headers) {
             Ok(k) => key = k,
             Err(_) => return objInfo.ETag.clone(),
         }
@@ -265,7 +263,8 @@ impl ObjectInfoEncRange for ObjectInfo {
 // decryption succeeded.
 //
 // DecryptObjectInfo also returns whether the object is encrypted or not.
-pub async fn DecryptObjectInfo(cfg: &ConfigState, info: &mut ObjectInfo, r: Option<&Request>) -> (bool, Option<Error>) {
+pub async fn DecryptObjectInfo(env: (&ConfigState, &Ctx), info: &mut ObjectInfo, r: Option<&ReqHead>) -> (bool, Option<Error>) {
+    let (cfg, ctx) = env;
     // Directories are never encrypted.
     if info.IsDir {
         return (false, None);
@@ -275,33 +274,33 @@ pub async fn DecryptObjectInfo(cfg: &ConfigState, info: &mut ObjectInfo, r: Opti
     }
     let r = r.unwrap();
 
-    let headers = &r.Header;
+    let headers = &r.headers;
 
     // disallow X-Amz-Server-Side-Encryption header on HEAD and GET
-    if (r.Method == http::MethodGet || r.Method == http::MethodHead)
-        && (crypto::S3.IsRequested(&headers.to_header_map()) || crypto::S3KMS.IsRequested(&headers.to_header_map())) {
+    if (r.method == ::http::Method::GET || r.method == ::http::Method::HEAD)
+        && (crypto::S3.IsRequested(headers) || crypto::S3KMS.IsRequested(headers)) {
             return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
         }
 
     let (_, encrypted) = crypto::IsEncrypted(&info.UserDefined);
-    if !encrypted && crypto::SSEC.IsRequested(&headers.to_header_map()) && r.Header.Get(xhttp::AmzCopySource).is_empty() {
+    if !encrypted && crypto::SSEC.IsRequested(headers) && xhttp::hdr::get(&r.headers, xhttp::AmzCopySource).is_empty() {
         return (false, Some(anyhow::Error::new(EncryptionError::InvalidEncryptionParameters)));
     }
 
     if encrypted {
         if crypto::SSEC.IsEncrypted(&info.UserDefined)
-            && !crypto::SSEC.IsRequested(&headers.to_header_map()) && !crypto::SSECopy.IsRequested(&headers.to_header_map())
-                && !isReplicaTrusted(&r.Context()) {
+            && !crypto::SSEC.IsRequested(headers) && !crypto::SSECopy.IsRequested(headers)
+                && !isReplicaTrusted(ctx) {
                     return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
                 }
 
-        if crypto::S3.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource).is_empty()
-            && (crypto::SSEC.IsRequested(&headers.to_header_map()) || crypto::SSECopy.IsRequested(&headers.to_header_map())) {
+        if crypto::S3.IsEncrypted(&info.UserDefined) && xhttp::hdr::get(&r.headers, xhttp::AmzCopySource).is_empty()
+            && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 
-        if crypto::S3KMS.IsEncrypted(&info.UserDefined) && r.Header.Get(xhttp::AmzCopySource).is_empty()
-            && (crypto::SSEC.IsRequested(&headers.to_header_map()) || crypto::SSECopy.IsRequested(&headers.to_header_map())) {
+        if crypto::S3KMS.IsEncrypted(&info.UserDefined) && xhttp::hdr::get(&r.headers, xhttp::AmzCopySource).is_empty()
+            && (crypto::SSEC.IsRequested(headers) || crypto::SSECopy.IsRequested(headers)) {
                 return (encrypted, Some(anyhow::Error::new(EncryptionError::EncryptedObject)));
             }
 

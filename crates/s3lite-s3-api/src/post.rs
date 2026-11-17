@@ -9,7 +9,7 @@
 //! of s3s and they overlay the typed ones.
 use crate::access::{check_form_region, identify};
 use crate::call::SharedCall;
-use crate::ctx::{conn_of, new_ctx, shim_request, Prepared, RequestId};
+use crate::ctx::{conn_of, head_of, new_ctx, Prepared, RequestId};
 use crate::errors::from_code;
 use crate::post_fields::FormFields;
 use crate::put::{put_object_as, Origin};
@@ -143,16 +143,14 @@ fn malformed() -> S3Error {
 /// Resolves the signed caller (the session token of the form is a header of the request by now) for the write.
 async fn sign_in(req: &mut S3Request<PostObjectInput>) -> S3Result<()> {
     let id = req.extensions.get::<RequestId>().map(|r| r.0.clone());
-    let mut shim = shim_request(&req.method, &req.uri, &req.headers, &conn_of(&req.extensions));
-    xhttp::alias_request_headers(&mut shim.Header);
+    let head = head_of(&req.method, &req.uri, &req.headers, &conn_of(&req.extensions));
     let state = req.extensions.get::<SharedCall>().map(|call| call.state).ok_or_else(|| from_code(ErrServerNotInitialized))?;
     if let Some(credential) = req.extensions.get::<FormFields>().and_then(|f| f.0.get("x-amz-credential")) {
         check_form_region(state, credential)?; // the form is signed for the region of the site
     }
-    let ctx = new_ctx(state, Origin::POST.api, (&req.input.bucket, &req.input.key), &shim, id);
+    let ctx = new_ctx(state, Origin::POST.api, (&req.input.bucket, &req.input.key), &head, id);
     let access_key = req.credentials.as_ref().map(|c| c.access_key.clone());
-    let head = Arc::new(ReqHead::from_shim(&shim));
-    let prepared = Prepared { ctx, shim, head, state };
+    let prepared = Prepared { ctx, head: Arc::new(head), state };
     if let Some(call) = req.extensions.get::<SharedCall>() {
         call.identify(&prepared, Origin::POST.api, &req.input.bucket);
     }
@@ -167,7 +165,7 @@ fn location_of(req: &S3Request<PostObjectInput>) -> String {
     let Some(prepared) = req.extensions.get::<Prepared>() else { return String::new() };
     let key = trimLeadingSlash(&req.input.key);
     let (state, secure) = (prepared.state, prepared.state.rt.is_tls.load(Ordering::SeqCst));
-    getObjectLocation(&prepared.shim, secure, &state.rt.domain_names.read(), &req.input.bucket, &key)
+    getObjectLocation(&prepared.head, secure, &state.rt.domain_names.read(), &req.input.bucket, &key)
 }
 
 /// The reply of the write as the reply of the form: s3s builds the redirect / status body from the output, which carries

@@ -14,7 +14,6 @@ use crate::internal::logger;
 use crate::internal::mcontext;
 use crate::pkg::policy;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use super::*;
 
 
@@ -30,15 +29,15 @@ pub struct PutCaller<'a> {
 }
 
 
-pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
+pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &ReqHead, action: policy::Action, who: PutCaller<'_>) -> APIErrorCode {
     let PutCaller { bucketName, objectName, requestTags, cred, owner } = who;
     // Do not check for PutObjectRetentionAction permission,
     // if neither retention values nor a replica retention revision are set.
     // Can happen when bucket has default lock config set
     if action == policy::PutObjectRetentionAction &&
-        r.Header.Get(xhttp::AmzObjectLockMode).is_empty() &&
-        r.Header.Get(xhttp::AmzObjectLockRetainUntilDate).is_empty() &&
-        r.Header.Get(xhttp::SrvSourceObjectRetentionTimestamp).is_empty() {
+        xhttp::hdr::get(&r.headers, xhttp::AmzObjectLockMode).is_empty() &&
+        xhttp::hdr::get(&r.headers, xhttp::AmzObjectLockRetainUntilDate).is_empty() &&
+        xhttp::hdr::get(&r.headers, xhttp::SrvSourceObjectRetentionTimestamp).is_empty() {
         return ErrNone;
     }
 
@@ -48,7 +47,7 @@ pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request,
             Groups: cred.Groups.clone(),
             Action: action,
             BucketName: bucketName.to_string(),
-            ConditionValues: getConditionValuesWithTags(auth.iam, &ReqHead::from_shim(r), "", &auth::AnonymousCredentials(), TagCtx { existing: "", request: requestTags }),
+            ConditionValues: getConditionValuesWithTags(auth.iam, r, "", &auth::AnonymousCredentials(), TagCtx { existing: "", request: requestTags }),
             IsOwner: false,
             ObjectName: objectName.to_string(),
             ..Default::default()
@@ -63,7 +62,7 @@ pub async fn isPutActionAllowedCallerWith(auth: &AuthCtx<'_>, r: &http::Request,
         Groups: cred.Groups.clone(),
         Action: action,
         BucketName: bucketName.to_string(),
-        ConditionValues: getConditionValuesWithTags(auth.iam, &ReqHead::from_shim(r), "", cred, TagCtx { existing: "", request: requestTags }),
+        ConditionValues: getConditionValuesWithTags(auth.iam, r, "", cred, TagCtx { existing: "", request: requestTags }),
         ObjectName: objectName.to_string(),
         IsOwner: owner,
         Claims: cred.Claims.clone(),

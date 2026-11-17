@@ -7,7 +7,6 @@ use crate::stats::Ended;
 use http::HeaderMap;
 use s3lite_services::cmd::{mustGetClaimsFromHeadWith, AuthCtx};
 use s3lite_services::internal::logger;
-use s3lite_services::vendor::net_http::{BufferedResponseWriter, Header};
 
 /// Is any audit target configured? (Nothing is built for the entry when there is none.)
 pub(crate) fn enabled() -> bool {
@@ -20,7 +19,6 @@ pub(crate) fn log(call: &Call, headers: &HeaderMap, ended: &Ended) {
         return;
     }
     let claims = mustGetClaimsFromHeadWith(&AuthCtx::of(call.state), &call.head);
-    let writer = response_writer(headers, ended.status);
     let info = logger::ResponseInfo {
         StatusCode: ended.status,
         OutputBytes: ended.out_bytes as i64,
@@ -28,14 +26,5 @@ pub(crate) fn log(call: &Call, headers: &HeaderMap, ended: &Ended) {
         StartTime: ended.started,
         TTFB: ended.ttfb,
     };
-    logger::AuditLogWith(&call.context(), Some(&writer), Some(&call.shim), (claims, &[]), Some(info));
-}
-
-/// The response as the entry reads it: its headers (the request id among them) and its status.
-fn response_writer(headers: &HeaderMap, status: u16) -> BufferedResponseWriter {
-    let mut map = Header::new();
-    for (name, value) in headers {
-        map.AddBytes(name.as_str(), value.as_bytes());
-    }
-    BufferedResponseWriter { HeaderMap: map, Code: i32::from(status), Body: Vec::new(), wroteHeader: true, Flushed: false }
+    logger::AuditLogWith(&call.context(), Some((&call.head, headers)), (claims, &[]), Some(info));
 }

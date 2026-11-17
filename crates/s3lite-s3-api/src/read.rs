@@ -4,6 +4,7 @@
 use crate::ctx::{event_params, Cx};
 use anyhow::Error;
 use http::{HeaderMap, HeaderName, HeaderValue};
+use std::sync::Arc;
 use s3lite_http::internal::http as xhttp;
 use s3lite_ports::cmd::object_api_interface::ObjectOptions;
 use s3lite_services::cmd::{ ObjRef,
@@ -19,8 +20,6 @@ use s3lite_services::internal::bucket::object::lock as objectlock;
 use s3lite_services::internal::crypto::Type;
 use s3lite_services::internal::{auth, crypto, event, handlers, hash, logger};
 use s3lite_services::pkg::policy;
-use s3lite_services::vendor::net_http as nh;
-use s3lite_services::vendor::net_http::ResponseWriter;
 use s3lite_types::cmd::{parseRequestRangeSpec, HTTPRangeSpec, ObjectInfo};
 use s3lite_types::domain::types::typed_errors::RequestError;
 use s3lite_types::reloc::api_errors::APIErrorCode;
@@ -63,10 +62,10 @@ impl Read {
     pub(crate) async fn open<T>(api: &str, req: &S3Request<T>, target: (&str, &str), potential: bool) -> S3Result<Read> {
         let (bucket, key) = target;
         let cx = Cx::of(api, req, bucket, key)?;
-        if crypto::S3.IsRequested(&cx.shim.Header.to_header_map()) || crypto::S3KMS.IsRequested(&cx.shim.Header.to_header_map()) {
+        if crypto::S3.IsRequested(&cx.head.headers) || crypto::S3KMS.IsRequested(&cx.head.headers) {
             return Err(cx.deny(ErrBadRequest));
         }
-        let opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, bucket, key).await.map_err(|e| cx.fail(&e))?;
+        let opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.head, bucket, key).await.map_err(|e| cx.fail(&e))?;
         let (bucket, key) = (bucket.to_string(), key.to_string());
         let rd = Read { cx, bucket, key, opts, rs: None, anonymous: req.credentials.is_none() };
         rd.authenticate(potential).await?;
@@ -79,9 +78,9 @@ impl Read {
 
     async fn authenticate(&self, potential: bool) -> S3Result<()> {
         let cx = &self.cx;
-        let mut code = authorizeRequestWith(&self.auth(), &cx.ctx, &cx.shim, policy::GetObjectAction).await;
+        let mut code = authorizeRequestWith(&self.auth(), &cx.ctx, &cx.head, policy::GetObjectAction).await;
         if code == ErrNone && potential {
-            code = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &self.opts.VersionID)).await;
+            code = authorizeVersionedRequestWithPotentialTags(&cx.auth(), &cx.ctx, &cx.head, (policy::GetObjectAction, &self.opts.VersionID)).await;
         }
         if code == ErrNone {
             return Ok(());
@@ -120,14 +119,14 @@ impl Read {
             return Ok(());
         }
         let cx = &self.cx;
-        self.opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.shim, &self.bucket, &self.key).await.map_err(|e| cx.fail(&e))?;
+        self.opts = getOpts(&cx.state.buckets, &cx.ctx, &cx.head, &self.bucket, &self.key).await.map_err(|e| cx.fail(&e))?;
         Ok(())
     }
 
     /// The `Range` header: refused together with a part number, a malformed one is ignored like S3 does, a range with the
     /// first byte after the last one is InvalidRange.
     fn range(&self) -> S3Result<Option<HTTPRangeSpec>> {
-        let header = self.cx.shim.Header.Get(xhttp::Range);
+        let header = self.cx.head.value(xhttp::Range);
         if header.is_empty() {
             return Ok(None);
         }
@@ -145,7 +144,7 @@ impl Read {
     pub(crate) async fn authorize_existing(&self, tags: &str) -> S3Result<()> {
         let version = &self.opts.VersionID;
         let auth = self.auth();
-        let code = authorizeVersionedRequestWithExistingTags(&auth, &self.cx.ctx, &self.cx.shim, (policy::GetObjectAction, version), tags);
+        let code = authorizeVersionedRequestWithExistingTags(&auth, &self.cx.ctx, &self.cx.head, (policy::GetObjectAction, version), tags);
         match code.await {
             ErrNone => Ok(()),
             code => Err(self.cx.deny(code)),
@@ -160,10 +159,10 @@ impl Read {
         }
         let cx = &self.cx;
         let missing = toAPIError(&cx.ctx, read_err).Code == "NoSuchKey";
-        if self.anonymous && missing && authorizeBucketRequestWith(&self.auth(), &cx.ctx, &cx.shim, policy::ListBucketAction).await == ErrNone {
+        if self.anonymous && missing && authorizeBucketRequestWith(&self.auth(), &cx.ctx, &cx.head, policy::ListBucketAction).await == ErrNone {
             return Ok(());
         }
-        match authorizeVersionedRequestWithUnreadTags(&self.auth(), &cx.ctx, &cx.shim, (policy::GetObjectAction, &self.opts.VersionID), read_err).await {
+        match authorizeVersionedRequestWithUnreadTags(&self.auth(), &cx.ctx, &cx.head, (policy::GetObjectAction, &self.opts.VersionID), read_err).await {
             ErrNone => Ok(()),
             code => Err(cx.deny(code)),
         }
@@ -197,32 +196,32 @@ impl Read {
     /// Drops the retention and legal-hold metadata the caller may not read.
     pub(crate) async fn filter_lock(&self, oi: &mut ObjectInfo) {
         let cx = &self.cx;
-        let retention = authorizeRequestWith(&self.auth(), &cx.ctx, &cx.shim, policy::GetObjectRetentionAction).await;
-        let hold = authorizeRequestWith(&self.auth(), &cx.ctx, &cx.shim, policy::GetObjectLegalHoldAction).await;
+        let retention = authorizeRequestWith(&self.auth(), &cx.ctx, &cx.head, policy::GetObjectRetentionAction).await;
+        let hold = authorizeRequestWith(&self.auth(), &cx.ctx, &cx.head, policy::GetObjectLegalHoldAction).await;
         oi.UserDefined = objectlock::FilterObjectLockMetadata(&oi.UserDefined, retention != ErrNone, hold != ErrNone);
     }
 
     /// The header block of a successful read: checksums when asked for, tag count, the standard object headers, the
     /// parts count of a part request and the `response-*` overrides.
-    pub(crate) async fn object_headers(&mut self, w: &mut dyn ResponseWriter, oi: &ObjectInfo) -> S3Result<()> {
+    pub(crate) async fn object_headers(&mut self, w: &mut HeaderMap, oi: &ObjectInfo) -> S3Result<()> {
         let cx = &self.cx;
-        if cx.shim.Header.Get(xhttp::AmzChecksumMode) == "ENABLED" && self.rs.is_none() {
+        if cx.head.value(xhttp::AmzChecksumMode) == "ENABLED" && self.rs.is_none() {
             // S3 silently drops checksums on range requests.
-            let checksums = oi.decryptChecksums(&cx.state.cfg, self.opts.PartNumber, &cx.shim.Header).await.0.unwrap_or_default();
-            crate::reply::set_headers(w, |h| hash::AddChecksumHeader(h, &checksums));
+            let checksums = oi.decryptChecksums(&cx.state.cfg, self.opts.PartNumber, &cx.head.headers).await.0.unwrap_or_default();
+            { let h = &mut *w; hash::AddChecksumHeader(h, &checksums); }
         }
         let tagged = !oi.UserTags.is_empty();
-        self.opts.TaggingCount = tagged && canReturnObjectTagsHeader(&cx.auth(), &cx.ctx, &cx.shim, &self.opts.VersionID, &oi.UserTags).await;
+        self.opts.TaggingCount = tagged && canReturnObjectTagsHeader(&cx.auth(), &cx.ctx, &cx.head, &self.opts.VersionID, &oi.UserTags).await;
         setObjectHeaders(&HeaderEnv { app: cx.state, ctx: &cx.ctx }, w, oi.clone(), self.rs.clone(), self.opts.clone()).await.map_err(|e| cx.fail(&e))?;
         if self.opts.PartNumber > 0 && !oi.Parts.is_empty() {
             setPartsCountHeaders(w, oi);
         }
-        response_overrides(w, &cx.shim.Form);
+        response_overrides(w, &cx.head.form());
         Ok(())
     }
 
     /// The notification event of a successful read.
-    pub(crate) async fn event_args(&self, name: event::Name, oi: &ObjectInfo, w: &mut dyn ResponseWriter) -> eventArgs {
+    pub(crate) async fn event_args(&self, name: event::Name, oi: &ObjectInfo, w: &mut HeaderMap) -> eventArgs {
         access_event(&self.cx, &self.bucket, name, (oi, w)).await
     }
 
@@ -243,41 +242,41 @@ impl Read {
 /// A request that carries replication markers is trusted when the caller may replicate the object: the context and the
 /// request then carry the trust. True when the request is trusted.
 pub(crate) async fn trust_replication_of(cx: &mut Cx, bucket: &str, key: &str) -> bool {
-    if !hasReplicationMarkerHeader(&cx.shim.Header) {
+    if !hasReplicationMarkerHeader(&cx.head.headers) {
         return false;
     }
-    let marked = hasReplicationMarker(&cx.shim.Header);
-    let trusted = marked && replicationPermissionAllowed(&cx.auth(), &cx.ctx, &cx.shim, ObjRef { bucket, object: key }, policy::ReplicateObjectAction).await;
-    let (ctx, shim) = applyReplicationTrust(&cx.ctx, &cx.shim, trusted, trusted);
+    let marked = hasReplicationMarker(&cx.head.headers);
+    let trusted = marked && replicationPermissionAllowed(&cx.auth(), &cx.ctx, &cx.head, ObjRef { bucket, object: key }, policy::ReplicateObjectAction).await;
+    let (ctx, head) = applyReplicationTrust(&cx.ctx, &cx.head, trusted, trusted);
     cx.ctx = ctx;
-    cx.shim = shim;
+    cx.head = Arc::new(head);
     trusted
 }
 
 /// The notification event of an object access; the request ids of the reply are put into the response headers first.
-pub(crate) async fn access_event(cx: &Cx, bucket: &str, name: event::Name, reply: (&ObjectInfo, &mut dyn ResponseWriter)) -> eventArgs {
+pub(crate) async fn access_event(cx: &Cx, bucket: &str, name: event::Name, reply: (&ObjectInfo, &mut HeaderMap)) -> eventArgs {
     let (oi, w) = reply;
     if let Some(info) = logger::GetReqInfo(&cx.ctx) {
-        w.Header().Set(xhttp::AmzRequestID, &info.RequestID);
+        xhttp::hdr::set(w, xhttp::AmzRequestID, &info.RequestID);
     }
-    w.Header().Set(xhttp::AmzRequestHostID, cx.state.rt.local_node_name_hex.read().clone());
+    xhttp::hdr::set(w, xhttp::AmzRequestHostID, cx.state.rt.local_node_name_hex.read().clone());
     eventArgs {
         EventName: name,
         BucketName: bucket.to_string(),
         Object: oi.clone(),
-        ReqParams: event_params(cx.state, &cx.ctx, &cx.shim),
+        ReqParams: event_params(cx.state, &cx.ctx, &cx.head),
         RespElements: extractRespElements(w),
-        UserAgent: cx.shim.UserAgent(),
-        Host: handlers::GetSourceIP(&cx.shim),
+        UserAgent: cx.head.value("User-Agent"),
+        Host: handlers::GetSourceIP(&cx.head.source()),
     }
 }
 
 /// `setHeadGetRespHeaders`: the `response-*` query parameters replace the stored headers.
-fn response_overrides(w: &mut dyn ResponseWriter, form: &s3lite_urlkit::Values) {
+fn response_overrides(w: &mut HeaderMap, form: &s3lite_urlkit::Values) {
     for (param, header) in RESPONSE_OVERRIDES {
         let values = form.iter().find(|(k, _)| k.eq_ignore_ascii_case(param)).map(|(_, v)| v.join(","));
         if let Some(v) = values {
-            w.Header().Set(header, v);
+            xhttp::hdr::set(w, header, v);
         }
     }
 }
@@ -306,18 +305,18 @@ pub(crate) fn put(h: &mut HeaderMap, name: &str, value: &str) {
 }
 
 /// The SSE response headers of an encrypted object (the SSE-C ones repeat the algorithm and key digest of the request).
-pub(crate) fn sse_headers(w: &mut dyn ResponseWriter, h: &nh::Header, oi: &ObjectInfo) {
+pub(crate) fn sse_headers(w: &mut HeaderMap, h: &HeaderMap, oi: &ObjectInfo) {
     let meta = &oi.UserDefined;
     if crypto::S3KMS.IsEncrypted(meta) {
-        w.Header().Set(xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionKMS);
-        w.Header().Set(xhttp::AmzServerSideEncryptionKmsID, oi.KMSKeyID());
+        xhttp::hdr::set(w, xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionKMS);
+        xhttp::hdr::set(w, xhttp::AmzServerSideEncryptionKmsID, oi.KMSKeyID());
         if let Some(context) = meta.get(crypto::MetaContext) {
-            w.Header().Set(xhttp::AmzServerSideEncryptionKmsContext, context);
+            xhttp::hdr::set(w, xhttp::AmzServerSideEncryptionKmsContext, context);
         }
     } else if crypto::S3.IsEncrypted(meta) {
-        w.Header().Set(xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionAES);
+        xhttp::hdr::set(w, xhttp::AmzServerSideEncryption, xhttp::AmzEncryptionAES);
     } else if crypto::SSEC.IsEncrypted(meta) {
-        w.Header().Set(xhttp::AmzServerSideEncryptionCustomerAlgorithm, h.Get(xhttp::AmzServerSideEncryptionCustomerAlgorithm));
-        w.Header().Set(xhttp::AmzServerSideEncryptionCustomerKeyMD5, h.Get(xhttp::AmzServerSideEncryptionCustomerKeyMD5));
+        xhttp::hdr::set(w, xhttp::AmzServerSideEncryptionCustomerAlgorithm, xhttp::hdr::get(h, xhttp::AmzServerSideEncryptionCustomerAlgorithm));
+        xhttp::hdr::set(w, xhttp::AmzServerSideEncryptionCustomerKeyMD5, xhttp::hdr::get(h, xhttp::AmzServerSideEncryptionCustomerKeyMD5));
     }
 }

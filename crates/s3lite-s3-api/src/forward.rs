@@ -24,7 +24,7 @@ async fn remote_site(call: &Call) -> Option<(String, String)> {
     if !site.isEnabled() {
         return None;
     }
-    let upload = call.shim.Form.Get("uploadId");
+    let upload = call.head.form().Get("uploadId");
     let (bucket, object) = call.target();
     if bucket.is_empty() || object.is_empty() || upload.is_empty() {
         return None;

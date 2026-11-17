@@ -83,7 +83,7 @@ impl Job {
     async fn prepare(req: &S3Request<CopyObjectInput>) -> S3Result<Job> {
         let mut w = Write::open("CopyObject", req, &req.input.bucket, &req.input.key)?;
         authorize_destination(&w).await?;
-        let src = Source::parse(&w.cx, &w.shim.Header.Get(xhttp::AmzCopySource), true)?;
+        let src = Source::parse(&w.cx, &w.head.value(xhttp::AmzCopySource), true)?;
         src.authorize_potential(&w.cx).await?;
         validate_request(&w)?;
         refuse_federation(&w, &src).await?;
@@ -138,7 +138,7 @@ impl Job {
     /// What the source read taught: the copied tags may be written by the caller, the object must be copyable, and whether only the
     /// metadata changes.
     async fn admit(&mut self) -> S3Result<()> {
-        if !tag_replace(&self.w.shim.Header) {
+        if !tag_replace(&self.w.head.headers) {
             verdict(crate::copy_state::authorize_tags(&self.w, &self.info.UserTags.clone()).await)?;
         }
         if isMaxObjectSize(self.info.Size) {
@@ -193,11 +193,11 @@ impl Job {
 /// otherwise (the copied tags are not known yet) when some grant could allow it.
 async fn authorize_destination(w: &Write) -> S3Result<()> {
     let auth = AuthCtx::of(w.state);
-    if tag_replace(&w.shim.Header) {
-        return verdict(authorizeRequestWith(&auth, &w.cx.ctx, &w.shim, policy::PutObjectAction).await);
+    if tag_replace(&w.head.headers) {
+        return verdict(authorizeRequestWith(&auth, &w.cx.ctx, &w.head, policy::PutObjectAction).await);
     }
     let target = ObjRef { bucket: &w.bucket, object: &w.key };
-    if canPotentiallyAllowActionWith(&auth, &w.cx.ctx, &w.shim, policy::PutObjectAction, target).await {
+    if canPotentiallyAllowActionWith(&auth, &w.cx.ctx, &w.head, policy::PutObjectAction, target).await {
         return Ok(());
     }
     Err(from_code(ErrAccessDenied))
@@ -217,10 +217,10 @@ pub(crate) async fn refuse_federation(w: &Write, src: &Source) -> S3Result<()> {
 }
 
 pub(crate) async fn options(w: &Write, src: &Source) -> S3Result<(ObjectOptions, ObjectOptions)> {
-    let mut src_opts = copySrcOpts(&w.cx.ctx, &w.shim, &src.bucket, &src.object).map_err(|e| w.fail(&e))?;
+    let mut src_opts = copySrcOpts(&w.cx.ctx, &w.head, &src.bucket, &src.object).map_err(|e| w.fail(&e))?;
     src_opts.VersionID = src.version.clone();
     let target = ObjRef { bucket: &w.bucket, object: &w.key };
-    let dst_opts = copyDstOpts(&w.state.buckets, &w.cx.ctx, &w.shim, target, None).await.map_err(|e| w.fail(&e))?;
+    let dst_opts = copyDstOpts(&w.state.buckets, &w.cx.ctx, &w.head, target, None).await.map_err(|e| w.fail(&e))?;
     Ok((src_opts, dst_opts))
 }
 

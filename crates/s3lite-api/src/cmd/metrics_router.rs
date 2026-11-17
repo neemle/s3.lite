@@ -43,7 +43,7 @@ impl MetricsState {
         if !self.auth {
             return None;
         }
-        metricsAuthorize(&AuthCtx::of(self.app), &r.to_shim()).await.err().map(|err| json_error(&r.ctx, err, r.uri.path()))
+        metricsAuthorize(&AuthCtx::of(self.app), &r.ctx, &r.head()).await.err().map(|err| json_error(&r.ctx, err, r.uri.path()))
     }
 }
 

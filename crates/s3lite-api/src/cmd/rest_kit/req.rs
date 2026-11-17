@@ -111,24 +111,4 @@ impl RestReq {
     pub fn head(&self) -> ReqHead {
         ReqHead::new(&self.method, &self.uri, &self.headers, &self.remote, self.tls.is_some()).with_content_length(self.content_length)
     }
-
-    /// The request as the net/http-style shim sees it, for the loggers (they still take the shim type). Only the head is
-    /// carried over, not the body.
-    pub fn to_shim(&self) -> crate::vendor::net_http::Request {
-        let raw = self.uri.path_and_query().map_or("/", |p| p.as_str());
-        let mut url = s3lite_urlkit::ParseRequestURI(raw).unwrap_or_default();
-        let host = self.header("host").to_string();
-        url.Host = host.clone();
-        let mut r = crate::vendor::net_http::Request::new(self.method.as_str(), url);
-        for (k, v) in &self.headers {
-            r.Header.AddBytes(k.as_str(), v.as_bytes());
-        }
-        r.Host = host;
-        r.RequestURI = raw.to_string();
-        r.RemoteAddr = self.remote.clone();
-        r.TLS = self.tls.clone();
-        r.ContentLength = self.content_length;
-        r.SetContext(self.ctx.clone());
-        r
-    }
 }

@@ -4,8 +4,6 @@ use super::super::*;
 use crate::prelude::*;
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
-use crate::vendor::net_http::Request;
 use crate::internal::amztime;
 use crate::internal::auth;
 use crate::internal::bucket::object::lock as objectlock;
@@ -114,7 +112,7 @@ pub fn enforceRetentionForDeletion(ctx: &Ctx, objInfo: &ObjectInfo) -> bool {
 // For objects in "Governance" mode, overwrite is allowed if a) object retention date is past OR
 // governance bypass headers are set and user has governance bypass permissions.
 // Objects in "Compliance" mode can be overwritten only if retention date is past.
-pub async fn enforceRetentionBypassForDelete(auth: &AuthCtx<'_>, ctx: &Ctx, r: &Request, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<Error>) -> Result<()> {
+pub async fn enforceRetentionBypassForDelete(auth: &AuthCtx<'_>, ctx: &Ctx, r: &ReqHead, bucket: &str, object: &ObjectToDelete, oi: &ObjectInfo, gerr: Option<Error>) -> Result<()> {
     if let Some(gerr) = gerr { // error from GetObjectInfo
         if s3lite_errkit::find::<_, MethodNotAllowed>(&gerr).is_some() {
             // This happens usually for a delete marker
@@ -169,7 +167,7 @@ pub async fn enforceRetentionBypassForDelete(auth: &AuthCtx<'_>, ctx: &Ctx, r: &
             // as a request header with any request that requires overriding
             // governance mode.
             //
-            let byPassSet = objectlock::IsObjectLockGovernanceBypassSet(&r.Header.to_header_map());
+            let byPassSet = objectlock::IsObjectLockGovernanceBypassSet(&r.headers);
             if !byPassSet {
                 let t = match objectlock::UTCNowNTP() {
                     Ok(t) => t,
@@ -202,12 +200,12 @@ pub async fn enforceRetentionBypassForDelete(auth: &AuthCtx<'_>, ctx: &Ctx, r: &
 // with the object-lock condition keys derived from the requested retention.
 // The keys come from the request, not from the stored version, so the
 // handler can decide s3:PutObjectRetention before reading any object state.
-pub async fn isRetentionActionAllowed(iam: &IamState, action: policy::Action, bucket: &str, object: &str, objRetention: &objectlock::ObjectRetention, r: &Request, cred: &auth::Credentials, owner: bool) -> bool {
+pub async fn isRetentionActionAllowed(iam: &IamState, action: policy::Action, bucket: &str, object: &str, objRetention: &objectlock::ObjectRetention, r: &ReqHead, cred: &auth::Credentials, owner: bool) -> bool {
     if cred.AccessKey.is_empty() {
         return false;
     }
     let Ok(t) = objectlock::UTCNowNTP() else { return false };
-    let mut conditions = getConditionValues(iam, &ReqHead::from_shim(r), "", cred);
+    let mut conditions = getConditionValues(iam, r, "", cred);
     conditions.insert("object-lock-mode".to_string(), vec![objRetention.Mode.to_string()]);
     let until = objRetention.RetainUntilDate.Time.unwrap_or_else(goZeroTime);
     conditions.insert("object-lock-retain-until-date".to_string(), vec![until.to_rfc3339_opts(SecondsFormat::Secs, true)]);
@@ -246,7 +244,7 @@ pub async fn isRetentionActionAllowed(iam: &IamState, action: policy::Action, bu
 // GOVERNANCE retention may be shortened, removed or have its mode changed only
 // with the bypass header and s3:BypassGovernanceRetention. Unexpired
 // COMPLIANCE retention may only be extended.
-pub async fn enforceRetentionBypassForPut(iam: &IamState, ctx: &Ctx, r: &Request, oi: &ObjectInfo, objRetention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
+pub async fn enforceRetentionBypassForPut(iam: &IamState, ctx: &Ctx, r: &ReqHead, oi: &ObjectInfo, objRetention: &objectlock::ObjectRetention, cred: &auth::Credentials, owner: bool) -> Result<()> {
     let ret = objectlock::GetObjectRetentionMeta(&oi.UserDefined);
     if !ret.Mode.Valid() {
         return Ok(());
@@ -269,7 +267,7 @@ pub async fn enforceRetentionBypassForPut(iam: &IamState, ctx: &Ctx, r: &Request
     }
     if ret.Mode == *objectlock::RetGovernance {
         // https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html#object-lock-bypass-governance
-        if !objectlock::IsObjectLockGovernanceBypassSet(&r.Header.to_header_map()) {
+        if !objectlock::IsObjectLockGovernanceBypassSet(&r.headers) {
             return Err(ObjectLocked { Bucket: oi.Bucket.clone(), Object: oi.Name.clone(), VersionID: oi.VersionID.clone(), ..Default::default() }.into());
         }
         if !isRetentionActionAllowed(iam, policy::BypassGovernanceRetentionAction, &oi.Bucket, &oi.Name, objRetention, r, cred, owner).await {

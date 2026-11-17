@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 use tokio_util::sync::CancellationToken;
 use base64::Engine as _;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use s3lite_rt::supervisor::spawn_supervised;
 use crate::admin_types;
 use crate::s3_client as s3c;
@@ -230,7 +229,7 @@ pub struct proxyResult {
 
 /// get Reader from replication target if active-active replication is in place and
 /// this node returns a 404
-pub async fn proxyGetToReplicationTarget(cfg: &'static ConfigState, repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: http::Header, opts: ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
+pub async fn proxyGetToReplicationTarget(cfg: &'static ConfigState, repl: &ReplState, ctx: &Ctx, bucket: &str, object: &str, rs: Option<&HTTPRangeSpec>, h: ::http::HeaderMap, opts: ObjectOptions, proxyTargets: &admin_types::BucketTargets) -> (Option<GetObjectReader>, proxyResult, Option<Error>) {
     let (tgt, oi, proxy) = proxyHeadToRepTarget(repl, ctx, bucket, object, rs, &opts, proxyTargets).await;
     if !proxy.Proxy {
         return (None, proxy, None);
@@ -267,7 +266,13 @@ pub async fn proxyGetToReplicationTarget(cfg: &'static ConfigState, repl: &ReplS
         Ok(v) => v,
         Err(err) => return (None, proxy, Some(err)),
     };
-    let h: http::Header = h.0.into();
+    let mut hm = ::http::HeaderMap::new();
+    for (name, values) in &h.0 {
+        for value in values {
+            xhttp::hdr::add(&mut hm, name, value);
+        }
+    }
+    let h = hm;
     let obj_for_close = obj.clone();
     let closeReader: Box<dyn FnOnce() + Send> = Box::new(move || { let _ = obj_for_close.Close(); }); // Go ignores the returned error
     let mut reader = match fn_(Box::new(obj), &h, vec![closeReader]).await {

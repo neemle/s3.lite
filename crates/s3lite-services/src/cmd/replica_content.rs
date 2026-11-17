@@ -5,7 +5,6 @@ use crate::prelude::*;
 use futures::future::BoxFuture;
 use sha2::Digest;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::internal::crypto;
 use crate::internal::hash::sha256;
 use crate::internal::ioutil as xioutil;
@@ -124,7 +123,7 @@ impl erasureObjects {
                 let bucket = bucket.clone();
                 let object = object.clone();
                 let opts = opts.clone();
-                Box::pin(async move { er.GetObjectNInfo(&bucket, &object, None, &http::HeaderMap::default(), opts).await })
+                Box::pin(async move { er.GetObjectNInfo(&bucket, &object, None, &::http::HeaderMap::default(), opts).await })
             })
         };
         verifyLockedReplica(ctx, &incoming, &stored, openIncoming, openStored).await
@@ -160,7 +159,7 @@ impl erasureServerPools {
                     let bucket = bucket.clone();
                     let object = object.clone();
                     let opts = opts.clone();
-                    Box::pin(async move { pool.GetObjectNInfo(&ctx, &bucket, &object, None, &http::Header::default(), opts).await })
+                    Box::pin(async move { pool.GetObjectNInfo(&ctx, &bucket, &object, None, &::http::HeaderMap::default(), opts).await })
                 })
             };
             verifyLockedReplica(ctx, &incoming, &copy.ObjInfo, openIncoming.clone(), openStored).await?;
@@ -246,7 +245,7 @@ impl erasureObjects {
                         }
                     }
                     let readOpts = ObjectOptions { NoDecryption: crypto::SSEC.IsEncrypted(&incoming.UserDefined), ..Default::default() };
-                    let (mut f, off, length) = NewGetObjectReader(er.deps.cfg, None, incoming.clone(), &readOpts, &http::HeaderMap::default()).await?;
+                    let (mut f, off, length) = NewGetObjectReader(er.deps.cfg, None, incoming.clone(), &readOpts, &::http::HeaderMap::default()).await?;
                     // The ordinary reader expects original drive order, not shard order.
                     let mut readDisks: Vec<Option<Arc<dyn StorageAPI>>> = vec![None; disks.len()];
                     let mut readMeta: Vec<FileInfo> = vec![FileInfo::default(); metadata.len()];
@@ -269,7 +268,7 @@ impl erasureObjects {
                         })
                     };
                     let closer = pipe.clone();
-                    let reader = f(Box::new(pr), &http::HeaderMap::default(), vec![Box::new(move || closer.close_and_wait())]).await;
+                    let reader = f(Box::new(pr), &::http::HeaderMap::default(), vec![Box::new(move || closer.close_and_wait())]).await;
                     if reader.is_err() {
                         pipe.close_and_wait();
                     }

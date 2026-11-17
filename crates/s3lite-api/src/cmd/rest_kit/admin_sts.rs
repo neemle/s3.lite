@@ -1,7 +1,7 @@
 //! The kit of the STS handlers: the AWS STS API is not part of the administration API, it keeps its own endpoint (`POST /` on
 //! the S3 endpoint) and its own formats: the request is a form (query and body), the replies are XML (the STS error format of
 //! `stsErrorBody`), and the audit entry carries the claims of the credentials the handler made.
-use super::admin::{AdminCall, AdminErr, AdminResult, audit, logger_request, request_context, standard_headers};
+use super::admin::{AdminCall, AdminErr, AdminResult, audit, request_context, standard_headers};
 use super::reply::set_header;
 use super::req::RestReq;
 use super::routes::Native;
@@ -34,7 +34,7 @@ where
             let (started, clock) = (Timestamp::now(), Instant::now());
             let requestID = mustGetRequestID(started);
             let ctx = request_context(app, api, &r, &vars, &requestID);
-            let shim = logger_request(&r, &vars, &ctx);
+            let head = r.head();
             let call = AdminCall::new(app, api, r, (ctx.clone(), vars));
             let (result, claims) = f(call).await;
             let mut resp = match result {
@@ -42,7 +42,7 @@ where
             };
             standard_headers(&mut resp, app, &requestID);
             let resp = super::trace::named(name, resp);
-            audit(&ctx, &shim, (claims, filter), &resp, (started, clock));
+            audit(&ctx, &head, (claims, filter), &resp, (started, clock));
             resp
         })
     })

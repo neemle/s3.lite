@@ -3,7 +3,6 @@
 //! surface) and by `sigv4_verify` (admin and STS).
 use super::super::*;
 use crate::internal::http as xhttp;
-use crate::vendor::net_http as http;
 use s3lite_urlkit as url;
 
 /// SigV4 and SigV2 algorithm names, and the payload hashes of the streaming uploads.
@@ -36,12 +35,12 @@ pub enum authType {
 
 // The type of the authorization of a request given as plain parts: its method, headers and parsed query (None when the query
 // does not parse). The order of the checks is the one of the old request-based function.
-pub fn classifyAuthType(method: &str, header: &http::Header, form: Option<&url::Values>) -> authType {
+pub fn classifyAuthType(method: &str, header: &::http::HeaderMap, form: Option<&url::Values>) -> authType {
     let Some(form) = form else {
         return authTypeUnknown;
     };
-    let (authorization, sha256) = (header.Get(xhttp::Authorization), header.Get(xhttp::AmzContentSha256));
-    let put = method == http::MethodPut;
+    let (authorization, sha256) = (xhttp::hdr::get(header, xhttp::Authorization), xhttp::hdr::get(header, xhttp::AmzContentSha256));
+    let put = method == "PUT";
     let rules = [
         (!authorization.starts_with(signV4Algorithm) && authorization.starts_with(signV2Algorithm), authTypeSignedV2),
         (form.contains_key(xhttp::AmzAccessKeyID), authTypePresignedV2),
@@ -51,7 +50,7 @@ pub fn classifyAuthType(method: &str, header: &http::Header, form: Option<&url::
         (authorization.starts_with(signV4Algorithm), authTypeSigned),
         (form.contains_key(xhttp::AmzCredential), authTypePresigned),
         (authorization.starts_with(jwtAlgorithm), authTypeJWT),
-        (isPostPolicyForm(method, &header.Get(xhttp::ContentType)), authTypePostPolicy),
+        (isPostPolicyForm(method, &xhttp::hdr::get(header, xhttp::ContentType)), authTypePostPolicy),
         (form.contains_key(xhttp::Action), authTypeSTS),
         (!header.contains_key(xhttp::Authorization), authTypeAnonymous),
     ];
@@ -63,5 +62,5 @@ fn isPostPolicyForm(method: &str, contentType: &str) -> bool {
     let Ok(mediaType) = contentType.parse::<mime::Mime>() else {
         return false;
     };
-    mediaType.essence_str() == mime::MULTIPART_FORM_DATA.essence_str() && method == http::MethodPost
+    mediaType.essence_str() == mime::MULTIPART_FORM_DATA.essence_str() && method == "POST"
 }

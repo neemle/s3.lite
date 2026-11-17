@@ -1,13 +1,11 @@
 //! The entry points of the admin, KMS and STS surfaces for a request given as plain data ([`ReqHead`]): the authentication
-//! (the one SigV4 verifier, `sigv4_verify`) and the node proxy. Only the proxy turns the head into the shim request that the
-//! old code still reads; when it stops reading it, it changes here and nowhere else.
+//! (the one SigV4 verifier, `sigv4_verify`) and the node proxy.
 use super::super::*;
 use crate::prelude::*;
 use super::super::sigv4_verify::{Payload, Scope, verify_header_v4};
 use crate::internal::auth;
 use crate::internal::logger;
 use crate::pkg::policy;
-use crate::vendor::net_http as nh;
 use s3lite_ctx::Ctx;
 
 /// The claims of the session token of the request (empty when it carries none or the token is not valid).
@@ -68,37 +66,17 @@ pub async fn checkAdminRequestAuthWith(auth: &AuthCtx<'_>, ctx: &Ctx, head: &Req
     (cred, if allowed { ErrNone } else { ErrAccessDenied })
 }
 
-/// A reply of another node, as the proxy collected it.
-pub struct ProxiedReply {
-    pub status: i32,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-}
-
-impl ProxiedReply {
-    fn of(w: nh::BufferedResponseWriter) -> ProxiedReply {
-        let headers = w.HeaderMap.iter().flat_map(|(name, values)| values.iter().map(|value| (name.clone(), value.clone()))).collect();
-        ProxiedReply { status: w.Code, headers, body: w.Body }
-    }
-}
-
 /// Sends the request, with its body, to the node a token points to (`token` carries the index of the node after the key
 /// separator). Returns the token without the node index, and the reply of the other node when one was produced: its answer,
 /// or with `return_err` the error of the failed proxying. None when the token points to this node (or to none).
 pub async fn proxyHeadByToken(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, token: &str, returnErr: bool) -> (String, Option<ProxiedReply>) {
-    let mut r = head.to_shim(pc.ctx);
-    r.ContentLength = i64::try_from(body.len()).unwrap_or(-1);
-    r.Body = nh::Body::from_bytes(body.to_vec());
-    let mut w = nh::BufferedResponseWriter::default();
-    let (subToken, _, _) = proxyRequestByToken(pc, &mut w, &mut r, token, returnErr).await;
-    (subToken, w.wroteHeader.then(|| ProxiedReply::of(w)))
+    let (subToken, proxied) = proxyRequestByToken(pc, (head, body), token, returnErr).await;
+    (subToken, proxied.reply)
 }
 
 /// Sends the request to the node with the index in the proxy endpoints (another node only). The reply of that node when the
 /// proxying worked.
 pub async fn proxyHeadByNodeIndex(pc: &ProxyCtx<'_>, head: &ReqHead, index: i32, returnErr: bool) -> Option<ProxiedReply> {
-    let mut r = head.to_shim(pc.ctx);
-    let mut w = nh::BufferedResponseWriter::default();
-    let (proxied, success) = proxyRequestByNodeIndex(pc, &mut w, &mut r, index, returnErr).await;
-    (proxied && success).then(|| ProxiedReply::of(w))
+    let proxied = proxyRequestByNodeIndex(pc, (head, &Bytes::new()), index, returnErr).await;
+    proxied.reply.filter(|_| proxied.proxied && proxied.success)
 }

@@ -4,7 +4,6 @@ use crate::prelude::*;
 use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use s3lite_ctx::Ctx;
-use crate::vendor::net_http as http;
 use crate::admin_types;
 use crate::internal::auth;
 use crate::internal::handlers;
@@ -53,98 +52,59 @@ pub fn getHostName(rt: &RuntimeState, host: &str) -> String {
     hostName
 }
 
-// proxyHttpRequest is the request the transport sends for `r`: the same method, URL, headers and (streamed) body.
-fn proxyHttpRequest(r: &http::Request) -> Result<::http::Request<xhttp::reqBody>> {
-    let mut b = ::http::Request::builder().method(r.Method.as_str()).uri(r.URL.String());
-    for (k, vs) in r.Header.iter() {
-        for v in vs {
-            b = b.header(k.as_str(), v.as_str());
-        }
+// proxyHttpRequest is the request the transport sends to the endpoint: the method, target, headers and body of the request
+// of the head (the Host header is passed on when the request was addressed to another host).
+fn proxyHttpRequest(head: &ReqHead, scheme: &str, ep: &ProxyEndpoint, body: &Bytes) -> Result<::http::Request<Bytes>> {
+    let mut b = ::http::Request::builder().method(head.method.clone()).uri(format!("{scheme}://{}{}", ep.Host, head.target));
+    for (name, value) in &head.headers {
+        b = b.header(name, value);
     }
-    if !r.Host.is_empty() && r.Host != r.URL.Host {
-        b = b.header(::http::header::HOST, r.Host.as_str());
+    if !head.host.is_empty() && head.host != ep.Host {
+        b = b.header(::http::header::HOST, head.host.as_str());
     }
-    let hasBody = r.Body.is_some();
-    if hasBody && r.ContentLength > 0 && !r.Header.contains_key("Content-Length") {
-        // a known length avoids chunked transfer-encoding for the streamed body
-        b = b.header(::http::header::CONTENT_LENGTH, r.ContentLength);
+    if !body.is_empty() && !head.headers.contains_key(::http::header::CONTENT_LENGTH) {
+        b = b.header(::http::header::CONTENT_LENGTH, body.len());
     }
-    let body = if hasBody { xhttp::asyncReaderBody(r.Body.clone()) } else { xhttp::emptyBody() };
-    Ok(b.body(body)?)
-}
-
-// copyProxyResponse writes the headers, status and (streamed) body of a proxied response to `w`.
-async fn copyProxyResponse(w: &mut dyn xhttp::ResponseWriter, resp: ::http::Response<xhttp::reqBody>) {
-    use tokio::io::AsyncReadExt;
-    let (parts, body) = resp.into_parts();
-    for (k, v) in parts.headers.iter() {
-        w.Header().Add(k.as_str(), String::from_utf8_lossy(v.as_bytes()));
-    }
-    w.WriteHeader(parts.status.as_u16() as i32);
-    let mut body = xhttp::bodyReader(body);
-    let mut buf = vec![0u8; 32 * 1024];
-    while let Ok(n) = body.read(&mut buf).await
-        && n > 0
-        && w.WriteAsync(&buf[..n]).await.is_ok()
-    {
-        if let Some(fl) = w.as_flusher() {
-            fl.Flush();
-        }
-    }
+    Ok(b.body(body.clone())?)
 }
 
 // The error of a failed proxying, as the XML error document of the API (the reply of the node that could not reach the other).
-fn writeProxyError(ctx: &Ctx, w: &mut dyn xhttp::ResponseWriter, err: APIError, reqURL: &url::URL) {
-    let status = if (100..1000).contains(&err.HTTPStatusCode) { err.HTTPStatusCode } else { http::StatusInternalServerError };
-    if status == http::StatusServiceUnavailable || status == http::StatusTooManyRequests {
-        w.Header().Set(xhttp::RetryAfter, "60");
+fn proxyErrorReply(ctx: &Ctx, err: APIError, reqPath: &str) -> ProxiedReply {
+    let status = if (100..1000).contains(&err.HTTPStatusCode) { err.HTTPStatusCode } else { http_status(::http::StatusCode::INTERNAL_SERVER_ERROR) };
+    let mut headers = ::http::HeaderMap::new();
+    if status == http_status(::http::StatusCode::SERVICE_UNAVAILABLE) || status == http_status(::http::StatusCode::TOO_MANY_REQUESTS) {
+        xhttp::hdr::set(&mut headers, xhttp::RetryAfter, "60");
     }
-    let (reqID, hostID) = (w.Header().Get(xhttp::AmzRequestID), w.Header().Get(xhttp::AmzRequestHostID));
-    let body = encodeResponse(&getAPIErrorResponse(ctx, err, &reqURL.Path, &reqID, &hostID));
-    setCommonHeaders(w, &logger::GetReqInfo(ctx).map(|info| info.SiteRegion.clone()).unwrap_or_default());
-    w.Header().Set(xhttp::ContentType, "application/xml");
-    w.Header().Set(xhttp::ContentLength, &body.len().to_string());
-    w.WriteHeader(status);
-    let _ = w.Write(&body);
+    let body = encodeResponse(&getAPIErrorResponse(ctx, err, reqPath, "", ""));
+    setCommonHeaders(&mut headers, &logger::GetReqInfo(ctx).map(|info| info.SiteRegion.clone()).unwrap_or_default());
+    xhttp::hdr::set(&mut headers, xhttp::ContentType, "application/xml");
+    xhttp::hdr::set(&mut headers, xhttp::ContentLength, &body.len().to_string());
+    ProxiedReply { status, headers, body }
 }
 
-// Proxy any request to an endpoint.
-pub async fn proxyRequest(pc: &ProxyCtx<'_>, w: &mut dyn xhttp::ResponseWriter, r: &mut http::Request, ep: ProxyEndpoint, returnErr: bool) -> bool {
+// Proxy any request to an endpoint: whether it worked, and the reply of the other node (with `returnErr` the error of a
+// failed proxying is a reply as well).
+pub async fn proxyRequest(pc: &ProxyCtx<'_>, head: &ReqHead, body: &Bytes, ep: ProxyEndpoint, returnErr: bool) -> (bool, Option<ProxiedReply>) {
     let ctx = pc.ctx;
-    // Make sure we remove any existing headers before
-    // proxying the request to another node.
-    let keys: Vec<String> = w.Header().keys().cloned().collect();
-    for k in keys {
-        w.Header().Del(&k);
-    }
-
-    r.URL.Scheme = "http".to_string();
-    if pc.rt.is_tls.load(Ordering::SeqCst) {
-        r.URL.Scheme = "https".to_string();
-    }
-
-    r.URL.Host = ep.Host.clone();
-
-    // TODO(compile): handlers::Forwarder (reqwest/http-crate based) cannot take a net_http::Request, so the
-    // reverse proxy (PassHost: true, ErrorHandler below) is done directly over ep.Transport.
+    let scheme = if pc.rt.is_tls.load(Ordering::SeqCst) { "https" } else { "http" };
+    // handlers::Forwarder (reqwest/http-crate based) is not used: the reverse proxy (PassHost: true, ErrorHandler below)
+    // is done directly over ep.Transport.
     let transport = ep.Transport.clone().unwrap_or_else(|| xhttp::DefaultTransport.clone());
-    let sent = match proxyHttpRequest(r) {
-        Ok(outReq) => transport.RoundTripStreaming(outReq).await,
+    let sent = match proxyHttpRequest(head, scheme, &ep, body) {
+        Ok(outReq) => transport.RoundTrip(outReq).await,
         Err(err) => Err(err),
     };
     match sent {
         Ok(resp) => {
-            copyProxyResponse(w, resp).await;
-            true
+            let (parts, body) = resp.into_parts();
+            (true, Some(ProxiedReply { status: i32::from(parts.status.as_u16()), headers: parts.headers, body: body.to_vec() }))
         }
         Err(err) => {
             if !s3lite_ctx::is_canceled(&err) {
                 proxyLogIf(&GlobalContext, &err, &[]);
             }
-            if returnErr {
-                writeProxyError(ctx, w, toAPIError(ctx, &err), &r.URL);
-            }
-            false
+            let reply = returnErr.then(|| proxyErrorReply(ctx, toAPIError(ctx, &err), &head.url.Path));
+            (false, reply)
         }
     }
 }

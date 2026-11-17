@@ -30,7 +30,7 @@ pub(crate) async fn put_object_acl(req: S3Request<PutObjectAclInput>) -> S3Resul
     let cx = Cx::of("PutObjectACL", &req, &i.bucket, &i.key)?;
     allow(&cx, policy::PutBucketPolicyAction).await?;
     require_object(&cx, &i.bucket, &i.key).await?;
-    let canned = cx.shim.Header.Get(xhttp::AmzACL);
+    let canned = cx.head.value(xhttp::AmzACL);
     if canned.is_empty() {
         check_policy(&cx, i)?;
     } else if canned != "private" {
@@ -44,7 +44,7 @@ async fn allow(cx: &Cx, action: policy::Action) -> S3Result<()> {
     if let Some(info) = logger::GetReqInfo(&cx.ctx) {
         info.set_object_name(String::new());
     }
-    match authorizeRequestWith(&AuthCtx::of(cx.state), &cx.ctx, &cx.shim, action).await {
+    match authorizeRequestWith(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, action).await {
         ErrNone => Ok(()),
         code => Err(cx.deny(code)),
     }

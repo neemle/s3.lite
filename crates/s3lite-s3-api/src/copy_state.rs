@@ -26,7 +26,7 @@ use std::sync::Arc;
 pub(crate) async fn authorize_tags(w: &Write, tags: &str) -> APIErrorCode {
     let auth = AuthCtx::of(w.state);
     withScopedReqObject(&w.cx.ctx, &w.bucket, &w.key, "", || {
-        authorizeRequestWithTagsWith(&auth, &w.cx.ctx, &w.shim, policy::PutObjectAction, TagCtx { existing: "", request: Some(tags) })
+        authorizeRequestWithTagsWith(&auth, &w.cx.ctx, &w.head, policy::PutObjectAction, TagCtx { existing: "", request: Some(tags) })
     })
     .await
 }
@@ -92,7 +92,7 @@ impl Job {
 
     /// Copied tags that ended up different from the source's are tags the caller writes: they must be allowed.
     async fn authorize_final_tags(&self) -> S3Result<()> {
-        if tag_replace(&self.w.shim.Header) {
+        if tag_replace(&self.w.head.headers) {
             return Ok(());
         }
         let tags = self.info.UserDefined.get(s3lite_services::internal::http::AmzObjectTagging).cloned().unwrap_or_default();
@@ -170,8 +170,8 @@ impl Job {
         if self.info.Legacy {
             self.info.metadataOnly = false;
         }
-        let h = &self.w.shim.Header;
-        let changes = meta_replace(h) || tag_replace(h) || crypto::Requested(&h.to_header_map()) || crypto::IsSourceEncrypted(&self.info.UserDefined);
+        let h = &self.w.head.headers;
+        let changes = meta_replace(h) || tag_replace(h) || crypto::Requested(h) || crypto::IsSourceEncrypted(&self.info.UserDefined);
         if !changes && self.info.metadataOnly && self.src_opts.VersionID.is_empty() {
             return Err(from_code(ErrInvalidCopyDest));
         }

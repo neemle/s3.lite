@@ -19,7 +19,7 @@ pub(crate) async fn list_buckets(req: S3Request<ListBucketsInput>) -> S3Result<S
     let cx = Cx::of("ListBuckets", &req, "", "")?;
     let caller = req.extensions.get::<Caller>().cloned().ok_or_else(|| cx.deny(ErrAccessDenied))?;
     let page = Paging::of(&req.input)?;
-    let code = authorizeRequestWith(&AuthCtx::of(cx.state), &cx.ctx, &cx.shim, policy::ListAllMyBucketsAction).await;
+    let code = authorizeRequestWith(&AuthCtx::of(cx.state), &cx.ctx, &cx.head, policy::ListAllMyBucketsAction).await;
     if code != ErrNone && code != ErrAccessDenied {
         return Err(cx.deny(code));
     }
