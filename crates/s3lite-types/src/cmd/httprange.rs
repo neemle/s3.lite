@@ -125,13 +125,6 @@ impl BytePosition {
             BytePosition::Last => "last",
         }
     }
-
-    fn capitalized_name(self) -> &'static str {
-        match self {
-            BytePosition::First => "First",
-            BytePosition::Last => "Last",
-        }
-    }
 }
 
 // parseBytePosition - parses one end of a byte range, -1 when it is empty (unspecified).
@@ -147,7 +140,8 @@ fn parse_byte_position(position: &str, range_string: &str, which: BytePosition) 
         return Err(anyhow!("'{}' does not have a valid {} byte position value", range_string, which.name()));
     };
     if value < 0 {
-        return Err(anyhow!("{} byte position is negative ('{}')", which.capitalized_name(), value));
+        // The first '-' of the range separates the positions, so only the last position can carry a minus sign.
+        return Err(anyhow!("Last byte position is negative ('{}')", value));
     }
     Ok(value)
 }

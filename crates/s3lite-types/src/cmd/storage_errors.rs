@@ -187,9 +187,6 @@ pub fn os_err_to_file_err(err: impl Into<Option<anyhow::Error>>) -> Option<anyho
     if is_sys_err_not_dir(&err) || is_sys_err_is_dir(&err) {
         return Some(StorageError::FileNotFound.into());
     }
-    if is_sys_err_path_not_found(&err) {
-        return Some(StorageError::FileNotFound.into());
-    }
     if is_sys_err_too_many_files(&err) {
         return Some(StorageError::TooManyOpenFiles.into());
     }

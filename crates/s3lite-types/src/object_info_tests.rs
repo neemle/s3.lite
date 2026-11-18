@@ -200,6 +200,8 @@ fn the_decrypted_size_of_a_multipart_object_adds_up_its_parts() {
     assert_eq!((size, error.is_none()), (30, true));
     // the entity tag of a single stream object is the 32 character md5: the parts are the erasure code's own
     assert!(!multipart(parts.clone(), &"a".repeat(32)).is_multipart());
+    let (size, error) = multipart(parts.clone(), &"a".repeat(32)).decrypted_size();
+    assert_eq!((size, error.is_none()), (999 - SEALED_OVERHEAD, true), "such an object is judged by its own size");
     // a part that cannot be decrypted makes the object a single stream, which is then judged by its own size
     let broken = vec![part(1, 5, 0)];
     assert!(!multipart(broken.clone(), "etag-1").is_multipart());
