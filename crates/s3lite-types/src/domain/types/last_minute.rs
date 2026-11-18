@@ -7,18 +7,18 @@ use std::time::Duration;
 
 use s3lite_admin_types as admin_types;
 
-pub const sizeLessThan1KiB: usize = 0;
-pub const sizeLessThan1MiB: usize = 1;
-pub const sizeLessThan10MiB: usize = 2;
-pub const sizeLessThan100MiB: usize = 3;
-pub const sizeLessThan1GiB: usize = 4;
-pub const sizeGreaterThan1GiB: usize = 5;
+pub(crate) const sizeLessThan1KiB: usize = 0;
+pub(crate) const sizeLessThan1MiB: usize = 1;
+pub(crate) const sizeLessThan10MiB: usize = 2;
+pub(crate) const sizeLessThan100MiB: usize = 3;
+pub(crate) const sizeLessThan1GiB: usize = 4;
+pub(crate) const sizeGreaterThan1GiB: usize = 5;
 // Add new entries here
 
-pub const sizeLastElemMarker: usize = 6;
+pub(crate) const sizeLastElemMarker: usize = 6;
 
 // sizeToTag converts a size to a tag.
-pub fn sizeToTag(size: i64) -> usize {
+pub(crate) fn sizeToTag(size: i64) -> usize {
     if size < 1024 {
         sizeLessThan1KiB
     } else if size < 1024 * 1024 {
@@ -34,7 +34,7 @@ pub fn sizeToTag(size: i64) -> usize {
     }
 }
 
-pub fn sizeTagToString(tag: usize) -> String {
+pub(crate) fn sizeTagToString(tag: usize) -> String {
     match tag {
         sizeLessThan1KiB => "LESS_THAN_1_KiB".to_string(),
         sizeLessThan1MiB => "LESS_THAN_1_MiB".to_string(),
@@ -217,7 +217,7 @@ impl LastMinuteHistogram {
 
     // GetAvgData will return the average for each bucket from the last time minute.
     // The number of objects is also included.
-    pub fn GetAvgData(&mut self) -> [AccElem; sizeLastElemMarker] {
+    pub(crate) fn GetAvgData(&mut self) -> [AccElem; sizeLastElemMarker] {
         let mut res = [AccElem::default(); sizeLastElemMarker];
         for (i, elem) in self.0.iter_mut().enumerate() {
             res[i] = elem.getTotal();

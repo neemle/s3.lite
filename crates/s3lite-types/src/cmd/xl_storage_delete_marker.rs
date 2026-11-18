@@ -7,7 +7,7 @@ use std::collections::HashMap;
 /// healing. The parsed ReplicationState is lossy; even absent raw keys must not
 /// be reconstructed from it. Only creation writers without stored metadata
 /// use typed state, and never invent timestamps.
-pub fn deleteMarkerMetadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
+pub(crate) fn deleteMarkerMetadata(fi: FileInfo) -> HashMap<String, Vec<u8>> {
     let mut meta: HashMap<String, Vec<u8>> = HashMap::with_capacity(fi.Metadata.len());
     for (k, v) in fi.Metadata.iter() {
         if is_transient_marker_key(k) {

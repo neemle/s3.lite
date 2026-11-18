@@ -651,7 +651,7 @@ pub fn newSMA(ln: i64) -> SMA {
 }
 
 impl SMA {
-    pub fn addSample(&mut self, next: f64) {
+    pub(crate) fn addSample(&mut self, next: f64) {
         let s = self;
         let prev = s.buf[s.idx];
         s.buf[s.idx] = next;
@@ -669,7 +669,7 @@ impl SMA {
         s.idx = (s.idx + 1) % s.window;
     }
 
-    pub fn simpleMovingAvg(&self) -> f64 {
+    pub(crate) fn simpleMovingAvg(&self) -> f64 {
         let s = self;
         if s.filledBuf {
             return s.prevSMA;

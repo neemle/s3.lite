@@ -45,7 +45,7 @@ impl xlMetaV2VersionHeader {
     }
 
     /// unmarshalV1 decodes version 1, never released.
-    pub fn unmarshalV1<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn unmarshalV1<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         let x = self;
         // Fields absent from the V1 wire format must be reset since the
         // header may be reused across decodes.
@@ -76,7 +76,7 @@ impl xlMetaV2Version {
     }
 
     /// unmarshalVRaw is unmarshalV with the keys as stored (for a header that has to match the stored bytes).
-    pub fn unmarshalVRaw<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
+    pub(crate) fn unmarshalVRaw<'a>(&mut self, v: u8, bts: &'a [u8]) -> Result<&'a [u8]> {
         let j = self;
         if v > xlMetaVersion {
             return Err(anyhow::anyhow!("unknown xlMetaVersion: {}", v));
@@ -108,7 +108,7 @@ impl xlMetaV2Version {
 }
 
 /// xlMetaV2VersionHeaderV2 is a version 2 of xlMetaV2VersionHeader before EcN and EcM were added.
-pub struct xlMetaV2VersionHeaderV2<'h> {
+pub(crate) struct xlMetaV2VersionHeaderV2<'h> {
     pub xlMetaV2VersionHeader: &'h mut xlMetaV2VersionHeader,
 }
 
@@ -132,20 +132,4 @@ impl<'h> xlMetaV2VersionHeaderV2<'h> {
         Ok(rest)
     }
 
-    /// DecodeMsg implements msgp.Decodable
-    pub fn DecodeMsg(&mut self, dc: &mut msgp::Reader) -> Result<()> {
-        let z = &mut *self.xlMetaV2VersionHeader;
-        z.EcN = 0;
-        z.EcM = 0;
-        let zb0001: u32 = dc.ReadArrayHeader().map_err(|err| msgp::WrapError(err, &[]))?;
-        if zb0001 != 5 {
-            return Err(anyhow::Error::new(msgp::ArrayError { Wanted: 5, Got: zb0001 }));
-        }
-        dc.ReadExactBytes(&mut z.VersionID[..]).map_err(|err| msgp::WrapError(err, &["VersionID"]))?;
-        z.ModTime = dc.ReadInt64().map_err(|err| msgp::WrapError(err, &["ModTime"]))?;
-        dc.ReadExactBytes(&mut z.Signature[..]).map_err(|err| msgp::WrapError(err, &["Signature"]))?;
-        z.Type = VersionType(dc.ReadUint8().map_err(|err| msgp::WrapError(err, &["Type"]))?);
-        z.Flags = xlFlags(dc.ReadUint8().map_err(|err| msgp::WrapError(err, &["Flags"]))?);
-        Ok(())
-    }
 }

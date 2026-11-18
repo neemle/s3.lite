@@ -21,7 +21,7 @@ impl xlMetaV1Object {
 
 /// Verifies if the backend format metadata is sane by validating
 /// the version string and format style.
-pub fn isXLMetaFormatValid(version: &str, format: &str) -> bool {
+pub(crate) fn isXLMetaFormatValid(version: &str, format: &str) -> bool {
     (version == xlMetaVersion101 ||
         version == xlMetaVersion100) &&
         format == xlMetaFormat
@@ -29,7 +29,7 @@ pub fn isXLMetaFormatValid(version: &str, format: &str) -> bool {
 
 /// Verifies if the backend format metadata is sane by validating
 /// the ErasureInfo, i.e. data and parity blocks.
-pub fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
+pub(crate) fn isXLMetaErasureInfoValid(data: usize, parity: usize) -> bool {
     (data >= parity) && (data > 0)
 }
 
@@ -200,7 +200,7 @@ pub struct ChecksumInfo {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct checksumInfoJSON {
+pub(crate) struct checksumInfoJSON {
     #[serde(rename = "name")]
     pub Name: String,
     #[serde(rename = "algorithm")]
@@ -319,10 +319,10 @@ impl xlMetaV1Object {
 
 // XL metadata constants.
 // XL meta version.
-pub const xlMetaVersion101: &str = "1.0.1";
+pub(crate) const xlMetaVersion101: &str = "1.0.1";
 
 // XL meta version.
-pub const xlMetaVersion100: &str = "1.0.0";
+pub(crate) const xlMetaVersion100: &str = "1.0.0";
 
 // XL meta format string.
-pub const xlMetaFormat: &str = "xl";
+pub(crate) const xlMetaFormat: &str = "xl";

@@ -13,4 +13,4 @@ pub mod batch_job_common_types;
 pub use batch_job_common_types::*;
 pub mod hasher;
 pub use hasher::*;
-pub mod batch_job_common_types_gen;
+pub(crate) mod batch_job_common_types_gen;

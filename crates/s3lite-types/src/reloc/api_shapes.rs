@@ -11,7 +11,7 @@ use serde::Serialize;
 pub const maxPartsList: i64 = 10000;
 
 // mimeType represents various MIME type used API responses.
-pub type mimeType = &'static str;
+pub(crate) type mimeType = &'static str;
 
 // Means no response type.
 pub const mimeNone: mimeType = "";

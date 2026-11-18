@@ -234,7 +234,7 @@ fn poolSetupType(pools: &[Endpoints], erasureType: bool) -> SetupType {
 
 // CreatePoolEndpoints creates a list of endpoints per pool, resolves their relevant hostnames and
 // discovers those are local or remote.
-pub fn CreatePoolEndpoints(
+pub(crate) fn CreatePoolEndpoints(
     serverAddr: &str,
     poolsLayout: &[poolDisksLayout],
     srv: &EndpointCtx,

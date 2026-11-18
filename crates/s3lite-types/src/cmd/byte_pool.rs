@@ -25,7 +25,7 @@ pub const biggerBufMin: usize = 32 << 10;
 // This is the maximum size of bigger buffers.
 pub const biggerBufMax: usize = maxBufferSize;
 
-pub static internalByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
+pub(crate) static internalByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         New: Some(Box::new(|| {
             let m: Vec<u8> = Vec::with_capacity(defaultBufferSize);
@@ -35,7 +35,7 @@ pub static internalByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(||
     }
 });
 
-pub static internal32KByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
+pub(crate) static internal32KByteBuffer: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| {
     bpool::Pool {
         New: Some(Box::new(|| {
             let m: Vec<u8> = Vec::with_capacity(biggerBufMin);

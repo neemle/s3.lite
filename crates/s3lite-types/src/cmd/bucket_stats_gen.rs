@@ -563,9 +563,3 @@ impl BucketStatsMap {
 pub fn RMetricName_MarshalMsg(z: &RMetricName, b: Vec<u8>) -> Result<Vec<u8>> {
     Ok(msgp::AppendString(b, z))
 }
-
-pub fn RMetricName_UnmarshalMsg<'a>(z: &mut RMetricName, bts: &'a [u8]) -> Result<&'a [u8]> {
-    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &[])?;
-    *z = v;
-    Ok(r)
-}

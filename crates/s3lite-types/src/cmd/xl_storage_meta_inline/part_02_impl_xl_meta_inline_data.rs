@@ -52,39 +52,3 @@ fn removeKeyMatcher(keys: &[&str], sz: u32) -> Box<dyn Fn(&[u8]) -> bool> {
     let keys2: Vec<String> = keys.iter().map(std::string::ToString::to_string).collect();
     Box::new(move |s: &[u8]| -> bool { keys2.iter().any(|k| k.as_bytes() == s) })
 }
-
-// xlMetaV2TrimData will trim any data from the metadata without unmarshalling it.
-// If any error occurs the unmodified data is returned.
-pub fn xlMetaV2TrimData(buf: &[u8]) -> &[u8] {
-    let Ok((mut metaBuf, maj, minor)) = checkXL2V1(buf) else {
-        return buf;
-    };
-    if maj == 1 && minor < 1 {
-        // First version to carry data.
-        return buf;
-    }
-    // Skip header
-    match msgp::ReadBytesZC(metaBuf) {
-        Ok((_, b)) => metaBuf = b,
-        Err(err) => {
-            storageLogIf(&GlobalContext, Some(&err.into()), &[]);
-            return buf;
-        }
-    }
-    // Skip CRC
-    if maj > 1 || minor >= 2 {
-        match msgp::ReadUint32Bytes(metaBuf) {
-            Ok((_, b)) => metaBuf = b,
-            Err(err) => {
-                storageLogIf(&GlobalContext, Some(&err.into()), &[]);
-            }
-        }
-    }
-    //   =  input - current pos
-    let ends = buf.len() - metaBuf.len();
-    if ends > buf.len() {
-        return buf;
-    }
-
-    &buf[..ends]
-}

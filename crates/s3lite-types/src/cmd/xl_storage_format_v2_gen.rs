@@ -557,21 +557,6 @@ impl xlMetaV2VersionHeader {
 // ---- xlMetaDataDirDecoder (shallow decoder, map of one anonymous struct) ----
 
 impl xlMetaDataDirDecoder {
-    /// MarshalMsg implements msgp.Marshaler
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = b;
-        let zb0001Len: u32 = u32::from(!z.ObjectV2.is_none());
-        o = msgp::AppendMapHeader(o, zb0001Len);
-        if let Some(v) = z.ObjectV2.as_ref() {
-            o = msgp::AppendString(o, "V2Obj");
-            // map header, size 1
-            o = msgp::AppendMapHeader(o, 1);
-            o = msgp::AppendString(o, "DDir");
-            o = msgp::AppendBytes(o, &v.DataDir[..]);
-        }
-        Ok(o)
-    }
 
     /// UnmarshalMsg implements msgp.Unmarshaler
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {

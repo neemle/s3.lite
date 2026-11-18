@@ -46,7 +46,7 @@ impl xlMetaV2 {
         x.loadLegacy(buf)
     }
 
-    pub fn loadIndexed(&mut self, buf: xlMetaBuf, data: xlMetaInlineData) -> Result<()> {
+    pub(crate) fn loadIndexed(&mut self, buf: xlMetaBuf, data: xlMetaInlineData) -> Result<()> {
         let x = self;
         let (versions, headerV, metaV, buf) = decodeXLHeaders(&buf.0)?;
         if x.versions.capacity() < versions {
@@ -129,7 +129,7 @@ impl xlMetaV2 {
 
     /// loadLegacy will load content prior to v1.3
     /// Note that references to the incoming buffer will be kept.
-    pub fn loadLegacy(&mut self, buf: &[u8]) -> Result<()> {
+    pub(crate) fn loadLegacy(&mut self, buf: &[u8]) -> Result<()> {
         let x = self;
         let allMeta = x.readLegacyMeta(buf)?;
         // bts will shrink as we decode.
@@ -234,7 +234,7 @@ impl xlMetaV2 {
         true
     }
 
-    pub fn addVersion(&mut self, ver: xlMetaV2Version) -> Result<()> {
+    pub(crate) fn addVersion(&mut self, ver: xlMetaV2Version) -> Result<()> {
         let x = self;
         let ver = ver.for_storage(x.settings.meta_prefix);
         let modTime = ver.getModTime().unix_nanos();
@@ -383,4 +383,4 @@ pub(super) fn bytesContains(h: &[u8], n: &[u8]) -> bool {
     h.windows(n.len()).any(|w| w == n)
 }
 
-pub const emptyUUID: &str = "00000000-0000-0000-0000-000000000000";
+pub(crate) const emptyUUID: &str = "00000000-0000-0000-0000-000000000000";

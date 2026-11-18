@@ -220,7 +220,7 @@ impl restoreObjStatus {
     // - in progress (no content on s3.lite's disks yet)
     // - completed
     // - completed but expired (again, no content on s3.lite's disks)
-    pub fn OnDisk(&self) -> bool {
+    pub(crate) fn OnDisk(&self) -> bool {
         let (expiry, ok) = self.Expiry();
         if ok && Timestamp::now().is_before(expiry) {
             // completed

@@ -36,5 +36,5 @@ mod part_04_impl_data_usage_cache;
 mod r#gen;
 pub use part_00_vocabulary::*;
 pub use part_01_data_usage_hash::*;
-pub use part_03_impl_size_histogram::*;
+pub(crate) use part_03_impl_size_histogram::*;
 pub use part_04_impl_data_usage_cache::*;

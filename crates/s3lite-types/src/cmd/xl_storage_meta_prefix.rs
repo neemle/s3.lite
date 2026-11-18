@@ -41,7 +41,7 @@ impl xlMetaV2Version {
     /// Rewrites every internal metadata key of the version (object, delete marker and legacy object) to the prefix
     /// `to`: [`MetaPrefix::S3lite`] gives the logical form the process works with, the configured prefix gives the
     /// stored form.
-    pub fn rekey(&mut self, to: MetaPrefix) {
+    pub(crate) fn rekey(&mut self, to: MetaPrefix) {
         if let Some(o) = self.ObjectV2.as_mut() {
             rekey_index_map(&mut o.MetaSys, to);
         }
@@ -54,7 +54,7 @@ impl xlMetaV2Version {
     }
 
     /// The version as it is stored under the prefix `stored`.
-    pub fn for_storage(mut self, stored: MetaPrefix) -> Self {
+    pub(crate) fn for_storage(mut self, stored: MetaPrefix) -> Self {
         self.rekey(stored);
         self
     }
@@ -88,15 +88,11 @@ impl xlMetaV2 {
         Self { settings, ..Default::default() }
     }
 
-    /// The prefix this `xl.meta` writes.
-    pub fn stored_prefix(&self) -> MetaPrefix {
-        self.settings.meta_prefix
-    }
 }
 
 impl xlMetaV1Object {
     /// The metadata of a legacy `xl.json` object in the logical prefix.
-    pub fn logical_meta(&self) -> HashMap<String, String> {
+    pub(crate) fn logical_meta(&self) -> HashMap<String, String> {
         let mut m = self.Meta.clone().unwrap_or_default();
         rekey_hash_map(&mut m, MetaPrefix::S3lite);
         m
@@ -106,7 +102,7 @@ impl xlMetaV1Object {
 impl FileInfo {
     /// Rewrites the internal metadata keys to the prefix `to`: [`MetaPrefix::S3lite`] gives the logical form the process
     /// works with (any spelling is accepted), the configured prefix gives the form sent to another node.
-    pub fn rekey(&mut self, to: MetaPrefix) {
+    pub(crate) fn rekey(&mut self, to: MetaPrefix) {
         rekey_hash_map(&mut self.Metadata, to);
     }
 

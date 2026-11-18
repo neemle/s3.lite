@@ -4,12 +4,12 @@ use super::*;
 use uuid::Uuid;
 use crate::internal::bucket::lifecycle;
 
-pub const freeVersion: &str = "free-version";
+pub(crate) const freeVersion: &str = "free-version";
 
 impl xlMetaV2Object {
     // InitFreeVersion creates a free-version to track the tiered-content of j. If j has
     // no tiered content, it returns false.
-    pub fn InitFreeVersion(&self, fi: FileInfo, version_unix: u64) -> (xlMetaV2Version, bool) {
+    pub(crate) fn InitFreeVersion(&self, fi: FileInfo, version_unix: u64) -> (xlMetaV2Version, bool) {
         let j = self;
         if fi.SkipTierFreeVersion() {
             return (xlMetaV2Version::default(), false);

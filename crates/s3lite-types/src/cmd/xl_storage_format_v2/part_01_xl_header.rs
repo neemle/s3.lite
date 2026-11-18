@@ -6,7 +6,7 @@ pub use s3lite_msgp as msgp;
 use indexmap::IndexMap;
 
 // XL header specifies the format
-pub static xlHeader: [u8; 4] = [b'X', b'L', b'2', b' '];
+pub(crate) static xlHeader: [u8; 4] = [b'X', b'L', b'2', b' '];
 
 // Current version being written.
 pub static xlVersionCurrent: LazyLock<[u8; 4]> = LazyLock::new(|| {
@@ -25,13 +25,13 @@ pub static xlVersionCurrent: LazyLock<[u8; 4]> = LazyLock::new(|| {
 // Breaking changes.
 // Newer versions cannot be read by older software.
 // This will prevent downgrades to incompatible versions.
-pub const xlVersionMajor: u16 = 1;
+pub(crate) const xlVersionMajor: u16 = 1;
 
 // Non breaking changes.
 // Bumping this is informational, but should be done
 // if any change is made to the data stored, bumping this
 // will allow to detect the exact version later.
-pub const xlVersionMinor: u16 = 3;
+pub(crate) const xlVersionMinor: u16 = 3;
 
 // ---- local helpers (Go stdlib: time.Unix / UnixNano / uuid.UUID.String, msgp codegen replacement) ----
 
@@ -116,11 +116,11 @@ pub(super) fn hasReservedPrefixLongerEqualFold(k: &str) -> bool {
 pub struct VersionType(pub u8);
 
 // List of different types of journal type
-pub const invalidVersionType: VersionType = VersionType(0);
+pub(crate) const invalidVersionType: VersionType = VersionType(0);
 pub const ObjectType: VersionType = VersionType(1);
 pub const DeleteType: VersionType = VersionType(2);
 pub const LegacyType: VersionType = VersionType(3);
-pub const lastVersionType: VersionType = VersionType(4);
+pub(crate) const lastVersionType: VersionType = VersionType(4);
 
 impl VersionType {
     pub fn valid(&self) -> bool {
@@ -150,9 +150,9 @@ impl ErasureAlgo {
 pub struct ChecksumAlgo(pub u8);
 
 // List of currently supported checksum algorithms
-pub const invalidChecksumAlgo: ChecksumAlgo = ChecksumAlgo(0);
+pub(crate) const invalidChecksumAlgo: ChecksumAlgo = ChecksumAlgo(0);
 pub const HighwayHash: ChecksumAlgo = ChecksumAlgo(1);
-pub const lastChecksumAlgo: ChecksumAlgo = ChecksumAlgo(2);
+pub(crate) const lastChecksumAlgo: ChecksumAlgo = ChecksumAlgo(2);
 
 impl ChecksumAlgo {
     pub fn valid(&self) -> bool {

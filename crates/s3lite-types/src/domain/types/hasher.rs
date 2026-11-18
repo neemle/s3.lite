@@ -9,7 +9,7 @@ pub fn getSHA256Hash(data: &[u8]) -> String {
 }
 
 // getSHA256Hash returns SHA-256 sum of given data.
-pub fn getSHA256Sum(data: &[u8]) -> Vec<u8> {
+pub(crate) fn getSHA256Sum(data: &[u8]) -> Vec<u8> {
     use sha2::Digest;
     let mut hash = sha256::New();
     hash.update(data);
@@ -17,7 +17,7 @@ pub fn getSHA256Sum(data: &[u8]) -> Vec<u8> {
 }
 
 // getMD5Sum returns MD5 sum of given data.
-pub fn getMD5Sum(data: &[u8]) -> Vec<u8> {
+pub(crate) fn getMD5Sum(data: &[u8]) -> Vec<u8> {
     use md5::Digest;
     let mut hash = Md5::new();
     hash.update(data);

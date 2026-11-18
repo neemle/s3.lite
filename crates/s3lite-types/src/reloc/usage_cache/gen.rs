@@ -303,14 +303,6 @@ impl sizeHistogram {
 }
 
 impl sizeHistogramV1 {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let mut o = b;
-        o = msgp::AppendArrayHeader(o, self.0.len() as u32);
-        for zv7 in self.0.iter() {
-            o = msgp::AppendUint64(o, (*zv7) as u64);
-        }
-        Ok(o)
-    }
 
     pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
         readUint64Array(&mut self.0, bts, "sizeHistogramV1")

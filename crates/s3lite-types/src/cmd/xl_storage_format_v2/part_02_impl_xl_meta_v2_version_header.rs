@@ -32,7 +32,7 @@ impl xlMetaV2VersionHeader {
         ok
     }
 
-    pub fn matchesEC(&self, o: xlMetaV2VersionHeader) -> bool {
+    pub(crate) fn matchesEC(&self, o: xlMetaV2VersionHeader) -> bool {
         let x = self;
         if x.hasEC() && o.hasEC() {
             return x.EcN == o.EcN && x.EcM == o.EcM;
@@ -174,11 +174,11 @@ impl xlMetaV2Version {
 }
 
 /// signatureErr is a signature returned when an error occurs.
-pub static signatureErr: [u8; 4] = [b'e', b'r', b'r', 0];
+pub(crate) static signatureErr: [u8; 4] = [b'e', b'r', b'r', 0];
 
 impl xlMetaV2Version {
     /// getSignature will return a signature that is expected to be the same across all disks.
-    pub fn getSignature(&self) -> [u8; 4] {
+    pub(crate) fn getSignature(&self) -> [u8; 4] {
         let j = self;
         if j.Type == ObjectType {
             return j.ObjectV2.as_ref().unwrap().Signature();
@@ -204,7 +204,7 @@ impl xlMetaV2Version {
     }
 
     /// getVersionID will return the versionID of the underlying version.
-    pub fn getVersionID(&self) -> [u8; 16] {
+    pub(crate) fn getVersionID(&self) -> [u8; 16] {
         let j = self;
         if j.Type == ObjectType {
             return j.ObjectV2.as_ref().unwrap().VersionID;
@@ -234,7 +234,7 @@ impl xlMetaV2Version {
     }
 }
 
-pub const xlHeaderVersion: u8 = 3;
+pub(crate) const xlHeaderVersion: u8 = 3;
 pub const xlMetaVersion: u8 = 3;
 
 impl xlMetaV2DeleteMarker {
@@ -315,7 +315,7 @@ impl xlMetaV2Object {
         sysHas(&j.MetaSys, &format!("{}{}", ReservedMetadataPrefixLower, "inline-data"))
     }
 
-    pub fn ResetInlineData(&mut self) {
+    pub(crate) fn ResetInlineData(&mut self) {
         let j = self;
         let key = format!("{}{}", ReservedMetadataPrefixLower, "inline-data");
         j.MetaSys.swap_remove(&key);

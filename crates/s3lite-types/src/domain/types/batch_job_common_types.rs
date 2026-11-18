@@ -231,9 +231,9 @@ pub struct BatchJobSizeFilter {
     #[serde(skip)]
     pub col: i64,
     #[serde(rename = "lessThan", default)]
-    pub UpperBound: BatchJobSize,
+    pub(crate) UpperBound: BatchJobSize,
     #[serde(rename = "greaterThan", default)]
-    pub LowerBound: BatchJobSize,
+    pub(crate) LowerBound: BatchJobSize,
 }
 
 impl BatchJobSizeFilter {
@@ -268,7 +268,7 @@ impl BatchJobSizeFilter {
 
 // BatchJobSize supports humanized byte values in yaml files type BatchJobSize uint64
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct BatchJobSize(pub i64);
+pub(crate) struct BatchJobSize(pub i64);
 
 // serde glue for BatchJobSize (stands in for yaml.Unmarshaler / json int64)
 impl<'de> Deserialize<'de> for BatchJobSize {

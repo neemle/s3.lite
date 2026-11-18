@@ -116,7 +116,7 @@ pub fn cleanMetadata(metadata: HashMap<String, String>) -> HashMap<String, Strin
 // Keep metadata written by pre-release builds out of public object metadata.
 pub const rollbackIDKey: &str = concatcp!(ReservedMetadataPrefixLower, "rollback-id");
 
-pub const compressionAlgorithmV1: &str = "golang/snappy/LZ77";
+pub(crate) const compressionAlgorithmV1: &str = "golang/snappy/LZ77";
 pub const compressionAlgorithmV2: &str = "klauspost/compress/s2";
 
 pub const globalSrvDefaultStorageClass: &str = "STANDARD";

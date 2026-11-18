@@ -22,7 +22,7 @@ impl xlMetaV2 {
         x.findVersion(u)
     }
 
-    pub fn findVersion(&self, key: [u8; 16]) -> Result<(isize, xlMetaV2Version)> {
+    pub(crate) fn findVersion(&self, key: [u8; 16]) -> Result<(isize, xlMetaV2Version)> {
         let x = self;
         for (i, ver) in x.versions.iter().enumerate() {
             if key == ver.header.VersionID {
@@ -33,7 +33,7 @@ impl xlMetaV2 {
         Err(StorageError::FileVersionNotFound.into())
     }
 
-    pub fn getIdx(&self, idx: isize) -> Result<xlMetaV2Version> {
+    pub(crate) fn getIdx(&self, idx: isize) -> Result<xlMetaV2Version> {
         let x = self;
         if idx < 0 || idx as usize >= x.versions.len() {
             return Err(StorageError::FileNotFound.into());
@@ -98,7 +98,7 @@ impl xlMetaV2 {
 
     /// sortByModTime will sort versions by modtime in descending order,
     /// meaning index 0 will be latest version.
-    pub fn sortByModTime(&mut self) {
+    pub(crate) fn sortByModTime(&mut self) {
         let x = self;
         // Quick check
         if x.versions.len() <= 1 || x.versions.windows(2).all(|w| !w[1].header.sortsBefore(w[0].header)) {
@@ -392,11 +392,11 @@ fn setDeleteMarkerReplicationMeta(dm: &mut xlMetaV2DeleteMarker, fi: &FileInfo) 
 
 /// xlMetaDataDirDecoder is a shallow decoder for decoding object datadir only.
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaDataDirDecoder {
+pub(crate) struct xlMetaDataDirDecoder {
     pub ObjectV2: Option<xlMetaDataDirDecoderObjectV2>,
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct xlMetaDataDirDecoderObjectV2 {
+pub(crate) struct xlMetaDataDirDecoderObjectV2 {
     pub DataDir: [u8; 16], // Data dir ID
 }

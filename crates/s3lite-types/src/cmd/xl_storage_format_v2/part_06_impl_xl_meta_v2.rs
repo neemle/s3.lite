@@ -116,7 +116,7 @@ impl xlMetaV2 {
         ventry
     }
 
-    pub fn SharedDataDirCount(&self, versionID: [u8; 16], dataDir: [u8; 16]) -> usize {
+    pub(crate) fn SharedDataDirCount(&self, versionID: [u8; 16], dataDir: [u8; 16]) -> usize {
         let x = self;
         // v2 object is inlined, if it is skip dataDir share check.
         if x.data.entries() > 0 && x.data.find(&uuidString(versionID)).is_some() {

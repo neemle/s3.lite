@@ -26,11 +26,11 @@ impl From<Vec<u8>> for xlMetaInlineData {
 }
 
 // xlMetaInlineDataVer indicates the version of the inline data structure.
-pub const xlMetaInlineDataVer: u8 = 1;
+pub(crate) const xlMetaInlineDataVer: u8 = 1;
 
 impl xlMetaInlineData {
     // versionOK returns whether the version is ok.
-    pub fn versionOK(&self) -> bool {
+    pub(crate) fn versionOK(&self) -> bool {
         let x = &self.0;
         if x.len() == 0 {
             return true;
@@ -39,7 +39,7 @@ impl xlMetaInlineData {
     }
 
     // afterVersion returns the payload after the version, if any.
-    pub fn afterVersion(&self) -> &[u8] {
+    pub(crate) fn afterVersion(&self) -> &[u8] {
         let x = &self.0;
         if x.len() == 0 {
             return &x[..];

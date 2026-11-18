@@ -8,7 +8,7 @@ use crate::domain::kernel::pathx;
 use super::*;
 
 // EndpointType - enum for endpoint type.
-pub type EndpointType = i64;
+pub(crate) type EndpointType = i64;
 
 // PathEndpointType - path style endpoint type enum.
 pub const PathEndpointType: EndpointType = 1;
@@ -124,7 +124,7 @@ impl Endpoint {
     }
 
     // UpdateIsLocal - resolves the host and updates if it is local or not.
-    pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
+    pub(crate) fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
         if self.URL.Host != "" {
             self.IsLocal = isLocalHost(&self.URL.Hostname(), &self.URL.Port(), &srv.srvPort)?;
         }
@@ -132,17 +132,17 @@ impl Endpoint {
     }
 
     // SetPoolIndex sets a specific pool number to this node
-    pub fn SetPoolIndex(&mut self, i: i64) {
+    pub(crate) fn SetPoolIndex(&mut self, i: i64) {
         self.PoolIdx = i;
     }
 
     // SetSetIndex sets a specific set number to this node
-    pub fn SetSetIndex(&mut self, i: i64) {
+    pub(crate) fn SetSetIndex(&mut self, i: i64) {
         self.SetIdx = i;
     }
 
     // SetDiskIndex sets a specific disk number to this node
-    pub fn SetDiskIndex(&mut self, i: i64) {
+    pub(crate) fn SetDiskIndex(&mut self, i: i64) {
         self.DiskIdx = i;
     }
 }

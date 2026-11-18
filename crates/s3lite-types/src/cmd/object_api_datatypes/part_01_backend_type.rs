@@ -13,10 +13,6 @@ pub type BackendType = i32;
 
 // Enum for different backend types.
 pub const Unknown: BackendType = admin_types::Unknown as BackendType;
-// Filesystem backend.
-pub const BackendFS: BackendType = admin_types::FS as BackendType;
-// Multi disk BackendErasure (single, distributed) backend.
-pub const BackendErasure: BackendType = admin_types::Erasure as BackendType;
 // Add your own backend.
 
 // StorageInfo - represents total capacity of underlying storage.

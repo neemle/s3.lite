@@ -18,7 +18,7 @@ impl sizeHistogram {
 
     // mergeV1 is used to migrate data usage cache from sizeHistogramV1 to
     // sizeHistogram
-    pub fn mergeV1(&mut self, v: &sizeHistogramV1) {
+    pub(crate) fn mergeV1(&mut self, v: &sizeHistogramV1) {
         let h = self;
         let (mut oidx, mut nidx): (usize, usize) = (0, 0);
         while oidx < v.0.len() {
@@ -96,7 +96,7 @@ impl dataUsageCache {
     }
 
     // totalChildrenRec returns the total number of children recorded.
-    pub fn totalChildrenRec(&self, path: &str) -> usize {
+    pub(crate) fn totalChildrenRec(&self, path: &str) -> usize {
         let root = self.find(path);
         if root.as_ref().is_none_or(|r| r.Children.len() == 0) {
             return 0;
@@ -115,7 +115,7 @@ impl dataUsageCache {
     }
 
     // rootHash returns the root of the cache.
-    pub fn rootHash(&self) -> dataUsageHash {
+    pub(crate) fn rootHash(&self) -> dataUsageHash {
         hashPath(&self.Info.Name)
     }
 
@@ -168,12 +168,12 @@ impl dataUsageCache {
 // dataUsageCacheVer indicates the cache version.
 // Bumping the cache version will drop data from previous versions
 // and write new data with the new version.
-pub const dataUsageCacheVerCurrent: u8 = 8;
-pub const dataUsageCacheVerV9: u8 = 9; // Retired access-tier cache; only adds the ignored "hts" entry key.
-pub const dataUsageCacheVerV7: u8 = 7;
-pub const dataUsageCacheVerV6: u8 = 6;
-pub const dataUsageCacheVerV5: u8 = 5;
-pub const dataUsageCacheVerV4: u8 = 4;
-pub const dataUsageCacheVerV3: u8 = 3;
-pub const dataUsageCacheVerV2: u8 = 2;
-pub const dataUsageCacheVerV1: u8 = 1;
+pub(crate) const dataUsageCacheVerCurrent: u8 = 8;
+pub(crate) const dataUsageCacheVerV9: u8 = 9; // Retired access-tier cache; only adds the ignored "hts" entry key.
+pub(crate) const dataUsageCacheVerV7: u8 = 7;
+pub(crate) const dataUsageCacheVerV6: u8 = 6;
+pub(crate) const dataUsageCacheVerV5: u8 = 5;
+pub(crate) const dataUsageCacheVerV4: u8 = 4;
+pub(crate) const dataUsageCacheVerV3: u8 = 3;
+pub(crate) const dataUsageCacheVerV2: u8 = 2;
+pub(crate) const dataUsageCacheVerV1: u8 = 1;

@@ -232,7 +232,7 @@ impl MergeState<'_> {
 /// singleNullVersionStreams excludes histories and other version types from the
 /// additional recount. Check the original inputs, before any stream is pruned.
 /// Mixed EC groups require known modern EC headers on every non-empty stream.
-pub fn singleNullVersionStreams(versions: &[Vec<xlMetaV2ShallowVersion>], allowMixedEC: bool) -> bool {
+pub(crate) fn singleNullVersionStreams(versions: &[Vec<xlMetaV2ShallowVersion>], allowMixedEC: bool) -> bool {
     let mut ec = xlMetaV2VersionHeader::default();
     let mut haveEC = false;
     for stream in versions.iter() {
@@ -261,7 +261,7 @@ pub fn singleNullVersionStreams(versions: &[Vec<xlMetaV2ShallowVersion>], allowM
 /// countXLV2Versions selects the most frequent compatible header for reference's
 /// VersionID and the last matching entry. The mixed-EC null-version recount adds
 /// a stable EC tiebreak without changing the ordinary counting path.
-pub fn countXLV2Versions(tops: &[xlMetaV2ShallowVersion], reference: xlMetaV2VersionHeader, latest: xlMetaV2ShallowVersion, strict: bool, allowMixedEC: bool) -> (xlMetaV2ShallowVersion, usize) {
+pub(crate) fn countXLV2Versions(tops: &[xlMetaV2ShallowVersion], reference: xlMetaV2VersionHeader, latest: xlMetaV2ShallowVersion, strict: bool, allowMixedEC: bool) -> (xlMetaV2ShallowVersion, usize) {
     let mut latest = latest;
     let x = countHeaderVotes(tops, reference, strict, allowMixedEC);
     let mut latestCount: usize = 0;

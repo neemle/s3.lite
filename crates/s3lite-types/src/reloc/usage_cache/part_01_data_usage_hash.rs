@@ -21,7 +21,7 @@ pub struct dataUsageHash(pub String);
 // sizeHistogramV1 is size histogram V1, which has fewer intervals esp. between
 // 1024B and 1MiB.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct sizeHistogramV1(pub [u64; dataUsageBucketLenV1]);
+pub(crate) struct sizeHistogramV1(pub [u64; dataUsageBucketLenV1]);
 
 // sizeHistogram is a size histogram.
 // TODO(port): serde only supports arrays up to 32 elements; check dataUsageBucketLen
@@ -162,7 +162,7 @@ pub struct dataUsageEntryV2 {
 
 //msgp:tuple dataUsageEntryV3
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageEntryV3 {
+pub(crate) struct dataUsageEntryV3 {
     // These fields do no include any children.
     pub Size: i64,
     pub Objects: u64,
@@ -182,7 +182,7 @@ pub struct dataUsageEntryV4 {
 
 //msgp:tuple dataUsageEntryV5
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageEntryV5 {
+pub(crate) struct dataUsageEntryV5 {
     pub Children: dataUsageHashMap,
     // These fields do no include any children.
     pub Size: i64,
@@ -194,7 +194,7 @@ pub struct dataUsageEntryV5 {
 
 //msgp:tuple dataUsageEntryV6
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageEntryV6 {
+pub(crate) struct dataUsageEntryV6 {
     pub Children: dataUsageHashMap,
     // These fields do no include any children.
     pub Size: i64,
@@ -205,7 +205,7 @@ pub struct dataUsageEntryV6 {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageEntryV7 {
+pub(crate) struct dataUsageEntryV7 {
     #[serde(rename = "ch", default)]
     pub Children: dataUsageHashMap,
     // These fields do no include any children.
@@ -246,28 +246,28 @@ pub struct dataUsageCacheV2 {
 
 // dataUsageCacheV3 contains a cache of data usage entries version 3.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCacheV3 {
+pub(crate) struct dataUsageCacheV3 {
     pub Info: dataUsageCacheInfo,
     pub Cache: HashMap<String, dataUsageEntryV3>,
 }
 
 // dataUsageCacheV4 contains a cache of data usage entries version 4.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCacheV4 {
+pub(crate) struct dataUsageCacheV4 {
     pub Info: dataUsageCacheInfo,
     pub Cache: HashMap<String, dataUsageEntryV4>,
 }
 
 // dataUsageCacheV5 contains a cache of data usage entries version 5.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCacheV5 {
+pub(crate) struct dataUsageCacheV5 {
     pub Info: dataUsageCacheInfo,
     pub Cache: HashMap<String, dataUsageEntryV5>,
 }
 
 // dataUsageCacheV6 contains a cache of data usage entries version 6.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct dataUsageCacheV6 {
+pub(crate) struct dataUsageCacheV6 {
     pub Info: dataUsageCacheInfo,
     pub Cache: HashMap<String, dataUsageEntryV6>,
 }
@@ -276,7 +276,7 @@ pub struct dataUsageCacheV6 {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct dataUsageCacheV7 {
     pub Info: dataUsageCacheInfo,
-    pub Cache: HashMap<String, dataUsageEntryV7>,
+    pub(crate) Cache: HashMap<String, dataUsageEntryV7>,
 }
 
 //msgp:ignore dataUsageEntryInfo

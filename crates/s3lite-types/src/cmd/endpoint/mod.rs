@@ -9,5 +9,5 @@ mod part_04_create_pool_endpoints;
 pub use env::*;
 pub use part_01_endpoint_type::*;
 pub use part_02_impl_endpoint_server_pools::*;
-pub use part_03_impl_endpoints::*;
+pub(crate) use part_03_impl_endpoints::*;
 pub use part_04_create_pool_endpoints::*;

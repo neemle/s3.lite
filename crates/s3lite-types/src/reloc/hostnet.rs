@@ -38,7 +38,7 @@ pub fn mustSplitHostPort(hostPort: &str) -> (String, String) {
 
 /// mustGetLocalIPs returns IPs of local interface
 // TODO(port): uses the `if-addrs` crate for net.Interfaces()/Addrs().
-pub fn mustGetLocalIPs() -> Vec<IpAddr> {
+pub(crate) fn mustGetLocalIPs() -> Vec<IpAddr> {
     let mut ipList: Vec<IpAddr> = Vec::new();
     let ifs = match if_addrs::get_if_addrs() {
         Ok(ifs) => {
@@ -61,7 +61,7 @@ pub fn mustGetLocalIPs() -> Vec<IpAddr> {
     ipList
 }
 
-pub fn mustGetLocalLoopbacks() -> set::StringSet {
+pub(crate) fn mustGetLocalLoopbacks() -> set::StringSet {
     let mut ipList = set::NewStringSet();
     for ip in mustGetLocalIPs() {
         if ip.is_loopback() {
@@ -83,7 +83,7 @@ pub fn mustGetLocalIP4() -> set::StringSet {
 }
 
 /// mustGetLocalIP6 returns IPv6 addresses of localhost.  It panics on error.
-pub fn mustGetLocalIP6() -> set::StringSet {
+pub(crate) fn mustGetLocalIP6() -> set::StringSet {
     let mut ipList = set::NewStringSet();
     for ip in mustGetLocalIPs() {
         if !ip.is_ipv4() {

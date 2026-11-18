@@ -67,7 +67,7 @@ fn relink_non_free_versions(fivs: &mut FileInfoVersions) {
 /// healing take it from there), it must not take the process down. Allocation sizes are bounded where the
 /// decoders read a count; this is the net for anything else (an unwrap on a missing variant, an index out of
 /// range).
-pub fn corruptGuard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub(crate) fn corruptGuard<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(StorageError::FileCorrupt.into()))
 }
 
@@ -180,7 +180,7 @@ fn file_info_from_indexed(buf: &xlMetaBuf, volume: &str, path_: &str, versionID:
 
 /// hashDeterministicString will return a deterministic hash for the map values.
 /// Trivial collisions are avoided, but this is by no means a strong hash.
-pub fn hashDeterministicString<'a>(m: impl IntoIterator<Item = (&'a String, &'a String)>) -> u64 {
+pub(crate) fn hashDeterministicString<'a>(m: impl IntoIterator<Item = (&'a String, &'a String)>) -> u64 {
     // Seed (random)
     let mut crc: u64 = 0xc2b40bbac11a7295;
     // Xor each value to make order independent

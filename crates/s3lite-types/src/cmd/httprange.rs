@@ -2,7 +2,7 @@
 #![warn(unused_must_use)]
 use super::*;
 
-pub const byteRangePrefix: &str = "bytes=";
+pub(crate) const byteRangePrefix: &str = "bytes=";
 
 // HTTPRangeSpec represents a range specification as supported by S3 GET
 // object request.

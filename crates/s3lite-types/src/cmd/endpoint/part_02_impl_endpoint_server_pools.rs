@@ -54,15 +54,6 @@ impl EndpointServerPools {
         self.iter().position(|ep| ep.CmdLine == pool).map_or(-1, |id| id as i64)
     }
 
-    // GetLocalPoolIdx returns the pool which endpoint belongs to locally.
-    // if ep is remote this code will return -1 poolIndex
-    pub fn GetLocalPoolIdx(&self, ep: &Endpoint) -> i64 {
-        // reflect.DeepEqual
-        self.iter()
-            .position(|zep| zep.Endpoints.iter().any(|cep| cep.IsLocal && ep.IsLocal && cep == ep))
-            .map_or(-1, |i| i as i64)
-    }
-
     // Legacy returns 'true' if the s3.lite server commandline was
     // provided with no ellipses pattern, those are considered
     // legacy deployments.
@@ -151,32 +142,6 @@ impl EndpointServerPools {
         }
 
         (gridHosts, gridLocal)
-    }
-
-    // FindGridHostsFromPeerPool will return a matching peerPool from provided peer (as string)
-    pub fn FindGridHostsFromPeerPool(&self, peer: &str) -> Vec<i64> {
-        if peer == "" {
-            return Vec::new();
-        }
-
-        let mut pools: Vec<i64> = Vec::new();
-        for endpoint in self.allEndpoints().filter(|e| !e.IsLocal) {
-            if !pools.contains(&endpoint.PoolIdx) {
-                pools.push(endpoint.PoolIdx);
-            }
-        }
-
-        pools
-    }
-
-    // FindGridHostsFromPeerStr will return a matching peer from provided peer (as string)
-    pub fn FindGridHostsFromPeerStr(&self, peer: &str) -> String {
-        if peer == "" {
-            return String::new();
-        }
-        self.allEndpoints()
-            .find(|e| !e.IsLocal && e.URL.Host == peer)
-            .map_or_else(String::new, |e| e.GridHost())
     }
 
     // FindGridHostsFromPeer will return a matching peer from provided peer.
@@ -285,17 +250,9 @@ impl Endpoints {
         self[i as usize].String()
     }
 
-    // GetAllStrings - returns allstring of all endpoints
-    pub fn GetAllStrings(&self) -> Vec<String> {
-        let mut all: Vec<String> = Vec::new();
-        for e in self.iter() {
-            all.push(e.String());
-        }
-        all
-    }
 }
 
-pub fn hostResolveToLocalhost(endpoint: &Endpoint) -> bool {
+pub(crate) fn hostResolveToLocalhost(endpoint: &Endpoint) -> bool {
     let Ok(hostIPs) = getHostIP(&endpoint.URL.Hostname()) else {
         return false;
     };

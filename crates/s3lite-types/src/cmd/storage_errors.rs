@@ -167,7 +167,7 @@ impl s3lite_errkit::WireCode for StorageError {
 }
 
 // Collection of basic errors.
-pub const baseErrs: [StorageError; 3] = [StorageError::DiskNotFound, StorageError::FaultyDisk, StorageError::FaultyRemoteDisk];
+pub(crate) const baseErrs: [StorageError; 3] = [StorageError::DiskNotFound, StorageError::FaultyDisk, StorageError::FaultyRemoteDisk];
 
 pub const baseIgnoredErrs: [StorageError; 3] = baseErrs;
 

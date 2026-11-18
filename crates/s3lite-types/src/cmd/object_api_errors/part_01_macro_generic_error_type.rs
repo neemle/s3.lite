@@ -63,7 +63,7 @@ pub(super) fn anyhowSource(e: &Error) -> &(dyn std::error::Error + 'static) {
 // value, so the info rides on the error instead: this wrapper is transparent (same message, `source()` is the original
 // typed error, so errors::Is / errors::As and toAPIError see the inner error) and objectInfoOfErr() recovers the info.
 #[derive(Debug, Clone)]
-pub struct ObjectInfoError {
+pub(crate) struct ObjectInfoError {
     pub Info: Box<ObjectInfo>,
     pub Err: Shared,
 }
@@ -336,12 +336,6 @@ impl std::error::Error for InsufficientReadQuorum {
 // type InsufficientWriteQuorum GenericError
 genericErrorType!(InsufficientWriteQuorum, |e| "Storage resources are insufficient for the write operation ".to_string() + &e.Bucket + "/" + &e.Object);
 
-impl InsufficientWriteQuorum {
-    // Unwrap the error.
-    pub fn UnwrapQuorum(&self) -> &Error {
-        ErasureError::WriteQuorum.shared()
-    }
-}
 // TODO(port): Go's InsufficientWriteQuorum.Unwrap() returns ErasureError::WriteQuorum (not GenericError.Err);
 // std::error::Error::source above is generated from GenericError.Err, errors::Is must special-case it.
 

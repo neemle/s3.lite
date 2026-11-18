@@ -39,7 +39,7 @@ impl FileInfo {
     }
 
     // AddObjectPartInfo - add a new object part in order, a part with the same number is replaced.
-    pub fn AddObjectPartInfo(&mut self, partInfo: ObjectPartInfo) {
+    pub(crate) fn AddObjectPartInfo(&mut self, partInfo: ObjectPartInfo) {
         // Update part info if it already exists.
         if let Some(existing) = self.Parts.iter_mut().find(|p| p.Number == partInfo.Number) {
             *existing = partInfo;
@@ -240,7 +240,7 @@ impl FileInfo {
     }
 
     // TransitionInfoEquals returns true if transition related information are equal, false otherwise.
-    pub fn TransitionInfoEquals(&self, ofi: &FileInfo) -> bool {
+    pub(crate) fn TransitionInfoEquals(&self, ofi: &FileInfo) -> bool {
         if self.TransitionStatus != ofi.TransitionStatus ||
             self.TransitionTier != ofi.TransitionTier ||
             self.TransitionedObjName != ofi.TransitionedObjName ||
@@ -250,28 +250,6 @@ impl FileInfo {
         true
     }
 
-    // MetadataEquals returns true if FileInfos Metadata maps are equal, false otherwise.
-    pub fn MetadataEquals(&self, ofi: &FileInfo) -> bool {
-        if self.Metadata.len() != ofi.Metadata.len() {
-            return false;
-        }
-        for (k, v) in self.Metadata.iter() {
-            match ofi.Metadata.get(k) {
-                Some(ov) if ov == v => {}
-                _ => return false,
-            }
-        }
-        true
-    }
-
-    // ReplicationInfoEquals returns true if server-side replication related fields are equal, false otherwise.
-    pub fn ReplicationInfoEquals(&self, ofi: &FileInfo) -> bool {
-        if self.MarkDeleted != ofi.MarkDeleted ||
-            !self.ReplicationState.Equal(&ofi.ReplicationState) {
-            return false;
-        }
-        true
-    }
 }
 
 impl ErasureInfo {
@@ -342,7 +320,7 @@ impl FileInfo {
 
     // SkipTierFreeVersion returns true if set, false otherwise.
     // See SetSkipTierVersion for its purpose.
-    pub fn SkipTierFreeVersion(&self) -> bool {
+    pub(crate) fn SkipTierFreeVersion(&self) -> bool {
         self.Metadata.contains_key(&format!("{}{}", ReservedMetadataPrefixLower, tierSkipFVID))
     }
 
@@ -400,7 +378,7 @@ impl FileInfo {
     }
 
     // DataMov returns true if object is being in movement
-    pub fn DataMov(&self) -> bool {
+    pub(crate) fn DataMov(&self) -> bool {
         self.Metadata.contains_key(&*xSrvDataMov)
     }
 }

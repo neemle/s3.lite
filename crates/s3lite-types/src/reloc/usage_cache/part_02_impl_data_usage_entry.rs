@@ -247,15 +247,6 @@ impl dataUsageCache {
         d.Cache.retain(|k, _| found.contains(k));
     }
 
-    // StringAll returns a detailed string representation of all entries in the cache.
-    pub fn StringAll(&self) -> String {
-        // Remove bloom filter from print.
-        let mut s = format!("info:{:?}\n", self.Info);
-        for (k, v) in self.Cache.iter() {
-            s += &format!("\t{}: {:?}\n", k, v);
-        }
-        s.trim().to_string()
-    }
 }
 
 impl dataUsageHash {

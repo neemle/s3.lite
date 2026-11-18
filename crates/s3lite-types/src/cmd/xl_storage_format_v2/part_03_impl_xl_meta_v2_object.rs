@@ -9,7 +9,7 @@ use crate::internal::http as xhttp;
 use super::*;
 
 impl xlMetaV2Object {
-    pub fn SetTransition(&mut self, fi: &FileInfo) {
+    pub(crate) fn SetTransition(&mut self, fi: &FileInfo) {
         let j = self;
         j.MetaSys.insert(metaTierStatus.clone(), fi.TransitionStatus.clone().into_bytes());
         j.MetaSys.insert(metaTierObjName.clone(), fi.TransitionedObjName.clone().into_bytes());
@@ -17,7 +17,7 @@ impl xlMetaV2Object {
         j.MetaSys.insert(metaTierName.clone(), fi.TransitionTier.clone().into_bytes());
     }
 
-    pub fn RemoveRestoreHdrs(&mut self) {
+    pub(crate) fn RemoveRestoreHdrs(&mut self) {
         let j = self;
         j.MetaUser.swap_remove(xhttp::AmzRestore);
         j.MetaUser.swap_remove(xhttp::AmzRestoreExpiryDays);
@@ -194,7 +194,7 @@ fn isFreeVersionBookkeepingKey(k: &str, tierFVIDKey: &str, tierFVMarkerKey: &str
 pub const metaDataReadDefault: usize = 4 << 10;
 
 // Return used metadata byte slices here.
-pub static metaDataPool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| bpool::Pool {
+pub(crate) static metaDataPool: LazyLock<bpool::Pool<Vec<u8>>> = LazyLock::new(|| bpool::Pool {
     New: Some(Box::new(|| Vec::with_capacity(metaDataReadDefault))),
     p: parking_lot::Mutex::new(Vec::new()),
 });
@@ -342,7 +342,7 @@ pub fn decodeXLHeaders(buf: &[u8]) -> Result<(usize, u8, u8, &[u8])> {
 /// and perform a callback for each version in order, newest first.
 /// Return StorageError::DoneForNow to stop processing and return nil.
 /// Any non-nil error is returned.
-pub fn decodeVersions(buf: &[u8], versions: usize, mut fn_: impl FnMut(usize, &[u8], &[u8]) -> Result<()>) -> Result<()> {
+pub(crate) fn decodeVersions(buf: &[u8], versions: usize, mut fn_: impl FnMut(usize, &[u8], &[u8]) -> Result<()>) -> Result<()> {
     let mut buf = buf;
     for i in 0..versions {
         let (tHdr, rest) = msgp::ReadBytesZC(buf)?;

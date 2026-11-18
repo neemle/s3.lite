@@ -11,53 +11,7 @@ use crate::domain::kernel::units;
 use super::*;
 
 impl Endpoints {
-    // UpdateIsLocal - resolves the host and discovers the local host.
-    pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
-        let mut resolvedList: Vec<bool> = vec![false; self.len()];
-        // keepAliveTicker := time.NewTicker(500 * time.Millisecond)
-        let mut resolver = LocalityResolver::new(srv, Duration::from_millis(500));
-        while !resolver.foundLocal && (resolver.epsResolved != self.len()) {
-            // Break if the local endpoint is found already Or all the endpoints are resolved.
-            resolver.failIfInterrupted()?;
-            self.resolvePending(&mut resolvedList, &mut resolver)?;
 
-            // Wait for the tick, if the there exist a local endpoint in discovery.
-            // Non docker/kubernetes environment we do not need to wait.
-            resolver.waitForTickUnlessLocalFound();
-        }
-
-        // On Kubernetes/Docker setups DNS resolves inappropriately sometimes
-        // where there are situations same endpoints with multiple disks
-        // come online indicating either one of them is local and some
-        // of them are not local. This situation can never happen and
-        // its only a possibility in orchestrated deployments with dynamic
-        // DNS. Following code ensures that we treat if one of the endpoint
-        // says its local for a given host - it is true for all endpoints
-        // for the same host. Following code ensures that this assumption
-        // is true and it works in all scenarios and it is safe to assume
-        // for a given host.
-        unifyLocalityPerHost(self);
-        Ok(())
-    }
-
-    // resolvePending - one resolution pass over the endpoints that are not resolved yet.
-    fn resolvePending(&mut self, resolvedList: &mut [bool], resolver: &mut LocalityResolver) -> Result<()> {
-        for i in 0..resolvedList.len() {
-            if resolvedList[i] {
-                // Continue if host is already resolved.
-                continue;
-            }
-
-            let assumeLocal = self[i].URL.Host == "";
-            resolvedList[i] = resolver.resolve(&mut self[i], assumeLocal, keepResolveError)?;
-        }
-        Ok(())
-    }
-}
-
-// keepResolveError - the error logged while an endpoint host does not resolve yet, unchanged.
-fn keepResolveError(_endpoint: &Endpoint, err: Error) -> Error {
-    err
 }
 
 // unifyLocalityPerHost - an endpoint is local when any endpoint of the same host was found local.
@@ -177,7 +131,7 @@ impl<'a, 'e> LocalityResolver<'a, 'e> {
 }
 
 // NewEndpoints - returns new endpoint list based on input args.
-pub fn NewEndpoints(args: &[String]) -> Result<Endpoints> {
+pub(crate) fn NewEndpoints(args: &[String]) -> Result<Endpoints> {
     let mut endpoints = Endpoints::default();
     let mut endpointType: EndpointType = 0;
     let mut scheme = String::new();
@@ -213,7 +167,7 @@ pub fn NewEndpoints(args: &[String]) -> Result<Endpoints> {
 }
 
 // Checks if there are any cross device mounts.
-pub fn checkCrossDeviceMounts(endpoints: &Endpoints) -> Result<()> {
+pub(crate) fn checkCrossDeviceMounts(endpoints: &Endpoints) -> Result<()> {
     let mut absPaths: Vec<String> = Vec::new();
     for endpoint in endpoints.iter() {
         if endpoint.IsLocal {
@@ -226,7 +180,7 @@ pub fn checkCrossDeviceMounts(endpoints: &Endpoints) -> Result<()> {
 
 // PoolEndpointList is a temporary type to holds the list of endpoints
 #[derive(Clone, Default)]
-pub struct PoolEndpointList(pub Vec<Endpoints>);
+pub(crate) struct PoolEndpointList(pub Vec<Endpoints>);
 
 impl Deref for PoolEndpointList {
     type Target = Vec<Endpoints>;
@@ -242,7 +196,7 @@ impl DerefMut for PoolEndpointList {
 
 impl PoolEndpointList {
     // UpdateIsLocal - resolves all hosts and discovers which are local
-    pub fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
+    pub(crate) fn UpdateIsLocal(&mut self, srv: &EndpointCtx) -> Result<()> {
         let epCount: usize = self.iter().map(|endpoints| endpoints.len()).sum();
 
         // map[Endpoint]bool: in Go the key includes the *url.URL pointer, i.e. it identifies
@@ -313,10 +267,10 @@ fn isAssumedLocalPoolEndpoint(srv: &EndpointCtx, endpoint: &Endpoint) -> bool {
     endpoint.URL.Host == "" || (srv.orchestrated && env::Get("_S3LITE_SERVER_LOCAL", "") == endpoint.URL.Host)
 }
 
-pub fn isEmptyLayout(poolsLayout: &[poolDisksLayout]) -> bool {
+pub(crate) fn isEmptyLayout(poolsLayout: &[poolDisksLayout]) -> bool {
     poolsLayout.len() == 0 || poolsLayout[0].layout.len() == 0 || poolsLayout[0].layout[0].len() == 0 || poolsLayout[0].layout[0][0].len() == 0
 }
 
-pub fn isSingleDriveLayout(poolsLayout: &[poolDisksLayout]) -> bool {
+pub(crate) fn isSingleDriveLayout(poolsLayout: &[poolDisksLayout]) -> bool {
     poolsLayout.len() == 1 && poolsLayout[0].layout.len() == 1 && poolsLayout[0].layout[0].len() == 1
 }

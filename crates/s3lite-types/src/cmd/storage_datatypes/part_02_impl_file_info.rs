@@ -77,21 +77,6 @@ impl FileInfo {
         self.Erasure.Equal(&ofi.Erasure)
     }
 
-    // GetDataDir returns an expected dataDir given FileInfo
-    //   - deleteMarker returns "delete-marker"
-    //   - returns "legacy" if FileInfo is XLV1 and DataDir is
-    //     empty, returns DataDir otherwise
-    //   - returns "dataDir"
-    pub fn GetDataDir(&self) -> String {
-        if self.Deleted {
-            return "delete-marker".to_string();
-        }
-        if self.XLV1 && self.DataDir == "" {
-            return "legacy".to_string();
-        }
-        self.DataDir.clone()
-    }
-
     // IsCompressed returns true if the object is marked as compressed.
     pub fn IsCompressed(&self) -> bool {
         self.Metadata.contains_key(&format!("{}{}", ReservedMetadataPrefix, "compression"))

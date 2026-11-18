@@ -55,49 +55,7 @@ impl ChecksumInfo {
 }
 
 impl checksumInfoJSON {
-    pub fn MarshalMsg(&self, b: Vec<u8>) -> Result<Vec<u8>> {
-        let z = self;
-        let mut o = b;
-        o = msgp::AppendMapHeader(o, 3);
-        o = msgp::AppendString(o, "Name");
-        o = msgp::AppendString(o, &z.Name);
-        o = msgp::AppendString(o, "Algorithm");
-        o = msgp::AppendString(o, &z.Algorithm);
-        o = msgp::AppendString(o, "Hash");
-        o = msgp::AppendString(o, &z.Hash);
-        Ok(o)
-    }
 
-    pub fn UnmarshalMsg<'a>(&mut self, bts: &'a [u8]) -> Result<&'a [u8]> {
-        let z = self;
-        let (mut zb0001, mut bts) = msgp::Wrap(msgp::ReadMapHeaderBytes(bts), &[])?;
-        while zb0001 > 0 {
-            zb0001 -= 1;
-            let (field, rest) = msgp::Wrap(msgp::ReadMapKeyZC(bts), &[])?;
-            bts = rest;
-            match msgp::UnsafeString(field) {
-                "Name" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Name"])?;
-                    z.Name = v;
-                    bts = r;
-                }
-                "Algorithm" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Algorithm"])?;
-                    z.Algorithm = v;
-                    bts = r;
-                }
-                "Hash" => {
-                    let (v, r) = msgp::Wrap(msgp::ReadStringBytes(bts), &["Hash"])?;
-                    z.Hash = v;
-                    bts = r;
-                }
-                _ => {
-                    bts = msgp::Wrap(msgp::Skip(bts), &[])?;
-                }
-            }
-        }
-        Ok(bts)
-    }
 }
 
 impl ErasureInfo {

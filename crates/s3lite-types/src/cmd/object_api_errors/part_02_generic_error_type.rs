@@ -289,7 +289,7 @@ pub fn completeMultipartChecksumTypeMismatch(providedType: &str, expectedType: &
 
 // sentinelWrap is the error `fmt.Errorf("%w: %s", sentinel, description)` returns: shows `msg`, errors.Is finds the sentinel.
 #[derive(Debug)]
-pub struct sentinelWrap {
+pub(crate) struct sentinelWrap {
     pub msg: String,
     pub err: Error,
 }
@@ -352,19 +352,6 @@ impl std::fmt::Display for PartTooBig {
 }
 impl std::error::Error for PartTooBig {}
 
-// InvalidETag error returned when the etag has changed on disk
-#[derive(Debug, Clone, Default)]
-pub struct InvalidETag {}
-
-impl InvalidETag {
-    pub fn Error(&self) -> String {
-        "etag of the object has changed".to_string()
-    }
-}
-impl std::fmt::Display for InvalidETag {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}", self.Error()) }
-}
-impl std::error::Error for InvalidETag {}
 
 // BackendDown is returned for network errors
 #[derive(Debug, Clone, Default)]

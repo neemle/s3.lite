@@ -19,7 +19,7 @@ pub(super) fn fmtSliceD(v: &[u64]) -> String {
 // Endpoint set represents parsed ellipses values, also provides
 // methods to get the sets of endpoints.
 #[derive(Debug, Clone, Default)]
-pub struct endpointSet {
+pub(crate) struct endpointSet {
     pub argPatterns: Vec<ellipses::ArgPattern>,
     pub endpoints: Vec<String>,    // Endpoints saved from previous GetEndpoints().
     pub setIndexes: Vec<Vec<u64>>, // All the sets.
@@ -27,7 +27,7 @@ pub struct endpointSet {
 
 // Supported set sizes this is used to find the optimal
 // single set size.
-pub static setSizes: [u64; 15] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+pub(crate) static setSizes: [u64; 15] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 
 // getDivisibleSize - returns a greatest common divisor of
 // all the ellipses sizes.
@@ -52,7 +52,7 @@ pub fn isValidSetSize(count: u64) -> bool {
     count >= setSizes[0] && count <= setSizes[setSizes.len() - 1]
 }
 
-pub fn commonSetDriveCount(divisibleSize: u64, setCounts: &[u64]) -> u64 {
+pub(crate) fn commonSetDriveCount(divisibleSize: u64, setCounts: &[u64]) -> u64 {
     let mut setSize: u64 = 0;
     // prefers setCounts to be sorted for optimal behavior.
     if divisibleSize < setCounts[setCounts.len() - 1] {
@@ -86,7 +86,7 @@ fn isSymmetricSeqLen(ss: u64, seqLen: u64) -> bool {
 // possibleSetCountsWithSymmetry returns symmetrical setCounts based on the
 // input argument patterns, the symmetry calculation is to ensure that
 // we also use uniform number of drives common across all ellipses patterns.
-pub fn possibleSetCountsWithSymmetry(setCounts: &[u64], argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
+pub(crate) fn possibleSetCountsWithSymmetry(setCounts: &[u64], argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
     let mut newSetCounts: HashSet<u64> = HashSet::new();
     for ss in setCounts.iter().copied() {
         // The symmetry of the last pattern of the last argument decides.
@@ -178,7 +178,7 @@ fn symmetricSetSize(
 // on each index, this function also determines the final set size
 // The final set size has the affinity towards choosing smaller
 // indexes (total sets)
-pub fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, argPatterns: &[ellipses::ArgPattern]) -> Result<Vec<Vec<u64>>> {
+pub(crate) fn getSetIndexes(args: &[String], totalSizes: &[u64], setDriveCount: u64, argPatterns: &[ellipses::ArgPattern]) -> Result<Vec<Vec<u64>>> {
     if totalSizes.len() == 0 || args.len() == 0 {
         return Err(anyhow::Error::new(RequestError::InvalidArgument));
     }
@@ -246,7 +246,7 @@ impl endpointSet {
 }
 
 // Return the total size for each argument patterns.
-pub fn getTotalSizes(argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
+pub(crate) fn getTotalSizes(argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
     let mut totalSizes: Vec<u64> = Vec::new();
     for argPattern in argPatterns.iter() {
         let mut totalSize: u64 = 1;
@@ -261,7 +261,7 @@ pub fn getTotalSizes(argPatterns: &[ellipses::ArgPattern]) -> Vec<u64> {
 // Parses all arguments and returns an endpointSet which is a collection
 // of endpoints following the ellipses pattern, this is what is used
 // by the object layer for initializing itself.
-pub fn parseEndpointSet(setDriveCount: u64, args: &[String]) -> Result<endpointSet> {
+pub(crate) fn parseEndpointSet(setDriveCount: u64, args: &[String]) -> Result<endpointSet> {
     let mut ep = endpointSet::default();
     let mut argPatterns: Vec<ellipses::ArgPattern> = Vec::with_capacity(args.len());
     for arg in args.iter() {
@@ -291,7 +291,7 @@ pub fn parseEndpointSet(setDriveCount: u64, args: &[String]) -> Result<endpointS
 // specific set size.
 // For example: {1...64} is divided into 4 sets each of size 16.
 // This applies to even distributed setup syntax as well.
-pub fn GetAllSets(setDriveCount: u64, args: &[String]) -> Result<Vec<Vec<String>>> {
+pub(crate) fn GetAllSets(setDriveCount: u64, args: &[String]) -> Result<Vec<Vec<String>>> {
     let argRefs: Vec<&str> = args.iter().map(std::string::String::as_str).collect();
     let setArgs: Vec<Vec<String>> = if !ellipses::HasEllipses(&argRefs) {
         // Check if we have more one args.
@@ -336,7 +336,7 @@ pub struct node {
     pub disks: Vec<String>,
 }
 
-pub type endpointsList = Vec<node>;
+pub(crate) type endpointsList = Vec<node>;
 
 pub trait endpointsListExt {
     fn add(&mut self, arg: &str) -> Result<()>;
