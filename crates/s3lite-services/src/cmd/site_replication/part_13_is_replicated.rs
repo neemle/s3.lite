@@ -136,9 +136,10 @@ pub(crate) fn is_ilm_exp_rule_replicated(cnt_replicated: i32, total: i32, rules:
     if others.is_empty() {
         return true;
     }
-    let Ok(first_data) = xml_marshal(first) else { return false };
+    let marshaled = |rule: &lifecycle::Rule| lifecycle::xml_marshal(rule, "Rule");
+    let Ok(first_data) = marshaled(first) else { return false };
     // Check equality of rules
-    others.iter().all(|rule| xml_marshal(rule).is_ok_and(|data| data == first_data))
+    others.iter().all(|rule| marshaled(rule).is_ok_and(|data| data == first_data))
 }
 
 /// cache of IAM info fetched in last SiteReplicationMetaInfo call

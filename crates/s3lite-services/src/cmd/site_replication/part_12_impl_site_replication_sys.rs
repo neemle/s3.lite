@@ -486,7 +486,7 @@ impl SiteStatusAssembler<'_> {
         let site_count = self.site_count();
         let mut rules: Vec<lifecycle::Rule> = Vec::new();
         for cell in cells.iter() {
-            let Ok(rule) = xml_unmarshal::<lifecycle::Rule>(cell.ilm_rule.as_bytes()) else { continue };
+            let Ok(rule) = parse_expiry_rule(&cell.ilm_rule) else { continue };
             rules.push(rule);
             self.summary(&cell.deployment_id).total_ilm_expiry_rules_count += 1;
         }

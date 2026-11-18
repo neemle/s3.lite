@@ -323,6 +323,12 @@ pub(super) fn expiry_only_lifecycle(lifecycle_config: &lifecycle::Lifecycle) -> 
     expiry_config
 }
 
+/// The expiry rule a site reported: the XML of one `Rule` as the lifecycle marshals it.
+pub(super) fn parse_expiry_rule(rule_xml: &str) -> Result<lifecycle::Rule> {
+    let document = format!("<LifecycleConfiguration>{rule_xml}</LifecycleConfiguration>");
+    lifecycle::Lifecycle::unmarshal_xml_bytes(document.as_bytes())?.rules.into_iter().next().ok_or_else(|| anyhow!("no rule in the expiry rule document"))
+}
+
 /// Reports the expiry rules of the bucket lifecycle (the rules without transitions) as one lifecycle document.
 fn fill_expiry_lifecycle(report: &mut admin_types::SRBucketInfo, metadata: &BucketMetadata) -> Result<()> {
     let Some(lifecycle_config) = &metadata.lifecycle_config else {
