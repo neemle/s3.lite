@@ -47,11 +47,10 @@ pub fn new_boolean_func(key: Key, values: &ValueSet, _q: &str) -> std::result::R
     if !key.is(AWS_SECURE_TRANSPORT) {
         return Err(format!("only {} key is allowed for {} condition", AWS_SECURE_TRANSPORT, BOOLEAN));
     }
-    if values.len() != 1 {
+    let Some(value) = values.only_value() else {
         return Err("only one value is allowed for boolean condition".to_string());
-    }
-    let value = values.0.iter().next().cloned().unwrap_or(Value::Int(0));
-    match &value {
+    };
+    match value {
         Value::Bool(_) => {}
         Value::Str(text) => {
             if go_parse_bool(text).is_none() {
@@ -97,13 +96,13 @@ impl NullFunc {
 
 /// newNullFunc - returns new Null function.
 pub fn new_null_func(key: Key, values: &ValueSet, _q: &str) -> std::result::Result<Function, String> {
-    if values.len() != 1 {
+    let Some(value) = values.only_value() else {
         return Err("only one value is allowed for Null condition".to_string());
-    }
-    let value = match values.0.iter().next() {
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::Str(text)) => go_parse_bool(text).ok_or("value must be a boolean string for Null condition")?,
-        _ => return Err("value must be a boolean for Null condition".to_string()),
+    };
+    let value = match value {
+        Value::Bool(flag) => *flag,
+        Value::Str(text) => go_parse_bool(text).ok_or("value must be a boolean string for Null condition")?,
+        Value::Int(_) => return Err("value must be a boolean for Null condition".to_string()),
     };
     Ok(Function::Null(NullFunc { k: key, value }))
 }

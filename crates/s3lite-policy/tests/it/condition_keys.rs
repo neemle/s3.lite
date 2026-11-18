@@ -185,6 +185,10 @@ fn base64_decoding_reports_the_go_error_offset() {
 fn bucket_name_rules() {
     assert!(check_valid_bucket_name("my-bucket.1").is_ok());
     assert!(check_valid_bucket_name("abc").is_ok());
+    assert!(check_valid_bucket_name("1.2.3").is_ok(), "three groups of digits are no address");
+    assert!(check_valid_bucket_name("1.2.3.4.5").is_ok(), "five groups of digits are no address");
+    assert!(check_valid_bucket_name("a_b:c").is_ok());
+    assert!(check_valid_bucket_name("1.2.3.a").is_ok(), "a group with a letter is no address");
     for (name, message) in [
         ("", "Bucket name cannot be empty"),
         ("   ", "Bucket name cannot be empty"),
@@ -199,6 +203,9 @@ fn bucket_name_rules() {
         ("a-.b", "Bucket name contains invalid characters"),
         ("-abc", "Bucket name contains invalid characters"),
         ("abc$", "Bucket name contains invalid characters"),
+        ("abc-", "Bucket name contains invalid characters"),
+        ("ab\u{e9}", "Bucket name contains invalid characters"),
+        ("1..3.4", "Bucket name contains invalid characters"),
     ] {
         assert_eq!(check_valid_bucket_name(name).unwrap_err(), message, "{name:?}");
     }

@@ -10,7 +10,7 @@
 //! `ParseConfig`, `NewActionSet`, ...); fallible functions return `anyhow::Result` whose error downcasts to
 //! [`Error`](domain::policy::Error) (`Errorf`), and the error texts follow Go.
 //!
-//! * **Policies**: [`Policy`](domain::policy::Policy) (`Decide` -> `Decision`, `IsAllowed`, `IsAllowedActions`,
+//! * **Policies**: [`Policy`](domain::policy::Policy) (`Decide` -> `Decision`, `IsAllowed`,
 //!   `Merge`, `MarshalJSON` / `UnmarshalJSON`, `Validate` / `ValidateStrict`), `MergePolicies`,
 //!   `ParseConfig` / `ParseConfigStrict` (read, decode and validate a document),
 //!   `DefaultPolicies` (the canned policies), [`Args`](domain::policy::Args) (the request: account, groups, action,

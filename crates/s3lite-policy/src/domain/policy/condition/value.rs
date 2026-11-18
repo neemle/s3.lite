@@ -157,6 +157,14 @@ impl ValueSet {
     pub fn is_blank(&self) -> bool {
         self.0.is_empty()
     }
+    /// only_value - the value of a set that holds exactly one value.
+    pub(crate) fn only_value(&self) -> Option<&Value> {
+        let mut values = self.0.iter();
+        match (values.next(), values.next()) {
+            (Some(value), None) => Some(value),
+            _ => None,
+        }
+    }
     /// ToSlice converts ValueSet to a slice of Value
     pub fn to_slice(&self) -> Vec<Value> {
         self.0.iter().cloned().collect()

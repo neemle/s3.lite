@@ -224,17 +224,18 @@ fn ip_address_construction_errors() {
 #[test]
 fn cidr_parsing_and_networks() {
     let net = parse_cidr("10.1.2.3/8").unwrap();
-    assert_eq!(net.ip, vec![10, 0, 0, 0]);
-    assert_eq!(net.mask, vec![255, 0, 0, 0]);
     assert_eq!(net.string(), "10.0.0.0/8");
     assert!(net.includes(&parse_ip("10.9.9.9").unwrap()));
     assert!(!net.includes(&parse_ip("11.0.0.1").unwrap()));
     assert!(!net.includes(&parse_ip("2001:db8::1").unwrap()), "families do not mix");
     assert!(net.includes(&[10, 1, 1, 1]), "a four byte address works too");
+    assert!(!net.includes(&[10, 1, 1]), "an address of another length matches nothing");
+    assert!(net.includes(&parse_ip("::ffff:10.1.1.1").unwrap()), "an IPv4-mapped address is an IPv4 address");
     let v6 = parse_cidr("2001:db8:ffff::1/32").unwrap();
     assert_eq!(v6.string(), "2001:db8::/32");
     assert!(v6.includes(&parse_ip("2001:db8:1::5").unwrap()));
     assert!(!v6.includes(&parse_ip("10.0.0.1").unwrap()));
+    assert!(!v6.includes(&[32, 1, 13, 184]), "a four byte address is not an IPv6 address");
     assert_eq!(parse_cidr("0.0.0.0/0").unwrap().string(), "0.0.0.0/0");
     assert_eq!(parse_cidr("::/0").unwrap().string(), "::/0");
     assert_eq!(parse_cidr("1.2.3.4/32").unwrap().string(), "1.2.3.4/32");
@@ -248,18 +249,6 @@ fn cidr_parsing_and_networks() {
     assert_eq!(parse_ip("1.2.3.4").unwrap().len(), 16);
     assert!(parse_ip("1.2.3").is_none());
     assert!(parse_ip("fe80::1%eth0").is_none(), "zones are not accepted");
-}
-
-#[test]
-fn malformed_networks_are_inert() {
-    let broken = IpNet { ip: vec![1, 2, 3], mask: vec![255] };
-    assert_eq!(broken.string(), "<nil>");
-    assert!(!broken.includes(&[1, 2, 3, 4]));
-    let odd_mask = IpNet { ip: vec![10, 0, 0, 0], mask: vec![255, 255] };
-    assert_eq!(odd_mask.string(), "<nil>");
-    assert!(!odd_mask.includes(&[10, 0, 0, 1]));
-    let v6_ip = IpNet { ip: parse_ip("2001:db8::").unwrap(), mask: vec![255; 4] };
-    assert_eq!(v6_ip.string(), "<nil>");
 }
 
 // ---- numeric functions -----------------------------------------------------------------------------------

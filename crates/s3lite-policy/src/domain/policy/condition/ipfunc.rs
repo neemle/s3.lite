@@ -1,45 +1,35 @@
 //! IpAddress / NotIpAddress (ipaddrfunc.go) with the parts of Go's net package they use.
 use super::*;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 
-/// IpNet - a net.IPNet: the (masked) network address and its mask, 4 or 16 bytes each.
+/// Network - the (masked) address and the mask of a network: IPv4, also an IPv4-mapped IPv6 network, or IPv6.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IpNet {
-    pub ip: Vec<u8>,
-    pub mask: Vec<u8>,
+enum Network {
+    V4 { ip: u32, mask: u32 },
+    V6 { ip: u128, mask: u128 },
 }
 
-fn to_16(ip: &IpAddr) -> Vec<u8> {
-    match ip {
-        IpAddr::V4(address) => address.to_ipv6_mapped().octets().to_vec(),
-        IpAddr::V6(address) => address.octets().to_vec(),
-    }
-}
-
-/// to4 - net.IP.To4: the 4 byte form of an IPv4 or IPv4-mapped address.
-fn to4(ip: &[u8]) -> Option<Vec<u8>> {
-    if ip.len() == 4 {
-        return Some(ip.to_vec());
-    }
-    if ip.len() == 16 && ip[..10].iter().all(|byte| *byte == 0) && ip[10] == 0xff && ip[11] == 0xff {
-        return Some(ip[12..].to_vec());
-    }
-    None
-}
+/// IpNet - a net.IPNet; `parse_cidr` is the only way to make one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IpNet(Network);
 
 /// parse_ip - net.ParseIP: Some(16 byte form) for an IPv4 dotted quad or an IPv6 address without zone.
 pub fn parse_ip(text: &str) -> Option<Vec<u8>> {
-    IpAddr::from_str(text).ok().map(|ip| to_16(&ip))
+    let octets = match IpAddr::from_str(text).ok()? {
+        IpAddr::V4(address) => address.to_ipv6_mapped().octets(),
+        IpAddr::V6(address) => address.octets(),
+    };
+    Some(octets.to_vec())
 }
 
-/// cidr_mask - net.CIDRMask(ones, bits).
-fn cidr_mask(ones: usize, bits: usize) -> Vec<u8> {
-    let mut mask = vec![0u8; bits / 8];
-    for i in 0..ones {
-        mask[i / 8] |= 0x80 >> (i % 8);
+/// address_of - net.IP.To4 where it applies: the address of 4 or 16 bytes, an IPv4-mapped one as IPv4.
+fn address_of(bytes: &[u8]) -> Option<IpAddr> {
+    if let Ok(octets) = <[u8; 4]>::try_from(bytes) {
+        return Some(IpAddr::from(octets));
     }
-    mask
+    let address = Ipv6Addr::from(<[u8; 16]>::try_from(bytes).ok()?);
+    Some(address.to_ipv4_mapped().map_or(IpAddr::V6(address), IpAddr::V4))
 }
 
 /// dtoi - net.dtoi: the leading decimal digits of s, their count and whether there were any (and not too many).
@@ -73,69 +63,42 @@ pub fn parse_cidr(text: &str) -> std::result::Result<IpNet, String> {
     if !ok || i != mask.len() || n > bits {
         return Err(error());
     }
-    let mask_bytes = cidr_mask(n, bits);
-    let ip16 = to_16(&ip);
-    let masked: Vec<u8> = if bits == 32 {
-        // an IPv4 address parsed by netip has its 4in6 form; IP.Mask(4 byte mask) takes the 4 byte form
-        ip16[12..].iter().zip(mask_bytes.iter()).map(|(ip_byte, mask_byte)| ip_byte & mask_byte).collect()
-    } else {
-        ip16.iter().zip(mask_bytes.iter()).map(|(ip_byte, mask_byte)| ip_byte & mask_byte).collect()
-    };
-    Ok(IpNet { ip: masked, mask: mask_bytes })
+    // net.CIDRMask: the `n` leading bits set (a shift by the whole width leaves no bit)
+    let prefix = n as u32;
+    match ip {
+        IpAddr::V4(address) => {
+            let mask = u32::MAX.checked_shl(32 - prefix).unwrap_or(0);
+            Ok(IpNet(Network::V4 { ip: u32::from(address) & mask, mask }))
+        }
+        IpAddr::V6(address) => {
+            let mask = u128::MAX.checked_shl(128 - prefix).unwrap_or(0);
+            let network = Ipv6Addr::from(u128::from(address) & mask);
+            // an IPv4-mapped IPv6 network is an IPv4 network (net.IPNet.Contains and String use its 4 byte form)
+            Ok(IpNet(match network.to_ipv4_mapped() {
+                Some(ipv4) => Network::V4 { ip: u32::from(ipv4), mask: mask as u32 },
+                None => Network::V6 { ip: u128::from(network), mask },
+            }))
+        }
+    }
 }
 
 impl IpNet {
     /// String - net.IPNet.String(): "ip/ones" (the form used by the function's String and marshalling).
     pub fn string(&self) -> String {
-        let Some((nn, mask)) = self.number_and_mask() else {
-            return "<nil>".to_string();
-        };
-        let ones = mask.iter().map(|byte| byte.count_ones()).sum::<u32>();
-        let ip = if nn.len() == 4 {
-            format!("{}.{}.{}.{}", nn[0], nn[1], nn[2], nn[3])
-        } else {
-            let mut address = [0u8; 16];
-            address.copy_from_slice(&nn);
-            go_ipv6_string(&address)
-        };
-        format!("{}/{}", ip, ones)
-    }
-
-    /// Contains - net.IPNet.Contains.
-    pub fn includes(&self, ip: &[u8]) -> bool {
-        let Some((nn, mask)) = self.number_and_mask() else {
-            return false;
-        };
-        let ip = to4(ip).unwrap_or_else(|| ip.to_vec());
-        if ip.len() != nn.len() {
-            return false;
+        match &self.0 {
+            Network::V4 { ip, mask } => format!("{}/{}", Ipv4Addr::from(*ip), mask.count_ones()),
+            Network::V6 { ip, mask } => format!("{}/{}", Ipv6Addr::from(*ip), mask.count_ones()),
         }
-        nn.iter().zip(ip.iter()).zip(mask.iter()).all(|((network_byte, ip_byte), mask)| network_byte & mask == ip_byte & mask)
     }
 
-    fn number_and_mask(&self) -> Option<(Vec<u8>, Vec<u8>)> {
-        let ip = match to4(&self.ip) {
-            Some(ipv4) => ipv4,
-            None => {
-                if self.ip.len() != 16 {
-                    return None;
-                }
-                self.ip.clone()
-            }
-        };
-        let mask = match (self.mask.len(), ip.len()) {
-            (4, 4) | (16, 16) => self.mask.clone(),
-            (16, 4) => self.mask[12..].to_vec(),
-            _ => return None,
-        };
-        Some((ip, mask))
+    /// Contains - net.IPNet.Contains: the bytes of an address (4 or 16) of the family of the network.
+    pub fn includes(&self, ip: &[u8]) -> bool {
+        match (&self.0, address_of(ip)) {
+            (Network::V4 { ip: network, mask }, Some(IpAddr::V4(candidate))) => u32::from(candidate) & mask == *network,
+            (Network::V6 { ip: network, mask }, Some(IpAddr::V6(candidate))) => u128::from(candidate) & mask == *network,
+            _ => false,
+        }
     }
-}
-
-/// go_ipv6_string - net.IP.String() of a 16 byte address (callers pass addresses that are not IPv4-mapped: those
-/// have been reduced to their four byte form by `number_and_mask`).
-fn go_ipv6_string(address: &[u8; 16]) -> String {
-    std::net::Ipv6Addr::from(*address).to_string()
 }
 
 /// IpAddrFunc - IP address function. It checks whether the value of the key in the given values is in an IP
