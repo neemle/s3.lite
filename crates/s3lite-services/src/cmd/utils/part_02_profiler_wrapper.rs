@@ -83,10 +83,10 @@ pub fn is_file(path: &str) -> bool {
 
 // globalDNSCache.lookup_host as an xhttp.LookupHost
 pub(super) fn global_dns_cache_lookup_host() -> Option<xhttp::LookupHost> {
-    let c = GLOBAL_DNS_CACHE.clone();
+    let cache = GLOBAL_DNS_CACHE.clone();
     Some(Arc::new(move |_ctx, host| {
-        let c = c.clone();
-        Box::pin(async move { c.lookup_host(&host).await })
+        let cache = cache.clone();
+        Box::pin(async move { cache.lookup_host(&host).await })
     }))
 }
 
@@ -95,7 +95,7 @@ pub(super) fn global_dns_cache_lookup_host() -> Option<xhttp::LookupHost> {
 pub(crate) fn conn_settings_of(runtime: &RuntimeState) -> xhttp::ConnSettings {
     xhttp::ConnSettings {
         lookup_host: global_dns_cache_lookup_host(),
-        root_c_as: global_root_cert_store(runtime).map(|a| (*a).clone()),
+        root_c_as: global_root_cert_store(runtime).map(|store| (*store).clone()),
         tcp_options: runtime.tcp_options.read().clone(),
         ..Default::default()
     }

@@ -19,9 +19,9 @@ impl SiteReplicationSys {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                l = async { self.deps().infra.leader_lock.lock_context_rx.lock().await.recv().await } => {
-                    match l {
-                        Some(l) => leadership = l,
+                lease = async { self.deps().infra.leader_lock.lock_context_rx.lock().await.recv().await } => {
+                    match lease {
+                        Some(lease) => leadership = lease,
                         None => return,
                     }
                 }
@@ -271,16 +271,21 @@ impl SiteReplicationSys {
             let _ = self.heal_bucket(obj_api, &bucket, &info).await; // Go ignores the returned error
 
             if time_is_zero(&bucket_info.deleted) || (!time_is_zero(&bucket_info.created) && bucket_info.deleted < bucket_info.created) {
-                self.heal_bucket_configs(obj_api, &bucket, &info).await;
-                if !ilm_expiry_cfg_healed {
-                    let _ = self.heal_ilm_expiry_config(obj_api, &info).await; // Go ignores the returned error
-                    ilm_expiry_cfg_healed = true;
-                }
-                self.heal_bucket_ilm_expiry_when_replicated(obj_api, &bucket, &info).await;
+                self.heal_live_bucket(obj_api, &bucket, &info, &mut ilm_expiry_cfg_healed).await;
             }
             // Notification and ILM are site specific settings.
         }
         Ok(())
+    }
+
+    /// Heals a live bucket: its configurations, and (once per run) the ILM expiry configuration.
+    async fn heal_live_bucket(&self, obj_api: &Arc<dyn ObjectLayer>, bucket: &str, info: &SrStatusInfo, ilm_expiry_cfg_healed: &mut bool) {
+        self.heal_bucket_configs(obj_api, bucket, info).await;
+        if !*ilm_expiry_cfg_healed {
+            let _ = self.heal_ilm_expiry_config(obj_api, info).await; // Go ignores the returned error
+            *ilm_expiry_cfg_healed = true;
+        }
+        self.heal_bucket_ilm_expiry_when_replicated(obj_api, bucket, info).await;
     }
 
     /// Heals the configurations of a live bucket; the errors are ignored, as the Go code does.

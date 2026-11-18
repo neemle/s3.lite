@@ -13,29 +13,29 @@ impl SiteReplicationSys {
     pub(crate) async fn get_site_statuses(&self, replication: &ReplState, sites: &[admin_types::PeerSite]) -> (Vec<PeerSiteInfo>, Result<()>) {
         let deps = self.deps();
         let mut psi: Vec<PeerSiteInfo> = Vec::with_capacity(sites.len());
-        for v in sites {
-            let site_client = match get_site_client(deps, &v.endpoint, &v.access_key, &v.secret_key) {
-                Ok(c) => c,
-                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, error)))),
+        for site in sites {
+            let site_client = match get_site_client(deps, &site.endpoint, &site.access_key, &site.secret_key) {
+                Ok(client) => client,
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", site.name, error)))),
             };
 
             let info = match site_client.info().await {
                 Ok(i) => i,
-                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to fetch server info for {}: {}", v.name, error)))),
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to fetch server info for {}: {}", site.name, error)))),
             };
 
-            let s3_client = match get_s3_client(replication, v) {
-                Ok(c) => c,
-                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create s3 client for {}: {}", v.name, error)))),
+            let s3_client = match get_s3_client(replication, site) {
+                Ok(client) => client,
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to create s3 client for {}: {}", site.name, error)))),
             };
 
             let buckets = match s3_client.list_buckets(&GLOBAL_CONTEXT).await {
-                Ok(b) => b,
-                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to list buckets for {}: {}", v.name, error)))),
+                Ok(buckets) => buckets,
+                Err(error) => return (psi, Err(err_sr_peer_resp(anyhow!("unable to list buckets for {}: {}", site.name, error)))),
             };
 
             psi.push(PeerSiteInfo {
-                peer_site: v.clone(),
+                peer_site: site.clone(),
                 deployment_id: info.deployment_id.clone(),
                 empty: buckets.is_empty(),
                 self_site: info.deployment_id == self.deployment_id(),
@@ -97,16 +97,7 @@ impl SiteReplicationSys {
         let Some(self_index) = self_index else {
             return Err(err_sr_backend_issue(anyhow!("global deployment ID {} mismatch, expected one of {:?}", self.deployment_id(), deployment_ids)));
         };
-        if !current_deployment_ids.is_blank() {
-            // If current cluster is already SR enabled and no new site being added ,fail.
-            if current_deployment_ids.equals(&deployment_ids) {
-                return Err(ERR_SR_CANNOT_JOIN.clone().into());
-            }
-            if current_deployment_ids.intersection(&deployment_ids).len() != current_deployment_ids.len() {
-                let missing = get_missing_site_names(&current_deployment_ids, &deployment_ids, current_sites);
-                return Err(err_sr_invalid_request(anyhow!("all existing replicated sites must be specified - missing {}", missing.join(" "))));
-            }
-        }
+        check_existing_sites_are_named(&current_deployment_ids, &deployment_ids, current_sites)?;
         Ok(PeerJoinPlan { sites, self_index, local_has_buckets, non_local_peer_with_buckets, current_deployment_ids })
     }
 
@@ -165,28 +156,16 @@ impl SiteReplicationSys {
     /// Asks every other site to join. The status to answer with when only some of them did, `None` when all joined; an
     /// error when none did.
     async fn join_peers(&self, plan: &PeerJoinPlan, join_req: &mut admin_types::SRPeerJoinReq) -> Result<Option<admin_types::ReplicateAddStatus>> {
-        let deps = self.deps();
         let mut added_count = 0;
         let mut peer_add_err: Option<anyhow::Error> = None;
         for site in plan.sites.iter().filter(|site| !site.self_site) {
-            let site_client = if plan.current_deployment_ids.includes(&site.deployment_id) {
-                self.get_site_client(&site.deployment_id).await
-            } else {
-                get_site_client(deps, &site.endpoint, &site.access_key, &site.secret_key)
-            };
-            let site_client = match site_client {
-                Ok(client) => client,
-                Err(err) => {
-                    peer_add_err = Some(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", site.name, err)));
+            match self.join_site(plan, site, join_req).await {
+                Ok(()) => added_count += 1,
+                Err(error) => {
+                    peer_add_err = Some(error);
                     break;
                 }
-            };
-            join_req.svc_acct_parent = site.access_key.clone();
-            if let Err(err) = site_client.join(join_req).await {
-                peer_add_err = Some(err_sr_peer_resp(anyhow!("unable to link with peer {}: {}", site.name, err)));
-                break;
             }
-            added_count += 1;
         }
         let Some(peer_add_err) = peer_add_err else {
             return Ok(None);
@@ -201,6 +180,18 @@ impl SiteReplicationSys {
             err_detail: peer_add_err.to_string(),
             ..Default::default()
         }))
+    }
+
+    /// Asks one site to join.
+    async fn join_site(&self, plan: &PeerJoinPlan, site: &PeerSiteInfo, join_req: &mut admin_types::SRPeerJoinReq) -> Result<()> {
+        let site_client = if plan.current_deployment_ids.includes(&site.deployment_id) {
+            self.get_site_client(&site.deployment_id).await
+        } else {
+            get_site_client(self.deps(), &site.endpoint, &site.access_key, &site.secret_key)
+        };
+        let site_client = site_client.map_err(|err| err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", site.name, err)))?;
+        join_req.svc_acct_parent = site.access_key.clone();
+        site_client.join(join_req).await.map(|_| ()).map_err(|err| err_sr_peer_resp(anyhow!("unable to link with peer {}: {}", site.name, err)))
     }
 
     /// Saves the cluster replication configuration state, the status to answer with when that fails.
@@ -276,8 +267,8 @@ impl SiteReplicationSys {
     /// GetIDPSettings returns info about the configured identity provider. It is
     /// used to validate that all peers have the same IDP.
     pub async fn get_idp_settings(&self) -> admin_types::IDPSettings {
-        let mut s = admin_types::IDPSettings::default();
-        s.ldap = admin_types::LDAPSettings {
+        let mut settings = admin_types::IDPSettings::default();
+        settings.ldap = admin_types::LDAPSettings {
             is_ldap_enabled: self.deps().iam.iam_sys.ldap_config.read().enabled(),
             ldap_user_dn_search_base: self.deps().iam.iam_sys.ldap_config.read().ldap.user_dn_search_base_dist_name.clone(),
             ldap_user_dn_search_filter: self.deps().iam.iam_sys.ldap_config.read().ldap.user_dn_search_filter.clone(),
@@ -285,12 +276,28 @@ impl SiteReplicationSys {
             ldap_group_search_filter: self.deps().iam.iam_sys.ldap_config.read().ldap.group_search_filter.clone(),
             ..Default::default()
         };
-        s.open_id = self.deps().iam.iam_sys.open_id_config.read().get_settings();
-        if s.open_id.enabled {
-            s.open_id.region = self.deps().cfg.site.read().region();
+        settings.open_id = self.deps().iam.iam_sys.open_id_config.read().get_settings();
+        if settings.open_id.enabled {
+            settings.open_id.region = self.deps().cfg.site.read().region();
         }
-        s
+        settings
     }
+}
+
+/// Checks that an add request names all the sites of the existing setup and at least one more.
+fn check_existing_sites_are_named(current_deployment_ids: &set::StringSet, deployment_ids: &set::StringSet, current_sites: &[admin_types::PeerInfo]) -> Result<()> {
+    if current_deployment_ids.is_blank() {
+        return Ok(());
+    }
+    // If current cluster is already SR enabled and no new site being added ,fail.
+    if current_deployment_ids.equals(deployment_ids) {
+        return Err(ERR_SR_CANNOT_JOIN.clone().into());
+    }
+    if current_deployment_ids.intersection(deployment_ids).len() != current_deployment_ids.len() {
+        let missing = get_missing_site_names(current_deployment_ids, deployment_ids, current_sites);
+        return Err(err_sr_invalid_request(anyhow!("all existing replicated sites must be specified - missing {}", missing.join(" "))));
+    }
+    Ok(())
 }
 
 /// The sites an add request joins to the setup, and what was learned about them.

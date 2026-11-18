@@ -40,6 +40,22 @@ fn replicated_config_updates(item: &admin_types::SRBucketMeta) -> Result<HashMap
     Ok(updates)
 }
 
+/// Drops the CORS document of an event that is older than the bucket, with a log.
+fn drop_cors_before_creation(item: &mut admin_types::SRBucketMeta, created: Timestamp) {
+    if created <= item.updated_at {
+        return;
+    }
+    if item.cors.is_some() {
+        repl_log_once_if(
+            &GLOBAL_CONTEXT,
+            anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.bucket, item.updated_at, created),
+            &format!("cors-event-before-bucket-creation-{}", item.bucket),
+            &[],
+        );
+    }
+    item.cors = None;
+}
+
 /// Applies the replicated configuration documents to the bucket metadata; whether any of them changed it.
 fn apply_config_updates(item: &admin_types::SRBucketMeta, metadata: &mut BucketMetadata, updates: &HashMap<String, Vec<u8>>) -> Result<bool> {
     let mut changed = false;
@@ -102,17 +118,7 @@ impl SiteReplicationSys {
             return Err(wrap_sr_err(error).into());
         }
 
-        if metadata.created > item.updated_at {
-            if item.cors.is_some() {
-                repl_log_once_if(
-                    &GLOBAL_CONTEXT,
-                    anyhow!("ignoring CORS event for bucket {} from {:?} before bucket creation at {:?}", item.bucket, item.updated_at, metadata.created),
-                    &format!("cors-event-before-bucket-creation-{}", item.bucket),
-                    &[],
-                );
-            }
-            item.cors = None;
-        }
+        drop_cors_before_creation(item, metadata.created);
 
         let updates = replicated_config_updates(item)?;
         if !updates.is_empty()
@@ -215,17 +221,17 @@ pub(crate) fn new_cors_replication_state(payload: &[u8], updated_at: Timestamp) 
     state
 }
 
-pub(crate) fn compare_cors_replication_states(a: &CorsReplicationState, b: &CorsReplicationState) -> i32 {
-    if a.updated_at < b.updated_at {
+pub(crate) fn compare_cors_replication_states(left: &CorsReplicationState, right: &CorsReplicationState) -> i32 {
+    if left.updated_at < right.updated_at {
         -1
-    } else if a.updated_at > b.updated_at {
+    } else if left.updated_at > right.updated_at {
         1
-    } else if a.kind < b.kind {
+    } else if left.kind < right.kind {
         -1
-    } else if a.kind > b.kind {
+    } else if left.kind > right.kind {
         1
-    } else if a.kind == CORS_REPLICATION_LIVE {
-        match a.payload.cmp(&b.payload) {
+    } else if left.kind == CORS_REPLICATION_LIVE {
+        match left.payload.cmp(&right.payload) {
             std::cmp::Ordering::Less => -1,
             std::cmp::Ordering::Equal => 0,
             std::cmp::Ordering::Greater => 1,
@@ -235,14 +241,14 @@ pub(crate) fn compare_cors_replication_states(a: &CorsReplicationState, b: &Cors
     }
 }
 
-pub(crate) fn equal_cors_replication_states(a: &CorsReplicationState, b: &CorsReplicationState) -> bool {
-    compare_cors_replication_states(a, b) == 0
+pub(crate) fn equal_cors_replication_states(left: &CorsReplicationState, right: &CorsReplicationState) -> bool {
+    compare_cors_replication_states(left, right) == 0
 }
 
 pub(crate) fn decode_cors_replication_payload(encoded: Option<&str>) -> Result<Option<Vec<u8>>> {
     let Some(encoded) = encoded else { return Ok(None) };
     let payload = match base64::engine::general_purpose::STANDARD.decode(encoded) {
-        Ok(p) => p,
+        Ok(payload) => payload,
         Err(error) => return Err(anyhow!("invalid CORS replication payload: {error}")),
     };
     if payload.is_empty() || base64::engine::general_purpose::STANDARD.encode(&payload) != encoded {

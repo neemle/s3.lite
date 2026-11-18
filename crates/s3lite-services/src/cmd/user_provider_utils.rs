@@ -82,13 +82,13 @@ pub fn populate_provider_info_from_claims(auth: &AuthCtx<'_>, claims: &HashMap<S
 pub(crate) fn get_open_id_cfg_name_from_claims_with(auth: &AuthCtx<'_>, claims: &HashMap<String, serde_json::Value>) -> (String, bool) {
     let role_arn = claims.get(ROLE_ARN_CLAIM);
 
-    let s = auth.cfg.server_config.read().clone().unwrap_or_default();
-    let configs = match auth.iam.iam_sys.open_id_config.read().get_config_list(&s) {
-        Ok(c) => c,
+    let server_config = auth.cfg.server_config.read().clone().unwrap_or_default();
+    let configs = match auth.iam.iam_sys.open_id_config.read().get_config_list(&server_config) {
+        Ok(configs) => configs,
         Err(_err) => return (String::new(), false),
     };
     for config in configs.iter() {
-        if role_arn.and_then(|v| v.as_str()) == Some(config.role_arn.as_str()) {
+        if role_arn.and_then(|claim| claim.as_str()) == Some(config.role_arn.as_str()) {
             return (config.name.clone(), true);
         }
     }
@@ -106,13 +106,13 @@ pub(crate) fn get_open_id_info_from_claims_with(auth: &AuthCtx<'_>, claims: &Has
     info.config_name = cfg_name.clone();
     let display_name_claim = auth.iam.iam_sys.open_id_config.read().get_user_readable_claim(&cfg_name);
     if !display_name_claim.is_empty() {
-        let name = claims.get(&display_name_claim).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let name = claims.get(&display_name_claim).and_then(|claim| claim.as_str()).unwrap_or("").to_string();
         info.display_name = name;
         info.display_name_claim = display_name_claim;
     }
     let id_claim = auth.iam.iam_sys.open_id_config.read().get_user_id_claim(&cfg_name);
     if !id_claim.is_empty() {
-        let id = claims.get(&id_claim).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let id = claims.get(&id_claim).and_then(|claim| claim.as_str()).unwrap_or("").to_string();
         info.user_id = id;
         info.user_id_claim = id_claim;
     }
@@ -123,7 +123,7 @@ pub(crate) fn get_open_id_info_from_claims_with(auth: &AuthCtx<'_>, claims: &Has
 pub(crate) fn get_ldap_info_from_claims(claims: &HashMap<String, serde_json::Value>) -> admin_types::LDAPSpecificAccessKeyInfo {
     let mut info = admin_types::LDAPSpecificAccessKeyInfo::default();
 
-    if let Some(name) = claims.get(LDAP_USER).and_then(|v| v.as_str()) {
+    if let Some(name) = claims.get(LDAP_USER).and_then(|claim| claim.as_str()) {
         info.username = name.to_string();
     }
 

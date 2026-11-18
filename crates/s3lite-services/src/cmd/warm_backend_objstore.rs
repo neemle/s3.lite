@@ -43,9 +43,9 @@ pub(crate) fn tier_client_options() -> object_store::ClientOptions {
     object_store::ClientOptions::new().with_timeout_disabled().with_connect_timeout(Duration::from_secs(30))
 }
 
-async fn read_chunk(r: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
+async fn read_chunk(reader: &mut (dyn AsyncRead + Unpin + Send), n: usize) -> Result<Vec<u8>> {
     let mut buffer = Vec::with_capacity(n.min(CHUNK));
-    r.take(n as u64).read_to_end(&mut buffer).await?;
+    reader.take(n as u64).read_to_end(&mut buffer).await?;
     Ok(buffer)
 }
 
@@ -53,7 +53,7 @@ impl CloudTier {
     pub(crate) fn get_dest(&self, object: &str) -> String {
         match self.prefix.as_str() {
             "" => object.to_string(),
-            p => format!("{p}/{object}"),
+            prefix => format!("{prefix}/{object}"),
         }
     }
 
@@ -64,8 +64,8 @@ impl CloudTier {
     // the user metadata and the storage class (the Azure access tier) of an upload
     fn attributes(&self, meta: HashMap<String, String>) -> Attributes {
         let mut attrs = Attributes::new();
-        for (k, v) in meta {
-            attrs.insert(Attribute::Metadata(k.into()), AttributeValue::from(v));
+        for (k, value) in meta {
+            attrs.insert(Attribute::Metadata(k.into()), AttributeValue::from(value));
         }
         if !self.storage_class.is_empty() {
             attrs.insert(Attribute::StorageClass, AttributeValue::from(self.storage_class.clone()));
@@ -77,21 +77,21 @@ impl CloudTier {
     pub async fn put(
         &self,
         object: &str,
-        r: Box<dyn AsyncRead + Unpin + Send>,
+        reader: Box<dyn AsyncRead + Unpin + Send>,
         length: i64,
         metadata: HashMap<String, String>,
     ) -> Result<String> {
         let path = self.path(object);
         let attributes = self.attributes(metadata);
-        let mut r = r.take(length.max(0) as u64);
-        let first = read_chunk(&mut r, CHUNK).await?;
+        let mut reader = reader.take(length.max(0) as u64);
+        let first = read_chunk(&mut reader, CHUNK).await?;
         let res = if first.len() < CHUNK {
             let options = PutOptions { attributes, ..Default::default() };
             self.store.put_opts(&path, PutPayload::from(first), options).await
         } else {
-            self.put_multipart(&path, attributes, first, &mut r).await
+            self.put_multipart(&path, attributes, first, &mut reader).await
         };
-        let res = res.map_err(|e| self.to_object_error(e, object))?;
+        let res = res.map_err(|error| self.to_object_error(error, object))?;
         Ok(res.version.unwrap_or_default())
     }
 
@@ -100,7 +100,7 @@ impl CloudTier {
         path: &StorePath,
         attributes: Attributes,
         first: Vec<u8>,
-        r: &mut (dyn AsyncRead + Unpin + Send),
+        reader: &mut (dyn AsyncRead + Unpin + Send),
     ) -> object_store::Result<object_store::PutResult> {
         let options = PutMultipartOptions { attributes, ..Default::default() };
         let upload = self.store.put_multipart_opts(path, options).await?;
@@ -109,11 +109,11 @@ impl CloudTier {
         while !chunk.is_empty() {
             w.wait_for_capacity(UPLOAD_CONCURRENCY).await?;
             w.write(&chunk);
-            chunk = match read_chunk(r, CHUNK).await {
-                Ok(c) => c,
-                Err(e) => {
+            chunk = match read_chunk(reader, CHUNK).await {
+                Ok(chunk) => chunk,
+                Err(error) => {
                     let _ = w.abort().await;
-                    return Err(object_store::Error::Generic { store: "tier", source: e.into() });
+                    return Err(object_store::Error::Generic { store: "tier", source: error.into() });
                 }
             };
         }
@@ -124,12 +124,12 @@ impl CloudTier {
     /// positive).
     pub async fn get(&self, object: &str, start_offset: i64, length: i64) -> Result<Box<dyn AsyncRead + Unpin + Send>> {
         let range = match (start_offset, length) {
-            (s, l) if l > 0 => Some(GetRange::Bounded(s as u64..(s + l) as u64)),
-            (s, _) if s > 0 => Some(GetRange::Offset(s as u64)),
+            (start, span) if span > 0 => Some(GetRange::Bounded(start as u64..(start + span) as u64)),
+            (start, _) if start > 0 => Some(GetRange::Offset(start as u64)),
             _ => None,
         };
         let options = GetOptions { range, ..Default::default() };
-        let res = self.store.get_opts(&self.path(object), options).await.map_err(|e| self.to_object_error(e, object))?;
+        let res = self.store.get_opts(&self.path(object), options).await.map_err(|error| self.to_object_error(error, object))?;
         let stream = res.into_stream().map_err(std::io::Error::from);
         Ok(Box::new(tokio_util::io::StreamReader::new(stream)))
     }
@@ -137,7 +137,7 @@ impl CloudTier {
     pub async fn remove(&self, object: &str) -> Result<()> {
         match self.store.delete(&self.path(object)).await {
             Ok(()) => Ok(()),
-            Err(e) => Err(self.to_object_error(e, object)),
+            Err(error) => Err(self.to_object_error(error, object)),
         }
     }
 
@@ -147,7 +147,7 @@ impl CloudTier {
         match self.store.list(prefix.as_ref()).next().await {
             None => Ok(false),
             Some(Ok(_)) => Ok(true),
-            Some(Err(e)) => Err(self.to_object_error(e, "")),
+            Some(Err(error)) => Err(self.to_object_error(error, "")),
         }
     }
 
@@ -157,7 +157,7 @@ impl CloudTier {
         let (bucket, object) = (self.bucket.clone(), object.to_string());
         let text = format!("{err}");
         let missing_bucket = ["ContainerNotFound", "ContainerBeingDeleted", "NoSuchBucket", "bucket does not exist"];
-        if missing_bucket.iter().any(|m| text.contains(m)) {
+        if missing_bucket.iter().any(|marker| text.contains(marker)) {
             return anyhow::Error::new(BucketNotFound { bucket: bucket, ..Default::default() });
         }
         match err {

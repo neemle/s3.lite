@@ -208,10 +208,10 @@ pub use crate::domain::kernel::objnames::{path2_bucket_object, path2_bucket_obje
 
 // cloneMSS will clone a map[string]string.
 // If input is nil an empty map is returned, not nil.
-pub(crate) fn clone_mss(v: &HashMap<String, String>) -> HashMap<String, String> {
-    let mut r: HashMap<String, String> = HashMap::with_capacity(v.len());
-    r.extend(v.iter().map(|(k, v)| (k.clone(), v.clone())));
-    r
+pub(crate) fn clone_mss(source: &HashMap<String, String>) -> HashMap<String, String> {
+    let mut copy: HashMap<String, String> = HashMap::with_capacity(source.len());
+    copy.extend(source.iter().map(|(k, value)| (k.clone(), value.clone())));
+    copy
 }
 
 // URI scheme constants.
@@ -225,8 +225,8 @@ pub fn go_uuid_parse_err(text: &str) -> String {
     match text.len() {
         36 | 38 | 32 => "invalid UUID format".to_string(),
         45 => match text.get(..9) {
-            Some(p) if p.eq_ignore_ascii_case("urn:uuid:") => "invalid UUID format".to_string(),
-            p => format!("invalid urn prefix: {:?}", p.unwrap_or(text)),
+            Some(prefix) if prefix.eq_ignore_ascii_case("urn:uuid:") => "invalid UUID format".to_string(),
+            prefix => format!("invalid urn prefix: {:?}", prefix.unwrap_or(text)),
         },
         n => format!("invalid UUID length: {n}"),
     }

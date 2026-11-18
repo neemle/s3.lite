@@ -23,7 +23,7 @@ impl WarmBackendS3 {
             object = parameters[0];
         }
 
-        err.map(|e| error_resp_to_object_error(e, &[&self.bucket, &self.get_dest(object)]))
+        err.map(|error| error_resp_to_object_error(error, &[&self.bucket, &self.get_dest(object)]))
     }
 
     pub(crate) fn get_dest(&self, object: &str) -> String {
@@ -37,8 +37,8 @@ impl WarmBackendS3 {
 
 #[async_trait]
 impl WarmBackend for WarmBackendS3 {
-    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
-        let res = self.client.put_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), r, length, s3_client::PutObjectOptions {
+    async fn put_with_meta(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
+        let res = self.client.put_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), reader, length, s3_client::PutObjectOptions {
             send_content_md5: true,
             storage_class: self.storage_class.clone(),
             user_metadata: metadata,
@@ -50,8 +50,8 @@ impl WarmBackend for WarmBackendS3 {
         }
     }
 
-    async fn put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
-        self.put_with_meta(object, r, length, HashMap::new()).await
+    async fn put(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+        self.put_with_meta(object, reader, length, HashMap::new()).await
     }
 
     async fn get_value(&self, object: &str, rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
@@ -64,10 +64,10 @@ impl WarmBackend for WarmBackendS3 {
             && let Err(error) = gopts.set_range(options.start_offset, options.start_offset + options.length - 1) {
                 return Err(self.to_object_error(Some(error), &[object]).unwrap());
             }
-        let c = s3_client::Core { client: self.client.clone() };
+        let core = s3_client::Core { client: self.client.clone() };
         // Important to use core primitives here to pass range get options as is.
-        match c.get_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), gopts).await {
-            Ok((r, _, _)) => Ok(Box::new(r)),
+        match core.get_object(&GLOBAL_CONTEXT, &self.bucket, &self.get_dest(object), gopts).await {
+            Ok((reader, _, _)) => Ok(Box::new(reader)),
             Err(error) => Err(self.to_object_error(Some(error), &[object]).unwrap()),
         }
     }
@@ -83,7 +83,7 @@ impl WarmBackend for WarmBackendS3 {
 
     async fn in_use(&self) -> Result<bool> {
         let result = match self.core.list_objects_v2(&self.bucket, &self.prefix, "", "", SLASH_PATH_SEPARATOR, 1).await {
-            Ok(r) => r,
+            Ok(listing) => listing,
             Err(error) => return Err(self.to_object_error(Some(error), &[]).unwrap()),
         };
         Ok(!result.common_prefixes.is_empty() || !result.contents.is_empty())

@@ -31,8 +31,8 @@ impl TierConfigMgr {
     // function is meant for internal use, where the caller is expected to take
     // appropriate locks.
     pub(crate) fn is_tier_name_in_use(&self, tier_name: &str) -> (admin_types::TierType, bool) {
-        if let Some(t) = self.tiers.read().get(tier_name) {
-            return (t.type_, true);
+        if let Some(tier) = self.tiers.read().get(tier_name) {
+            return (tier.type_, true);
         }
         (admin_types::UNSUPPORTED, false)
     }
@@ -53,18 +53,18 @@ impl TierConfigMgr {
             return Err(Error::new(ERR_TIER_ALREADY_EXISTS.clone()));
         }
 
-        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, tier.clone(), true).await?);
+        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, tier.clone(), true).await?);
 
         if !ignore_in_use {
             // Check if warmbackend is in use by other s3.lite tenants
-            let in_use = d.in_use().await?;
+            let in_use = driver.in_use().await?;
             if in_use {
                 return Err(Error::new(ERR_TIER_BACKEND_IN_USE.clone()));
             }
         }
 
         self.tiers.write().insert(tier_name.clone(), tier);
-        self.drivercache.write().insert(tier_name, d);
+        self.drivercache.write().insert(tier_name, driver);
 
         Ok(())
     }
@@ -88,8 +88,8 @@ impl TierConfigMgr {
     // Verify verifies if tier's config is valid by performing all supported
     // operations on the corresponding warmbackend.
     pub async fn verify(&self, ctx: &Ctx, tier: &str) -> Result<()> {
-        let d = self.get_driver(ctx, tier).await?;
-        check_warm_backend(&*d).await
+        let driver = self.get_driver(ctx, tier).await?;
+        check_warm_backend(&*driver).await
     }
 
     // Empty returns if tier targets are empty
@@ -136,9 +136,9 @@ impl TierConfigMgr {
         let mut config = self.tiers.read().get(tier_name).cloned().unwrap_or_default();
         apply_new_credentials(&mut config, tier_type, &creds)?;
 
-        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, config.clone(), true).await?);
+        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, config.clone(), true).await?);
         self.tiers.write().insert(tier_name.to_string(), config);
-        self.drivercache.write().insert(tier_name.to_string(), d);
+        self.drivercache.write().insert(tier_name.to_string(), driver);
         Ok(())
     }
 
@@ -169,16 +169,16 @@ impl TierConfigMgr {
 
         // Lookup in-memory drivercache
         let cached = self.drivercache.read().get(tier_name).cloned();
-        if let Some(d) = cached {
-            return Ok(d);
+        if let Some(driver) = cached {
+            return Ok(driver);
         }
 
         // Initialize driver from tier config matching tierName
-        let t = self.tiers.read().get(tier_name).cloned();
-        let Some(t) = t else { return Err(Error::new(ERR_TIER_NOT_FOUND.clone())) };
-        let d: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, t, false).await?);
-        self.drivercache.write().insert(tier_name.to_string(), d.clone());
-        Ok(d)
+        let tier_config = self.tiers.read().get(tier_name).cloned();
+        let Some(tier_config) = tier_config else { return Err(Error::new(ERR_TIER_NOT_FOUND.clone())) };
+        let driver: Arc<dyn WarmBackend> = Arc::from(new_warm_backend(&self.app.repl, tier_config, false).await?);
+        self.drivercache.write().insert(tier_name.to_string(), driver.clone());
+        Ok(driver)
     }
 
     // configReader returns a PutObjReader and ObjectOptions needed to save config
@@ -186,10 +186,10 @@ impl TierConfigMgr {
     // if KMS is enabled, otherwise simply yields the json encoded bytes as is.
     // Similarly, ObjectOptions value depends on KMS' status.
     pub async fn config_reader(&self, ctx: &Ctx, sys_dirs: &SysDirs) -> Result<(PutObjReader, ObjectOptions)> {
-        let b = self.bytes()?;
+        let data = self.bytes()?;
 
-        let payload_size = b.len() as i64;
-        let br = std::io::Cursor::new(b);
+        let payload_size = data.len() as i64;
+        let br = std::io::Cursor::new(data);
         let hr = Arc::new(hash::new_reader(&ctx.clone(), Box::new(hash::PlainReader(Box::new(br))), hash::Options { size: payload_size, actual_size: payload_size, ..Default::default() })?);
         if self.app.cfg.kms.read().is_none() {
             return Ok((new_put_obj_reader(hr), ObjectOptions { max_parity: true, ..Default::default() }));
@@ -229,7 +229,7 @@ impl TierConfigMgr {
         let _g = self.rw_mutex.write();
 
         let new_config = match new_config {
-            Ok(c) => c,
+            Ok(config) => config,
             Err(error) => {
                 if s3lite_errkit::has(&error, &ConfigError::NotFound) {
                     // nothing to reload
@@ -247,8 +247,8 @@ impl TierConfigMgr {
         // Remove existing tier configs
         self.tiers.write().clear();
         // Copy over the new tier configs
-        for (k, v) in new_config.tiers.read().iter() {
-            self.tiers.write().insert(k.clone(), v.clone());
+        for (k, tier) in new_config.tiers.read().iter() {
+            self.tiers.write().insert(k.clone(), tier.clone());
         }
         *self.last_refreshed_at.write() = utc_now();
         Ok(())
@@ -272,20 +272,20 @@ impl TierConfigMgr {
 
         // To avoid all s3.lite nodes reading the tier config object at the same
         // time.
-        let mut t = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
+        let mut timer = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
         loop {
             tokio::select! {
                 _ = ctx.cancelled() => {
                     return;
                 }
-                _ = &mut t => {
+                _ = &mut timer => {
                     let error = self.reload(ctx, obj_api).await;
                     if let Err(error) = error {
                         tier_log_if(ctx, Some(&error), &[]);
                     }
                 }
             }
-            t = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
+            timer = Box::pin(tokio::time::sleep(TIER_CFG_REFRESH + rand_interval()));
         }
     }
 
@@ -300,10 +300,10 @@ impl TierConfigMgr {
 
     /// The periodic refresh of the tier config of a distributed setup, supervised: a panic restarts it.
     fn spawn_refresh(self: &Arc<Self>, ctx: &Ctx, obj_api: Arc<dyn ObjectLayer>) {
-        let (config, c) = (self.clone(), ctx.clone());
+        let (config, refresh_ctx) = (self.clone(), ctx.clone());
         spawn_supervised("tier config refresh", ctx.to_token(), move || {
-            let (config, c, obj_api) = (config.clone(), c.clone(), obj_api.clone());
-            async move { config.refresh_tier_config(&c, &*obj_api).await }
+            let (config, refresh_ctx, obj_api) = (config.clone(), refresh_ctx.clone(), obj_api.clone());
+            async move { config.refresh_tier_config(&refresh_ctx, &*obj_api).await }
         });
     }
 }

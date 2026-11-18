@@ -11,24 +11,24 @@ pub use s3lite_ports::cmd::warm_backend::*;
 /// newWarmBackend instantiates the tier type specific WarmBackend, runs
 /// checkWarmBackend on it.
 pub async fn new_warm_backend(replication: &ReplState, tier: admin_types::TierConfig, probe: bool) -> Result<Box<dyn WarmBackend>> {
-    let d: Result<Box<dyn WarmBackend>> = if tier.type_ == admin_types::S3 {
-        new_warm_backend_s3(replication, tier.s3.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+    let backend: Result<Box<dyn WarmBackend>> = if tier.type_ == admin_types::S3 {
+        new_warm_backend_s3(replication, tier.s3.clone().unwrap(), &tier.name).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
     } else if tier.type_ == admin_types::AZURE {
-        new_warm_backend_azure(tier.azure.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+        new_warm_backend_azure(tier.azure.clone().unwrap(), &tier.name).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
     } else if tier.type_ == admin_types::GCS {
-        new_warm_backend_gcs(tier.gcs.clone().unwrap(), &tier.name).await.map(|b| Box::new(b) as Box<dyn WarmBackend>)
+        new_warm_backend_gcs(tier.gcs.clone().unwrap(), &tier.name).await.map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
     } else if tier.type_ == admin_types::SRV {
-        new_warm_backend_srv(replication, tier.srv.clone().unwrap(), &tier.name).map(|b| Box::new(b) as Box<dyn WarmBackend>)
+        new_warm_backend_srv(replication, tier.srv.clone().unwrap(), &tier.name).map(|adapter| Box::new(adapter) as Box<dyn WarmBackend>)
     } else {
         return Err(anyhow::Error::new(ERR_TIER_TYPE_UNSUPPORTED.clone()));
     };
-    let Ok(d) = d.inspect_err(|err| tier_log_if(&GLOBAL_CONTEXT, err, &[])) else {
+    let Ok(backend) = backend.inspect_err(|err| tier_log_if(&GLOBAL_CONTEXT, err, &[])) else {
         return Err(anyhow::Error::new(ERR_TIER_INVALID_CONFIG.clone()));
     };
 
     if probe {
-        check_warm_backend(&*d).await?;
+        check_warm_backend(&*backend).await?;
     }
 
-    Ok(d)
+    Ok(backend)
 }

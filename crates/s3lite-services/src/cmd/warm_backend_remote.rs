@@ -66,11 +66,10 @@ impl WarmBackendRemote {
 
 #[async_trait]
 impl WarmBackend for WarmBackendRemote {
-    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
-        let m = self;
+    async fn put_with_meta(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
         let part_size = optimal_part_size(length)?;
-        let res = m.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, &m.warm_backend_s3.bucket, &m.get_dest(object), r, length, s3c::PutObjectOptions {
-            storage_class: m.warm_backend_s3.storage_class.clone(),
+        let res = self.warm_backend_s3.client.put_object(&GLOBAL_CONTEXT, &self.warm_backend_s3.bucket, &self.get_dest(object), reader, length, s3c::PutObjectOptions {
+            storage_class: self.warm_backend_s3.storage_class.clone(),
             part_size: part_size as u64,
             disable_content_sha256: true,
             user_metadata: metadata,
@@ -78,12 +77,12 @@ impl WarmBackend for WarmBackendRemote {
         }).await;
         match res {
             Ok(res) => Ok(RemoteVersionID(res.version_id)),
-            Err(error) => Err(m.to_object_error(Some(error), &[object]).unwrap()),
+            Err(error) => Err(self.to_object_error(Some(error), &[object]).unwrap()),
         }
     }
 
-    async fn put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
-        self.put_with_meta(object, r, length, HashMap::new()).await
+    async fn put(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+        self.put_with_meta(object, reader, length, HashMap::new()).await
     }
 
     // promoted from embedded warmBackendS3
@@ -110,19 +109,19 @@ pub(crate) fn new_warm_backend_srv(replication: &ReplState, conf: admin_types::T
         return Err(anyhow::anyhow!("no bucket name was provided"));
     }
 
-    let u = url::Url::parse(&conf.endpoint)?;
+    let endpoint = url::Url::parse(&conf.endpoint)?;
 
     let creds = credentials::new_static_v4(&conf.access_key, &conf.secret_key, "");
     let opts = s3c::Options {
         creds: creds,
-        secure: u.scheme() == "https",
+        secure: endpoint.scheme() == "https",
         transport: replication.remote_target_transport.clone(),
         trailing_headers: true,
         max_retries: s3c::NO_RETRIES,
         ..Default::default()
     };
-    let host = u.host_str().unwrap_or("");
-    let host = u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"));
+    let host = endpoint.host_str().unwrap_or("");
+    let host = endpoint.port().map_or_else(|| host.to_string(), |port| format!("{host}:{port}"));
     let client = s3c::new(&host, opts)?;
     client.set_app_info(&format!("minio-tier-{tier}"), RELEASE_TAG);
 

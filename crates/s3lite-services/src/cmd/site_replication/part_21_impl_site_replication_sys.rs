@@ -144,11 +144,7 @@ impl SiteReplicationSys {
             resync_id: status.resync_id.clone(),
             ..Default::default()
         };
-        if status.status == RESYNC_CANCELED {
-            return Err(ERR_SR_RESYNC_CANCELED.clone().into());
-        } else if status.status == RESYNC_COMPLETED || status.status == NO_RESYNC {
-            return Err(ERR_SR_NO_RESYNC.clone().into());
-        }
+        check_cancellable(&status)?;
         result.buckets = self.clear_reset_ids(replication, &status.resync_id).await;
 
         // Configuration errors must not leave active or queued buckets running.
@@ -182,6 +178,17 @@ impl SiteReplicationSys {
         }
         failures
     }
+}
+
+/// Checks that the resync of the status is running and so can be canceled.
+fn check_cancellable(status: &SiteResyncStatus) -> Result<()> {
+    if status.status == RESYNC_CANCELED {
+        return Err(ERR_SR_RESYNC_CANCELED.clone().into());
+    }
+    if status.status == RESYNC_COMPLETED || status.status == NO_RESYNC {
+        return Err(ERR_SR_NO_RESYNC.clone().into());
+    }
+    Ok(())
 }
 
 pub(crate) const SITE_RESYNC_META_FORMAT: u16 = 1;

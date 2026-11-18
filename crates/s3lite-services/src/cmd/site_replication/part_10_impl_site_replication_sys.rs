@@ -321,9 +321,9 @@ pub(crate) fn get_priority_helper(replication_config: &replication::Config) -> i
 pub(crate) fn get_missing_site_names(old_deps: &set::StringSet, new_deps: &set::StringSet, curr_sites: &[admin_types::PeerInfo]) -> Vec<String> {
     let diff = old_deps.difference(new_deps);
     let mut diff_slc: Vec<String> = Vec::new();
-    for v in curr_sites.iter() {
-        if diff.includes(&v.deployment_id) {
-            diff_slc.push(v.name.clone());
+    for site in curr_sites.iter() {
+        if diff.includes(&site.deployment_id) {
+            diff_slc.push(site.name.clone());
         }
     }
     diff_slc

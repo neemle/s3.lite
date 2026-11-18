@@ -141,11 +141,11 @@ fn parse_buckets(raw: &str, errs: &mut Vec<SpecError>) -> Vec<BucketSpec> {
                 ENV_BUCKETS,
                 &format!("entry {} ({:?}): {}", i + 1, entry, message),
             )),
-            Ok(b) if !seen.insert(b.name.clone()) => errs.push(SpecError::new(
+            Ok(bucket) if !seen.insert(bucket.name.clone()) => errs.push(SpecError::new(
                 ENV_BUCKETS,
-                &format!("bucket {:?} is listed more than once", b.name),
+                &format!("bucket {:?} is listed more than once", bucket.name),
             )),
-            Ok(b) => out.push(b),
+            Ok(bucket) => out.push(bucket),
         }
     }
     out
@@ -250,12 +250,12 @@ mod tests {
     use std::collections::HashMap;
 
     fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs.iter().map(|(k, value)| (k.to_string(), value.to_string())).collect()
     }
 
     fn parse(pairs: &[(&str, &str)]) -> Result<BootstrapSpec, SpecErrors> {
-        let m = env(pairs);
-        parse_env(&|k: &str| m.get(k).cloned())
+        let vars = env(pairs);
+        parse_env(&|k: &str| vars.get(k).cloned())
     }
 
     fn msg(pairs: &[(&str, &str)]) -> String {
@@ -269,11 +269,11 @@ mod tests {
 
     #[test]
     fn several_buckets_with_flags() {
-        let s = parse(&[(ENV_BUCKETS, "photos, logs:versioning ,vault:lock,a.b-c:versioning+lock")]).unwrap();
-        let got: Vec<(&str, bool, bool)> = s
+        let spec = parse(&[(ENV_BUCKETS, "photos, logs:versioning ,vault:lock,a.b-c:versioning+lock")]).unwrap();
+        let got: Vec<(&str, bool, bool)> = spec
             .buckets
             .iter()
-            .map(|b| (b.name.as_str(), b.versioning, b.object_lock))
+            .map(|bucket| (bucket.name.as_str(), bucket.versioning, bucket.object_lock))
             .collect();
         assert_eq!(
             got,
@@ -299,9 +299,9 @@ mod tests {
             "a_b",
             "x".repeat(64).as_str(),
         ] {
-            let m = msg(&[(ENV_BUCKETS, &format!("good-one,{bad}"))]);
-            assert!(m.starts_with("S3LITE_DEFAULT_BUCKETS: entry 2"), "{bad}: {m}");
-            assert!(m.contains("not a valid S3 bucket name"), "{bad}: {m}");
+            let message = msg(&[(ENV_BUCKETS, &format!("good-one,{bad}"))]);
+            assert!(message.starts_with("S3LITE_DEFAULT_BUCKETS: entry 2"), "{bad}: {message}");
+            assert!(message.contains("not a valid S3 bucket name"), "{bad}: {message}");
         }
     }
 
@@ -316,10 +316,10 @@ mod tests {
 
     #[test]
     fn all_problems_are_reported_in_one_pass() {
-        let m = msg(&[(ENV_BUCKETS, "AB"), (ENV_ACCESS_KEY, "ak")]);
+        let message = msg(&[(ENV_BUCKETS, "AB"), (ENV_ACCESS_KEY, "ak")]);
         assert!(
-            m.contains("S3LITE_DEFAULT_BUCKETS") && m.contains("S3LITE_DEFAULT_SECRET_KEY"),
-            "{m}"
+            message.contains("S3LITE_DEFAULT_BUCKETS") && message.contains("S3LITE_DEFAULT_SECRET_KEY"),
+            "{message}"
         );
     }
 
@@ -327,20 +327,20 @@ mod tests {
     fn access_key_pair_is_both_or_none() {
         assert!(msg(&[(ENV_ACCESS_KEY, "appkey")]).contains("S3LITE_DEFAULT_SECRET_KEY: must be set together"));
         assert!(msg(&[(ENV_SECRET_KEY, "appsecret")]).contains("S3LITE_DEFAULT_ACCESS_KEY: must be set together"));
-        let s = parse(&[(ENV_ACCESS_KEY, "appkey"), (ENV_SECRET_KEY, "appsecret")]).unwrap();
-        let k = s.access_key.unwrap();
+        let spec = parse(&[(ENV_ACCESS_KEY, "appkey"), (ENV_SECRET_KEY, "appsecret")]).unwrap();
+        let k = spec.access_key.unwrap();
         assert_eq!((k.access_key.as_str(), k.secret_key.expose()), ("appkey", "appsecret"));
     }
 
     #[test]
     fn access_key_rules_and_secrets_stay_out_of_messages() {
-        let m = msg(&[(ENV_ACCESS_KEY, "a,"), (ENV_SECRET_KEY, "tops3cr")]);
+        let message = msg(&[(ENV_ACCESS_KEY, "a,"), (ENV_SECRET_KEY, "tops3cr")]);
         assert!(
-            m.contains("length must be between 3 and 20") && m.contains("'=' or ','"),
-            "{m}"
+            message.contains("length must be between 3 and 20") && message.contains("'=' or ','"),
+            "{message}"
         );
-        assert!(m.contains("at least 8 characters"), "{m}");
-        assert!(!m.contains("tops3cr"), "secret leaked: {m}");
+        assert!(message.contains("at least 8 characters"), "{message}");
+        assert!(!message.contains("tops3cr"), "secret leaked: {message}");
         assert!(msg(&[
             (ENV_ACCESS_KEY, "a-very-long-access-key-x"),
             (ENV_SECRET_KEY, "longenough")
@@ -350,16 +350,16 @@ mod tests {
 
     #[test]
     fn debug_output_redacts_the_secret() {
-        let s = parse(&[(ENV_ACCESS_KEY, "appkey"), (ENV_SECRET_KEY, "hunter2hunter2")]).unwrap();
-        assert!(!format!("{s:?}").contains("hunter2"));
+        let spec = parse(&[(ENV_ACCESS_KEY, "appkey"), (ENV_SECRET_KEY, "hunter2hunter2")]).unwrap();
+        assert!(!format!("{spec:?}").contains("hunter2"));
     }
 
     #[test]
     fn extra_key_must_not_equal_root() {
-        let s = parse(&[(ENV_ACCESS_KEY, "rootuser"), (ENV_SECRET_KEY, "appsecret")]).unwrap();
-        let e = s.check_against_root("rootuser").unwrap_err();
-        assert_eq!(e.var, ENV_ACCESS_KEY);
-        assert!(s.check_against_root("someone-else").is_ok());
+        let spec = parse(&[(ENV_ACCESS_KEY, "rootuser"), (ENV_SECRET_KEY, "appsecret")]).unwrap();
+        let error = spec.check_against_root("rootuser").unwrap_err();
+        assert_eq!(error.var, ENV_ACCESS_KEY);
+        assert!(spec.check_against_root("someone-else").is_ok());
         assert!(parse(&[]).unwrap().check_against_root("rootuser").is_ok());
     }
 }

@@ -27,46 +27,48 @@ pub(super) fn latest_entity<Stat: Clone + Default>(stats: &std::collections::Has
 
 impl SiteReplicationSys {
     pub(crate) async fn heal_groups(&self, _obj_api: &Arc<dyn ObjectLayer>, group: &str, info: &SrStatusInfo) -> Result<()> {
-        if !self.is_enabled() {
-            return Ok(());
-        }
-
         // create group if missing; fix group policy mapping if missing
         let Some(group_stats) = info.group_stats.get(group) else { return Ok(()) };
-        let latest = latest_entity(group_stats, |stat| stat.group_desc.updated_at);
-        if latest.deployment_id != self.deployment_id() {
-            // heal only from the site with latest info.
-            return Ok(());
-        }
+        let Some(latest) = self.latest_held_by_this_site(group_stats, |stat| stat.group_desc.updated_at) else { return Ok(()) };
         let latest_peer_name = info.sites.get(&latest.deployment_id).map_or_default(|peer| peer.name.clone());
         let unhealthy_peers = group_stats
             .iter()
             .filter(|(deployment_id, status)| **deployment_id != self.deployment_id() && status.group_desc_mismatch && !is_group_desc_equal(&latest.stat.group_desc.group_desc, &status.group_desc.group_desc));
         for (deployment_id, _) in unhealthy_peers {
             let peer_name = info.sites.get(deployment_id).map_or_default(|peer| peer.name.clone());
+            let update_req = admin_types::GroupAddRemove {
+                group: group.to_string(),
+                status: latest.stat.group_desc.status.clone().into(),
+                members: latest.stat.group_desc.members.clone(),
+                is_remove: false,
+            };
             let item = admin_types::SRIAMItem {
                 type_: admin_types::SRIAM_ITEM_GROUP_INFO.to_string(),
-                group_info: Some(admin_types::SRGroupInfo {
-                    update_req: admin_types::GroupAddRemove {
-                        group: group.to_string(),
-                        status: latest.stat.group_desc.status.clone().into(),
-                        members: latest.stat.group_desc.members.clone(),
-                        is_remove: false,
-                    },
-                }),
+                group_info: Some(admin_types::SRGroupInfo { update_req }),
                 updated_at: latest.updated_at,
                 ..Default::default()
             };
-            if let Err(error) = self.iam_change_hook(item).await {
-                repl_log_once_if(
-                    &GLOBAL_CONTEXT,
-                    anyhow!("Unable to heal group from peer site {latest_peer_name} -> site {peer_name} : {error}"),
-                    &format!("heal-group-{group}"),
-                    &[],
-                );
-            }
+            self.send_iam_heal(item, &format!("Unable to heal group from peer site {latest_peer_name} -> site {peer_name}"), &format!("heal-group-{group}")).await;
         }
         Ok(())
+    }
+
+    /// The latest state of an entity when this site holds it: healing goes from the site with the latest state. `None` when
+    /// site replication is not enabled or another site holds the latest state.
+    pub(super) fn latest_held_by_this_site<Stat: Clone + Default>(&self, stats: &std::collections::HashMap<String, Stat>, updated_at_of: impl Fn(&Stat) -> Timestamp) -> Option<LatestEntity<Stat>> {
+        if !self.is_enabled() {
+            return None;
+        }
+        let latest = latest_entity(stats, updated_at_of);
+        // heal only from the site with latest info.
+        (latest.deployment_id == self.deployment_id()).then_some(latest)
+    }
+
+    /// Sends an IAM item to the peers; a failure is logged once as `<failure_prefix> : <error>`.
+    pub(super) async fn send_iam_heal(&self, item: admin_types::SRIAMItem, failure_prefix: &str, log_id: &str) {
+        if let Err(error) = self.iam_change_hook(item).await {
+            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("{failure_prefix} : {error}"), log_id, &[]);
+        }
     }
 }
 

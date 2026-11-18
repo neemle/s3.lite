@@ -161,10 +161,10 @@ impl SrState {
     }
 
     pub(crate) fn get_peer_creds(&self, iam: &IamState) -> Result<auth::Credentials> {
-        let (u, ok) = iam.iam_sys.store().get_user(&self.service_account_access_key);
+        let (identity, ok) = iam.iam_sys.store().get_user(&self.service_account_access_key);
         if !ok {
             return Err(anyhow!("site replication service account not found"));
         }
-        Ok(u.credentials)
+        Ok(identity.credentials)
     }
 }

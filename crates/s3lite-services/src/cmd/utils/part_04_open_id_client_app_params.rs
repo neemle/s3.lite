@@ -8,20 +8,20 @@ use crate::internal::config::storageclass;
 pub fn strings_has_prefix_fold(text: &str, prefix: &str) -> bool {
     // Test match with case first.
     text.len() >= prefix.len()
-        && (text.get(0..prefix.len()) == Some(prefix) || text.get(0..prefix.len()).is_some_and(|p| p.to_lowercase() == prefix.to_lowercase())) // strings.EqualFold
+        && (text.get(0..prefix.len()) == Some(prefix) || text.get(0..prefix.len()).is_some_and(|candidate| candidate.to_lowercase() == prefix.to_lowercase())) // strings.EqualFold
 }
 
-pub fn ptr<T>(a: T) -> Box<T> {
-    Box::new(a)
+pub fn ptr<T>(value: T) -> Box<T> {
+    Box::new(value)
 }
 
 // sleepContext sleeps for d duration or until ctx is done.
-pub(crate) async fn sleep_context(ctx: &Ctx, d: Duration) -> Result<()> {
+pub(crate) async fn sleep_context(ctx: &Ctx, duration: Duration) -> Result<()> {
     tokio::select! {
         _ = ctx.cancelled() => {
             return Err(anyhow!("context canceled")); // ctx.Err()
         }
-        _ = tokio::time::sleep(d) => {}
+        _ = tokio::time::sleep(duration) => {}
     }
     Ok(())
 }

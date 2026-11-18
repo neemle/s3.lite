@@ -58,7 +58,7 @@ pub(crate) async fn apply(spec: &BootstrapSpec, root: &str, ports: &dyn Bootstra
     ports
         .lock()
         .await
-        .map_err(|e| anyhow!("cannot take the cluster lock for the environment bootstrap: {e:#}"))?;
+        .map_err(|error| anyhow!("cannot take the cluster lock for the environment bootstrap: {error:#}"))?;
     let result = apply_locked(spec, root, ports).await;
     ports.unlock().await;
     result
@@ -79,7 +79,7 @@ async fn apply_bucket(ports: &dyn BootstrapPorts, bucket: &BucketSpec) -> Result
     let outcome = ports
         .make_bucket(bucket)
         .await
-        .map_err(|e| anyhow!("cannot create default bucket {:?}: {:#}", bucket.name, e))?;
+        .map_err(|error| anyhow!("cannot create default bucket {:?}: {:#}", bucket.name, error))?;
     Ok(match outcome {
         BucketOutcome::Created => ReportItem::BucketCreated(bucket.name.clone()),
         BucketOutcome::AlreadyExists => ReportItem::BucketExists(bucket.name.clone()),
@@ -91,13 +91,13 @@ async fn apply_key(ports: &dyn BootstrapPorts, key: &AccessKeySpec, root: &str) 
     let state = ports
         .key_state(key)
         .await
-        .map_err(|e| anyhow!("cannot look up access key {name:?}: {e:#}"))?;
+        .map_err(|error| anyhow!("cannot look up access key {name:?}: {error:#}"))?;
     match state {
         KeyState::Absent => {
             ports
                 .create_key(key, root)
                 .await
-                .map_err(|e| anyhow!("cannot create access key {name:?}: {e:#}"))?;
+                .map_err(|error| anyhow!("cannot create access key {name:?}: {error:#}"))?;
             Ok(ReportItem::KeyCreated(name))
         }
         KeyState::Present { parent, secret_matches } if parent == root => Ok(if secret_matches {
@@ -142,15 +142,15 @@ mod tests {
             self.calls.lock().unwrap().push("unlock".into());
         }
 
-        async fn make_bucket(&self, b: &BucketSpec) -> Result<BucketOutcome> {
+        async fn make_bucket(&self, bucket: &BucketSpec) -> Result<BucketOutcome> {
             if self.make_fails {
                 return Err(anyhow!("disk offline"));
             }
-            let mut m = self.buckets.lock().unwrap();
-            if m.contains_key(&b.name) {
+            let mut buckets = self.buckets.lock().unwrap();
+            if buckets.contains_key(&bucket.name) {
                 return Ok(BucketOutcome::AlreadyExists);
             }
-            m.insert(b.name.clone(), (b.versioning, b.object_lock));
+            buckets.insert(bucket.name.clone(), (bucket.versioning, bucket.object_lock));
             Ok(BucketOutcome::Created)
         }
 
@@ -165,11 +165,11 @@ mod tests {
         }
 
         async fn create_key(&self, k: &AccessKeySpec, parent: &str) -> Result<()> {
-            let mut m = self.keys.lock().unwrap();
-            if m.contains_key(&k.access_key) {
+            let mut keys = self.keys.lock().unwrap();
+            if keys.contains_key(&k.access_key) {
                 return Err(anyhow!("taken"));
             }
-            m.insert(
+            keys.insert(
                 k.access_key.clone(),
                 (parent.to_string(), k.secret_key.expose().to_string()),
             );
@@ -227,7 +227,7 @@ mod tests {
     fn restart_is_a_no_op_and_changes_nothing() {
         let f = Fake::default();
         run(apply(&spec(), "root", &f)).unwrap();
-        let (b, k) = (f.buckets.lock().unwrap().clone(), f.keys.lock().unwrap().clone());
+        let (buckets, k) = (f.buckets.lock().unwrap().clone(), f.keys.lock().unwrap().clone());
         let report = run(apply(&spec(), "root", &f)).unwrap();
         assert_eq!(
             report,
@@ -238,7 +238,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            (b, k),
+            (buckets, k),
             (f.buckets.lock().unwrap().clone(), f.keys.lock().unwrap().clone())
         );
     }

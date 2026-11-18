@@ -154,6 +154,15 @@ impl ObjectSpeedTest {
         }
     }
 
+    /// Keeps the results when the writes scale higher than the reads, and lets the client see the lower read value as well.
+    fn keep_higher_puts(&mut self, results: &[SpeedTestResult], total_put: u64, total_get: u64) {
+        if total_put > self.throughput_highest_put {
+            self.throughput_highest_results = results.to_vec();
+            self.throughput_highest_put = total_put;
+            self.throughput_highest_get = total_get;
+        }
+    }
+
     async fn run(mut self) {
         loop {
             if self.ctx.is_cancelled() {
@@ -176,12 +185,7 @@ impl ObjectSpeedTest {
                 //
                 // Send such results anyways as this shall
                 // expose a problem underneath.
-                if total_put > self.throughput_highest_put {
-                    self.throughput_highest_results = results.clone();
-                    self.throughput_highest_put = total_put;
-                    // let the client see lower value as well
-                    self.throughput_highest_get = total_get;
-                }
+                self.keep_higher_puts(&results, total_put, total_get);
                 self.report().await;
                 return;
             }
@@ -270,20 +274,25 @@ async fn drive_perf_run(ctx: &CancellationToken, drives: Vec<(String, String)>, 
         let task = tokio::task::spawn_blocking(move || drive_perf_one(path, directory, block, size));
         if !options.serial {
             pending.push(task);
-            continue;
-        }
-        match task.await {
-            Ok(perf) => results.push(perf),
-            Err(error) => return (results, error.to_string()),
+        } else if let Some(error) = collect_drive_perf(vec![task], &mut results).await {
+            return (results, error);
         }
     }
-    for task in pending {
-        match task.await {
-            Ok(perf) => results.push(perf),
-            Err(error) => return (results, error.to_string()),
-        }
+    if let Some(error) = collect_drive_perf(pending, &mut results).await {
+        return (results, error);
     }
     (results, if ctx.is_cancelled() { "context canceled".to_string() } else { String::new() })
+}
+
+/// Waits for the benchmarks one after the other and keeps what they measured; the error of the first one that failed.
+async fn collect_drive_perf(tasks: Vec<tokio::task::JoinHandle<admin_types::DrivePerf>>, results: &mut Vec<admin_types::DrivePerf>) -> Option<String> {
+    for task in tasks {
+        match task.await {
+            Ok(perf) => results.push(perf),
+            Err(error) => return Some(error.to_string()),
+        }
+    }
+    None
 }
 
 /// The local drives to benchmark with their temporary directory (only formatted drives are benchmarked), and the paths of

@@ -57,6 +57,12 @@ fn merge_target_metric(known: Option<admin_types::SRMetric>, reported: &SRMetric
     for (error_kind, count) in reported.failed.err_counts.iter() {
         *merged.failed.err_counts.entry(error_kind.clone()).or_default() += *count;
     }
+    merge_transfer_stats(&mut merged, reported);
+    merged
+}
+
+/// Adds the transfer rates a peer reports to the merged metric.
+fn merge_transfer_stats(merged: &mut admin_types::SRMetric, reported: &SRMetric) {
     if merged.xfer_stats.is_nil() {
         merged.xfer_stats = crate::admin_types::gomap::GoMap::make();
     }
@@ -70,7 +76,6 @@ fn merge_target_metric(known: Option<admin_types::SRMetric>, reported: &SRMetric
         }
         merged.xfer_stats.insert(name, transfer);
     }
-    merged
 }
 
 impl SiteReplicationSys {

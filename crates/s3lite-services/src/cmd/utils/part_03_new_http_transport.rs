@@ -224,8 +224,8 @@ pub fn audit_log_internal(runtime: &RuntimeState, ctx: &Ctx, mut options: AuditL
     entry.api.objects = vec![xaudit::ObjectVersion { object_name: options.object.clone(), version_id: options.version_id.clone() }];
     entry.api.status = options.status.clone();
     entry.tags = HashMap::with_capacity(options.tags.len());
-    for (k, v) in options.tags.iter() {
-        entry.tags.insert(k.clone(), serde_json::Value::String(v.clone()));
+    for (k, value) in options.tags.iter() {
+        entry.tags.insert(k.clone(), serde_json::Value::String(value.clone()));
     }
 
     // Merge tag information if found - this is currently needed for tags

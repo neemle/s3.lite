@@ -14,29 +14,29 @@ impl SiteReplicationSys {
 
     pub(crate) async fn validate_idp_settings(&self, peers: &[PeerSiteInfo]) -> Result<()> {
         let deps = self.deps();
-        let mut s: Vec<admin_types::IDPSettings> = Vec::with_capacity(peers.len());
-        for v in peers {
-            if v.self_site {
-                s.push(self.get_idp_settings().await);
+        let mut all_settings: Vec<admin_types::IDPSettings> = Vec::with_capacity(peers.len());
+        for peer in peers {
+            if peer.self_site {
+                all_settings.push(self.get_idp_settings().await);
                 continue;
             }
 
-            let site_client = match get_site_client(deps, &v.endpoint, &v.access_key, &v.secret_key) {
-                Ok(c) => c,
-                Err(error) => return Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", v.name, error))),
+            let site_client = match get_site_client(deps, &peer.endpoint, &peer.access_key, &peer.secret_key) {
+                Ok(client) => client,
+                Err(error) => return Err(err_sr_peer_resp(anyhow!("unable to create site client for {}: {}", peer.name, error))),
             };
 
             let is = match site_client.idp_settings().await {
                 Ok(i) => i,
-                Err(error) => return Err(err_sr_peer_resp(anyhow!("unable to fetch IDP settings from {}: {}", v.name, error))),
+                Err(error) => return Err(err_sr_peer_resp(anyhow!("unable to fetch IDP settings from {}: {}", peer.name, error))),
             };
-            s.push(is);
+            all_settings.push(is);
         }
 
-        for i in 1..s.len() {
+        for i in 1..all_settings.len() {
             // reflect.DeepEqual
-            if s[i] != s[0] {
-                return Err(err_sriam_config_mismatch(&peers[0].name, &peers[i].name, s[0].clone(), s[i].clone()));
+            if all_settings[i] != all_settings[0] {
+                return Err(err_sriam_config_mismatch(&peers[0].name, &peers[i].name, all_settings[0].clone(), all_settings[i].clone()));
             }
         }
 
@@ -83,7 +83,7 @@ impl SiteReplicationSys {
         for peer in state.peers.values() {
             info.sites.push(peer.clone());
         }
-        info.sites.sort_by(|a, b| a.name.cmp(&b.name));
+        info.sites.sort_by(|left, right| left.name.cmp(&right.name));
 
         info.service_account_access_key = state.service_account_access_key.clone();
         Ok(info)
@@ -98,32 +98,32 @@ pub(crate) const REPLICATE_BUCKET_METADATA: &str = "SRPeerReplicateBucketMeta";
 pub(crate) const SITE_REPLICATION_EDIT: &str = "SiteReplicationEdit";
 
 // ---- more local helpers for Go stdlib bits (errors.Unwrap, encoding/xml, time.IsZero, net/url Host) ----
-pub(crate) fn errors_unwrap(e: Result<()>) -> Result<()> {
-    match e {
+pub(crate) fn errors_unwrap(result: Result<()>) -> Result<()> {
+    match result {
         Ok(()) => Ok(()),
-        Err(e) => {
-            if let Some(ce) = s3lite_errkit::find::<_, ConcErr>(&e) {
-                return ce.summary_err.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
+        Err(result) => {
+            if let Some(ce) = s3lite_errkit::find::<_, ConcErr>(&result) {
+                return ce.summary_err.as_ref().map_or(Ok(()), |summary| Err(anyhow!("{summary}")));
             }
-            if let Some(sr) = s3lite_errkit::find::<_, SRError>(&e) {
-                return sr.cause.as_ref().map_or(Ok(()), |s| Err(anyhow!("{s}")));
+            if let Some(sr) = s3lite_errkit::find::<_, SRError>(&result) {
+                return sr.cause.as_ref().map_or(Ok(()), |summary| Err(anyhow!("{summary}")));
             }
-            e.source().map_or(Ok(()), |s| Err(anyhow!("{s}")))
+            result.source().map_or(Ok(()), |summary| Err(anyhow!("{summary}")))
         }
     }
 }
-pub(super) fn xml_marshal<T: Serialize>(v: &T) -> Result<Vec<u8>> {
-    Ok(quick_xml::se::to_string(v)?.into_bytes())
+pub(super) fn xml_marshal<T: Serialize>(value: &T) -> Result<Vec<u8>> {
+    Ok(quick_xml::se::to_string(value)?.into_bytes())
 }
 pub(super) fn xml_unmarshal<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     Ok(quick_xml::de::from_str(std::str::from_utf8(bytes)?)?)
 }
-pub(super) fn time_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+pub(super) fn time_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
-pub(super) fn url_host(u: &url::Url) -> String {
-    let host = u.host_str().unwrap_or("");
-    u.port().map_or_else(|| host.to_string(), |p| format!("{host}:{p}"))
+pub(super) fn url_host(endpoint: &url::Url) -> String {
+    let host = endpoint.host_str().unwrap_or("");
+    endpoint.port().map_or_else(|| host.to_string(), |port| format!("{host}:{port}"))
 }
 
 impl SiteReplicationSys {
@@ -223,15 +223,15 @@ impl SiteReplicationSys {
             .conc_do(
                 deps.repl,
                 None,
-                Box::new(|deployment_id: String, p: admin_types::PeerInfo| {
+                Box::new(|deployment_id: String, peer: admin_types::PeerInfo| {
                     async move {
                         let state = state_ref;
                         let site_client = match state.get_site_client(deps, &deployment_id) {
-                            Ok(c) => c,
+                            Ok(client) => client,
                             Err(error) => return Err(wrap_sr_err(error).into()),
                         };
 
-                        state.annotate_peer_err(&p.name, DELETE_BUCKET, site_client.bucket_ops(bucket, op_ref.clone(), None).await)
+                        state.annotate_peer_err(&peer.name, DELETE_BUCKET, site_client.bucket_ops(bucket, op_ref.clone(), None).await)
                     }
                     .boxed()
                 }),

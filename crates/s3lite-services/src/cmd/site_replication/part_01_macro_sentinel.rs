@@ -21,14 +21,14 @@ macro_rules! sentinel {
 }
 
 // ---- small local helpers standing in for Go `errors.Is` / `err == errX` / `errors.As` ----
-pub(super) fn err_eq(e: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
-    e.to_string() == target.to_string()
+pub(super) fn err_eq(error: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
+    error.to_string() == target.to_string()
 }
-pub(super) fn error_matches(e: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
-    e.chain().any(|c| c.to_string() == target.to_string())
+pub(super) fn error_matches(error: &anyhow::Error, target: &dyn std::fmt::Display) -> bool {
+    error.chain().any(|cause| cause.to_string() == target.to_string())
 }
-pub(super) fn sr_cause(e: impl Into<anyhow::Error>) -> Option<Arc<anyhow::Error>> {
-    Some(Arc::new(e.into()))
+pub(super) fn sr_cause(error: impl Into<anyhow::Error>) -> Option<Arc<anyhow::Error>> {
+    Some(Arc::new(error.into()))
 }
 
 pub(crate) const SR_STATE_PREFIX: &str = const_format::concatcp!(SYS_CONFIG_PREFIX, "/site-replication");
@@ -166,8 +166,8 @@ impl std::error::Error for SRError {}
 
 impl SRError {
     pub fn error(&self) -> String {
-        if let Some(c) = &self.cause {
-            return c.to_string();
+        if let Some(cause) = &self.cause {
+            return cause.to_string();
         }
         "<nil>".to_string()
     }
@@ -316,7 +316,7 @@ impl SiteReplicationSys {
 
     pub(crate) async fn load_from_disk(&self, obj_api: &Arc<dyn ObjectLayer>) -> Result<()> {
         let buffer = match read_config(&GLOBAL_CONTEXT, obj_api, &get_sr_state_file_path()).await {
-            Ok(b) => b,
+            Ok(buffer) => buffer,
             Err(error) => {
                 if error_matches(&error, &ConfigError::NotFound) {
                     let _g = self.lock_exclusive();

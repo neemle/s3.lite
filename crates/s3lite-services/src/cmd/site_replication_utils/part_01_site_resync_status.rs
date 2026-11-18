@@ -61,18 +61,18 @@ impl std::ops::DerefMut for SiteResyncStatus {
 impl SiteResyncStatus {
     // (s == nil is not representable)
     pub fn clone(&self) -> SiteResyncStatus {
-        let s = self;
-        let mut o = SiteResyncStatus {
-            version: s.version,
-            status: s.status,
-            depl_id: s.depl_id.clone(),
+        let source = self;
+        let mut copy = SiteResyncStatus {
+            version: source.version,
+            status: source.status,
+            depl_id: source.depl_id.clone(),
             bucket_statuses: HashMap::new(),
-            tot_buckets: s.tot_buckets,
-            target_replication_resync_status: s.target_replication_resync_status.clone(),
+            tot_buckets: source.tot_buckets,
+            target_replication_resync_status: source.target_replication_resync_status.clone(),
         };
-        o.bucket_statuses = HashMap::with_capacity(s.bucket_statuses.len());
-        o.bucket_statuses.extend(s.bucket_statuses.iter().map(|(k, v)| (k.clone(), *v)));
-        o
+        copy.bucket_statuses = HashMap::with_capacity(source.bucket_statuses.len());
+        copy.bucket_statuses.extend(source.bucket_statuses.iter().map(|(k, bucket_status)| (k.clone(), *bucket_status)));
+        copy
     }
 }
 
@@ -212,12 +212,7 @@ impl SiteResyncMetrics {
             }
             resync_state.last_saved = utc_now();
             state.peer_resync_map.insert(deployment_id, resync_state);
-            let infra = self.infra;
-            handles.push(tokio::spawn(async move {
-                if let Some(obj_api) = infra.object_layer() {
-                    let _ = save_site_resync_metadata(&status, &obj_api).await;
-                }
-            }));
+            handles.push(tokio::spawn(save_status_to_disk(self.infra, status)));
         }
         handles
     }
@@ -232,26 +227,29 @@ impl SiteResyncMetrics {
             RESYNC_STARTED => {
                 state.peer_resync_map.insert(status.depl_id.clone(), ResyncState { resync_id: status.resync_id.clone(), last_saved: Timestamp::default() });
                 state.resync_status.insert(status.resync_id.clone(), status.clone());
+                Ok(())
             }
-            RESYNC_COMPLETED | RESYNC_CANCELED | RESYNC_FAILED => {
-                if let Some(known) = state.resync_status.get_mut(&status.resync_id) {
-                    known.last_update = status.last_update;
-                    known.status = status.status;
-                    if status.status == RESYNC_CANCELED {
-                        cancel_unfinished_buckets(known);
-                    }
-                    return Ok(());
-                }
-                state.resync_status.insert(status.resync_id.clone(), status.clone());
-                // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
-                let Some(obj_api) = self.infra.object_layer() else {
-                    return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
-                };
-                return s3lite_rt::block_on(save_site_resync_metadata(status, &obj_api));
-            }
-            _ => {}
+            RESYNC_COMPLETED | RESYNC_CANCELED | RESYNC_FAILED => self.record_finished(&mut state, status),
+            _ => Ok(()),
         }
-        Ok(())
+    }
+
+    /// Records a resync that ended: an already known status gets the end, an unknown one is added and saved.
+    fn record_finished(&self, state: &mut SiteResyncMetricsState, status: &SiteResyncStatus) -> Result<()> {
+        if let Some(known) = state.resync_status.get_mut(&status.resync_id) {
+            known.last_update = status.last_update;
+            known.status = status.status;
+            if status.status == RESYNC_CANCELED {
+                cancel_unfinished_buckets(known);
+            }
+            return Ok(());
+        }
+        state.resync_status.insert(status.resync_id.clone(), status.clone());
+        // TODO(port): saveSiteResyncMetadata is async in Rust; blocking here to keep the Go call shape
+        let Some(obj_api) = self.infra.object_layer() else {
+            return Err(anyhow::Error::new(PeerError::ServerNotInitialized));
+        };
+        s3lite_rt::block_on(save_site_resync_metadata(status, &obj_api))
     }
 
     // increment SyncedBuckets count
@@ -293,6 +291,13 @@ impl SiteResyncMetrics {
             }
             status.bucket_statuses.remove(bucket);
         }
+    }
+}
+
+/// Saves the status to the object layer when it is up.
+async fn save_status_to_disk(infra: &'static InfraState, status: SiteResyncStatus) {
+    if let Some(obj_api) = infra.object_layer() {
+        let _ = save_site_resync_metadata(&status, &obj_api).await;
     }
 }
 

@@ -27,18 +27,18 @@ const KEY_DESCRIPTION: &str = "created at first start from S3LITE_DEFAULT_ACCESS
 // Every bootstrap variable is an `S3LITE_` name; `pkg::env` also reads its legacy spellings (the first non-blank one of
 // the primary and the legacy spellings wins, see s3lite_kernel::pkg::envname).
 fn process_env(key: &str) -> Option<String> {
-    Some(env::get_value(key, "")).filter(|v| !v.is_empty())
+    Some(env::get_value(key, "")).filter(|value| !value.is_empty())
 }
 
 /// spec_from_process_env parses and validates the bootstrap variables. `None` means none of them is set,
 /// so the server behaves exactly as before. Invalid or conflicting values abort the startup.
 pub fn spec_from_process_env(root_access_key: &str) -> Option<BootstrapSpec> {
     let spec = match parse_env(&process_env) {
-        Ok(s) => s,
+        Ok(spec) => spec,
         Err(errs) => fatal_start(&anyhow!("{errs}")),
     };
-    if let Err(e) = spec.check_against_root(root_access_key) {
-        fatal_start(&anyhow!("{e}"));
+    if let Err(error) = spec.check_against_root(root_access_key) {
+        fatal_start(&anyhow!("{error}"));
     }
     (!spec.is_empty()).then_some(spec)
 }
@@ -130,19 +130,19 @@ impl BootstrapPorts for ServerPorts {
         }
     }
 
-    async fn make_bucket(&self, b: &BucketSpec) -> Result<BucketOutcome> {
+    async fn make_bucket(&self, bucket: &BucketSpec) -> Result<BucketOutcome> {
         let options = MakeBucketOptions {
-            lock_enabled: b.object_lock,
-            versioning_enabled: b.versioning,
+            lock_enabled: bucket.object_lock,
+            versioning_enabled: bucket.versioning,
             ..Default::default()
         };
-        match self.obj.make_bucket(&GLOBAL_CONTEXT, &b.name, options).await {
+        match self.obj.make_bucket(&GLOBAL_CONTEXT, &bucket.name, options).await {
             Ok(()) => {
-                self.notify.load_bucket_metadata(&GLOBAL_CONTEXT, &b.name).await;
+                self.notify.load_bucket_metadata(&GLOBAL_CONTEXT, &bucket.name).await;
                 Ok(BucketOutcome::Created)
             }
-            Err(e) if s3lite_errkit::find::<_, BucketExists>(&e).is_some() => Ok(BucketOutcome::AlreadyExists),
-            Err(e) => Err(e),
+            Err(error) if s3lite_errkit::find::<_, BucketExists>(&error).is_some() => Ok(BucketOutcome::AlreadyExists),
+            Err(error) => Err(error),
         }
     }
 

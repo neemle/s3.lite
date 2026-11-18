@@ -95,51 +95,23 @@ fn collect_stats<Stat, Summary>(
 
 fn collect_status_stats(info: &mut admin_types::SRStatusInfo, sinfo: &SrStatusInfo, options: &admin_types::SRStatusOptions) {
     let num_sites = info.sites.len();
-    collect_stats(
-        &mut info.bucket_stats,
-        &sinfo.bucket_stats,
-        num_sites,
-        |state| {
-            state.tag_mismatch
-                || state.versioning_config_mismatch
-                || state.o_lock_config_mismatch
-                || state.sse_config_mismatch
-                || state.cors_cfg_mismatch
-                || state.policy_mismatch
-                || state.replication_cfg_mismatch
-                || state.quota_cfg_mismatch
-                || options.entity == admin_types::SR_BUCKET_ENTITY
-        },
-        |state| state.sr_bucket_stats_summary.clone(),
-    );
-    collect_stats(
-        &mut info.user_stats,
-        &sinfo.user_stats,
-        num_sites,
-        |state| state.policy_mismatch || state.user_info_mismatch || options.entity == admin_types::SR_USER_ENTITY,
-        |state| state.sr_user_stats_summary.clone(),
-    );
-    collect_stats(
-        &mut info.group_stats,
-        &sinfo.group_stats,
-        num_sites,
-        |state| state.policy_mismatch || state.group_desc_mismatch || options.entity == admin_types::SR_GROUP_ENTITY,
-        |state| state.sr_group_stats_summary.clone(),
-    );
-    collect_stats(
-        &mut info.policy_stats,
-        &sinfo.policy_stats,
-        num_sites,
-        |state| state.policy_mismatch || options.entity == admin_types::SR_POLICY_ENTITY,
-        |state| state.sr_policy_stats_summary.clone(),
-    );
-    collect_stats(
-        &mut info.ilm_expiry_stats,
-        &sinfo.ilm_expiry_rules_stats,
-        num_sites,
-        |state| state.ilm_expiry_rule_mismatch || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY,
-        |state| state.srilm_expiry_stats_summary.clone(),
-    );
+    collect_stats(&mut info.bucket_stats, &sinfo.bucket_stats, num_sites, |state| bucket_stat_needs_report(state) || options.entity == admin_types::SR_BUCKET_ENTITY, |state| state.sr_bucket_stats_summary.clone());
+    collect_stats(&mut info.user_stats, &sinfo.user_stats, num_sites, |state| state.policy_mismatch || state.user_info_mismatch || options.entity == admin_types::SR_USER_ENTITY, |state| state.sr_user_stats_summary.clone());
+    collect_stats(&mut info.group_stats, &sinfo.group_stats, num_sites, |state| state.policy_mismatch || state.group_desc_mismatch || options.entity == admin_types::SR_GROUP_ENTITY, |state| state.sr_group_stats_summary.clone());
+    collect_stats(&mut info.policy_stats, &sinfo.policy_stats, num_sites, |state| state.policy_mismatch || options.entity == admin_types::SR_POLICY_ENTITY, |state| state.sr_policy_stats_summary.clone());
+    collect_stats(&mut info.ilm_expiry_stats, &sinfo.ilm_expiry_rules_stats, num_sites, |state| state.ilm_expiry_rule_mismatch || options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY, |state| state.srilm_expiry_stats_summary.clone());
+}
+
+/// Whether a configuration of the bucket differs between the sites.
+fn bucket_stat_needs_report(state: &SrBucketStatsSummary) -> bool {
+    state.tag_mismatch
+        || state.versioning_config_mismatch
+        || state.o_lock_config_mismatch
+        || state.sse_config_mismatch
+        || state.cors_cfg_mismatch
+        || state.policy_mismatch
+        || state.replication_cfg_mismatch
+        || state.quota_cfg_mismatch
 }
 
 pub(crate) const REPLICATION_STATUS_FIELD: &str = "ReplicationStatus";

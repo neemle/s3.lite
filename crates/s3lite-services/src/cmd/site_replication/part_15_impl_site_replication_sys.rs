@@ -64,9 +64,6 @@ impl SiteReplicationSys {
         state.updated_at = Timestamp::now();
 
         let errs = self.send_peer_edit(&state, &peer, &change.updated).await;
-        for (deployment_id, err) in errs.iter() {
-            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to update peer {}: {}", state.peers[deployment_id].name, err), "site-relication-edit", &[]);
-        }
 
         // we can now save the cluster replication configuration state.
         if let Err(err) = self.save_to_disk(state).await {
@@ -149,7 +146,7 @@ impl SiteReplicationSys {
         Ok(PeerChange { previous, updated })
     }
 
-    /// Sends the edit to all other sites; the failures by deployment id.
+    /// Sends the edit to all other sites and logs the failures; the failures by deployment id.
     async fn send_peer_edit(&self, state: &SrState, peer: &admin_types::PeerInfo, updated: &admin_types::PeerInfo) -> HashMap<String, anyhow::Error> {
         let deps = self.deps();
         let edits = state.peers.iter().filter(|(_, site)| site.deployment_id != self.deployment_id()).map(|(deployment_id, site)| async move {
@@ -171,7 +168,11 @@ impl SiteReplicationSys {
                 Err(err) => Some((deployment_id.clone(), err_sr_peer_resp(anyhow!("unable to update peer {}: {}", sent.name, err)))),
             }
         });
-        futures::future::join_all(edits).await.into_iter().flatten().collect()
+        let errs: HashMap<String, anyhow::Error> = futures::future::join_all(edits).await.into_iter().flatten().collect();
+        for (deployment_id, err) in errs.iter() {
+            repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("unable to update peer {}: {}", state.peers[deployment_id].name, err), "site-relication-edit", &[]);
+        }
+        errs
     }
 
     pub(crate) async fn update_target_endpoints(&self, replication: &ReplState, prev_info: &admin_types::PeerInfo, peer: &admin_types::PeerInfo) -> Result<()> {
@@ -207,9 +208,7 @@ impl SiteReplicationSys {
                 bucket_target.replication_sync = peer.sync_state == admin_types::SYNC_ENABLED;
             }
             if let Err(err) = replication.bucket_target_sys.set_target(&GLOBAL_CONTEXT, bucket, &bucket_target, true).await {
-                if let Err(annotated) = self.annotate_peer_err(&peer.name, "Bucket target creation error", Err(err)) {
-                    repl_log_if(&GLOBAL_CONTEXT, annotated, &[]);
-                }
+                self.log_peer_failure(&peer.name, "Bucket target creation error", err);
                 continue;
             }
             self.persist_bucket_targets(replication, bucket).await;

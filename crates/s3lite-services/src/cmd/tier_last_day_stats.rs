@@ -15,8 +15,8 @@ use chrono::{TimeZone, Timelike, Utc};
 use crate::admin_types;
 
 // time.Time.IsZero(): year 1, Jan 1 00:00:00 UTC
-fn timestamp_is_zero(t: &Timestamp) -> bool {
-    t.is_zero()
+fn timestamp_is_zero(timestamp: &Timestamp) -> bool {
+    timestamp.is_zero()
 }
 
 // zero time.Time{}
@@ -54,20 +54,20 @@ impl LastDayTierStats {
     }
 
     // forwardTo moves time to t, clearing entries between last update and t.
-    pub fn forward_to(&mut self, mut t: Timestamp) {
-        if timestamp_is_zero(&t) {
-            t = Timestamp::now();
+    pub fn forward_to(&mut self, mut timestamp: Timestamp) {
+        if timestamp_is_zero(&timestamp) {
+            timestamp = Timestamp::now();
         }
 
-        let since = (t - self.updated_at).num_milliseconds() as f64 / 3_600_000.0; // t.Sub(l.UpdatedAt).Hours()
+        let since = (timestamp - self.updated_at).num_milliseconds() as f64 / 3_600_000.0; // t.Sub(l.UpdatedAt).Hours()
         // within the hour since l.UpdatedAt
         if since < 1.0 {
             return;
         }
 
-        let (index, mut last_idx) = (t.hour() as usize, self.updated_at.hour() as usize);
+        let (index, mut last_idx) = (timestamp.hour() as usize, self.updated_at.hour() as usize);
 
-        self.updated_at = t; // update to the latest time index
+        self.updated_at = timestamp; // update to the latest time index
 
         if since >= 24.0 {
             self.bins = std::array::from_fn(|_| TierStats::default());
@@ -89,10 +89,10 @@ impl LastDayTierStats {
         clone
     }
 
-    pub fn merge(&self, m: LastDayTierStats) -> LastDayTierStats {
+    pub fn merge(&self, other: LastDayTierStats) -> LastDayTierStats {
         let mut merged = LastDayTierStats::default();
         let mut cl = self.clone();
-        let mut cm = m.clone();
+        let mut cm = other.clone();
 
         if cl.updated_at > cm.updated_at {
             cm.forward_to(cl.updated_at);
@@ -128,8 +128,8 @@ impl std::ops::DerefMut for DailyAllTierStats {
 }
 
 impl DailyAllTierStats {
-    pub fn merge(&mut self, m: &DailyAllTierStats) {
-        for (tier, state) in m.0.iter() {
+    pub fn merge(&mut self, other: &DailyAllTierStats) {
+        for (tier, state) in other.0.iter() {
             let current = self.0.get(tier).cloned().unwrap_or_default();
             self.0.insert(tier.clone(), current.merge(state.clone()));
         }

@@ -18,19 +18,19 @@ pub struct WarmBackendAzure {
 
 // the configured storage class as an Azure access tier (empty when unset or not a known tier)
 fn access_tier(storage_class: &str) -> String {
-    AZURE_ACCESS_TIERS.iter().find(|t| t.eq_ignore_ascii_case(storage_class)).map_or_default(std::string::ToString::to_string)
+    AZURE_ACCESS_TIERS.iter().find(|tier| tier.eq_ignore_ascii_case(storage_class)).map_or_default(std::string::ToString::to_string)
 }
 
 
 #[async_trait]
 impl WarmBackend for WarmBackendAzure {
-    async fn put_with_meta(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
-        let version_id = self.tier.put(object, r, length, metadata).await?;
+    async fn put_with_meta(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64, metadata: HashMap<String, String>) -> Result<RemoteVersionID> {
+        let version_id = self.tier.put(object, reader, length, metadata).await?;
         Ok(RemoteVersionID(version_id))
     }
 
-    async fn put(&self, object: &str, r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
-        self.put_with_meta(object, r, length, HashMap::new()).await
+    async fn put(&self, object: &str, reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>, length: i64) -> Result<RemoteVersionID> {
+        self.put_with_meta(object, reader, length, HashMap::new()).await
     }
 
     async fn get_value(&self, object: &str, _rv: RemoteVersionID, options: WarmBackendGetOpts) -> Result<Box<dyn tokio::io::AsyncRead + Unpin + Send>> {
@@ -78,20 +78,20 @@ impl AzureConf {
         let conf = &self.tier_azure;
         self.ensure_valid()?;
 
-        let mut b = MicrosoftAzureBuilder::new()
+        let mut builder = MicrosoftAzureBuilder::new()
             .with_account(conf.account_name.clone())
             .with_container_name(conf.bucket.clone())
             .with_retry(tier_retry_config())
             .with_client_options(tier_client_options());
         if !conf.endpoint.is_empty() {
-            b = b.with_endpoint(conf.endpoint.clone()).with_allow_http(conf.endpoint.starts_with("http://"));
+            builder = builder.with_endpoint(conf.endpoint.clone()).with_allow_http(conf.endpoint.starts_with("http://"));
         }
-        b = if conf.is_sp_enabled() {
-            b.with_client_secret_authorization(conf.sp_auth.client_id.clone(), conf.sp_auth.client_secret.clone(), conf.sp_auth.tenant_id.clone())
+        builder = if conf.is_sp_enabled() {
+            builder.with_client_secret_authorization(conf.sp_auth.client_id.clone(), conf.sp_auth.client_secret.clone(), conf.sp_auth.tenant_id.clone())
         } else {
-            b.with_access_key(conf.account_key.clone())
+            builder.with_access_key(conf.account_key.clone())
         };
-        Ok(Arc::new(b.build()?))
+        Ok(Arc::new(builder.build()?))
     }
 }
 

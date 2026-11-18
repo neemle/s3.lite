@@ -13,8 +13,8 @@ use s3lite_ctx::Ctx;
 // "internal/logger"
 use crate::internal::logger;
 
-fn is_zero_int(v: &i32) -> bool {
-    *v == 0
+fn is_zero_int(value: &i32) -> bool {
+    *value == 0
 }
 
 // From Veeam-SOSAPI_1.0_Document_v1.02d.pdf
@@ -212,6 +212,11 @@ pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj:
         }
     };
 
+    xml_object_reader(bucket, object, buffer, range, &options).await
+}
+
+/// The reader of the (range of the) generated document of a SOS API object.
+async fn xml_object_reader(bucket: &str, object: &str, buffer: Vec<u8>, range: Option<&HTTPRangeSpec>, options: &ObjectOptions) -> Result<GetObjectReader> {
     let etag = get_md5_hash(&buffer);
     let mut reader = std::io::Cursor::new(buffer);
     let reader_size = reader.get_ref().len() as i64;
@@ -235,7 +240,7 @@ pub(crate) async fn veeam_sosapi_get_object(host: VeeamHost<'_>, ctx: &Ctx, obj:
             mod_time: utc_now(),
             ..Default::default()
         },
-        &options,
+        options,
         Vec::new(),
     )
     .await

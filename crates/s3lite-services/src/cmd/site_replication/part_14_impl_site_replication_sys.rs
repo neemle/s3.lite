@@ -106,7 +106,10 @@ impl SiteMetaInfoCollector<'_> {
             report.object_lock_config = Some(object_lock);
             report.object_lock_config_updated_at = metadata.object_lock_config_updated_at;
         }
+        self.fill_remaining_bucket_configs(report, metadata);
+    }
 
+    fn fill_remaining_bucket_configs(&self, report: &mut admin_types::SRBucketInfo, metadata: &BucketMetadata) {
         if let Some(quota) = encoded_config(&metadata.quota_config_json) {
             report.quota_config = Some(quota);
             report.quota_config_updated_at = metadata.quota_config_updated_at;
@@ -169,36 +172,38 @@ impl SiteMetaInfoCollector<'_> {
         Ok(())
     }
 
-    async fn collect_user_policy_mappings(&self, info: &mut admin_types::SRInfo) -> Result<()> {
-        // Replicate policy mappings on local to all peers.
+    /// The policy mappings of the users by user type (regular, STS, service account) as the request wants them.
+    async fn load_user_policy_maps(&self) -> Result<[(IAMUserType, MappedPolicyMap); 3]> {
         let deps = self.site.deps();
         let store = deps.iam.iam_sys.store();
-        let user_policy_map = MappedPolicyMap::new();
-        let sts_policy_map = MappedPolicyMap::new();
-        let svc_policy_map = MappedPolicyMap::new();
+        let maps = [(REG_USER, MappedPolicyMap::new()), (STS_USER, MappedPolicyMap::new()), (SVC_USER, MappedPolicyMap::new())];
         if self.options.entity == admin_types::SR_USER_ENTITY {
             let (mapped_policy, found) = store.get_mapped_policy(&self.options.entity_value, false);
             if found {
-                user_policy_map.insert(self.options.entity_value.clone(), mapped_policy);
+                maps[0].1.insert(self.options.entity_value.clone(), mapped_policy);
             }
-        } else {
-            store.load_mapped_policies(&GLOBAL_CONTEXT, STS_USER, false, &sts_policy_map).await.map_err(err_sr_backend_issue)?;
-            store.load_mapped_policies(&GLOBAL_CONTEXT, REG_USER, false, &user_policy_map).await.map_err(err_sr_backend_issue)?;
-            store.load_mapped_policies(&GLOBAL_CONTEXT, SVC_USER, false, &svc_policy_map).await.map_err(err_sr_backend_issue)?;
+            return Ok(maps);
         }
+        for index in [1, 0, 2] {
+            store.load_mapped_policies(&GLOBAL_CONTEXT, maps[index].0, false, &maps[index].1).await.map_err(err_sr_backend_issue)?;
+        }
+        Ok(maps)
+    }
+
+    async fn collect_user_policy_mappings(&self, info: &mut admin_types::SRInfo) -> Result<()> {
+        // Replicate policy mappings on local to all peers.
+        let maps = self.load_user_policy_maps().await?;
         info.user_policies = GoMap::make();
-        for (user_type, policy_map) in [(REG_USER, &user_policy_map), (STS_USER, &sts_policy_map), (SVC_USER, &svc_policy_map)] {
+        for (user_type, policy_map) in maps.iter() {
             for (user, mapped_policy) in snapshot(policy_map) {
-                info.user_policies.insert(
-                    user.clone(),
-                    admin_types::SRPolicyMapping {
-                        is_group: false,
-                        user_or_group: user,
-                        user_type: user_type as i32,
-                        policy: mapped_policy.policies.clone(),
-                        updated_at: mapped_policy.updated_at,
-                    },
-                );
+                let mapping = admin_types::SRPolicyMapping {
+                    is_group: false,
+                    user_or_group: user.clone(),
+                    user_type: *user_type as i32,
+                    policy: mapped_policy.policies.clone(),
+                    updated_at: mapped_policy.updated_at,
+                };
+                info.user_policies.insert(user, mapping);
             }
         }
         Ok(())
@@ -288,6 +293,10 @@ impl SiteMetaInfoCollector<'_> {
         if self.options.ilm_expiry_rules || self.options.entity == admin_types::SRILM_EXPIRY_RULE_ENTITY {
             self.collect_ilm_expiry_rules(info).await?;
         }
+        self.collect_identities(info).await
+    }
+
+    async fn collect_identities(&self, info: &mut admin_types::SRInfo) -> Result<()> {
         if self.options.users || self.options.entity == admin_types::SR_USER_ENTITY {
             self.collect_user_policy_mappings(info).await?;
             self.collect_user_accounts(info).await?;

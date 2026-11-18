@@ -62,18 +62,7 @@ impl SrState {
     pub(crate) async fn conc_do(&self, replication: &ReplState, self_action_fn: Option<SelfActionFn<'_>>, peer_action_fn: PeerActionFn<'_>, action_name: &str) -> Result<()> {
         let deployment_ids: Vec<String> = self.peers.keys().cloned().collect();
         let self_id = replication.site_replication_sys.deployment_id();
-        let actions = deployment_ids.iter().map(|deployment_id| {
-            let (self_id, self_action_fn, peer_action_fn) = (&self_id, &self_action_fn, &peer_action_fn);
-            async move {
-                if deployment_id != self_id {
-                    return peer_action_fn(deployment_id.clone(), self.peers[deployment_id].clone()).await;
-                }
-                match self_action_fn {
-                    Some(action) => action().await,
-                    None => Ok(()),
-                }
-            }
-        });
+        let actions = deployment_ids.iter().map(|deployment_id| self.run_action(deployment_id, &self_id, &self_action_fn, &peer_action_fn));
         let results: Vec<Result<()>> = futures::future::join_all(actions).await;
         let mut err_map: HashMap<String, Result<()>> = HashMap::with_capacity(self.peers.len());
         for (deployment_id, result) in deployment_ids.into_iter().zip(results) {
@@ -83,6 +72,17 @@ impl SrState {
             err_map.insert(deployment_id, result);
         }
         Err(self.new_conc_err(&err_map, action_name).into())
+    }
+
+    /// Runs the action of this site when `deployment_id` is `self_id`, else the action of the peer.
+    async fn run_action(&self, deployment_id: &str, self_id: &str, self_action_fn: &Option<SelfActionFn<'_>>, peer_action_fn: &PeerActionFn<'_>) -> Result<()> {
+        if deployment_id != self_id {
+            return peer_action_fn(deployment_id.to_string(), self.peers[deployment_id].clone()).await;
+        }
+        match self_action_fn {
+            Some(action) => action().await,
+            None => Ok(()),
+        }
     }
 
     /// Marks the bucket target of a peer offline when the error says the peer cannot be reached.
@@ -140,10 +140,24 @@ impl SiteReplicationSys {
         }
     }
 
+    /// Logs a failure of an action on a peer, annotated with the name of this site, the peer and the action.
+    pub(crate) fn log_peer_failure(&self, dst_peer: &str, annotation: &str, failure: anyhow::Error) {
+        if let Err(annotated) = self.annotate_peer_err(dst_peer, annotation, Err(failure)) {
+            repl_log_if(&GLOBAL_CONTEXT, annotated, &[]);
+        }
+    }
+
     /// isEnabled returns true if site replication is enabled
     pub fn is_enabled(&self) -> bool {
         let _g = self.r_lock();
         *self.enabled.read()
+    }
+}
+
+/// Logs the failure of a heal step as `<what> : <error>`.
+pub(super) fn log_heal_failure(result: Result<()>, what: &str) {
+    if let Err(error) = result {
+        repl_log_if(&GLOBAL_CONTEXT, anyhow!("{what} : {error}"), &[]);
     }
 }
 

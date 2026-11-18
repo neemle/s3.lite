@@ -114,9 +114,7 @@ impl BucketHeal<'_> {
         for deployment_id in self.presence.missing_bucket.iter() {
             let peer_name = self.peer_name(deployment_id);
             if *deployment_id == self.site.deployment_id() {
-                if let Err(error) = self.site.peer_bucket_make_with_versioning_handler(self.bucket, options.clone()).await {
-                    return Err(self.failure_of_local_heal(MAKE_BUCKET_WITH_VERSION, error));
-                }
+                self.create_locally(&options).await?;
                 continue;
             }
             let site_client = self.site_client(deployment_id)?;
@@ -128,6 +126,16 @@ impl BucketHeal<'_> {
             .peer_bucket_configure_repl_handler(self.site.deps().repl, self.bucket)
             .await
             .map_err(|error| self.state.annotate_err(CONFIGURE_REPLICATION, Err(error)).unwrap_err())
+    }
+
+    async fn create_locally(&self, options: &MakeBucketOptions) -> Result<()> {
+        let created = self.site.peer_bucket_make_with_versioning_handler(self.bucket, options.clone()).await;
+        created.map_err(|error| self.failure_of_local_heal(MAKE_BUCKET_WITH_VERSION, error))
+    }
+
+    async fn delete_locally(&self) -> Result<()> {
+        let deleted = self.site.peer_bucket_delete_handler(self.bucket, DeleteBucketOptions { force: true, ..Default::default() }).await;
+        deleted.map_err(|error| self.failure_of_local_heal(DELETE_BUCKET, error))
     }
 
     fn annotated_peer_failure(&self, peer_name: &str, annotation: &str, error: anyhow::Error) -> anyhow::Error {
@@ -155,9 +163,7 @@ impl BucketHeal<'_> {
     async fn mark_deleted(&self) -> Result<()> {
         for deployment_id in self.presence.with_bucket.iter() {
             if *deployment_id == self.site.deployment_id() {
-                if let Err(error) = self.site.peer_bucket_delete_handler(self.bucket, DeleteBucketOptions { force: true, ..Default::default() }).await {
-                    return Err(self.failure_of_local_heal(DELETE_BUCKET, error));
-                }
+                self.delete_locally().await?;
                 continue;
             }
             let site_client = self.site_client(deployment_id)?;
@@ -186,27 +192,18 @@ impl SiteReplicationSys {
 
         let latest_peer_name = info.sites.get(&latest_id).map_or_default(|peer| peer.name.clone());
         let latest_cors_config = latest_state.encoded_payload();
+        let held = |status: &SrBucketStatsSummary| cors_replication_state_from_info(&status.meta.sr_bucket_info).is_ok_and(|current_state| equal_cors_replication_states(&latest_state, &current_state));
 
-        for (deployment_id, bucket_status) in bucket_stats.iter() {
-            if cors_replication_state_from_info(&bucket_status.meta.sr_bucket_info).is_ok_and(|current_state| equal_cors_replication_states(&latest_state, &current_state)) {
-                continue;
-            }
+        for (deployment_id, _) in bucket_stats.iter().filter(|(_, status)| !held(status)) {
             if *deployment_id == self.deployment_id() {
-                if let Err(error) = self.peer_bucket_cors_config_handler(bucket, latest_cors_config.clone(), latest_state.updated_at).await {
-                    repl_log_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal CORS metadata from peer site {latest_peer_name} : {error}"), &[]);
-                }
+                let healed = self.peer_bucket_cors_config_handler(bucket, latest_cors_config.clone(), latest_state.updated_at).await;
+                log_heal_failure(healed, &format!("Unable to heal CORS metadata from peer site {latest_peer_name}"));
                 continue;
             }
 
             let site_client = state.get_site_client(self.deps(), deployment_id).map_err(|error| anyhow::Error::from(wrap_sr_err(error)))?;
             let peer_name = info.sites.get(deployment_id).map_or_default(|peer| peer.name.clone());
-            let item = admin_types::SRBucketMeta {
-                type_: admin_types::SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(),
-                bucket: bucket.to_string(),
-                cors: latest_cors_config.clone(),
-                updated_at: latest_state.updated_at,
-                ..Default::default()
-            };
+            let item = admin_types::SRBucketMeta { type_: admin_types::SR_BUCKET_META_TYPE_CORS_CONFIG.to_string(), bucket: bucket.to_string(), cors: latest_cors_config.clone(), updated_at: latest_state.updated_at, ..Default::default() };
             if let Err(error) = site_client.replicate_bucket_meta(item).await {
                 let failure = anyhow!("Unable to heal CORS config metadata for peer {peer_name} from peer {latest_peer_name} : {error}");
                 state.log_peer_failure(&peer_name, REPLICATE_BUCKET_METADATA, failure);
@@ -338,6 +335,10 @@ impl SiteReplicationSys {
         for group in info.group_stats.keys() {
             let _ = self.heal_groups(obj_api, group, info).await;
         }
+        self.heal_iam_policy_mappings(obj_api, info).await;
+    }
+
+    async fn heal_iam_policy_mappings(&self, obj_api: &Arc<dyn ObjectLayer>, info: &SrStatusInfo) {
         for user in info.user_stats.keys() {
             let _ = self.heal_user_policies(obj_api, user, info).await;
         }

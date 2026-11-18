@@ -3,9 +3,35 @@ use super::super::*;
 use crate::prelude::*;
 use std::collections::HashMap;
 use std::sync::Arc;
+use s3lite_time::Timestamp;
 use crate::admin_types;
 use super::*;
 
+/// The item that heals a service account: the hook sends the account as it is stored (see replicationItem), not as this
+/// server has it cached.
+fn service_account_heal_item(creds: &crate::internal::auth::Credentials, updated_at: Timestamp) -> admin_types::SRIAMItem {
+    admin_types::SRIAMItem {
+        type_: admin_types::SRIAM_ITEM_SVC_ACC.to_string(),
+        svc_acc_change: Some(admin_types::SRSvcAccChange {
+            create: Some(admin_types::SRSvcAccCreate { access_key: creds.access_key.clone(), ..Default::default() }),
+            ..Default::default()
+        }),
+        updated_at,
+        ..Default::default()
+    }
+}
+
+/// The item that heals the credentials of an STS session.
+fn sts_credential_heal_item(creds: &crate::internal::auth::Credentials, parent_policy: String, updated_at: Timestamp) -> admin_types::SRIAMItem {
+    let credential = admin_types::SRSTSCredential {
+        access_key: creds.access_key.clone(),
+        secret_key: creds.secret_key.clone(),
+        session_token: creds.session_token.clone(),
+        parent_user: creds.parent_user.clone(),
+        parent_policy_mapping: parent_policy,
+    };
+    admin_types::SRIAMItem { type_: admin_types::SRIAM_ITEM_STS_ACC.to_string(), sts_credential: Some(credential), updated_at, ..Default::default() }
+}
 /// The names of the two sites of one heal step: the one with the latest state and the one that is healed.
 struct HealRoute<'route> {
     source: &'route str,
@@ -22,21 +48,11 @@ impl SiteReplicationSys {
         // create IAM policy on peer cluster if missing
         let empty: HashMap<String, SrPolicyStatsSummary> = HashMap::new();
         let policy_stats = info.policy_stats.get(policy).unwrap_or(&empty);
-
-        if !self.is_enabled() {
-            return Ok(());
-        }
-        let latest = latest_entity(policy_stats, |stat| stat.policy.updated_at);
-        if latest.deployment_id != self.deployment_id() {
-            // heal only from the site with latest info.
-            return Ok(());
-        }
+        let Some(latest) = self.latest_held_by_this_site(policy_stats, |stat| stat.policy.updated_at) else { return Ok(()) };
         let latest_peer_name = Self::peer_name_of(info, &latest.deployment_id);
         // heal policy of peers if peer does not have it.
-        for (deployment_id, peer_status) in policy_stats.iter() {
-            if *deployment_id == self.deployment_id() || (!peer_status.policy_mismatch && peer_status.has_policy) {
-                continue;
-            }
+        let missing_policy = policy_stats.iter().filter(|(deployment_id, status)| **deployment_id != self.deployment_id() && (status.policy_mismatch || !status.has_policy));
+        for (deployment_id, _) in missing_policy {
             let item = admin_types::SRIAMItem {
                 type_: admin_types::SRIAM_ITEM_POLICY.to_string(),
                 name: policy.to_string(),
@@ -44,15 +60,8 @@ impl SiteReplicationSys {
                 updated_at: latest.updated_at,
                 ..Default::default()
             };
-            if let Err(error) = self.iam_change_hook(item).await {
-                let peer_name = Self::peer_name_of(info, deployment_id);
-                repl_log_once_if(
-                    &GLOBAL_CONTEXT,
-                    anyhow!("Unable to heal IAM policy {policy} from peer site {latest_peer_name} -> site {peer_name} : {error}"),
-                    &format!("heal-policy-{policy}"),
-                    &[],
-                );
-            }
+            let peer_name = Self::peer_name_of(info, deployment_id);
+            self.send_iam_heal(item, &format!("Unable to heal IAM policy {policy} from peer site {latest_peer_name} -> site {peer_name}"), &format!("heal-policy-{policy}")).await;
         }
         Ok(())
     }
@@ -62,42 +71,23 @@ impl SiteReplicationSys {
         // create user policy mapping on peer cluster if missing
         let empty: HashMap<String, SrUserStatsSummary> = HashMap::new();
         let user_stats = info.user_stats.get(user).unwrap_or(&empty);
-
-        if !self.is_enabled() {
-            return Ok(());
-        }
-        let latest = latest_entity(user_stats, |stat| stat.user_policy.updated_at);
-        if latest.deployment_id != self.deployment_id() {
-            // heal only from the site with latest info.
-            return Ok(());
-        }
+        let Some(latest) = self.latest_held_by_this_site(user_stats, |stat| stat.user_policy.updated_at) else { return Ok(()) };
         let latest_peer_name = Self::peer_name_of(info, &latest.deployment_id);
         // heal policy of peers if peer does not have it.
-        for (deployment_id, peer_status) in user_stats.iter() {
-            if *deployment_id == self.deployment_id() || (!peer_status.policy_mismatch && peer_status.has_policy_mapping) || is_policy_mapping_equal(&peer_status.user_policy, &latest.stat.user_policy) {
-                continue;
-            }
-            let item = admin_types::SRIAMItem {
-                type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
-                policy_mapping: Some(admin_types::SRPolicyMapping {
-                    user_or_group: user.to_string(),
-                    is_group: false,
-                    user_type: latest.stat.user_policy.user_type,
-                    policy: latest.stat.user_policy.policy.clone(),
-                    ..Default::default()
-                }),
-                updated_at: latest.updated_at,
+        let missing_mapping = user_stats.iter().filter(|(deployment_id, status)| {
+            **deployment_id != self.deployment_id() && (status.policy_mismatch || !status.has_policy_mapping) && !is_policy_mapping_equal(&status.user_policy, &latest.stat.user_policy)
+        });
+        for (deployment_id, _) in missing_mapping {
+            let mapping = admin_types::SRPolicyMapping {
+                user_or_group: user.to_string(),
+                is_group: false,
+                user_type: latest.stat.user_policy.user_type,
+                policy: latest.stat.user_policy.policy.clone(),
                 ..Default::default()
             };
-            if let Err(error) = self.iam_change_hook(item).await {
-                let peer_name = Self::peer_name_of(info, deployment_id);
-                repl_log_once_if(
-                    &GLOBAL_CONTEXT,
-                    anyhow!("Unable to heal IAM user policy mapping from peer site {latest_peer_name} -> site {peer_name} : {error}"),
-                    &format!("heal-user-policy-{user}"),
-                    &[],
-                );
-            }
+            let item = admin_types::SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(), policy_mapping: Some(mapping), updated_at: latest.updated_at, ..Default::default() };
+            let peer_name = Self::peer_name_of(info, deployment_id);
+            self.send_iam_heal(item, &format!("Unable to heal IAM user policy mapping from peer site {latest_peer_name} -> site {peer_name}"), &format!("heal-user-policy-{user}")).await;
         }
         Ok(())
     }
@@ -107,42 +97,23 @@ impl SiteReplicationSys {
         // create group policy mapping on peer cluster if missing
         let empty: HashMap<String, SrGroupStatsSummary> = HashMap::new();
         let group_stats = info.group_stats.get(group).unwrap_or(&empty);
-
-        if !self.is_enabled() {
-            return Ok(());
-        }
-        let latest = latest_entity(group_stats, |stat| stat.group_policy.updated_at);
-        if latest.deployment_id != self.deployment_id() {
-            // heal only from the site with latest info.
-            return Ok(());
-        }
+        let Some(latest) = self.latest_held_by_this_site(group_stats, |stat| stat.group_policy.updated_at) else { return Ok(()) };
         let latest_peer_name = Self::peer_name_of(info, &latest.deployment_id);
         // heal policy of peers if peer does not have it.
-        for (deployment_id, peer_status) in group_stats.iter() {
-            if *deployment_id == self.deployment_id() || (!peer_status.policy_mismatch && peer_status.has_policy_mapping) || is_policy_mapping_equal(&peer_status.group_policy, &latest.stat.group_policy) {
-                continue;
-            }
-            let item = admin_types::SRIAMItem {
-                type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(),
-                policy_mapping: Some(admin_types::SRPolicyMapping {
-                    user_or_group: group.to_string(),
-                    is_group: true,
-                    user_type: UNKNOWN_IAM_USER_TYPE as i32,
-                    policy: latest.stat.group_policy.policy.clone(),
-                    ..Default::default()
-                }),
-                updated_at: latest.updated_at,
+        let missing_mapping = group_stats.iter().filter(|(deployment_id, status)| {
+            **deployment_id != self.deployment_id() && (status.policy_mismatch || !status.has_policy_mapping) && !is_policy_mapping_equal(&status.group_policy, &latest.stat.group_policy)
+        });
+        for (deployment_id, _) in missing_mapping {
+            let mapping = admin_types::SRPolicyMapping {
+                user_or_group: group.to_string(),
+                is_group: true,
+                user_type: UNKNOWN_IAM_USER_TYPE as i32,
+                policy: latest.stat.group_policy.policy.clone(),
                 ..Default::default()
             };
-            if let Err(error) = self.iam_change_hook(item).await {
-                let peer_name = Self::peer_name_of(info, deployment_id);
-                repl_log_once_if(
-                    &GLOBAL_CONTEXT,
-                    anyhow!("Unable to heal IAM group policy mapping for from peer site {latest_peer_name} -> site {peer_name} : {error}"),
-                    &format!("heal-group-policy-{group}"),
-                    &[],
-                );
-            }
+            let item = admin_types::SRIAMItem { type_: admin_types::SRIAM_ITEM_POLICY_MAPPING.to_string(), policy_mapping: Some(mapping), updated_at: latest.updated_at, ..Default::default() };
+            let peer_name = Self::peer_name_of(info, deployment_id);
+            self.send_iam_heal(item, &format!("Unable to heal IAM group policy mapping for from peer site {latest_peer_name} -> site {peer_name}"), &format!("heal-group-policy-{group}")).await;
         }
         Ok(())
     }
@@ -153,26 +124,16 @@ impl SiteReplicationSys {
         // create user if missing; fix user policy mapping if missing
         let empty: HashMap<String, SrUserStatsSummary> = HashMap::new();
         let user_stats = info.user_stats.get(user).unwrap_or(&empty);
-
-        if !self.is_enabled() {
-            return Ok(());
-        }
-        let latest = latest_entity(user_stats, |stat| stat.user_info.updated_at);
-        if latest.deployment_id != self.deployment_id() {
-            // heal only from the site with latest info.
-            return Ok(());
-        }
+        let Some(latest) = self.latest_held_by_this_site(user_stats, |stat| stat.user_info.updated_at) else { return Ok(()) };
         let latest_peer_name = Self::peer_name_of(info, &latest.deployment_id);
-        for (deployment_id, user_status) in user_stats.iter() {
-            if *deployment_id == self.deployment_id() || !user_status.user_info_mismatch || is_user_info_equal(&latest.stat.user_info.user_info, &user_status.user_info.user_info) {
-                continue;
-            }
+        let differing = user_stats.iter().filter(|(deployment_id, status)| {
+            **deployment_id != self.deployment_id() && status.user_info_mismatch && !is_user_info_equal(&latest.stat.user_info.user_info, &status.user_info.user_info)
+        });
+        for (deployment_id, _) in differing {
             let peer_name = Self::peer_name_of(info, deployment_id);
             let route = HealRoute { source: &latest_peer_name, target: &peer_name };
             let Some((item, kind)) = self.user_heal_item(user, &latest, &route).await else { continue };
-            if let Err(error) = self.iam_change_hook(item).await {
-                repl_log_once_if(&GLOBAL_CONTEXT, anyhow!("Unable to heal {kind} from peer site {} -> {} : {error}", route.source, route.target), &format!("heal-user-{user}"), &[]);
-            }
+            self.send_iam_heal(item, &format!("Unable to heal {kind} from peer site {} -> {}", route.source, route.target), &format!("heal-user-{user}")).await;
         }
         Ok(())
     }
@@ -187,49 +148,15 @@ impl SiteReplicationSys {
             return None;
         }
         if creds.is_service_account() {
-            // The hook sends the account as it is stored (see
-            // replicationItem), not as this server has it cached.
-            let item = admin_types::SRIAMItem {
-                type_: admin_types::SRIAM_ITEM_SVC_ACC.to_string(),
-                svc_acc_change: Some(admin_types::SRSvcAccChange {
-                    create: Some(admin_types::SRSvcAccCreate { access_key: creds.access_key.clone(), ..Default::default() }),
-                    ..Default::default()
-                }),
-                updated_at: latest.updated_at,
-                ..Default::default()
-            };
-            return Some((item, "service account"));
+            return Some((service_account_heal_item(&creds, latest.updated_at), "service account"));
         }
         if creds.is_temp() && !creds.is_expired() {
             let parent_policy = self.parent_policy_of(user, &creds.parent_user, route).await?;
-            let item = admin_types::SRIAMItem {
-                type_: admin_types::SRIAM_ITEM_STS_ACC.to_string(),
-                sts_credential: Some(admin_types::SRSTSCredential {
-                    access_key: creds.access_key.clone(),
-                    secret_key: creds.secret_key.clone(),
-                    session_token: creds.session_token.clone(),
-                    parent_user: creds.parent_user.clone(),
-                    parent_policy_mapping: parent_policy,
-                }),
-                updated_at: latest.updated_at,
-                ..Default::default()
-            };
-            return Some((item, "temporary credentials"));
+            return Some((sts_credential_heal_item(&creds, parent_policy, latest.updated_at), "temporary credentials"));
         }
-        let item = admin_types::SRIAMItem {
-            type_: admin_types::SRIAM_ITEM_IAM_USER.to_string(),
-            iam_user: Some(admin_types::SRIAMUser {
-                access_key: user.to_string(),
-                is_delete_req: false,
-                user_req: Some(admin_types::AddOrUpdateUserReq {
-                    secret_key: creds.secret_key.clone(),
-                    status: latest.stat.user_info.status.clone(),
-                    ..Default::default()
-                }),
-            }),
-            updated_at: latest.updated_at,
-            ..Default::default()
-        };
+        let user_request = admin_types::AddOrUpdateUserReq { secret_key: creds.secret_key.clone(), status: latest.stat.user_info.status.clone(), ..Default::default() };
+        let user_item = admin_types::SRIAMUser { access_key: user.to_string(), is_delete_req: false, user_req: Some(user_request) };
+        let item = admin_types::SRIAMItem { type_: admin_types::SRIAM_ITEM_IAM_USER.to_string(), iam_user: Some(user_item), updated_at: latest.updated_at, ..Default::default() };
         Some((item, "user"))
     }
 
