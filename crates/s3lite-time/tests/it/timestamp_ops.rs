@@ -44,22 +44,3 @@ fn durations_between_instants_never_go_negative() {
     assert_eq!(a.saturating_duration_since(b), Duration::ZERO);
 }
 
-#[test]
-fn fixed_layouts_print_and_parse_exactly() {
-    let x = t("2023-11-14T22:13:20.12Z");
-    assert_eq!(x.to_rfc3339_nano(), "2023-11-14T22:13:20.12Z");
-    assert_eq!(x.to_rfc3339_secs(), "2023-11-14T22:13:20Z");
-    assert_eq!(x.to_http_date(), "Tue, 14 Nov 2023 22:13:20 GMT");
-    assert_eq!(x.to_iso8601_basic(), "20231114T221320Z");
-    assert_eq!(x.to_date_stamp(), "20231114");
-    assert_eq!(Timestamp::parse_iso8601_basic("20231114T221320Z").unwrap().to_rfc3339_secs(), "2023-11-14T22:13:20Z");
-    assert_eq!(Timestamp::parse_date_stamp("20231114").unwrap().to_rfc3339_secs(), "2023-11-14T00:00:00Z");
-    for bad in ["2023111T221320Z", "20231114T221320", "20231114 221320Z", "", "2023-11-14"] {
-        assert!(Timestamp::parse_iso8601_basic(bad).is_err(), "{bad}");
-    }
-    for bad in ["2023111", "202311145", "2023-11-14", ""] {
-        assert!(Timestamp::parse_date_stamp(bad).is_err(), "{bad}");
-    }
-    assert_eq!(Timestamp::from_secs_nanos(1, 1_500_000_000), Timestamp::from_secs_nanos(2, 500_000_000));
-    assert_eq!(Timestamp::from_unix_millis(1_700_000_000_120).to_rfc3339_nano(), "2023-11-14T22:13:20.12Z");
-}

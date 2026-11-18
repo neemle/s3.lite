@@ -67,10 +67,6 @@ impl Timestamp {
         let secs = sec.saturating_add(nsec.div_euclid(1_000_000_000));
         Timestamp::from_unix(secs, nsec.rem_euclid(1_000_000_000) as u32).unwrap_or_default()
     }
-    /// The instant `ms` milliseconds after the Unix epoch.
-    pub fn from_unix_millis(ms: i64) -> Timestamp {
-        Timestamp::from_secs_nanos(ms.div_euclid(1000), ms.rem_euclid(1000) * 1_000_000)
-    }
     /// Time elapsed since this instant (zero if it lies in the future; saturates at about 292 years like Go).
     pub fn elapsed(&self) -> Duration {
         Timestamp::now().saturating_duration_since(*self)
@@ -128,19 +124,10 @@ impl Timestamp {
     pub fn to_iso8601_basic(&self) -> String {
         self.0.format("%Y%m%dT%H%M%SZ").to_string()
     }
-    /// `YYYYMMDD` (the date of a signature scope).
-    pub fn to_date_stamp(&self) -> String {
-        self.0.format("%Y%m%d").to_string()
-    }
     /// Parses exactly `YYYYMMDDTHHMMSSZ`.
     pub fn parse_iso8601_basic(s: &str) -> Result<Timestamp, chrono::ParseError> {
         let t = chrono::NaiveDateTime::parse_from_str(s, "%Y%m%dT%H%M%SZ")?;
         Self::exact(Timestamp(Utc.from_utc_datetime(&t)), s, Timestamp::to_iso8601_basic)
-    }
-    /// Parses exactly `YYYYMMDD` (midnight UTC).
-    pub fn parse_date_stamp(s: &str) -> Result<Timestamp, chrono::ParseError> {
-        let t = chrono::NaiveDate::parse_from_str(s, "%Y%m%d")?.and_time(chrono::NaiveTime::MIN);
-        Self::exact(Timestamp(Utc.from_utc_datetime(&t)), s, Timestamp::to_date_stamp)
     }
     // chrono accepts short fields ("2006011"): the text must be what the layout prints, like Go's strict parse.
     fn exact(t: Timestamp, s: &str, print: fn(&Timestamp) -> String) -> Result<Timestamp, chrono::ParseError> {
