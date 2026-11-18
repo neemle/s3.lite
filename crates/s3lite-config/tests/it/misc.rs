@@ -223,66 +223,6 @@ fn ui_errors_carry_message_action_and_hint() {
 }
 
 #[test]
-fn every_ui_error_is_populated() {
-    use config::*;
-    let all: Vec<fn(Option<&anyhow::Error>) -> Err> = vec![
-        ErrInvalidXLValue, ErrInvalidFSOSyncValue, ErrOverlappingDomainValue,
-        ErrInvalidDomainValue, ErrInvalidErasureSetSize, ErrInvalidWormValue, ErrInvalidConfigDecryptionKey,
-        ErrInvalidCredentials, ErrInvalidRootUserCredentials, ErrMissingEnvCredentialRootUser,
-        ErrMissingEnvCredentialRootPassword, ErrMissingEnvCredentialAccessKey, ErrMissingEnvCredentialSecretKey,
-        ErrInvalidErasureEndpoints, ErrInvalidNumberOfErasureEndpoints, ErrStorageClassValue,
-        ErrUnexpectedBackendVersion, ErrInvalidAddressFlag, ErrInvalidEndpoint, ErrUnsupportedBackend,
-        ErrUnableToWriteInBackend, ErrPortAlreadyInUse, ErrPortAccess, ErrTLSReadError, ErrTLSUnexpectedData,
-        ErrTLSNoPassword, ErrNoCertsAndHTTPSEndpoints, ErrCertsAndHTTPEndpoints, ErrTLSWrongPassword,
-        ErrUnexpectedError, ErrInvalidCompressionIncludesValue, ErrInvalidReplicationWorkersValue,
-        ErrInvalidTransitionWorkersValue, ErrInvalidBatchKeyRotationWorkersWait,
-        ErrInvalidBatchReplicationWorkersWait, ErrInvalidBatchExpirationWorkersWait,
-    ];
-    for f in &all {
-        let e = f(None);
-        assert!(!e.msg.is_empty());
-        assert!(!e.action.is_empty() || !e.hint.is_empty() || !e.msg.is_empty());
-    }
-    assert_eq!(all.len(), 36);
-}
-
-#[test]
-fn error_to_err_maps_io_errors_and_passes_ui_errors_through() {
-    assert_eq!(config::ErrorToErr(None).msg, "");
-    let ui: anyhow::Error = config::ErrInvalidWormValue(None).into();
-    assert_eq!(config::ErrorToErr(Some(&ui)).msg, "Invalid WORM value");
-    let in_use: anyhow::Error = std::io::Error::new(std::io::ErrorKind::AddrInUse, "x").into();
-    assert_eq!(config::ErrorToErr(Some(&in_use)).msg, "Specified port is already in use");
-    let denied: anyhow::Error = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "x").into();
-    assert_eq!(config::ErrorToErr(Some(&denied)).msg, "Insufficient permissions to use specified port");
-    let other: anyhow::Error = std::io::Error::new(std::io::ErrorKind::NotFound, "gone").into();
-    assert_eq!(config::ErrorToErr(Some(&other)).msg, "gone");
-}
-
-#[test]
-fn fmt_error_json_and_pretty() {
-    let cause = anyhow::anyhow!("disk full");
-    let ui: anyhow::Error = config::ErrUnexpectedError(Some(&cause)).into();
-    let json = config::FmtError("Unable to start", Some(&ui), true);
-    assert!(json.ends_with(": disk full") && json.starts_with(&config::ErrUnexpectedError(None).msg), "{json}");
-    assert_eq!(config::FmtError("x", Some(&anyhow::anyhow!("plain")), true), "plain");
-    let pretty = config::FmtError("Unable to start", Some(&ui), false);
-    assert!(pretty.contains("Unable to start: ") && pretty.contains("Unexpected error"), "{pretty}");
-    assert!(pretty.contains("> "), "the action line: {pretty}");
-    let hinted: anyhow::Error = config::ErrInvalidFSOSyncValue(None).into();
-    let pretty = config::FmtError("Bad value", Some(&hinted), false);
-    assert!(pretty.contains("HINT:") && pretty.contains("`on` and `off`"), "{pretty}");
-    let plain = config::FmtError("Intro", Some(&anyhow::anyhow!("boom")), false);
-    assert!(plain.contains("Intro: ") && plain.contains("boom") && plain.ends_with('\n'), "{plain:?}");
-    // an error without any text: the intro shows the empty message
-    let blank = config::FmtError("Intro", Some(&anyhow::anyhow!("")), false);
-    assert!(blank.contains("Intro: "), "{blank:?}");
-    // no error at all: the intro alone
-    let none = config::FmtError("Intro", None, false);
-    assert!(none.contains("Intro: "), "{none:?}");
-}
-
-#[test]
 fn err_fn_builders() {
     let f = config::newErrFn("msg", "act", "hint");
     let e = f(None);

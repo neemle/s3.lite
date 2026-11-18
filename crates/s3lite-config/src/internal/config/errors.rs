@@ -46,22 +46,6 @@ pub fn ErrInvalidErasureSetSize(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn ErrInvalidWormValue(err: Option<&anyhow::Error>) -> Err {
-    newErrFn(
-        "Invalid WORM value",
-        "Please check the passed value",
-        "WORM can only accept `on` and `off` values. To enable WORM, set this value to `on`",
-    )(err)
-}
-
-pub fn ErrInvalidConfigDecryptionKey(err: Option<&anyhow::Error>) -> Err {
-    newErrFn(
-        "Incorrect encryption key to decrypt internal data",
-        "Please set the correct default KMS key value or the correct root credentials for older s3.lite versions.",
-        r#"Revert S3LITE_KMS_KES_KEY_NAME or S3LITE_ROOT_USER/S3LITE_ROOT_PASSWORD (for older s3.lite versions) to be able to decrypt the internal data again."#,
-    )(err)
-}
-
 pub fn ErrInvalidCredentials(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid credentials",
@@ -133,14 +117,6 @@ pub fn ErrStorageClassValue(err: Option<&anyhow::Error>) -> Err {
         r#"S3LITE_STORAGE_CLASS_STANDARD: Format "EC:<Default_Parity_Standard_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Standard mode. Objects are stored in Standard mode if no storage class is defined in the Put request.
 S3LITE_STORAGE_CLASS_RRS: Format "EC:<Default_Parity_Reduced_Redundancy_Class>" (e.g. "EC:3"). This sets the number of parity drives for s3.lite in Reduced Redundancy mode. Objects are stored in Reduced Redundancy mode if the Put request specifies the RRS storage class.
 See https://s3.lite/docs/operations/concepts/erasure-coding/ for more information."#,
-    )(err)
-}
-
-pub fn ErrUnexpectedBackendVersion(err: Option<&anyhow::Error>) -> Err {
-    newErrFn(
-        "Backend version seems to be too recent",
-        "Please update to the latest s3.lite version",
-        "",
     )(err)
 }
 
@@ -240,14 +216,6 @@ pub fn ErrTLSWrongPassword(err: Option<&anyhow::Error>) -> Err {
     )(err)
 }
 
-pub fn ErrUnexpectedError(err: Option<&anyhow::Error>) -> Err {
-    newErrFn(
-        "Unexpected error",
-        "Please report this s3.lite error at the s3.lite issue tracker",
-        "",
-    )(err)
-}
-
 pub fn ErrInvalidCompressionIncludesValue(err: Option<&anyhow::Error>) -> Err {
     newErrFn(
         "Invalid compression include value",
@@ -261,14 +229,6 @@ pub fn ErrInvalidReplicationWorkersValue(err: Option<&anyhow::Error>) -> Err {
         "Invalid value for replication workers",
         "",
         "S3LITE_API_REPLICATION_WORKERS: should be > 0",
-    )(err)
-}
-
-pub fn ErrInvalidTransitionWorkersValue(err: Option<&anyhow::Error>) -> Err {
-    newErrFn(
-        "Invalid value for transition workers",
-        "",
-        "S3LITE_API_TRANSITION_WORKERS: should be >= GOMAXPROCS/2",
     )(err)
 }
 

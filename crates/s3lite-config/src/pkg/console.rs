@@ -142,12 +142,6 @@ fn errOut(s: &str) {
     let _ = se.flush();
 }
 
-/// Eraseline - print in a new line and adjust to top so the ongoing progress bar is not overwritten.
-pub fn Eraseline() {
-    out("\x1b[2K\n");
-    out("\x1b[A");
-}
-
 /// Lines - joins the arguments like fmt.Sprintln (space separated, trailing newline).
 fn sprintln<T: Display>(args: &[T]) -> String {
     let mut s = args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().join(" ");
@@ -258,14 +252,6 @@ pub fn Info<A: ConsoleArgs + ?Sized>(data: &A) {
     emitTagged("Info", data.join_plain(), nargsOf(data));
 }
 
-pub fn Infof(format: &str) {
-    emitTagged("Info", format.to_string(), 1);
-}
-
-pub fn Infoln<A: ConsoleArgs + ?Sized>(data: &A) {
-    emitTagged("Info", data.join_ln(), nargsOf(data));
-}
-
 // ---- error ----
 
 pub fn Error<A: ConsoleArgs + ?Sized>(data: &A) {
@@ -276,25 +262,11 @@ pub fn Errorf(format: &str) {
     emitTagged("Error", format.to_string(), 1);
 }
 
-pub fn Errorln<A: ConsoleArgs + ?Sized>(data: &A) {
-    emitTagged("Error", data.join_ln(), nargsOf(data));
-}
-
 // ---- fatal ----
 
 /// Fatal - prints to stderr and exits with status 1.
 pub fn Fatal<A: ConsoleArgs + ?Sized>(data: &A) -> ! {
     emitTagged("Fatal", data.join_plain(), nargsOf(data));
-    std::process::exit(1)
-}
-
-pub fn Fatalf(format: &str) -> ! {
-    emitTagged("Fatal", format.to_string(), 1);
-    std::process::exit(1)
-}
-
-pub fn Fatalln<A: ConsoleArgs + ?Sized>(data: &A) -> ! {
-    emitTagged("Fatal", data.join_ln(), nargsOf(data));
     std::process::exit(1)
 }
 
@@ -342,3 +314,22 @@ fn nextArg(data: &[&dyn Display], idx: &mut usize) -> String {
     *idx += 1;
     arg.to_string()
 }
+
+pub fn Errorln<A: ConsoleArgs + ?Sized>(data: &A) {
+    emitTagged("Error", data.join_ln(), nargsOf(data));
+}
+
+pub fn Fatalf(format: &str) -> ! {
+    emitTagged("Fatal", format.to_string(), 1);
+    std::process::exit(1)
+}
+
+pub fn Fatalln<A: ConsoleArgs + ?Sized>(data: &A) -> ! {
+    emitTagged("Fatal", data.join_ln(), nargsOf(data));
+    std::process::exit(1)
+}
+
+pub fn Infoln<A: ConsoleArgs + ?Sized>(data: &A) {
+    emitTagged("Info", data.join_ln(), nargsOf(data));
+}
+

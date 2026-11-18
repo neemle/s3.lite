@@ -389,12 +389,3 @@ fn visitor_errors_other_than_range_errors_pass_through() {
     let e = load::<KFailing>("5").unwrap_err();
     assert!(e.contains("the visitor refused the number"), "{e}");
 }
-
-#[test]
-fn json_kinds_are_named_for_type_errors() {
-    use serde_json::json;
-    let kinds = [(json!(null), "null"), (json!(true), "bool"), (json!(1), "number"), (json!("s"), "string"), (json!([]), "array"), (json!({}), "object")];
-    for (v, want) in kinds {
-        assert_eq!(quick::JSONKind(&v), want);
-    }
-}

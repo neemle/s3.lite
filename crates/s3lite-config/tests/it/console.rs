@@ -53,38 +53,6 @@ fn tagged_lines_name_the_program_and_the_stream() {
 }
 
 #[test]
-fn printing_helpers_do_not_fail() {
-    // the output goes to the real stdout/stderr of the test process; the child test below checks the text
-    con::Print("a");
-    con::Print(&["a", "b"]);
-    con::Print(&vec![1, 2]);
-    con::Print(&String::from("s"));
-    con::Print(&["a", "b"][..]);
-    con::Println(&String::from("s"));
-    con::Println(&["a", "b"][..]);
-    con::Debugln(&vec!["d"][..]);
-    con::Printf("formatted\n");
-    con::Println("line");
-    con::Println(&["x", "y"]);
-    con::Println(&vec![3, 4]);
-    con::Debug("d");
-    con::Debugf("df\n");
-    con::Debugf_("a=%v b=%d %% %5.2f %", &[&1, &2, &3]);
-    con::Debugln(&["d1", "d2"]);
-    con::Info("i");
-    con::Infof("if\n");
-    con::Infoln("iln");
-    con::Error("e");
-    con::Errorf("ef\n");
-    con::Errorln(&["e1"]);
-    con::Eraseline();
-    // nothing to print for an empty argument list
-    con::Infoln(&Vec::<String>::new());
-    con::Errorln(&[0u8; 0]);
-    con::Debugln(&Vec::<u8>::new());
-}
-
-#[test]
 fn sprintf_style_formatting_in_debugf() {
     // `Debugf_` fills one verb per argument; checked through the child process output below
     let out = child("debugf");

@@ -235,11 +235,6 @@ fn errorLine(n: usize, line: &str) -> String {
     format!("{:>5}: {}  <<<<", n, line)
 }
 
-/// JSONKind - the JSON kind a value has in the type errors ("object", "array", "string", "number", "bool", "null").
-pub fn JSONKind(v: &serde_json::Value) -> &'static str {
-    godecode::kindOf(v)
-}
-
 /// FormatJSONSyntaxError - the highlighted line of the input around the JSON syntax error at `offset`.
 pub fn FormatJSONSyntaxError(data: &[u8], offset: i64) -> String {
     FormatJSONSyntaxErrorWidth(data, offset, terminalWidth())
