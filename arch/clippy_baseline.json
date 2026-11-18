@@ -222,6 +222,5 @@
  "crates/s3lite-services/src/cmd/shared_with_handlers.rs|clippy::too_many_lines": 5,
  "crates/s3lite-services/src/cmd/sigv4_verify|clippy::min_ident_chars": 1,
  "crates/s3lite-services/src/cmd/site_client.rs|clippy::min_ident_chars": 16,
- "crates/s3lite-services/src/cmd/site_peer.rs|clippy::min_ident_chars": 3,
- "crates/s3lite-types/src/cmd/xl_storage_format_v2|clippy::too_many_arguments": 1
+ "crates/s3lite-services/src/cmd/site_peer.rs|clippy::min_ident_chars": 3
 }

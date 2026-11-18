@@ -40,7 +40,7 @@ fn latest_version_id(metadata_array: &[Option<XlMetaV2>], errs: &mut Vec<Option<
     let shallow_versions: Vec<Vec<XlMetaV2ShallowVersion>> = metadata_array.iter().map(|xl| xl.as_ref().map(|xl| xl.versions.clone()).unwrap_or_default()).collect();
     let read_quorum = metadata_array.len().div_ceil(2);
     let metadata = XlMetaV2 { versions: merge_xlv2_versions(read_quorum, false, 1, &shallow_versions), ..Default::default() };
-    match metadata.to_file_info(object.bucket, object.object, "", incl_free_versions, true) {
+    match metadata.to_file_info_for(&FileInfoRequest { volume: object.bucket, path: object.object, version_id: "", incl_free_vers: incl_free_versions, all_parts: true }) {
         Ok(latest) if latest.is_valid() => Some(if latest.version_id.is_empty() { NULL_VERSION_ID.to_string() } else { latest.version_id }),
         Ok(_) => {
             for slot in errs.iter_mut().filter(|slot| slot.is_none()) {
@@ -58,7 +58,7 @@ fn latest_version_id(metadata_array: &[Option<XlMetaV2>], errs: &mut Vec<Option<
 // The file info of one disk for the given version.
 fn version_file_info(xl: &XlMetaV2, object: ObjectRef<'_>, version_id: &str, read_data: bool, incl_free_versions: bool) -> Result<FileInfo> {
     // make sure to preserve this for diskmtime based healing bugfix.
-    let mut file_info = xl.to_file_info(object.bucket, object.object, version_id, incl_free_versions, true)?;
+    let mut file_info = xl.to_file_info_for(&FileInfoRequest { volume: object.bucket, path: object.object, version_id, incl_free_vers: incl_free_versions, all_parts: true })?;
     if read_data {
         file_info.data = xl.data.find(version_id).map(<[u8]>::to_vec);
     }

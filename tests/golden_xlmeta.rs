@@ -17,7 +17,7 @@ fn golden_cicd_corpus_read_object_through_erasure() {
     let meta = read(&root.join("disk2/bucket/testobj/xl.meta"));
     let mut x = XlMetaV2::default();
     x.load(&meta).unwrap();
-    let file_info = x.to_file_info("bucket", "testobj", "", false, true).unwrap();
+    let file_info = x.to_file_info_for(&FileInfoRequest { volume: "bucket", path: "testobj", version_id: "", incl_free_vers: false, all_parts: true }).unwrap();
     let dd = file_info.data_dir.clone();
     assert_eq!(file_info.erasure.data_blocks, 3);
     assert_eq!(file_info.erasure.parity_blocks, 2);

@@ -3,7 +3,7 @@
 use super::*;
 use std::path::PathBuf;
 
-use s3lite_types::cmd::{XlMetaV2, FileInfo};
+use s3lite_types::cmd::{XlMetaV2, FileInfo, FileInfoRequest};
 use s3lite_erasure::cmd::new_erasure;
 use s3lite_types::reloc::erasure::HIGHWAY_HASH256_S;
 use s3lite_ctx::Ctx;
@@ -20,7 +20,7 @@ pub fn read_erasure_object(volume: &str, name: &str, dirs: &[PathBuf]) -> Result
         }
         let mut x = XlMetaV2::default();
         x.load(&read(&p)).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
-        let file_info = x.to_file_info(volume, name, "", false, true).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
+        let file_info = x.to_file_info_for(&FileInfoRequest { volume, path: name, version_id: "", incl_free_vers: false, all_parts: true }).unwrap_or_else(|e| panic!("{}: {:#}", p.display(), e));
         per_drive.push((d.clone(), file_info));
     }
     assert!(!per_drive.is_empty(), "no xl.meta found for {volume}/{name}");

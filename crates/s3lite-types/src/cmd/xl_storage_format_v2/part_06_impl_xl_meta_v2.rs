@@ -171,13 +171,8 @@ impl XlMetaV2 {
         x.insert_version(XlMetaV2Version { object_v1: Some(Box::new(legacy)), type_: LEGACY_TYPE, written_by_version: x.settings.version_unix, ..Default::default() })
     }
 
-    /// ToFileInfo converts xlMetaV2 into a common FileInfo datastructure
-    /// for consumption across callers.
-    pub fn to_file_info(&self, volume: &str, path: &str, version_id: &str, incl_free_vers: bool, all_parts: bool) -> Result<FileInfo> {
-        self.to_file_info_for(&FileInfoRequest { volume, path, version_id, incl_free_vers, all_parts })
-    }
-
-    /// ToFileInfoFor is ToFileInfo with the request in a struct.
+    /// ToFileInfo converts xlMetaV2 into a common FileInfo datastructure for consumption across callers: the version
+    /// the request asks for (the latest one for an empty id).
     pub fn to_file_info_for(&self, request: &FileInfoRequest) -> Result<FileInfo> {
         let x = self;
         let uv = requested_version_bytes(request.version_id)?;
@@ -217,7 +212,7 @@ impl XlMetaV2 {
     }
 }
 
-/// What xlMetaV2::ToFileInfoFor looks for: the version (the latest one for an empty id) as a FileInfo.
+/// What xlMetaV2::ToFileInfo looks for: the version (the latest one for an empty id) as a FileInfo.
 pub struct FileInfoRequest<'a> {
     pub volume: &'a str,
     pub path: &'a str,

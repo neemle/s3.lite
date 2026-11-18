@@ -62,7 +62,7 @@ fn read_obj_meta(drives: &[PathBuf], rel: &str) -> Option<(Vec<u8>, std::collect
         }
         let mut x = XlMetaV2::default();
         x.load(&read(&p)).ok()?;
-        let file_info = x.to_file_info(".minio.sys", rel, "", false, true).ok()?;
+        let file_info = x.to_file_info_for(&FileInfoRequest { volume: ".minio.sys", path: rel, version_id: "", incl_free_vers: false, all_parts: true }).ok()?;
         let vid = if file_info.version_id.is_empty() { "null".to_string() } else { file_info.version_id.clone() };
         let inline = x.data.find(&vid).map(<[u8]>::to_vec);
         found.push((file_info, inline));
