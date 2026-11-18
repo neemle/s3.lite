@@ -244,6 +244,7 @@ async fn the_wrapper_answers_for_the_drive_below_it_and_closing_stops_its_monito
     let api = d.api();
     assert_eq!(api.string(), d.xl.drive_path);
     assert!(api.is_local());
+    assert_eq!(api.waiting_calls(), 0, "no call is in flight");
     assert_eq!(api.hostname(), d.xl.hostname());
     assert_eq!(api.endpoint().path, d.xl.endpoint().path);
     assert_eq!(api.last_conn(), d.xl.last_conn());
