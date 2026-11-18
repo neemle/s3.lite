@@ -362,6 +362,7 @@ pub mod site_client;
 pub use site_client::*;
 pub(crate) mod site_peer;
 pub use site_peer::*;
+pub mod site_rpc_backend;
 pub mod speedtest;
 pub use speedtest::*;
 pub mod storage_rest_client;

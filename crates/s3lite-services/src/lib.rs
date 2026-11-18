@@ -52,6 +52,7 @@
 //! `first_start::server::run_server_bootstrap`.
 //! s3lite-services (rank R7): the application/service layer of the server.
 #![warn(unused_must_use)]
+#![recursion_limit = "256"]
 pub mod prelude;
 pub mod envs;
 pub mod first_start;
