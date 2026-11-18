@@ -66,11 +66,6 @@ pub(crate) fn ErrAccessTokenExpired() -> Error {
     anyhow::Error::new(ProviderError::ErrAccessTokenExpired)
 }
 
-/// err == ErrNotImplemented
-pub fn IsErrNotImplemented(err: &Error) -> bool {
-    matches!(err.downcast_ref::<ProviderError>(), Some(ProviderError::ErrNotImplemented))
-}
-
 /// err == ErrAccessTokenExpired
 pub fn IsErrAccessTokenExpired(err: &Error) -> bool {
     matches!(err.downcast_ref::<ProviderError>(), Some(ProviderError::ErrAccessTokenExpired))

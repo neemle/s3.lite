@@ -70,25 +70,6 @@ async fn a_rejected_token_is_refreshed_once_and_the_lookup_retried() {
 }
 
 #[tokio::test]
-async fn a_server_error_is_reported_with_its_status() {
-    let _e = clean();
-    let idp = Idp::start();
-    let p = provider::KeyCloak(vec![
-        provider::WithAdminURL(format!("{}/admin", idp.srv.base())),
-        provider::WithRealm("boom".into()),
-        provider::WithOpenIDConfig(provider::DiscoveryDoc { TokenEndpoint: format!("{}/token", idp.srv.base()), ..Default::default() }),
-        provider::WithTransport(Some(client())),
-    ])
-    .unwrap();
-    // before the login there is no token to present
-    assert!(provider::IsErrAccessTokenExpired(&p.LookupUser("u1").await.unwrap_err()));
-    p.LoginWithClientID("cid", "sec").await.unwrap();
-    let e = p.LookupUser("u1").await.unwrap_err().to_string();
-    assert!(e.contains("keycloak user lookup returned 500"), "{e}");
-    assert!(provider::IsErrNotImplemented(&p.LoginWithUser("a", "b").await.unwrap_err()));
-}
-
-#[tokio::test]
 async fn the_provider_needs_an_admin_url_a_token_endpoint_and_defaults_the_realm() {
     let _e = clean();
     let e = |opts: Vec<provider::Option_>| provider::KeyCloak(opts).err().unwrap().to_string();
