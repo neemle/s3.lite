@@ -20,10 +20,6 @@ impl FileMode {
     pub const DIR: FileMode = FileMode(1 << 31);
     /// `a`: append-only.
     pub const APPEND: FileMode = FileMode(1 << 30);
-    /// `l`: exclusive use.
-    pub const EXCLUSIVE: FileMode = FileMode(1 << 29);
-    /// `T`: temporary file (Plan 9 only).
-    pub const TEMPORARY: FileMode = FileMode(1 << 28);
     /// `L`: symbolic link.
     pub const SYMLINK: FileMode = FileMode(1 << 27);
     /// `D`: device file.
@@ -62,11 +58,6 @@ impl FileMode {
     /// The Unix permission bits (`self & PERM`).
     pub fn perm(self) -> FileMode {
         FileMode(self.0 & Self::PERM.0)
-    }
-
-    /// The type bits (`self & TYPE`).
-    pub fn type_bits(self) -> FileMode {
-        FileMode(self.0 & Self::TYPE.0)
     }
 
     /// The mode of a file as `std::fs` reports it. The permission, setuid, setgid and sticky bits and the file

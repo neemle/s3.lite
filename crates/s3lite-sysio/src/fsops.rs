@@ -15,9 +15,6 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// Permission bits used by directories created implicitly on the way to a file.
-pub const DEFAULT_DIR_MODE: u32 = 0o777;
-
 fn dir_builder(recursive: bool, mode: u32) -> fs::DirBuilder {
     use std::os::unix::fs::DirBuilderExt;
     let mut builder = fs::DirBuilder::new();

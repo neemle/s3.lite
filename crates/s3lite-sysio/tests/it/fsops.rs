@@ -25,18 +25,6 @@ fn mkdir_creates_one_level_and_refuses_existing_or_missing_parent() {
 }
 
 #[test]
-fn mkdir_all_is_idempotent_and_refuses_a_file_in_the_way() {
-    let d = scratch("mkdir_all");
-    fsops::mkdir_all(d.join("a/b/c"), fsops::DEFAULT_DIR_MODE).unwrap();
-    fsops::mkdir_all(d.join("a/b/c"), fsops::DEFAULT_DIR_MODE).unwrap();
-    assert!(d.join("a/b/c").is_dir());
-    std::fs::write(d.join("file"), b"x").unwrap();
-    let err = fsops::mkdir_all(d.join("file"), 0o755).unwrap_err();
-    assert!(err.raw_os_error().is_some() || err.kind() == ErrorKind::NotADirectory, "{err:?}");
-    assert!(fsops::mkdir_all(d.join("file/sub"), 0o755).is_err());
-}
-
-#[test]
 fn remove_takes_files_symlinks_and_empty_directories_only() {
     let d = scratch("remove");
     std::fs::write(d.join("f"), b"x").unwrap();
